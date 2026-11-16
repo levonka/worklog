@@ -64,7 +64,8 @@
 }
 
 .fs__hide,
-.fs__show {
+.fs__show,
+.fs__mark {
   flex-shrink: 0;
   padding: 0;
   border: 0;
@@ -74,7 +75,8 @@
 }
 
 .fs__hide:hover,
-.fs__show:hover {
+.fs__show:hover,
+.fs__mark:hover {
   text-decoration: underline;
 }
 

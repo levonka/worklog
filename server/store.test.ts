@@ -930,6 +930,18 @@ test('markTabsRead keeps the first time and survives a reload', async t => {
   assert.equal((await new Store(dir).read()).onboarding?.tabsReadAt, '2026-11-13T09:00:00.000Z');
 });
 
+test('setOnboarding tabsRead keeps the first time and false removes it', async t => {
+  const store = new Store(await tempDataDir(t));
+  await store.markTabsRead(new Date('2026-11-13T09:00:00.000Z'));
+  const again = await store.setOnboarding({ tabsRead: true }, new Date('2026-11-14T09:00:00.000Z'));
+  assert.equal(again.tabsReadAt, '2026-11-13T09:00:00.000Z');
+  const unread = await store.setOnboarding({ tabsRead: false });
+  assert.equal('tabsReadAt' in unread, false);
+  const marked = await store.setOnboarding({ tabsRead: true }, new Date('2026-11-15T09:00:00.000Z'));
+  assert.equal(marked.tabsReadAt, '2026-11-15T09:00:00.000Z');
+  assert.equal((await store.read()).onboarding?.tabsReadAt, '2026-11-15T09:00:00.000Z');
+});
+
 test('setOnboarding stepsDone records the first time and false removes it', async t => {
   const store = new Store(await tempDataDir(t));
   await store.setOnboarding({ stepsDone: true }, new Date('2026-11-13T09:00:00.000Z'));

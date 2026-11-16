@@ -224,12 +224,14 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       const tourClosed = optionalBoolean(body, 'tourClosed');
       const stepsHidden = optionalBoolean(body, 'stepsHidden');
       const stepsDone = optionalBoolean(body, 'stepsDone');
+      const tabsRead = optionalBoolean(body, 'tabsRead');
       return {
         status: OK,
         body: await store.setOnboarding({
           ...(tourClosed === undefined ? {} : { tourClosed }),
           ...(stepsHidden === undefined ? {} : { stepsHidden }),
           ...(stepsDone === undefined ? {} : { stepsDone }),
+          ...(tabsRead === undefined ? {} : { tabsRead }),
         }),
       };
     }),

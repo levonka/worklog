@@ -136,7 +136,23 @@ describe('FirstSteps', () => {
     expect(tabs.querySelector('.fs__check_done')).not.toBeNull();
     expect(tabs.querySelector('.fs__optional')?.textContent?.trim()).toBe('необязательно');
     expect(tabs.querySelector('.fs__show')).toBeNull();
+    expect(tabs.querySelector('.fs__mark')).toBeNull();
     expect(tabs.querySelector('wl-prompt')).toBeNull();
+  });
+
+  it('Отметить выполненным marks only the tabs step done', async () => {
+    await setup(worklog({ directions: [EXAMPLE] }));
+    await unfold();
+    const items = Array.from(host.querySelectorAll('.fs__item'));
+    expect(items.map(item => item.querySelector('.fs__mark')?.textContent?.trim() ?? null)).toEqual([null, null, null, 'Отметить выполненным']);
+
+    items[3].querySelector<HTMLButtonElement>('.fs__mark')?.click();
+
+    await answerPatch({ tabsRead: true }, worklog({ directions: [EXAMPLE], onboarding: { tabsReadAt: AT } }));
+    const tabs = host.querySelectorAll('.fs__item')[3];
+    expect(tabs.querySelector('.fs__check_done')).not.toBeNull();
+    expect(tabs.querySelector('.fs__mark')).toBeNull();
+    expect(texts('.fs__pill')).toEqual(['Первые шаги 1/4']);
   });
 
   it('takes prompts from the profile', async () => {

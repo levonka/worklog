@@ -467,6 +467,8 @@ export class Store {
       else if (patch.stepsHidden === false) delete next.stepsHidden;
       if (patch.stepsDone === true) next.stepsDoneAt ??= now.toISOString();
       else if (patch.stepsDone === false) delete next.stepsDoneAt;
+      if (patch.tabsRead === true) next.tabsReadAt ??= now.toISOString();
+      else if (patch.tabsRead === false) delete next.tabsReadAt;
       s.onboarding = next;
       return next;
     });

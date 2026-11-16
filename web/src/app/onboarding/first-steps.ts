@@ -99,6 +99,10 @@ export class FirstSteps {
     this.tour.show(ITEMS[step].tourStep);
   }
 
+  protected markTabs(): void {
+    inBackground(this.worklog.setOnboarding({ tabsRead: true }));
+  }
+
   protected hide(): void {
     this.fold();
     inBackground(this.worklog.setOnboarding({ stepsHidden: true }));

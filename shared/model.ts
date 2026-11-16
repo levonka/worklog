@@ -367,6 +367,7 @@ export interface OnboardingPatch {
   tourClosed?: boolean;
   stepsHidden?: boolean;
   stepsDone?: boolean;
+  tabsRead?: boolean;
 }
 
 export interface WorklogState {

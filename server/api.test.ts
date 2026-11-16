@@ -475,6 +475,11 @@ test('PATCH /api/onboarding is not undone by POST /api/undo', async t => {
   assert.equal(done.status, 200);
   assert.match((await json<{ stepsDoneAt?: string }>(done)).stepsDoneAt ?? '', /^\d{4}-/);
   assert.equal((await call(base, 'PATCH', '/api/onboarding', { stepsDone: 'yes' })).status, 400);
+
+  const read = await call(base, 'PATCH', '/api/onboarding', { tabsRead: true });
+  assert.equal(read.status, 200);
+  assert.match((await json<{ tabsReadAt?: string }>(read)).tabsReadAt ?? '', /^\d{4}-/);
+  assert.equal((await call(base, 'PATCH', '/api/onboarding', { tabsRead: 'yes' })).status, 400);
 });
 
 test('undo and redo with nothing to apply answer applied false', async t => {
