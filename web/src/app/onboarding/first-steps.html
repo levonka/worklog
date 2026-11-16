@@ -18,14 +18,14 @@
                 }
                 @if (!item.done) {
                   <button type="button" class="fs__show" (click)="show(item.step)">Показать</button>
-                  @if (item.optional) {
-                    <button type="button" class="fs__mark" (click)="markTabs()">Отметить выполненным</button>
-                  }
                 }
               </div>
               @if (!item.done) {
                 @for (prompt of item.prompts; track prompt) {
                   <wl-prompt class="fs__prompt" [text]="prompt" />
+                }
+                @if (item.optional) {
+                  <button type="button" class="fs__mark" (click)="markTabs()">Отметить выполненным</button>
                 }
               }
             </div>

@@ -147,6 +147,10 @@
   text-decoration: line-through;
 }
 
+.fs__mark {
+  align-self: flex-start;
+}
+
 .fs__optional {
   font-size: 11px;
   color: var(--wl-text-3);
