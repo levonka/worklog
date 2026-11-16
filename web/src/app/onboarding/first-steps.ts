@@ -11,13 +11,14 @@ import type { TourStepId } from './tour-steps';
 interface Item {
   step: FirstStep;
   label: string;
+  optional: boolean;
   done: boolean;
   prompts: string[];
 }
 
-const ITEMS: Record<FirstStep, { label: string; prompts: readonly (keyof OnboardingPrompts)[]; tourStep: TourStepId }> = {
+const ITEMS: Record<FirstStep, { label: string; prompts: readonly (keyof OnboardingPrompts)[]; tourStep: TourStepId; optional?: true }> = {
   direction: { label: 'Заведите своё направление', prompts: ['direction'], tourStep: 'add' },
-  tabs: { label: 'Разложите вкладки Chrome по направлениям', prompts: ['tabs'], tourStep: 'chrome-tabs' },
+  tabs: { label: 'Разложите вкладки Chrome по направлениям', prompts: ['tabs'], tourStep: 'chrome-tabs', optional: true },
   event: { label: 'Запишите, что произошло', prompts: ['event'], tourStep: 'events' },
   todo: { label: 'Добавьте дело', prompts: ['todo', 'repeat'], tourStep: 'todos' },
 };
@@ -58,7 +59,13 @@ export class FirstSteps {
     const state = this.worklog.state();
     const done = firstStepsDone(state);
     const prompts = onboardingPrompts(this.profiles.profile(), state.directions);
-    return FIRST_STEPS.map(step => ({ step, label: ITEMS[step].label, done: done[step], prompts: ITEMS[step].prompts.map(key => prompts[key]) }));
+    return FIRST_STEPS.map(step => ({
+      step,
+      label: ITEMS[step].label,
+      optional: ITEMS[step].optional === true,
+      done: done[step],
+      prompts: ITEMS[step].prompts.map(key => prompts[key]),
+    }));
   });
   protected readonly doneCount = computed(() => this.items().filter(item => item.done).length);
   protected readonly total = FIRST_STEPS.length;

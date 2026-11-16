@@ -107,16 +107,36 @@ describe('FirstSteps', () => {
     await unfold();
     expect(pill().getAttribute('aria-expanded')).toBe('true');
     expect(texts('.fs__title')).toEqual(['Первые шаги · 1 из 4']);
-    expect(texts('.fs__label')).toEqual(['Заведите своё направление', 'Разложите вкладки Chrome по направлениям', 'Запишите, что произошло', 'Добавьте дело']);
+    expect(texts('.fs__label')).toEqual(['Заведите своё направление', 'Запишите, что произошло', 'Добавьте дело', 'Разложите вкладки Chrome по направлениям']);
     expect(texts('.fs__label_done')).toEqual(['Заведите своё направление']);
     const items = Array.from(host.querySelectorAll('.fs__item'));
-    expect(items.map(item => item.querySelectorAll('wl-prompt').length)).toEqual([0, 1, 1, 2]);
+    expect(items.map(item => item.querySelectorAll('wl-prompt').length)).toEqual([0, 1, 2, 1]);
     expect(texts('.pr__text')).toEqual([
-      'разбери вкладки chrome в worklog',
       'запиши в worklog по направлению «Тёмная тема»: бэк поправил выдачу точек, жду стенд',
       'добавь в worklog дело: завести задачу на бэк, просил аналитик',
       'добавь в worklog повторяющееся дело: дейлик каждый будний день в 11:30',
+      'разбери вкладки chrome в worklog',
     ]);
+    expect(texts('.fs__optional')).toEqual(['необязательно']);
+    expect(items.map(item => item.querySelector('.fs__optional') !== null)).toEqual([false, false, false, true]);
+  });
+
+  it('keeps the button at 3/4 while only the tabs are left', async () => {
+    await setup(worklog({ ...ALL_DONE, onboarding: {} }));
+
+    expect(texts('.fs__pill')).toEqual(['Первые шаги 3/4']);
+    http.expectNone({ method: 'PATCH', url: '/api/onboarding' });
+  });
+
+  it('marks read tabs done and keeps the optional mark', async () => {
+    await setup(worklog({ directions: [EXAMPLE], onboarding: { tabsReadAt: AT } }));
+    await unfold();
+
+    const tabs = host.querySelectorAll('.fs__item')[3];
+    expect(tabs.querySelector('.fs__check_done')).not.toBeNull();
+    expect(tabs.querySelector('.fs__optional')?.textContent?.trim()).toBe('необязательно');
+    expect(tabs.querySelector('.fs__show')).toBeNull();
+    expect(tabs.querySelector('wl-prompt')).toBeNull();
   });
 
   it('takes prompts from the profile', async () => {
@@ -152,9 +172,10 @@ describe('FirstSteps', () => {
     http.expectNone({ method: 'PATCH', url: '/api/onboarding' });
   });
 
-  it('Скрыть sends stepsHidden: true', async () => {
+  it('Скрыть навсегда sends stepsHidden: true', async () => {
     await setup(worklog({ directions: [EXAMPLE] }));
     await unfold();
+    expect(texts('.fs__hide')).toEqual(['Скрыть навсегда']);
 
     host.querySelector<HTMLButtonElement>('.fs__hide')?.click();
 
@@ -174,7 +195,7 @@ describe('FirstSteps', () => {
       expect(host.querySelector('.fs__card')).toBeNull();
     }
 
-    expect(show.mock.calls).toEqual([['add'], ['chrome-tabs'], ['events'], ['todos']]);
+    expect(show.mock.calls).toEqual([['add'], ['events'], ['todos'], ['chrome-tabs']]);
   });
 
   it('folds on Escape, on a click outside and on the button again', async () => {

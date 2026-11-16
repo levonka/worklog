@@ -888,7 +888,7 @@ export function exampleData(profile: Profile | null, at: string, newId: () => st
   return { direction, todo, note };
 }
 
-export const FIRST_STEPS = ['direction', 'tabs', 'event', 'todo'] as const;
+export const FIRST_STEPS = ['direction', 'event', 'todo', 'tabs'] as const;
 export type FirstStep = (typeof FIRST_STEPS)[number];
 
 /** what the user has done of the first steps; the example does not count */

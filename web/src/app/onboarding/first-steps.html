@@ -3,7 +3,7 @@
     <section class="fs__card" role="dialog" aria-labelledby="fs-title">
       <header class="fs__head">
         <h2 id="fs-title" class="fs__title">Первые шаги · {{ doneCount() }} из {{ total }}</h2>
-        <button type="button" class="fs__hide" (click)="hide()">Скрыть</button>
+        <button type="button" class="fs__hide" (click)="hide()">Скрыть навсегда</button>
       </header>
       <p class="fs__intro">Скопируйте фразу и отправьте агенту в любой сессии — или нажмите «Показать», чтобы найти нужную кнопку.</p>
       <ol class="fs__list">
@@ -13,6 +13,9 @@
             <div class="fs__body">
               <div class="fs__row">
                 <span class="fs__label" [class.fs__label_done]="item.done">{{ item.label }}</span>
+                @if (item.optional) {
+                  <span class="fs__optional">необязательно</span>
+                }
                 @if (!item.done) {
                   <button type="button" class="fs__show" (click)="show(item.step)">Показать</button>
                 }
