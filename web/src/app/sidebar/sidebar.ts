@@ -1,6 +1,6 @@
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { BOARD_STATUSES, DAILY_HOUR, DAILY_MINUTE, FIRST_STEPS, firstStepsDone, withScheme } from '@worklog/model';
+import { BOARD_STATUSES, DAILY_HOUR, DAILY_MINUTE, withScheme } from '@worklog/model';
 import type { UpdateCheckResult } from '@worklog/model';
 import type { TabId } from '../core/tabs-layout';
 import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
@@ -96,13 +96,7 @@ export class Sidebar {
     afterRenderEffect(() => this.titleInput()?.nativeElement.focus());
   }
 
-  /** the tour again, and the first steps back while something in them is left and they were never all done */
   protected startTour(): void {
-    const onboarding = this.worklog.onboarding();
-    const done = firstStepsDone(this.worklog.state());
-    if (onboarding.stepsHidden === true && onboarding.stepsDoneAt === undefined && FIRST_STEPS.some(step => !done[step])) {
-      inBackground(this.worklog.setOnboarding({ stepsHidden: false }));
-    }
     this.tour.start();
   }
 

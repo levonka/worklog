@@ -315,52 +315,17 @@ describe('Sidebar', () => {
     expect(updates.status()?.check).toBe('available');
   });
 
-  it('Как пользоваться starts the tour and brings hidden first steps back while something is left', async () => {
+  it('Как пользоваться only starts the tour and leaves hidden first steps hidden', async () => {
     const start = vi.spyOn(TestBed.inject(Tour), 'start').mockImplementation(() => undefined);
     const help = query('.sb__foot-link:last-child', HTMLButtonElement);
     expect(help.textContent?.trim()).toContain('Как пользоваться');
-
-    help.click();
-    expect(start).toHaveBeenCalledTimes(1);
-
-    const store = TestBed.inject(WorklogStore);
-    const loading = store.refresh();
+    const loading = TestBed.inject(WorklogStore).refresh();
     http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, onboarding: { stepsHidden: true } });
     await loading;
+
     help.click();
-    expect(start).toHaveBeenCalledTimes(2);
-    const request = http.expectOne({ method: 'PATCH', url: '/api/onboarding' });
-    expect(request.request.body).toEqual({ stepsHidden: false });
-    request.flush({});
-    await answerRefresh();
-  });
 
-  it('Как пользоваться leaves the first steps alone once they were all done', async () => {
-    vi.spyOn(TestBed.inject(Tour), 'start').mockImplementation(() => undefined);
-    const store = TestBed.inject(WorklogStore);
-    const loading = store.refresh();
-    http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, onboarding: { stepsHidden: true, stepsDoneAt: '2026-11-13T09:00:00.000Z' } });
-    await loading;
-
-    query('.sb__foot-link:last-child', HTMLButtonElement).click();
-
-    http.expectNone({ method: 'PATCH', url: '/api/onboarding' });
-  });
-
-  it('Как пользоваться leaves first steps hidden when all of them are done', async () => {
-    vi.spyOn(TestBed.inject(Tour), 'start').mockImplementation(() => undefined);
-    const done: WorklogState = {
-      ...STATE,
-      directions: [{ id: 'd', title: 'Карта', status: 'in_progress', tickets: [], links: [], order: 0, createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09:00:00.000Z', events: [{ id: 'e', at: '2026-11-01T09:00:00.000Z', text: 'Разобрал BRD', source: 'manual', kind: 'note' }] }],
-      todos: [{ id: 't', text: 'Дело', done: false, createdAt: '2026-11-01T09:00:00.000Z' }],
-      onboarding: { stepsHidden: true, tabsReadAt: '2026-11-01T09:00:00.000Z' },
-    };
-    const loading = TestBed.inject(WorklogStore).refresh();
-    http.expectOne({ method: 'GET', url: '/api/state' }).flush(done);
-    await loading;
-
-    query('.sb__foot-link:last-child', HTMLButtonElement).click();
-
+    expect(start).toHaveBeenCalledTimes(1);
     http.expectNone({ method: 'PATCH', url: '/api/onboarding' });
   });
 });
