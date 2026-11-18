@@ -117,6 +117,31 @@ describe('DirectionCard', () => {
     expect(host.querySelector('.dc__meta')?.textContent?.replace(/\s/g, '')).toBe('APP-1WEB-2');
   });
 
+  it('opens a ticket from its key, not the direction', async () => {
+    await render(
+      direction({
+        tickets: [
+          { key: 'APP-1', platform: 'App', url: 'https://jira.example.com/browse/APP-1' },
+          { key: 'EX-1', platform: 'other', url: '' },
+        ],
+      }),
+    );
+    const opened = vi.fn();
+    host.addEventListener('click', opened);
+    host.addEventListener('keydown', opened);
+
+    const links = Array.from(host.querySelectorAll('a.dc__key-link'));
+    expect(links.map(link => [link.textContent, link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel'), link.getAttribute('draggable')])).toEqual([
+      ['APP-1', 'https://jira.example.com/browse/APP-1', '_blank', 'noopener', 'false'],
+    ]);
+    expect(Array.from(host.querySelectorAll('.dc__key')).map(key => key.textContent)).toEqual(['APP-1', 'EX-1']);
+
+    links[0].addEventListener('click', event => event.preventDefault());
+    links[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    links[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(opened).not.toHaveBeenCalled();
+  });
+
   it('shows the running agent with its start time', async () => {
     fixture = TestBed.createComponent(DirectionCard);
     fixture.componentRef.setInput('direction', direction());
