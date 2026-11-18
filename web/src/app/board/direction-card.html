@@ -2,18 +2,20 @@
   <span class="dc__title">{{ direction().title }}@if (example()) {<span class="dc__example">пример</span>}</span>
   @if (direction().tickets.length > 0) {
     <span class="dc__meta">
-      @for (ticket of direction().tickets; track ticket.key) {
-        <!-- the key opens the ticket, not the direction; the wrapper keeps the separator out of its hover -->
-        <span class="dc__key">@if (ticket.url) {<a
-            class="dc__key-link"
-            [href]="ticket.url"
-            target="_blank"
-            rel="noopener"
-            draggable="false"
-            (click)="$event.stopPropagation()"
-            (keydown.enter)="$event.stopPropagation()"
-          >{{ ticket.key }}</a>} @else {<ng-container>{{ ticket.key }}</ng-container>}</span>
-      }
+      <span class="dc__keys">
+        @for (ticket of direction().tickets; track ticket.key) {
+          <!-- the key opens the ticket, not the direction; the wrapper keeps the separator out of its hover -->
+          <span class="dc__key">@if (ticket.url) {<a
+              class="dc__key-link"
+              [href]="ticket.url"
+              target="_blank"
+              rel="noopener"
+              draggable="false"
+              (click)="$event.stopPropagation()"
+              (keydown.enter)="$event.stopPropagation()"
+            >{{ ticket.key }}</a>} @else {<ng-container>{{ ticket.key }}</ng-container>}</span>
+        }
+      </span>
     </span>
   }
 </span>

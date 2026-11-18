@@ -53,10 +53,20 @@
   background: color-mix(in srgb, var(--wl-st-testing) 14%, transparent);
 }
 
+// the padding leaves room for a key's hover and focus; the separator of a key that starts a line is clipped
 .dc__meta {
+  margin: -3px -5px;
+  padding: 3px 5px;
+  overflow: hidden;
   font-size: 11px;
   color: var(--wl-text-2);
   font-variant-numeric: tabular-nums;
+}
+
+.dc__keys {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -14px;
 }
 
 // lines break between keys, never inside one
@@ -64,8 +74,11 @@
   white-space: nowrap;
 }
 
-.dc__key + .dc__key::before {
-  content: ' · ';
+.dc__key::before {
+  content: '·' / '';
+  display: inline-block;
+  width: 14px;
+  text-align: center;
 }
 
 .dc__key-link {
