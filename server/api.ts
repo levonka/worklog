@@ -241,6 +241,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       const stepsHidden = optionalBoolean(body, 'stepsHidden');
       const stepsDone = optionalBoolean(body, 'stepsDone');
       const tabsRead = optionalBoolean(body, 'tabsRead');
+      const whatsNewSeen = optionalString(body, 'whatsNewSeen');
       return {
         status: OK,
         body: await store.setOnboarding({
@@ -248,6 +249,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
           ...(stepsHidden === undefined ? {} : { stepsHidden }),
           ...(stepsDone === undefined ? {} : { stepsDone }),
           ...(tabsRead === undefined ? {} : { tabsRead }),
+          ...(whatsNewSeen === undefined ? {} : { whatsNewSeen }),
         }),
       };
     }),

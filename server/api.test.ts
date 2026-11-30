@@ -517,6 +517,14 @@ test('PATCH /api/onboarding is not undone by POST /api/undo', async t => {
   assert.equal(read.status, 200);
   assert.match((await json<{ tabsReadAt?: string }>(read)).tabsReadAt ?? '', /^\d{4}-/);
   assert.equal((await call(base, 'PATCH', '/api/onboarding', { tabsRead: 'yes' })).status, 400);
+
+  const seen = await call(base, 'PATCH', '/api/onboarding', { whatsNewSeen: '2026-11-30' });
+  assert.equal(seen.status, 200);
+  assert.equal((await json<{ whatsNewSeen?: string }>(seen)).whatsNewSeen, '2026-11-30');
+  assert.deepEqual(await json(await call(base, 'POST', '/api/undo')), { applied: false });
+  assert.equal((await json<WorklogState>(await call(base, 'GET', '/api/state'))).onboarding?.whatsNewSeen, '2026-11-30');
+  assert.equal((await call(base, 'PATCH', '/api/onboarding', { whatsNewSeen: ' ' })).status, 400);
+  assert.equal((await call(base, 'PATCH', '/api/onboarding', { whatsNewSeen: 7 })).status, 400);
 });
 
 test('undo and redo with nothing to apply answer applied false', async t => {

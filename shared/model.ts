@@ -495,6 +495,8 @@ export interface Onboarding {
   tabsReadAt?: string;
   /** the first time every first step was done: the steps never come back after it */
   stepsDoneAt?: string;
+  /** the id of the newest «Что нового» release the user has seen */
+  whatsNewSeen?: string;
 }
 
 export interface OnboardingPatch {
@@ -502,6 +504,7 @@ export interface OnboardingPatch {
   stepsHidden?: boolean;
   stepsDone?: boolean;
   tabsRead?: boolean;
+  whatsNewSeen?: string;
 }
 
 export interface WorklogState {

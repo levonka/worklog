@@ -486,6 +486,7 @@ export class Store {
       else if (patch.stepsDone === false) delete next.stepsDoneAt;
       if (patch.tabsRead === true) next.tabsReadAt ??= now.toISOString();
       else if (patch.tabsRead === false) delete next.tabsReadAt;
+      if (patch.whatsNewSeen !== undefined) next.whatsNewSeen = requireText(patch.whatsNewSeen, 'Выпуск «Что нового»');
       s.onboarding = next;
       return next;
     });
@@ -1456,7 +1457,7 @@ function isFocusData(v: unknown): v is FocusData {
 }
 
 function isOnboarding(v: unknown): v is Onboarding {
-  return isRecord(v) && isOptionalString(v.tourClosedAt) && (v.stepsHidden === undefined || v.stepsHidden === true) && isOptionalString(v.exampleCreatedAt) && isOptionalString(v.tabsReadAt) && isOptionalString(v.stepsDoneAt);
+  return isRecord(v) && isOptionalString(v.tourClosedAt) && (v.stepsHidden === undefined || v.stepsHidden === true) && isOptionalString(v.exampleCreatedAt) && isOptionalString(v.tabsReadAt) && isOptionalString(v.stepsDoneAt) && isOptionalString(v.whatsNewSeen);
 }
 
 function isDirection(v: unknown): v is Direction {
