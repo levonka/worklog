@@ -58,7 +58,7 @@ Sessions usually start in the user's work project, where this file is not loaded
 - A new version that changes the data format converts old data when the server starts; `worklog data commit` before an update keeps the snapshot.
 - Minimal comments: one short line only where the code cannot say it.
 - Test first: write the failing test, watch it fail, then implement.
-- A change the user will notice comes with a «Что нового» item in `shared/whats-new.ts` (a new release on top, id `YYYY-MM-DD`) and its picture from `npm run demo`: 2x, 1080 px wide, up to 760 px tall and 300 KB, invented data only. Fixes without new behaviour get none.
+- A change the user will notice comes with a «Что нового» item in `shared/whats-new.ts` (a new release on top, id `YYYY-MM-DD`) and its picture from `npm run demo`: 2x, 1080 px wide, up to 580 px tall (the frame of the window) and 300 KB, invented data only. Fixes without new behaviour get none.
 
 ## Commands
 

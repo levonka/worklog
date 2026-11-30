@@ -6,7 +6,7 @@ import { RELEASES } from '../shared/whats-new.ts';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'web', 'public');
 const WIDTH = 1080;
-const MAX_HEIGHT = 760;
+const MAX_HEIGHT = 580;
 const MAX_BYTES = 300 * 1024;
 
 test('releases go from the newest, each id once', () => {

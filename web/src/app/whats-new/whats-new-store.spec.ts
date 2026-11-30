@@ -37,10 +37,11 @@ describe('WhatsNewStore', () => {
 
   async function start(loaded: WorklogState): Promise<WhatsNewStore> {
     const store = TestBed.inject(WhatsNewStore);
-    store.autoShow();
     const loading = TestBed.inject(WorklogStore).refresh();
     http.expectOne({ method: 'GET', url: '/api/state' }).flush(loaded);
     await loading;
+    // what the root does once the data is in
+    store.autoShow();
     TestBed.tick();
     return store;
   }

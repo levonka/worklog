@@ -110,6 +110,29 @@ describe('WhatsNew', () => {
     await settle();
   });
 
+  it('holds the keyboard wherever the focus is: Escape and the arrows work, the window\'s shortcuts wait', async () => {
+    await render(RELEASES);
+    (document.activeElement instanceof HTMLElement ? document.activeElement : document.body).blur();
+    const outside = vi.fn();
+    document.addEventListener('keydown', outside);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await fixture.whenStable();
+    expect(text(host.querySelector('.wn__count'))).toBe(`2 из ${RELEASES[0].items.length}`);
+    const closeTab = new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', metaKey: true, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(closeTab);
+    expect(closeTab.defaultPrevented).toBe(true);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.removeEventListener('keydown', outside);
+    expect(outside).not.toHaveBeenCalled();
+    expectSeen();
+    await settle();
+  });
+
+  it('a tall picture stays inside its frame', async () => {
+    await render(RELEASES);
+    expect(getComputedStyle(shot()).maxHeight).toBe('100%');
+  });
+
   it('several releases get a date over each', async () => {
     await render([...RELEASES, OLDER]);
     expect(Array.from(host.querySelectorAll('.wn__date_group')).map(text)).toEqual(['Обновление 30 ноября', 'Обновление 1 ноября']);

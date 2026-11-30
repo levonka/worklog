@@ -6,12 +6,13 @@ import { Tour } from '../onboarding/tour';
 import type { Release } from '@worklog/whats-new';
 import { RELEASES } from '@worklog/whats-new';
 
-/** Shows the releases the user has not seen yet, once the window has its data and no tour runs */
+/** Shows the releases the user has not seen yet once the data is loaded, after the tour when one runs */
 @Injectable({ providedIn: 'root' })
 export class WhatsNewStore {
   private readonly worklog = inject(WorklogStore);
   private readonly tour = inject(Tour);
-  private readonly watching = signal(false);
+  /** decided for this window, waiting for the tour to end */
+  private readonly pending = signal<readonly Release[] | null>(null);
   private decided = false;
 
   /** what the window shows; null while closed */
@@ -19,17 +20,20 @@ export class WhatsNewStore {
 
   constructor() {
     effect(() => {
-      const loaded = this.worklog.state() !== EMPTY_STATE;
-      const touring = this.tour.current() !== null;
-      if (!this.watching() || this.decided || !loaded || touring) return;
-      this.decided = true;
-      untracked(() => this.decide());
+      const pending = this.pending();
+      if (pending === null || this.tour.current() !== null) return;
+      untracked(() => {
+        this.pending.set(null);
+        this.shown.set(pending);
+      });
     });
   }
 
-  /** by the window's root, like the tour: shows or marks the new releases once the data is loaded and no tour runs */
+  /** by the root, right after the tour's own start and once the data is loaded: decides once for this window */
   autoShow(): void {
-    this.watching.set(true);
+    if (this.decided || this.worklog.state() === EMPTY_STATE) return;
+    this.decided = true;
+    this.decide();
   }
 
   /** from the sidebar: the releases not seen yet, else the latest one */
@@ -51,7 +55,7 @@ export class WhatsNewStore {
       return;
     }
     const unseen = this.unseen();
-    if (unseen.length > 0) this.shown.set(unseen);
+    if (unseen.length > 0) this.pending.set(unseen);
   }
 
   private unseen(): readonly Release[] {

@@ -1,5 +1,7 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import type { Release, WhatsNewItem } from '@worklog/whats-new';
+import { hotkeyOf } from '../core/hotkeys';
 import { WhatsNewStore } from './whats-new-store';
 
 const DATE_FORMAT = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' });
@@ -30,6 +32,7 @@ function dateLabel(date: string): string {
 })
 export class WhatsNew {
   private readonly store = inject(WhatsNewStore);
+  private readonly document = inject(DOCUMENT);
   private readonly ok = viewChild<ElementRef<HTMLButtonElement>>('ok');
 
   readonly releases = input.required<readonly Release[]>();
@@ -55,23 +58,23 @@ export class WhatsNew {
 
   constructor() {
     afterNextRender(() => this.ok()?.nativeElement.focus());
+    // in the capture phase, like the tour: the keys work wherever the focus went, the window's shortcuts wait
+    const onKey = (event: KeyboardEvent): void => this.key(event);
+    this.document.addEventListener('keydown', onKey, true);
+    inject(DestroyRef).onDestroy(() => this.document.removeEventListener('keydown', onKey, true));
   }
 
   protected tileClass(item: WhatsNewItem): string {
     return `wn__tile wn__tile_${item.tint}`;
   }
 
-  /** the window keeps its keys: Escape must not reach the tab hotkeys */
-  protected key(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      this.close();
-      return;
-    }
+  private key(event: KeyboardEvent): void {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    if (step === 0) return;
+    if (event.key === 'Escape') this.close();
+    else if (step !== 0) this.selected.set(Math.min(this.items().length - 1, Math.max(0, this.selected() + step)));
+    else if (hotkeyOf(event) === null) return;
     event.preventDefault();
-    this.selected.set(Math.min(this.items().length - 1, Math.max(0, this.selected() + step)));
+    event.stopPropagation();
   }
 
   protected close(): void {

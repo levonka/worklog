@@ -47,6 +47,8 @@ export class App implements OnInit {
 
   /** the window under the tour's dim takes no keyboard focus either */
   protected readonly touring = computed(() => this.tour.current() !== null);
+  /** the tour or «Что нового» over the window: what is under them takes no keys or clicks */
+  protected readonly covered = computed(() => this.touring() || this.whatsNew.shown() !== null);
   /** the screens leave room at the bottom so the first steps button never hides their last line */
   protected readonly cornerShown = computed(() => !this.touring() && firstStepsShown(this.store.state()));
 
@@ -63,9 +65,13 @@ export class App implements OnInit {
   constructor() {
     // EMPTY_STATE is the placeholder before the first load
     effect(() => {
-      if (this.store.state() !== EMPTY_STATE) untracked(() => this.tour.autoStart());
+      if (this.store.state() === EMPTY_STATE) return;
+      // the tour starts first, so «Что нового» knows to wait for it
+      untracked(() => {
+        this.tour.autoStart();
+        this.whatsNew.autoShow();
+      });
     });
-    this.whatsNew.autoShow();
   }
 
   ngOnInit(): void {

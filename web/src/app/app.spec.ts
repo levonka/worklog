@@ -189,8 +189,25 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.tu__bubble')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(false);
-    // someone who closed the tour before is shown what is new
+    // someone who closed the tour before is shown what is new, and the window under it takes no keys
+    expect(fixture.nativeElement.querySelector('wl-whats-new .wn__heading')?.textContent).toBe('Что нового');
+    expect(fixture.nativeElement.querySelector('wl-sidebar')?.hasAttribute('inert')).toBe(true);
+    expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(true);
+  });
+
+  it('own work without a closed tour: the tour goes first, «Что нового» after its end', async () => {
+    const own = { id: 'd1', title: 'Своё', status: 'in_progress', tickets: [], links: [], events: [], order: 0, createdAt: '2026-11-13T09:00:00.000Z', updatedAt: '2026-11-13T09:00:00.000Z' };
+    http.expectOne(STATE_REQUEST).flush({ ...EMPTY_STATE, directions: [own] });
+    await new Promise(resolve => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.tu__title')?.textContent).toBe('Это Worklog');
+    expect(fixture.nativeElement.querySelector('wl-whats-new')).toBeNull();
+
+    TestBed.inject(Tour).close();
+    http.expectOne({ method: 'PATCH', url: '/api/onboarding' }).flush({});
+    await new Promise(resolve => setTimeout(resolve));
+    http.match(STATE_REQUEST).forEach(request => request.flush({ ...EMPTY_STATE, directions: [own], onboarding: { tourClosedAt: '2026-11-30T09:00:00.000Z' } }));
+    await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('wl-whats-new .wn__heading')?.textContent).toBe('Что нового');
   });
 });
