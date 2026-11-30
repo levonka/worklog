@@ -289,6 +289,35 @@ test('the focus changes through POST /api/focus and stays out of undo', async t 
   assert.equal(state.focus?.current?.todoId, todo.id);
 });
 
+async function focusData(t: TestContext, endsInMs: number): Promise<string> {
+  const dataDir = await tempDir(t, 'worklog-api-data-');
+  await mkdir(dataDir, { recursive: true });
+  const todo: Todo = { id: 't1', text: 'Завести задачу на бэк', done: false, createdAt: new Date().toISOString() };
+  await writeFile(path.join(dataDir, 'todos.json'), JSON.stringify([todo]));
+  const endsAt = new Date(Date.now() + endsInMs).toISOString();
+  await writeFile(path.join(dataDir, 'focus.json'), JSON.stringify({ current: { todoId: 't1', phase: 'focus', round: 1, endsAt }, counts: {}, day: localDate(new Date()), today: 0 }));
+  return dataDir;
+}
+
+test('the server writes the end of a pomodoro by itself, with no window open', async t => {
+  const dataDir = await focusData(t, 150);
+  await startApp(t, { dataDir });
+  await sleep(700);
+  const focus: FocusData = JSON.parse(await readFile(path.join(dataDir, 'focus.json'), 'utf8'));
+  assert.equal(focus.current?.phase, 'break');
+  assert.deepEqual(focus.counts, { t1: 1 });
+});
+
+test('a phase end the server cannot write is tried again later, not in a loop', async t => {
+  const dataDir = await focusData(t, -60_000);
+  await mkdir(path.join(dataDir, 'directions'), { recursive: true });
+  await writeFile(path.join(dataDir, 'directions', 'bad.json'), '{ broken');
+  const errors = t.mock.method(console, 'error', () => undefined);
+  await startApp(t, { dataDir });
+  await sleep(500);
+  assert.ok(errors.mock.callCount() <= 2, `${errors.mock.callCount()} errors`);
+});
+
 test('a path with a broken percent-encoding gives 400', async t => {
   const base = await startApp(t);
   assert.equal((await call(base, 'DELETE', '/api/directions/%E0%A4%A')).status, 400);

@@ -35,6 +35,8 @@ const REPEAT_CHECK_MS = 5 * 60_000;
 const SNAPSHOT_CHECK_MS = 60 * 60_000;
 // past the end of a phase, so the advance finds it over
 const FOCUS_TIMER_SLACK_MS = 50;
+// data the server cannot read now is tried again this much later, not in a loop
+const FOCUS_RETRY_MS = 60_000;
 
 export interface AppOptions {
   dataDir: string;
@@ -108,21 +110,27 @@ export async function createApp(opts: AppOptions): Promise<App> {
     store
       .readFocus()
       .then(focus => {
-        clearTimeout(focusTimer);
-        const next = focus === null || focusClosed ? null : nextFocusChange(focus);
-        if (next === null) return;
-        focusTimer = setTimeout(
-          () => {
-            store
-              .advanceFocus()
-              .catch(error => console.error('Помидоры:', error))
-              .finally(scheduleFocus);
-          },
-          Math.max(0, Date.parse(next) - Date.now()) + FOCUS_TIMER_SLACK_MS,
-        );
-        focusTimer.unref();
+        const next = focus === null ? null : nextFocusChange(focus);
+        armFocus(next === null ? null : Date.parse(next) - Date.now() + FOCUS_TIMER_SLACK_MS);
       })
-      .catch(error => console.error('Помидоры:', error));
+      .catch(error => {
+        console.error('Помидоры:', error);
+        armFocus(FOCUS_RETRY_MS);
+      });
+  };
+  const armFocus = (delayMs: number | null): void => {
+    clearTimeout(focusTimer);
+    if (delayMs === null || focusClosed) return;
+    focusTimer = setTimeout(
+      () => {
+        store.advanceFocus().then(scheduleFocus, error => {
+          console.error('Помидоры:', error);
+          armFocus(FOCUS_RETRY_MS);
+        });
+      },
+      Math.max(0, delayMs),
+    );
+    focusTimer.unref();
   };
   const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
@@ -160,10 +168,10 @@ export async function createApp(opts: AppOptions): Promise<App> {
     store.applyRepeats().catch(error => console.error('Повторяющиеся дела:', error));
   };
   applyRepeats();
-  store
-    .advanceFocus()
-    .catch(error => console.error('Помидоры:', error))
-    .finally(scheduleFocus);
+  store.advanceFocus().then(scheduleFocus, error => {
+    console.error('Помидоры:', error);
+    armFocus(FOCUS_RETRY_MS);
+  });
   const repeatTimer = setInterval(applyRepeats, opts.repeatCheckMs ?? REPEAT_CHECK_MS);
   repeatTimer.unref();
   const snapshot = (): void => {

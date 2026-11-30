@@ -502,6 +502,13 @@ test('focus lives in focus.json: started, advanced once, refused when it does no
   await assert.rejects(store.changeFocus('start', todo.id, onBreak), /выполнено/);
 });
 
+test('a focus.json with an end that is no date is broken data', async t => {
+  const dataDir = await tempDataDir(t);
+  await mkdir(dataDir, { recursive: true });
+  await writeFile(path.join(dataDir, 'focus.json'), JSON.stringify({ current: { todoId: 't1', phase: 'focus', round: 1, endsAt: 'soon' }, counts: {}, day: '2026-11-30', today: 0 }));
+  await assert.rejects(new Store(dataDir, { profile: TEST_PROFILE }).read(), DataError);
+});
+
 test('removing a repeat rule keeps its todos as ordinary ones; deleting a direction unbinds its rules', async t => {
   const dataDir = await tempDataDir(t);
   const store = new Store(dataDir, { profile: TEST_PROFILE });

@@ -1438,7 +1438,7 @@ function isFocus(v: unknown): v is Focus {
     isRecord(v) &&
     isString(v.todoId) &&
     oneOf(FOCUS_PHASES)(v.phase) &&
-    isOptionalString(v.endsAt) &&
+    (v.endsAt === undefined || (isString(v.endsAt) && !Number.isNaN(Date.parse(v.endsAt)))) &&
     (v.pausedMs === undefined || typeof v.pausedMs === 'number') &&
     typeof v.round === 'number' &&
     (v.longBreak === undefined || typeof v.longBreak === 'boolean')
@@ -1452,7 +1452,8 @@ function isFocusData(v: unknown): v is FocusData {
     isRecord(v.counts) &&
     Object.values(v.counts).every(count => typeof count === 'number') &&
     isString(v.day) &&
-    typeof v.today === 'number'
+    typeof v.today === 'number' &&
+    (v.nextRound === undefined || typeof v.nextRound === 'number')
   );
 }
 

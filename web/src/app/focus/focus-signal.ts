@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import type { FocusChange } from '@worklog/model';
 import { WorklogStore } from '../core/worklog-store';
 import { FocusStore } from './focus-store';
@@ -17,7 +17,8 @@ const VOLUME = 0.18;
 /** The sound and the system notification at the end of a pomodoro or a break */
 @Injectable({ providedIn: 'root' })
 export class FocusSignal {
-  private readonly window = inject(DOCUMENT).defaultView;
+  private readonly document = inject(DOCUMENT);
+  private readonly window = this.document.defaultView;
   private readonly focus = inject(FocusStore);
   private readonly worklog = inject(WorklogStore);
 
@@ -29,15 +30,23 @@ export class FocusSignal {
       const change = this.focus.change();
       if (change !== null) untracked(() => this.signal(change));
     });
+    // a reload in the middle of a pomodoro leaves no click on ▶ behind: any first gesture lets the end sound
+    const forget = (): void => {
+      this.document.removeEventListener('pointerdown', unlock, true);
+      this.document.removeEventListener('keydown', unlock, true);
+    };
+    const unlock = (): void => {
+      this.unlockSound();
+      forget();
+    };
+    this.document.addEventListener('pointerdown', unlock, true);
+    this.document.addEventListener('keydown', unlock, true);
+    inject(DestroyRef).onDestroy(forget);
   }
 
   /** On the click that starts a pomodoro: Chrome lets sound and the permission question come only from a user's gesture */
   prepare(): void {
-    const AudioContextType = this.window?.AudioContext;
-    if (AudioContextType !== undefined) {
-      this.audio ??= new AudioContextType();
-      if (this.audio.state === 'suspended') void this.audio.resume();
-    }
+    this.unlockSound();
     const notification = this.window?.Notification;
     if (notification === undefined || notification.permission !== 'default') return;
     void notification.requestPermission().then(permission => this.permission.set(permission));
@@ -56,9 +65,17 @@ export class FocusSignal {
     };
   }
 
+  private unlockSound(): void {
+    const AudioContextType = this.window?.AudioContext;
+    if (AudioContextType === undefined) return;
+    this.audio ??= new AudioContextType();
+    if (this.audio.state === 'suspended') void this.audio.resume();
+  }
+
   private chime(): void {
     const audio = this.audio;
     if (audio === null) return;
+    if (audio.state === 'suspended') void audio.resume();
     const start = audio.currentTime;
     for (const tone of TONES) {
       const oscillator = audio.createOscillator();

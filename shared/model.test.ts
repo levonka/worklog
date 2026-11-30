@@ -1191,18 +1191,43 @@ test('starting another todo restarts a pomodoro but keeps a break running', () =
   assert.deepEqual(applyFocusAction(idle, 'start', 't1', hm(11, 0)).current, { todoId: 't1', phase: 'focus', round: 3, endsAt: hm(11, 25).toISOString() });
 });
 
-test('a done or deleted todo is current no more and its pomodoro is not counted', () => {
+test('a done or deleted todo is current no more; a pomodoro ending after it was done is not counted', () => {
   const data = started();
-  const done = FOCUS_TODOS.map(todo => (todo.id === 't1' ? { ...todo, done: true } : todo));
+  const done = FOCUS_TODOS.map(todo => (todo.id === 't1' ? { ...todo, done: true, doneAt: hm(10, 10).toISOString() } : todo));
   assert.equal(focusTodo(data, done), undefined);
   assert.equal(focusTodo(data, FOCUS_TODOS)?.id, 't1');
   const after = advanceFocus(data, done, hm(10, 30));
   assert.equal(after.data.current, null);
   assert.deepEqual(after.data.counts, {});
-  assert.deepEqual(after.changes, []);
 
   const counted: FocusData = { ...data, counts: { t1: 2, gone: 5 } };
   assert.deepEqual(advanceFocus(counted, FOCUS_TODOS, hm(10, 1)).data.counts, { t1: 2 });
+});
+
+test('a pomodoro that ended before its todo was done counts, though written later', () => {
+  const done = FOCUS_TODOS.map(todo => (todo.id === 't1' ? { ...todo, done: true, doneAt: hm(10, 40).toISOString() } : todo));
+  const after = advanceFocus(started(), done, hm(10, 45)).data;
+  assert.deepEqual([after.counts, after.today, after.current], [{ t1: 1 }, 1, null]);
+});
+
+test('finishing or dropping the current todo keeps the place in the cycle', () => {
+  const onBreak: FocusData = { current: { todoId: 't1', phase: 'break', round: 3, endsAt: hm(10, 30).toISOString() }, counts: {}, day: '2026-11-30', today: 3 };
+  const done = FOCUS_TODOS.map(todo => (todo.id === 't1' ? { ...todo, done: true, doneAt: hm(10, 27).toISOString() } : todo));
+  const dropped = advanceFocus(onBreak, done, hm(10, 28)).data;
+  assert.equal(dropped.current, null);
+  assert.equal(applyFocusAction(dropped, 'start', 't2', hm(10, 29)).current?.round, 4);
+
+  const idle: FocusData = { ...onBreak, current: { todoId: 't1', phase: 'idle', round: 4 } };
+  assert.equal(applyFocusAction(advanceFocus(idle, done, hm(10, 28)).data, 'start', 't2', hm(10, 29)).current?.round, 4);
+
+  const running: FocusData = { ...onBreak, current: { todoId: 't1', phase: 'focus', round: 2, endsAt: hm(10, 40).toISOString() } };
+  assert.equal(applyFocusAction(applyFocusAction(running, 'clear', undefined, hm(10, 20)), 'start', 't2', hm(10, 21)).current?.round, 2);
+  const deleted = advanceFocus(running, FOCUS_TODOS.filter(todo => todo.id !== 't1'), hm(10, 20)).data;
+  assert.equal(applyFocusAction(deleted, 'start', 't2', hm(10, 21)).current?.round, 2);
+
+  // a new day starts the cycle anew
+  const tomorrow = advanceFocus(dropped, FOCUS_TODOS, new Date(2026, 11, 1, 9, 0)).data;
+  assert.equal(applyFocusAction(tomorrow, 'start', 't2', new Date(2026, 11, 1, 9, 1)).current?.round, 1);
 });
 
 test('a new day starts the day count anew and an idle cycle from the first pomodoro', () => {

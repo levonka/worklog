@@ -86,6 +86,14 @@ describe('FocusSignal', () => {
     expect(FakeNotification.shown[0].close).toHaveBeenCalled();
   });
 
+  it('after a reload the first click or key anywhere lets the end sound', () => {
+    end(END);
+    expect(FakeAudioContext.started).toHaveLength(0);
+    document.dispatchEvent(new Event('pointerdown'));
+    end({ ...END, at: '2026-11-30T07:55:00.000Z' });
+    expect(FakeAudioContext.started).toHaveLength(2);
+  });
+
   it('names the long break and the end of a break', () => {
     end({ ...END, longBreak: true });
     end({ ...END, kind: 'break-end' });

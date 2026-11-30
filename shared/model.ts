@@ -244,6 +244,8 @@ export interface FocusData {
   /** YYYY-MM-DD `today` counts for */
   day: string;
   today: number;
+  /** the place in the cycle while nothing is current, so finishing a todo does not start the cycle over */
+  nextRound?: number;
 }
 
 export const EMPTY_FOCUS: FocusData = frozen({ current: null, counts: frozen({}), day: '', today: 0 });
@@ -265,13 +267,30 @@ function afterMs(iso: string, ms: number): string {
   return new Date(Date.parse(iso) + ms).toISOString();
 }
 
-/** every phase that ended by `now`, each counted once: running it again on its result changes nothing */
+/** the round the next pomodoro takes once this focus is gone */
+function roundAfter(focus: Focus): number {
+  if (focus.phase !== 'break') return focus.round;
+  return focus.longBreak === true ? 1 : focus.round + 1;
+}
+
+/** `data` without the place kept for when nothing is current */
+function withoutNextRound(data: FocusData): FocusData {
+  return { current: data.current, counts: data.counts, day: data.day, today: data.today };
+}
+
+/**
+ * Every phase that ended by `now`, each counted once: running it again on its result changes nothing.
+ * A done todo still gets the phases that ended before it was done; then it is current no more.
+ */
 export function advanceFocus(data: FocusData, todos: readonly Todo[], now: Date): { data: FocusData; changes: FocusChange[] } {
   const changes: FocusChange[] = [];
   const counts = Object.fromEntries(Object.entries(data.counts).filter(([id]) => todos.some(todo => todo.id === id)));
-  let { day, today } = data;
-  let current = focusTodo(data, todos) === undefined ? null : data.current;
-  while (current?.endsAt !== undefined && Date.parse(current.endsAt) <= now.getTime()) {
+  let { day, today, nextRound } = data;
+  const todo = data.current === null ? undefined : todos.find(t => t.id === data.current?.todoId);
+  let current = todo === undefined ? null : data.current;
+  if (data.current !== null && todo === undefined) nextRound = roundAfter(data.current);
+  const until = todo?.done === true ? Math.min(now.getTime(), Date.parse(todo.doneAt ?? now.toISOString())) : now.getTime();
+  while (current?.endsAt !== undefined && Date.parse(current.endsAt) <= until) {
     const at = current.endsAt;
     if (current.phase === 'focus') {
       counts[current.todoId] = (counts[current.todoId] ?? 0) + 1;
@@ -287,12 +306,17 @@ export function advanceFocus(data: FocusData, todos: readonly Todo[], now: Date)
       changes.push({ kind: 'break-end', at, todoId: current.todoId, longBreak });
     }
   }
+  if (current !== null && todo?.done === true) {
+    nextRound = roundAfter(current);
+    current = null;
+  }
   const nowDay = localDate(now);
   if (day !== nowDay) {
     [day, today] = [nowDay, 0];
     if (current?.phase === 'idle') current = { ...current, round: 1 };
+    nextRound = undefined;
   }
-  return { data: { current, counts, day, today }, changes };
+  return { data: { current, counts, day, today, ...(current === null && nextRound !== undefined ? { nextRound } : {}) }, changes };
 }
 
 /** `data` already advanced to `now`; an action that does not fit the phase gives `data` back as it is */
@@ -303,7 +327,7 @@ export function applyFocusAction(data: FocusData, action: FocusAction, todoId: s
     case 'start': {
       if (todoId === undefined) return data;
       if (current?.phase === 'break') return { ...data, current: { ...current, todoId } };
-      return { ...data, current: { todoId, phase: 'focus', round: current?.round ?? 1, endsAt: afterMs(nowIso, FOCUS_MS) } };
+      return { ...withoutNextRound(data), current: { todoId, phase: 'focus', round: current?.round ?? data.nextRound ?? 1, endsAt: afterMs(nowIso, FOCUS_MS) } };
     }
     case 'pause':
       if (current?.phase !== 'focus' || current.endsAt === undefined) return data;
@@ -318,7 +342,7 @@ export function applyFocusAction(data: FocusData, action: FocusAction, todoId: s
       if (current?.phase !== 'break') return data;
       return { ...data, current: { todoId: current.todoId, phase: 'idle', round: current.longBreak === true ? 1 : current.round + 1 } };
     case 'clear':
-      return current === null ? data : { ...data, current: null };
+      return current === null ? data : { ...data, current: null, nextRound: roundAfter(current) };
   }
 }
 
