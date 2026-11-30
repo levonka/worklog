@@ -5,7 +5,7 @@
   placeholder="＋ Новое дело…"
   aria-label="Новое дело"
   autocomplete="off"
-  (input)="draft.set(field.value)"
+  (input)="typed(field.value)"
   (keydown.enter)="add(field)"
 />
 

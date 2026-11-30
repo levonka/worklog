@@ -53,6 +53,12 @@ export class TodoList {
     request.catch(() => this.draft.set(field.value));
   }
 
+  /** an emptied field reads every kind of piece again */
+  protected typed(value: string): void {
+    this.draft.set(value);
+    if (value.trim() === '') this.skipped.set([]);
+  }
+
   protected skip(kind: TodoInputKind): void {
     this.skipped.update(kinds => [...kinds, kind]);
   }

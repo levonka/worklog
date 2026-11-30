@@ -867,6 +867,18 @@ describe('TodoList', () => {
     await answerRefresh();
   });
 
+  it('clearing the field by hand reads cancelled pieces again', async () => {
+    const field = query('.tl__new', HTMLInputElement);
+    type(field, 'Позвонить завтра');
+    await fixture.whenStable();
+    query('.tl__chip-x', HTMLButtonElement).click();
+    await fixture.whenStable();
+    type(field, '');
+    type(field, 'Отчёт в пт');
+    await fixture.whenStable();
+    expect(Array.from(host.querySelectorAll('.tl__chip')).map(text)).toEqual(['срок: завтра ✕']);
+  });
+
   it('a direction list adds its direction to a parsed todo; a plain line has no chips', async () => {
     fixture.componentRef.setInput('directionId', 'seo');
     await fixture.whenStable();

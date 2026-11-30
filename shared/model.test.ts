@@ -1081,6 +1081,20 @@ test('parseTodoInput tidies what is left', () => {
   assert.equal(parseTodoInput('Ревью  завтра  кода', INPUT_TODAY).text, 'Ревью кода');
 });
 
+test('parseTodoInput takes «до», «к» and «на» along with a day or a date', () => {
+  const cases: [string, string, string, string][] = [
+    ['Сдать отчёт до завтра', 'Сдать отчёт', '2026-12-01', 'до завтра'],
+    ['Сделать к 5.12', 'Сделать', '2026-12-05', 'к 5.12'],
+    ['Перенести на завтра', 'Перенести', '2026-12-01', 'на завтра'],
+    ['До послезавтра ответить Ане', 'Ответить Ане', '2026-12-02', 'До послезавтра'],
+  ];
+  for (const [input, text, due, piece] of cases) {
+    const parsed = parseTodoInput(input, INPUT_TODAY);
+    assert.deepEqual([parsed.text, parsed.fields.due, input.slice(parsed.parts[0].start, parsed.parts[0].end)], [text, due, piece], input);
+  }
+  assert.deepEqual(parseTodoInput('Обед на завтрак', INPUT_TODAY).parts, []);
+});
+
 test('parseTodoInput keeps the whole line when nothing but the pieces is left', () => {
   assert.deepEqual(parseTodoInput('завтра в 15', INPUT_TODAY), { text: 'завтра в 15', parts: [], fields: {} });
 });

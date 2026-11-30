@@ -473,7 +473,9 @@ const WORD_END = '(?![\\p{L}\\d])';
 // «в 5» of «в 5.12» is no time
 const NUMBER_END = '(?![\\p{L}\\d]|[.:]\\d)';
 const URL_INPUT = /https?:\/\/\S+?(?=[.,;:!?)»]*(?:\s|$))/gu;
-const RELATIVE_INPUT = new RegExp(`${WORD_START}(сегодня|завтра|послезавтра)${WORD_END}`, 'giu');
+// «до завтра», «к 5.12»: the preposition goes with the date
+const DUE_PREPOSITION = '(?:(?:до|к|на)\\s+)?';
+const RELATIVE_INPUT = new RegExp(`${WORD_START}${DUE_PREPOSITION}(сегодня|завтра|послезавтра)${WORD_END}`, 'giu');
 const RELATIVE_DAYS: Record<string, number> = { сегодня: 0, завтра: 1, послезавтра: 2 };
 // Monday first, as REPEAT_DAYS
 const WEEKDAY_WORDS = [
@@ -486,7 +488,7 @@ const WEEKDAY_WORDS = [
   ['вс', 'воскресенье'],
 ] as const;
 const WEEKDAY_INPUT = new RegExp(`${WORD_START}во?\\s+(${WEEKDAY_WORDS.flat().join('|')})${WORD_END}`, 'giu');
-const DATE_INPUT = new RegExp(`${WORD_START}(\\d{1,2})\\.(\\d{2})(?:\\.(\\d{4}))?${NUMBER_END}`, 'gu');
+const DATE_INPUT = new RegExp(`${WORD_START}${DUE_PREPOSITION}(\\d{1,2})\\.(\\d{2})(?:\\.(\\d{4}))?${NUMBER_END}`, 'giu');
 const TIME_AFTER_V_INPUT = new RegExp(`${WORD_START}в\\s+(\\d{1,2})(?::(\\d{2}))?${NUMBER_END}`, 'giu');
 const TIME_INPUT = new RegExp(`${WORD_START}(\\d{1,2}):(\\d{2})${NUMBER_END}`, 'gu');
 // one or two capitalised words closing the line
