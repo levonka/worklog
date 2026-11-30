@@ -11,7 +11,7 @@ import { createFavicons, serveFavicon } from './favicons.ts';
 import type { Favicons } from './favicons.ts';
 import { History } from './history.ts';
 import type { Profile } from '../shared/model.ts';
-import { localDate } from '../shared/model.ts';
+import { localDate, nextFocusChange } from '../shared/model.ts';
 import type { JiraFetch } from './jira.ts';
 import { createJiraPoller } from './jira-poller.ts';
 import type { LsRemote } from './merge-requests.ts';
@@ -33,6 +33,8 @@ const FAVICON_SNAPSHOT_MS = 10 * 60_000;
 const REPEAT_CHECK_MS = 5 * 60_000;
 // how often the server checks whether today's snapshot of data is due
 const SNAPSHOT_CHECK_MS = 60 * 60_000;
+// past the end of a phase, so the advance finds it over
+const FOCUS_TIMER_SLACK_MS = 50;
 
 export interface AppOptions {
   dataDir: string;
@@ -99,7 +101,30 @@ export async function createApp(opts: AppOptions): Promise<App> {
   // a change of what the check found reaches the windows like a change of data
   const checker = opts.update === undefined ? undefined : createUpdateChecker({ facts: opts.update.facts, intervalMs: opts.update.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) });
   const update = opts.update === undefined || checker === undefined ? undefined : { ...opts.update, checker, notify: live.notify };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update });
+  // the end of a pomodoro or a break is written when it comes, so the count is right without an open window
+  let focusTimer: NodeJS.Timeout | undefined;
+  let focusClosed = false;
+  const scheduleFocus = (): void => {
+    store
+      .readFocus()
+      .then(focus => {
+        clearTimeout(focusTimer);
+        const next = focus === null || focusClosed ? null : nextFocusChange(focus);
+        if (next === null) return;
+        focusTimer = setTimeout(
+          () => {
+            store
+              .advanceFocus()
+              .catch(error => console.error('Помидоры:', error))
+              .finally(scheduleFocus);
+          },
+          Math.max(0, Date.parse(next) - Date.now()) + FOCUS_TIMER_SLACK_MS,
+        );
+        focusTimer.unref();
+      })
+      .catch(error => console.error('Помидоры:', error));
+  };
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
@@ -135,6 +160,10 @@ export async function createApp(opts: AppOptions): Promise<App> {
     store.applyRepeats().catch(error => console.error('Повторяющиеся дела:', error));
   };
   applyRepeats();
+  store
+    .advanceFocus()
+    .catch(error => console.error('Помидоры:', error))
+    .finally(scheduleFocus);
   const repeatTimer = setInterval(applyRepeats, opts.repeatCheckMs ?? REPEAT_CHECK_MS);
   repeatTimer.unref();
   const snapshot = (): void => {
@@ -156,6 +185,8 @@ export async function createApp(opts: AppOptions): Promise<App> {
     url: `http://${HOST}:${address.port}`,
     close: async () => {
       clearInterval(repeatTimer);
+      focusClosed = true;
+      clearTimeout(focusTimer);
       clearInterval(snapshotTimer);
       jira?.close();
       checker?.close();

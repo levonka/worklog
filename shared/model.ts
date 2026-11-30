@@ -215,6 +215,131 @@ export function dueRepeats(rules: readonly RepeatRule[], todos: readonly Todo[],
     .map(rule => ({ rule, open: todos.find(t => t.repeatId === rule.id && !t.done) }));
 }
 
+// focus: the current todo and its pomodoros
+export const FOCUS_MS = 25 * 60_000;
+export const SHORT_BREAK_MS = 5 * 60_000;
+export const LONG_BREAK_MS = 15 * 60_000;
+export const FOCUS_ROUNDS = 4;
+export const FOCUS_PHASES = ['focus', 'break', 'idle'] as const;
+export type FocusPhase = (typeof FOCUS_PHASES)[number];
+export const FOCUS_ACTIONS = ['start', 'pause', 'resume', 'stop', 'skip-break', 'clear'] as const;
+export type FocusAction = (typeof FOCUS_ACTIONS)[number];
+
+export interface Focus {
+  todoId: string;
+  phase: FocusPhase;
+  /** ISO end of a running pomodoro or break; none on a pause and when idle */
+  endsAt?: string;
+  /** what is left of a paused pomodoro */
+  pausedMs?: number;
+  /** 1…FOCUS_ROUNDS: the running pomodoro, the one the break follows, or when idle the next one */
+  round: number;
+  longBreak?: boolean;
+}
+
+export interface FocusData {
+  current: Focus | null;
+  /** finished pomodoros per todo id */
+  counts: Record<string, number>;
+  /** YYYY-MM-DD `today` counts for */
+  day: string;
+  today: number;
+}
+
+export const EMPTY_FOCUS: FocusData = frozen({ current: null, counts: frozen({}), day: '', today: 0 });
+
+export interface FocusChange {
+  kind: 'focus-end' | 'break-end';
+  at: string;
+  todoId: string;
+  longBreak: boolean;
+}
+
+/** the current todo while it is there and open; a done or deleted one is current no more */
+export function focusTodo(data: FocusData, todos: readonly Todo[]): Todo | undefined {
+  const id = data.current?.todoId;
+  return id === undefined ? undefined : todos.find(todo => todo.id === id && !todo.done);
+}
+
+function afterMs(iso: string, ms: number): string {
+  return new Date(Date.parse(iso) + ms).toISOString();
+}
+
+/** every phase that ended by `now`, each counted once: running it again on its result changes nothing */
+export function advanceFocus(data: FocusData, todos: readonly Todo[], now: Date): { data: FocusData; changes: FocusChange[] } {
+  const changes: FocusChange[] = [];
+  const counts = Object.fromEntries(Object.entries(data.counts).filter(([id]) => todos.some(todo => todo.id === id)));
+  let { day, today } = data;
+  let current = focusTodo(data, todos) === undefined ? null : data.current;
+  while (current?.endsAt !== undefined && Date.parse(current.endsAt) <= now.getTime()) {
+    const at = current.endsAt;
+    if (current.phase === 'focus') {
+      counts[current.todoId] = (counts[current.todoId] ?? 0) + 1;
+      const atDay = localDate(new Date(at));
+      if (day !== atDay) [day, today] = [atDay, 0];
+      today += 1;
+      const longBreak = current.round >= FOCUS_ROUNDS;
+      current = { todoId: current.todoId, phase: 'break', round: current.round, endsAt: afterMs(at, longBreak ? LONG_BREAK_MS : SHORT_BREAK_MS), ...(longBreak ? { longBreak } : {}) };
+      changes.push({ kind: 'focus-end', at, todoId: current.todoId, longBreak });
+    } else {
+      const longBreak = current.longBreak === true;
+      current = { todoId: current.todoId, phase: 'idle', round: longBreak ? 1 : current.round + 1 };
+      changes.push({ kind: 'break-end', at, todoId: current.todoId, longBreak });
+    }
+  }
+  const nowDay = localDate(now);
+  if (day !== nowDay) {
+    [day, today] = [nowDay, 0];
+    if (current?.phase === 'idle') current = { ...current, round: 1 };
+  }
+  return { data: { current, counts, day, today }, changes };
+}
+
+/** `data` already advanced to `now`; an action that does not fit the phase gives `data` back as it is */
+export function applyFocusAction(data: FocusData, action: FocusAction, todoId: string | undefined, now: Date): FocusData {
+  const current = data.current;
+  const nowIso = now.toISOString();
+  switch (action) {
+    case 'start': {
+      if (todoId === undefined) return data;
+      if (current?.phase === 'break') return { ...data, current: { ...current, todoId } };
+      return { ...data, current: { todoId, phase: 'focus', round: current?.round ?? 1, endsAt: afterMs(nowIso, FOCUS_MS) } };
+    }
+    case 'pause':
+      if (current?.phase !== 'focus' || current.endsAt === undefined) return data;
+      return { ...data, current: { todoId: current.todoId, phase: 'focus', round: current.round, pausedMs: Date.parse(current.endsAt) - now.getTime() } };
+    case 'resume':
+      if (current?.phase !== 'focus' || current.pausedMs === undefined) return data;
+      return { ...data, current: { todoId: current.todoId, phase: 'focus', round: current.round, endsAt: afterMs(nowIso, current.pausedMs) } };
+    case 'stop':
+      if (current?.phase !== 'focus') return data;
+      return { ...data, current: { todoId: current.todoId, phase: 'idle', round: current.round } };
+    case 'skip-break':
+      if (current?.phase !== 'break') return data;
+      return { ...data, current: { todoId: current.todoId, phase: 'idle', round: current.longBreak === true ? 1 : current.round + 1 } };
+    case 'clear':
+      return current === null ? data : { ...data, current: null };
+  }
+}
+
+/** when the running phase ends; null on a pause, when idle and with nothing current */
+export function nextFocusChange(data: FocusData): string | null {
+  return data.current?.endsAt ?? null;
+}
+
+/** `18:30` for what is left, seconds rounded up */
+export function focusClock(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${pad2(seconds % 60)}`;
+}
+
+/** what is left of the running or paused phase */
+export function focusLeftMs(focus: Focus, now: Date): number {
+  if (focus.pausedMs !== undefined) return focus.pausedMs;
+  return focus.endsAt === undefined ? 0 : Math.max(0, Date.parse(focus.endsAt) - now.getTime());
+}
+// end of focus
+
 export interface QuickLink {
   title: string;
   url: string;
@@ -390,6 +515,8 @@ export interface WorklogState {
   runs: AgentRun[];
   /** none in data written before onboarding: read it as {} */
   onboarding?: Onboarding;
+  /** none until the first pomodoro: read it as EMPTY_FOCUS */
+  focus?: FocusData;
 }
 
 // frozen: it is the shared placeholder, a consumer pushing into it would change every later default

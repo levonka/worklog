@@ -32,8 +32,15 @@ import type {
   WorklogState,
   Onboarding,
   OnboardingPatch,
+  Focus,
+  FocusAction,
+  FocusData,
 } from '../shared/model.ts';
 import {
+  EMPTY_FOCUS,
+  FOCUS_PHASES,
+  advanceFocus,
+  applyFocusAction,
   AGENT_TEMPLATES,
   AGENTS,
   AGENT_TEMPLATE_LABELS,
@@ -94,6 +101,15 @@ const LINKS_FILE = 'links.json';
 const DAILIES_DIR = 'dailies';
 export const DRAFT_FILE = 'daily-draft.json';
 const ONBOARDING_FILE = 'onboarding.json';
+const FOCUS_FILE = 'focus.json';
+const FOCUS_REFUSALS: Record<FocusAction, string> = {
+  start: 'Не указано дело',
+  pause: 'Сейчас нельзя: помидор не идёт',
+  resume: 'Сейчас нельзя: помидор не на паузе',
+  stop: 'Сейчас нельзя: помидор не идёт',
+  'skip-break': 'Сейчас нельзя: перерыва нет',
+  clear: '',
+};
 const JSON_EXT = '.json';
 const NOTES_DIR = 'notes';
 const NOTE_EXT = '.md';
@@ -622,6 +638,35 @@ export class Store {
       s.repeats.push(made);
       todo.repeatId = made.id;
       return todo;
+    });
+  }
+
+  /** the pomodoro state of data/focus.json; null when there has been none */
+  async readFocus(): Promise<FocusData | null> {
+    return readFocusFile(this.dataDir);
+  }
+
+  /** Writes the phases that ended by `now`, and only when there are such */
+  async advanceFocus(now: Date = new Date()): Promise<FocusData> {
+    const [focus, todos] = await Promise.all([readFocusFile(this.dataDir), readTodos(this.dataDir)]);
+    if (focus === null) return EMPTY_FOCUS;
+    if (JSON.stringify(advanceFocus(focus, todos, now).data) === JSON.stringify(focus)) return focus;
+    return this.mutate(s => {
+      const next = advanceFocus(s.focus ?? EMPTY_FOCUS, s.todos, now).data;
+      s.focus = next;
+      return next;
+    });
+  }
+
+  async changeFocus(action: FocusAction, todoId: string | undefined, now: Date = new Date()): Promise<FocusData> {
+    if (action === 'start' && todoId === undefined) throw new ValidationError(FOCUS_REFUSALS.start);
+    return this.mutate(s => {
+      if (action === 'start' && todoId !== undefined && findTodo(s, todoId).done) throw new ValidationError('Дело уже выполнено');
+      const advanced = advanceFocus(s.focus ?? EMPTY_FOCUS, s.todos, now).data;
+      const next = applyFocusAction(advanced, action, todoId, now);
+      if (next === advanced && action !== 'clear') throw new ValidationError(FOCUS_REFUSALS[action]);
+      s.focus = next;
+      return next;
     });
   }
 
@@ -1245,7 +1290,7 @@ function assignOptional(target: Partial<Record<TodoOptionalField, string>>, fiel
 }
 
 async function readState(dataDir: string): Promise<WorklogState> {
-  const [directions, todos, repeats, linkGroups, dailies, draft, notes, runs, onboarding] = await Promise.all([
+  const [directions, todos, repeats, linkGroups, dailies, draft, notes, runs, onboarding, focus] = await Promise.all([
     readRecords(path.join(dataDir, DIRECTIONS_DIR), JSON_EXT, jsonRecord(isDirection)),
     readTodos(dataDir),
     readRepeats(dataDir),
@@ -1255,10 +1300,26 @@ async function readState(dataDir: string): Promise<WorklogState> {
     readRecords(path.join(dataDir, NOTES_DIR), NOTE_EXT, parseNote),
     readRecords(path.join(dataDir, RUNS_DIR), JSON_EXT, jsonRecord(isAgentRun)),
     readJsonFile<Onboarding>(path.join(dataDir, ONBOARDING_FILE), {}, isOnboarding),
+    readFocusFile(dataDir),
   ]);
   dailies.sort((a, b) => compareText(a.heldAt, b.heldAt));
   // no onboarding yet reads as the state did before it existed
-  return { directions, todos, repeats, linkGroups, dailies, draft, notes, runs, ...(Object.keys(onboarding).length > 0 ? { onboarding } : {}) };
+  return {
+    directions,
+    todos,
+    repeats,
+    linkGroups,
+    dailies,
+    draft,
+    notes,
+    runs,
+    ...(Object.keys(onboarding).length > 0 ? { onboarding } : {}),
+    ...(focus === null ? {} : { focus }),
+  };
+}
+
+function readFocusFile(dataDir: string): Promise<FocusData | null> {
+  return readJsonFile<FocusData | null>(path.join(dataDir, FOCUS_FILE), null, isFocusData);
 }
 
 function readTodos(dataDir: string): Promise<Todo[]> {
@@ -1321,6 +1382,7 @@ function fileTexts(dataDir: string, state: WorklogState): Map<string, string> {
   for (const run of state.runs) record(RUNS_DIR, run);
   for (const note of state.notes) texts.set(path.join(dataDir, NOTES_DIR, `${note.id}${NOTE_EXT}`), serializeNote(note));
   if (state.onboarding !== undefined && Object.keys(state.onboarding).length > 0) texts.set(path.join(dataDir, ONBOARDING_FILE), JSON.stringify(state.onboarding));
+  if (state.focus !== undefined) texts.set(path.join(dataDir, FOCUS_FILE), JSON.stringify(state.focus));
   return texts;
 }
 
@@ -1367,6 +1429,29 @@ function isWorkEvent(v: unknown): v is WorkEvent {
     isEventSource(v.source) &&
     isEventKind(v.kind) &&
     isOptionalString(v.todoId)
+  );
+}
+
+function isFocus(v: unknown): v is Focus {
+  return (
+    isRecord(v) &&
+    isString(v.todoId) &&
+    oneOf(FOCUS_PHASES)(v.phase) &&
+    isOptionalString(v.endsAt) &&
+    (v.pausedMs === undefined || typeof v.pausedMs === 'number') &&
+    typeof v.round === 'number' &&
+    (v.longBreak === undefined || typeof v.longBreak === 'boolean')
+  );
+}
+
+function isFocusData(v: unknown): v is FocusData {
+  return (
+    isRecord(v) &&
+    (v.current === null || isFocus(v.current)) &&
+    isRecord(v.counts) &&
+    Object.values(v.counts).every(count => typeof count === 'number') &&
+    isString(v.day) &&
+    typeof v.today === 'number'
   );
 }
 

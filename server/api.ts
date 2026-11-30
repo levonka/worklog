@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import type { Agent, JiraHealth } from '../shared/model.ts';
-import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
+import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
@@ -39,9 +39,11 @@ export interface ApiOptions {
   mergeRequests?: () => Promise<void>;
   /** the update by the button; none, it is off */
   update?: UpdateOptions;
+  /** after a change of the pomodoro: the server sets its timer anew */
+  onFocus?: () => void;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: await store.read() })),
@@ -225,6 +227,13 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       return { status: ACCEPTED, body: { started: true } };
     }),
     ...createUpdateRoutes(update, async () => summaryRunState((await store.read()).draft?.run ?? null, new Date()) === 'running'),
+    // outside history: a pomodoro is no change of the user's data, and undo must not stop or restart one
+    route('POST', /^\/api\/focus$/, async ctx => {
+      const body = await readObject(ctx);
+      const focus = await store.changeFocus(requiredOneOf(body, 'action', FOCUS_ACTIONS, 'нет такого действия'), optionalString(body, 'todoId'));
+      onFocus?.();
+      return { status: OK, body: focus };
+    }),
     // outside history as well: undo must not bring the tour back
     route('PATCH', /^\/api\/onboarding$/, async ctx => {
       const body = await readObject(ctx);

@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { localDate } from '../shared/model.ts';
-import type { AgentRun, Direction, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
+import type { AgentRun, Direction, FocusData, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import type { CodeConfig } from './code-files.ts';
 import { createApp } from './app.ts';
@@ -271,6 +271,22 @@ test('a todo gets a repeat rule through PUT and loses it through DELETE', async 
   const plain = await json<Todo>(await call(base, 'DELETE', `/api/todos/${todo.id}/repeat`));
   assert.equal('repeatId' in plain, false);
   assert.equal((await call(base, 'PUT', '/api/todos/nope/repeat', { days: ['mon'] })).status, 404);
+});
+
+test('the focus changes through POST /api/focus and stays out of undo', async t => {
+  const base = await startApp(t);
+  const todo = await json<Todo>(await call(base, 'POST', '/api/todos', { text: 'Завести задачу на бэк' }));
+  const focus = await json<FocusData>(await call(base, 'POST', '/api/focus', { action: 'start', todoId: todo.id }));
+  assert.equal(focus.current?.phase, 'focus');
+  assert.equal((await call(base, 'POST', '/api/focus', { action: 'zz' })).status, 400);
+  assert.equal((await call(base, 'POST', '/api/focus', { action: 'resume' })).status, 400);
+
+  // a done todo is current no more without a write to focus.json, so undoing it meets no conflict
+  await call(base, 'PATCH', `/api/todos/${todo.id}`, { done: true });
+  assert.equal((await call(base, 'POST', '/api/undo')).status, 200);
+  const state = await json<WorklogState>(await call(base, 'GET', '/api/state'));
+  assert.equal(state.todos[0].done, false);
+  assert.equal(state.focus?.current?.todoId, todo.id);
 });
 
 test('a path with a broken percent-encoding gives 400', async t => {

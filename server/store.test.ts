@@ -479,6 +479,29 @@ test('setTodoRepeat makes a rule of a todo, changes its days and removes it', as
   await assert.rejects(store.setTodoRepeat('nope', ['mon'], now), /не найдено/);
 });
 
+test('focus lives in focus.json: started, advanced once, refused when it does not fit', async t => {
+  const dataDir = await tempDataDir(t);
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  assert.equal('focus' in (await store.read()), false);
+  const todo = await store.addTodo({ text: 'Завести задачу на бэк' });
+  const started = await store.changeFocus('start', todo.id, new Date(2026, 10, 30, 10, 0));
+  assert.equal(started.current?.phase, 'focus');
+  assert.deepEqual((await store.read()).focus, started);
+
+  const onBreak = new Date(2026, 10, 30, 10, 26);
+  assert.deepEqual((await store.advanceFocus(onBreak)).counts, { [todo.id]: 1 });
+  const file = path.join(dataDir, 'focus.json');
+  const written = (await stat(file)).mtimeMs;
+  await sleep(20);
+  await store.advanceFocus(new Date(2026, 10, 30, 10, 27));
+  assert.equal((await stat(file)).mtimeMs, written);
+
+  await assert.rejects(store.changeFocus('pause', undefined, onBreak), /Сейчас нельзя/);
+  await assert.rejects(store.changeFocus('start', 'nope', onBreak), /не найдено/);
+  await store.setTodoDone(todo.id, true);
+  await assert.rejects(store.changeFocus('start', todo.id, onBreak), /выполнено/);
+});
+
 test('removing a repeat rule keeps its todos as ordinary ones; deleting a direction unbinds its rules', async t => {
   const dataDir = await tempDataDir(t);
   const store = new Store(dataDir, { profile: TEST_PROFILE });

@@ -28,6 +28,10 @@ import {
   withScheme,
   isExample,
   PROFILE_VERSION,
+  EMPTY_FOCUS,
+  focusClock,
+  focusLeftMs,
+  focusTodo,
 } from '../shared/model.ts';
 import { missingFiles } from '../server/code-files.ts';
 import { commitData, initDataRepo } from '../server/data-git.ts';
@@ -274,13 +278,34 @@ function todoEditPatch(values: { time?: string; 'no-time'?: boolean; link?: stri
   return onlyNote ? { note } : { ...linkTimePatch(values, 'todo edit'), note };
 }
 
+/** «Сейчас: дело · помидор 18:30» while a todo is current */
+function focusLine(state: WorklogState, now: Date): string | null {
+  const focus = state.focus ?? EMPTY_FOCUS;
+  const todo = focusTodo(focus, state.todos);
+  const current = focus.current;
+  if (todo === undefined || current === null) return null;
+  const left = focusClock(focusLeftMs(current, now));
+  const phase =
+    current.phase === 'idle'
+      ? `ждёт помидора ${current.round}`
+      : current.phase === 'break'
+        ? `перерыв ${left}`
+        : current.pausedMs === undefined
+          ? `помидор ${left}`
+          : `на паузе ${left}`;
+  return `Сейчас: ${todo.text} · ${phase}`;
+}
+
 async function stateCommand(args: string[], store: Store): Promise<string> {
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' } }, strict: true });
   await store.applyRepeats();
+  await store.advanceFocus();
   const state = await store.read();
   if (values.json) return json(state);
 
   const lines: string[] = [];
+  const now = focusLine(state, new Date());
+  if (now !== null) lines.push(now);
   for (const status of BOARD_STATUSES) {
     const column = byOrder(state.directions, status);
     if (column.length === 0) continue;

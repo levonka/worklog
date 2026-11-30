@@ -571,6 +571,15 @@ test('repeat add makes today\'s todo at once; list, state and rm', async t => {
   assert.equal(todo.repeatId, undefined);
 });
 
+test('state opens with the current todo and its pomodoro', async t => {
+  const dataDir = await tempDir(t);
+  const id = (await runCli(['todo', 'add', 'Завести задачу на бэк'], { dataDir })).stdout.trim();
+  assert.doesNotMatch((await runCli(['state'], { dataDir })).stdout, /Сейчас/);
+  await new Store(dataDir, { profile: TEST_PROFILE }).changeFocus('start', id);
+  const [first] = (await runCli(['state'], { dataDir })).stdout.split('\n');
+  assert.match(first, /^Сейчас: Завести задачу на бэк · помидор 2[45]:\d\d$/);
+});
+
 test('todo edit --note writes a note, --no-note removes it, and the list marks the todo', async t => {
   const dataDir = await tempDir(t);
   const id = (await runCli(['todo', 'add', 'Завести задачу на бэк'], { dataDir })).stdout.trim();

@@ -1106,3 +1106,108 @@ test('nextWorkday skips the weekend', () => {
   assert.equal(nextWorkday('2026-12-06'), '2026-12-07');
   assert.equal(nextWorkday('2026-12-31'), '2027-01-01');
 });
+
+import type { FocusData } from './model.ts';
+import { advanceFocus, applyFocusAction, EMPTY_FOCUS, focusLeftMs, focusTodo, nextFocusChange } from './model.ts';
+
+const FOCUS_TODOS: Todo[] = [
+  { id: 't1', text: 'Завести задачу на бэк', done: false, createdAt: '2026-11-01T00:00:00.000Z' },
+  { id: 't2', text: 'Ответить в треде', done: false, createdAt: '2026-11-01T00:00:00.000Z' },
+];
+
+function hm(hours: number, minutes: number, day = 30): Date {
+  return new Date(2026, 10, day, hours, minutes);
+}
+
+function started(todoId = 't1', now = hm(10, 0)): FocusData {
+  return applyFocusAction(advanceFocus(EMPTY_FOCUS, FOCUS_TODOS, now).data, 'start', todoId, now);
+}
+
+test('a pomodoro runs 25 minutes, its break 5, and each is counted once', () => {
+  const data = started();
+  assert.deepEqual(data.current, { todoId: 't1', phase: 'focus', round: 1, endsAt: hm(10, 25).toISOString() });
+  assert.equal(nextFocusChange(data), hm(10, 25).toISOString());
+
+  const onBreak = advanceFocus(data, FOCUS_TODOS, hm(10, 26));
+  assert.deepEqual(onBreak.data.current, { todoId: 't1', phase: 'break', round: 1, endsAt: hm(10, 30).toISOString() });
+  assert.deepEqual(onBreak.data.counts, { t1: 1 });
+  assert.equal(onBreak.data.today, 1);
+  assert.deepEqual(onBreak.changes, [{ kind: 'focus-end', at: hm(10, 25).toISOString(), todoId: 't1', longBreak: false }]);
+
+  const idle = advanceFocus(onBreak.data, FOCUS_TODOS, hm(10, 31));
+  assert.deepEqual(idle.data.current, { todoId: 't1', phase: 'idle', round: 2 });
+  assert.deepEqual(idle.changes.map(c => [c.kind, c.at]), [['break-end', hm(10, 30).toISOString()]]);
+  assert.equal(nextFocusChange(idle.data), null);
+
+  const again = advanceFocus(idle.data, FOCUS_TODOS, hm(10, 32));
+  assert.deepEqual(again, { data: idle.data, changes: [] });
+
+  const both = advanceFocus(data, FOCUS_TODOS, hm(10, 40));
+  assert.deepEqual(both.changes.map(c => c.kind), ['focus-end', 'break-end']);
+  assert.deepEqual(both.data.counts, { t1: 1 });
+});
+
+test('the fourth pomodoro is followed by a long break and a new cycle', () => {
+  let data: FocusData = { ...started(), current: { todoId: 't1', phase: 'focus', round: 4, endsAt: hm(10, 25).toISOString() } };
+  data = advanceFocus(data, FOCUS_TODOS, hm(10, 26)).data;
+  assert.deepEqual(data.current, { todoId: 't1', phase: 'break', round: 4, endsAt: hm(10, 40).toISOString(), longBreak: true });
+  data = advanceFocus(data, FOCUS_TODOS, hm(10, 41)).data;
+  assert.deepEqual(data.current, { todoId: 't1', phase: 'idle', round: 1 });
+});
+
+test('a paused pomodoro keeps what is left until it is resumed', () => {
+  const paused = applyFocusAction(started(), 'pause', undefined, hm(10, 10));
+  assert.deepEqual(paused.current, { todoId: 't1', phase: 'focus', round: 1, pausedMs: 15 * 60_000 });
+  assert.equal(focusLeftMs(paused.current ?? { todoId: '', phase: 'idle', round: 1 }, hm(12, 0)), 15 * 60_000);
+  assert.deepEqual(advanceFocus(paused, FOCUS_TODOS, hm(11, 10)).changes, []);
+  const resumed = applyFocusAction(paused, 'resume', undefined, hm(11, 10));
+  assert.equal(resumed.current?.endsAt, hm(11, 25).toISOString());
+  // a pause fits only a running pomodoro
+  assert.equal(applyFocusAction(paused, 'pause', undefined, hm(11, 10)), paused);
+});
+
+test('stop drops the pomodoro, skip-break moves on, clear ends the focus', () => {
+  const stopped = applyFocusAction(started(), 'stop', undefined, hm(10, 10));
+  assert.deepEqual(stopped.current, { todoId: 't1', phase: 'idle', round: 1 });
+  assert.deepEqual(stopped.counts, {});
+
+  const onBreak = advanceFocus(started(), FOCUS_TODOS, hm(10, 26)).data;
+  assert.deepEqual(applyFocusAction(onBreak, 'skip-break', undefined, hm(10, 27)).current, { todoId: 't1', phase: 'idle', round: 2 });
+  const longBreak: FocusData = { ...onBreak, current: { todoId: 't1', phase: 'break', round: 4, endsAt: hm(10, 40).toISOString(), longBreak: true } };
+  assert.equal(applyFocusAction(longBreak, 'skip-break', undefined, hm(10, 27)).current?.round, 1);
+
+  assert.equal(applyFocusAction(onBreak, 'clear', undefined, hm(10, 27)).current, null);
+  assert.equal(applyFocusAction(stopped, 'skip-break', undefined, hm(10, 27)), stopped);
+});
+
+test('starting another todo restarts a pomodoro but keeps a break running', () => {
+  const switched = applyFocusAction(started(), 'start', 't2', hm(10, 10));
+  assert.deepEqual(switched.current, { todoId: 't2', phase: 'focus', round: 1, endsAt: hm(10, 35).toISOString() });
+
+  const onBreak = advanceFocus(started(), FOCUS_TODOS, hm(10, 26)).data;
+  assert.deepEqual(applyFocusAction(onBreak, 'start', 't2', hm(10, 27)).current, { ...onBreak.current, todoId: 't2' });
+
+  const idle: FocusData = { ...onBreak, current: { todoId: 't1', phase: 'idle', round: 3 } };
+  assert.deepEqual(applyFocusAction(idle, 'start', 't1', hm(11, 0)).current, { todoId: 't1', phase: 'focus', round: 3, endsAt: hm(11, 25).toISOString() });
+});
+
+test('a done or deleted todo is current no more and its pomodoro is not counted', () => {
+  const data = started();
+  const done = FOCUS_TODOS.map(todo => (todo.id === 't1' ? { ...todo, done: true } : todo));
+  assert.equal(focusTodo(data, done), undefined);
+  assert.equal(focusTodo(data, FOCUS_TODOS)?.id, 't1');
+  const after = advanceFocus(data, done, hm(10, 30));
+  assert.equal(after.data.current, null);
+  assert.deepEqual(after.data.counts, {});
+  assert.deepEqual(after.changes, []);
+
+  const counted: FocusData = { ...data, counts: { t1: 2, gone: 5 } };
+  assert.deepEqual(advanceFocus(counted, FOCUS_TODOS, hm(10, 1)).data.counts, { t1: 2 });
+});
+
+test('a new day starts the day count anew and an idle cycle from the first pomodoro', () => {
+  const idle: FocusData = { current: { todoId: 't1', phase: 'idle', round: 3 }, counts: { t1: 6 }, day: '2026-11-30', today: 6 };
+  assert.equal(advanceFocus(idle, FOCUS_TODOS, hm(18, 0)).data.today, 6);
+  const tomorrow = advanceFocus(idle, FOCUS_TODOS, new Date(2026, 11, 1, 9, 0)).data;
+  assert.deepEqual([tomorrow.day, tomorrow.today, tomorrow.current?.round, tomorrow.counts.t1], ['2026-12-01', 0, 1, 6]);
+});
