@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -223,6 +223,10 @@ export class ApiClient {
 
   deleteTodoRepeat(id: string): Observable<Todo> {
     return this.http.delete<Todo>(`${todoUrl(id)}/repeat`);
+  }
+
+  postFocus(action: FocusAction, todoId?: string): Observable<FocusData> {
+    return this.http.post<FocusData>('/api/focus', todoId === undefined ? { action } : { action, todoId });
   }
 
   moveTodo(id: string, index: number): Observable<void> {

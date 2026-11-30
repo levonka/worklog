@@ -1,0 +1,111 @@
+@if (view(); as v) {
+  <div
+    class="fp__pill"
+    [class.fp__pill_paused]="v.paused"
+    [class.fp__pill_break]="v.phase === 'break'"
+    [class.fp__pill_idle]="v.phase === 'idle'"
+  >
+    <button type="button" class="fp__main" aria-haspopup="dialog" [attr.aria-expanded]="open()" [title]="v.todo.text" (click)="toggle()">
+      @switch (v.phase) {
+        @case ('break') {
+          <span class="fp__time">☕ {{ clock() }}</span>
+          <span class="fp__title">Перерыв</span>
+        }
+        @case ('idle') {
+          <span class="fp__time">Помидор {{ v.round }}</span>
+          <span class="fp__title">{{ v.todo.text }}</span>
+        }
+        @default {
+          <span class="fp__time">{{ v.paused ? '❚❚ ' : '' }}{{ clock() }}</span>
+          <span class="fp__title">{{ v.todo.text }}</span>
+        }
+      }
+    </button>
+    @switch (v.phase) {
+      @case ('break') {
+        <button type="button" class="fp__btn" title="Пропустить перерыв" aria-label="Пропустить перерыв" (click)="act('skip-break')">■</button>
+      }
+      @case ('idle') {
+        <button type="button" class="fp__btn fp__btn_go" title="Начать помидор" aria-label="Начать помидор" (click)="start(v.todo.id)">▶</button>
+      }
+      @default {
+        @if (v.paused) {
+          <button type="button" class="fp__btn" title="Продолжить" aria-label="Продолжить" (click)="act('resume')">▶</button>
+        } @else {
+          <button type="button" class="fp__btn" title="Пауза" aria-label="Пауза" (click)="act('pause')">❚❚</button>
+        }
+      }
+    }
+  </div>
+
+  @if (open()) {
+    <div class="fp__backdrop" (click)="open.set(false)"></div>
+    <div class="fp__pop" [class.fp__pop_break]="v.phase === 'break'" role="dialog" aria-label="Текущее дело">
+      <div class="fp__top">
+        <svg class="fp__ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="fp__ring-track" cx="32" cy="32" [attr.r]="ringRadius" />
+          <circle
+            class="fp__ring-bar"
+            cx="32"
+            cy="32"
+            [attr.r]="ringRadius"
+            [attr.stroke-dasharray]="ringLength"
+            [attr.stroke-dashoffset]="ringOffset()"
+            transform="rotate(-90 32 32)"
+          />
+          <text class="fp__ring-text" x="32" y="36.5" text-anchor="middle">{{ clock() }}</text>
+        </svg>
+        <div class="fp__head">
+          <div class="fp__label">{{ label() }}</div>
+          <div class="fp__todo wl-selectable">{{ v.todo.text }}</div>
+          @if (direction() || v.todo.requestedBy) {
+            <div class="fp__meta">
+              @if (direction(); as d) {
+                <span class="fp__dot" [style.background]="dot()"></span>{{ d.title }}
+              }
+              @if (v.todo.requestedBy; as who) {
+                <span class="fp__who">от {{ who }}</span>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="fp__cycle">
+        @for (round of rounds; track round) {
+          <span class="fp__dot-round" [class.fp__dot-round_on]="round <= cycleDone()"></span>
+        }
+        <span class="fp__today">{{ todayText() }}</span>
+      </div>
+
+      <div class="fp__actions">
+        @switch (v.phase) {
+          @case ('focus') {
+            @if (v.paused) {
+              <button type="button" class="fp__action" (click)="act('resume', false)">Продолжить</button>
+            } @else {
+              <button type="button" class="fp__action" (click)="act('pause', false)">Пауза</button>
+            }
+            <button type="button" class="fp__action" (click)="act('stop', false)">Стоп</button>
+          }
+          @case ('break') {
+            <button type="button" class="fp__action" (click)="act('skip-break', false)">Пропустить перерыв</button>
+          }
+          @case ('idle') {
+            <button type="button" class="fp__action" (click)="start(v.todo.id)">▶ Начать помидор</button>
+          }
+        }
+        <button type="button" class="fp__action fp__action_primary" (click)="done(v.todo.id)">✓ Готово</button>
+      </div>
+
+      <hr class="fp__sep" />
+      @if (direction(); as d) {
+        <button type="button" class="fp__item" (click)="openDirection(d.id)">Открыть направление <span class="fp__arrow">▸</span></button>
+      }
+      <button type="button" class="fp__item" (click)="act('clear')">Перестать считать текущим</button>
+      @if (signal.permission() === 'denied') {
+        <p class="fp__hint">Уведомления выключены в настройках Chrome — о конце помидора скажет только звук</p>
+      }
+    </div>
+  }
+}

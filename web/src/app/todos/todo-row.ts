@@ -9,6 +9,8 @@ import { DropHint } from '../core/drop-hint';
 import { statusDot } from '../core/status-dot';
 import { WorklogStore } from '../core/worklog-store';
 import { inBackground } from '../core/background';
+import { FocusSignal } from '../focus/focus-signal';
+import { FocusStore } from '../focus/focus-store';
 
 const MENU_PANELS = ['main', 'direction', 'requester', 'due', 'time', 'link', 'repeat'] as const;
 type MenuPanel = (typeof MENU_PANELS)[number];
@@ -72,6 +74,7 @@ export function hostOf(url: string): string {
     '[class.wl-todo-row_target]': 'dropTitle() !== null',
     '[attr.data-todo-id]': 'todo().done ? null : todo().id',
     '[class.wl-todo-row_menu]': 'menu() !== null',
+    '[class.wl-todo-row_current]': 'isCurrent()',
     '(keydown.escape)': 'menu.set(null)',
   },
 })
@@ -80,6 +83,8 @@ export class TodoRow {
   private readonly clock = inject(Clock);
   private readonly agentSheet = inject(AgentSheet);
   private readonly dropHint = inject(DropHint);
+  private readonly focus = inject(FocusStore);
+  private readonly focusSignal = inject(FocusSignal);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -124,6 +129,8 @@ export class TodoRow {
     const tomorrow = localDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
     return { to, label: to === tomorrow ? 'Отложить до завтра' : 'Отложить до понедельника' };
   });
+  protected readonly isCurrent = computed(() => this.focus.view()?.todo.id === this.todo().id);
+  protected readonly pomodoros = computed(() => this.store.state().focus?.counts[this.todo().id] ?? 0);
   protected readonly linkHost = computed(() => {
     const url = this.todo().url;
     return url === undefined ? '' : hostOf(url);
@@ -170,6 +177,12 @@ export class TodoRow {
 
   protected dotOf(direction: Direction): string {
     return statusDot(direction.status);
+  }
+
+  /** the click is the gesture Chrome needs to let the end of the pomodoro sound and notify */
+  protected play(): void {
+    this.focusSignal.prepare();
+    inBackground(this.focus.start(this.todo().id));
   }
 
   protected toggleDone(): void {

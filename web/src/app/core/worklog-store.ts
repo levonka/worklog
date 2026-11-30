@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import type { AgentRequest, AgentRun, BoardStatus, DailyDraft, Direction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, RepeatDay, Status, WorklogState } from '@worklog/model';
+import type { AgentRequest, AgentRun, BoardStatus, DailyDraft, Direction, FocusAction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, RepeatDay, Status, WorklogState } from '@worklog/model';
 import {
   activeDraft,
   activeRuns,
@@ -238,6 +238,10 @@ export class WorklogStore {
 
   updateTodo(id: string, patch: TodoPatch): Promise<void> {
     return this.send(this.api.patchTodo(id, patch));
+  }
+
+  changeFocus(action: FocusAction, todoId?: string): Promise<void> {
+    return this.send(this.api.postFocus(action, todoId));
   }
 
   /** null: the todo stops repeating */

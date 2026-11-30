@@ -65,6 +65,9 @@
     @if (todo().time; as time) {
       <span class="tr__time" title="Время">{{ time }}</span>
     }
+    @if (pomodoros() > 0) {
+      <span class="tr__tomatoes" title="Помидоров по этому делу">● {{ pomodoros() }}</span>
+    }
     @if (todo().url; as url) {
       <a class="tr__link" [href]="url" target="_blank" rel="noopener" [title]="url">↗ {{ linkHost() }}</a>
     }
@@ -91,6 +94,16 @@
 
 @if (dropTitle(); as title) {
   <span class="tr__drop-hint">→ {{ title }}</span>
+}
+
+@if (!todo().done && !isCurrent()) {
+  <button
+    type="button"
+    class="tr__play"
+    title="Сделать текущим и начать помидор"
+    aria-label="Сделать текущим и начать помидор"
+    (click)="play()"
+  >▶</button>
 }
 
 <button

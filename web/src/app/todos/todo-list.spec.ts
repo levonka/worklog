@@ -9,6 +9,7 @@ import { AgentSheet } from '../core/agent-sheet';
 import { DragCancel } from '../core/drag-cancel';
 import { DropHint } from '../core/drop-hint';
 import { WorklogStore } from '../core/worklog-store';
+import { FocusSignal } from '../focus/focus-signal';
 import { canReloadNow } from '../update/update-store';
 import { TodoList } from './todo-list';
 import { dueOf } from './todo-row';
@@ -900,6 +901,28 @@ describe('TodoList', () => {
     expect(request.request.body).toStrictEqual({ text: 'Проверить перевод на стенде', directionId: 'seo' });
     request.flush({});
     await answerRefresh();
+  });
+
+  it('▶ makes an open todo current and starts a pomodoro; the current one is marked and counts its pomodoros', async () => {
+    const prepare = vi.spyOn(TestBed.inject(FocusSignal), 'prepare').mockImplementation(() => undefined);
+    expect(row(DEVOPS_DONE).querySelector('.tr__play')).toBeNull();
+    query('.tr__play', HTMLButtonElement, row(TRANSLATE)).click();
+    expect(prepare).toHaveBeenCalled();
+    const request = http.expectOne({ method: 'POST', url: '/api/focus' });
+    expect(request.request.body).toStrictEqual({ action: 'start', todoId: 't3' });
+    request.flush({});
+    const focused: WorklogState = {
+      ...STATE,
+      focus: { current: { todoId: 't3', phase: 'focus', round: 1, endsAt: new Date(NOW.getTime() + 25 * 60_000).toISOString() }, counts: { t3: 3, d1: 2 }, day: '2026-11-05', today: 5 },
+    };
+    await answerRefresh(focused);
+
+    expect(row(TRANSLATE).classList).toContain('wl-todo-row_current');
+    expect(row(TRANSLATE).querySelector('.tr__play')).toBeNull();
+    expect(row(MR).classList).not.toContain('wl-todo-row_current');
+    expect(text(row(TRANSLATE).querySelector('.tr__tomatoes'))).toBe('● 3');
+    expect(text(row(DEVOPS_DONE).querySelector('.tr__tomatoes'))).toBe('● 2');
+    expect(row(MR).querySelector('.tr__tomatoes')).toBeNull();
   });
 
   it('the menu opens upwards when the row is near the bottom of the pane', async () => {
