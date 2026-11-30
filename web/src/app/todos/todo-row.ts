@@ -1,7 +1,7 @@
 import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import type { Direction, Todo } from '@worklog/model';
-import { BOARD_STATUSES, repeatLabel } from '@worklog/model';
+import type { Direction, RepeatDay, Todo } from '@worklog/model';
+import { BOARD_STATUSES, localDate, nextWorkday, parseRepeatDays, REPEAT_DAYS, repeatDayShort, repeatLabel } from '@worklog/model';
 import { runSince } from '../agent/run-since';
 import { AgentSheet } from '../core/agent-sheet';
 import { Clock, daysBetween } from '../core/clock';
@@ -10,7 +10,7 @@ import { statusDot } from '../core/status-dot';
 import { WorklogStore } from '../core/worklog-store';
 import { inBackground } from '../core/background';
 
-const MENU_PANELS = ['main', 'direction', 'requester', 'due'] as const;
+const MENU_PANELS = ['main', 'direction', 'requester', 'due', 'time', 'link', 'repeat'] as const;
 type MenuPanel = (typeof MENU_PANELS)[number];
 
 const DATE_FORMAT = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' });
@@ -19,7 +19,15 @@ const DUE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 // within this many days the weekday says more than the date
 const WEEKDAY_DAYS = 6;
 // the menu's max-height: with less room below the row it opens upwards
-const MENU_HEIGHT = 320;
+const MENU_HEIGHT = 380;
+const EVERY_DAY: readonly RepeatDay[] = parseRepeatDays('day') ?? [];
+const WEEKDAYS: readonly RepeatDay[] = parseRepeatDays('weekdays') ?? [];
+const REPEAT_KINDS = ['none', 'day', 'weekdays', 'days'] as const;
+type RepeatKind = (typeof REPEAT_KINDS)[number];
+
+function sameDays(a: readonly RepeatDay[], b: readonly RepeatDay[]): boolean {
+  return a.length === b.length && a.every(day => b.includes(day));
+}
 
 interface Due {
   label: string;
@@ -44,7 +52,7 @@ function dueLabel(days: number, date: Date): string {
   return DATE_FORMAT.format(date).replace(/\.$/, '');
 }
 
-function hostOf(url: string): string {
+export function hostOf(url: string): string {
   try {
     return new URL(url).host || url;
   } catch {
@@ -75,6 +83,7 @@ export class TodoRow {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  private readonly noteEditor = viewChild<ElementRef<HTMLTextAreaElement>>('noteEditor');
 
   readonly todo = input.required<Todo>();
   /** off inside a direction's own card, where every todo has that direction */
@@ -94,10 +103,26 @@ export class TodoRow {
     const due = this.todo().due;
     return due === undefined ? null : dueOf(due, this.clock.today());
   });
-  protected readonly repeat = computed(() => {
+  protected readonly rule = computed(() => {
     const id = this.todo().repeatId;
-    const rule = id === undefined ? undefined : this.store.state().repeats.find(r => r.id === id);
+    return id === undefined ? undefined : this.store.state().repeats.find(r => r.id === id);
+  });
+  protected readonly repeat = computed(() => {
+    const rule = this.rule();
     return rule === undefined ? null : repeatLabel(rule.days);
+  });
+  protected readonly repeatKind = computed<RepeatKind>(() => {
+    const days = this.rule()?.days;
+    if (days === undefined) return 'none';
+    if (sameDays(days, EVERY_DAY)) return 'day';
+    return sameDays(days, WEEKDAYS) ? 'weekdays' : 'days';
+  });
+  /** the next workday: tomorrow, or Monday from Friday on */
+  protected readonly snooze = computed(() => {
+    const today = this.clock.today();
+    const to = nextWorkday(localDate(today));
+    const tomorrow = localDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+    return { to, label: to === tomorrow ? 'Отложить до завтра' : 'Отложить до понедельника' };
   });
   protected readonly linkHost = computed(() => {
     const url = this.todo().url;
@@ -115,8 +140,15 @@ export class TodoRow {
   });
 
   protected readonly editing = signal(false);
+  protected readonly noteOpen = signal(false);
+  protected readonly noteEditing = signal(false);
   protected readonly menu = signal<MenuPanel | null>(null);
   protected readonly menuUp = signal(false);
+  protected readonly weekDays = REPEAT_DAYS;
+  protected readonly everyDay = EVERY_DAY;
+  protected readonly weekdays = WEEKDAYS;
+  /** «По дням недели» open with the days being picked */
+  protected readonly pickedDays = signal<RepeatDay[] | null>(null);
 
   constructor() {
     afterRenderEffect(() => {
@@ -125,6 +157,15 @@ export class TodoRow {
       editor?.select();
     });
     afterRenderEffect(() => this.field()?.nativeElement.focus());
+    afterRenderEffect(() => {
+      const note = this.noteEditor()?.nativeElement;
+      note?.focus();
+      note?.setSelectionRange(note.value.length, note.value.length);
+    });
+  }
+
+  protected dayShort(day: RepeatDay): string {
+    return repeatDayShort(day);
   }
 
   protected dotOf(direction: Direction): string {
@@ -144,6 +185,26 @@ export class TodoRow {
     inBackground(this.store.updateTodo(this.todo().id, { text }));
   }
 
+  protected openNote(): void {
+    this.menu.set(null);
+    this.noteOpen.set(true);
+    this.noteEditing.set(true);
+  }
+
+  /** ⌘Enter and leaving the field save, Escape drops the edit; an empty note is removed */
+  protected saveNote(raw: string): void {
+    if (!this.noteEditing()) return;
+    this.noteEditing.set(false);
+    const note = raw.trim();
+    if (note === (this.todo().note ?? '')) return;
+    inBackground(this.store.updateTodo(this.todo().id, { note: note === '' ? null : note }));
+  }
+
+  protected cancelNote(event: Event): void {
+    event.stopPropagation();
+    this.noteEditing.set(false);
+  }
+
   protected toggleMenu(): void {
     if (this.menu() !== null) {
       this.menu.set(null);
@@ -151,6 +212,11 @@ export class TodoRow {
     }
     this.menuUp.set(this.roomBelow() < MENU_HEIGHT);
     this.menu.set('main');
+  }
+
+  protected openRepeat(): void {
+    this.pickedDays.set(this.repeatKind() === 'days' ? [...(this.rule()?.days ?? [])] : null);
+    this.menu.set('repeat');
   }
 
   private roomBelow(): number {
@@ -184,6 +250,51 @@ export class TodoRow {
     this.menu.set(null);
     if (due === (this.todo().due ?? null)) return;
     inBackground(this.store.updateTodo(this.todo().id, { due }));
+  }
+
+  protected postpone(): void {
+    this.setDue(this.snooze().to);
+  }
+
+  /** a half-typed time reads as '': only «Убрать время» clears it */
+  protected saveTime(field: HTMLInputElement): void {
+    if (field.validity.badInput || field.value === '') return;
+    this.setTime(field.value);
+  }
+
+  protected setTime(time: string | null): void {
+    this.menu.set(null);
+    if (time === (this.todo().time ?? null)) return;
+    inBackground(this.store.updateTodo(this.todo().id, { time }));
+  }
+
+  /** an empty field removes the link; the server adds https:// to an address without it */
+  protected saveLink(raw: string): void {
+    const trimmed = raw.trim();
+    this.setLink(trimmed === '' ? null : trimmed);
+  }
+
+  protected setLink(url: string | null): void {
+    this.menu.set(null);
+    if (url === (this.todo().url ?? null)) return;
+    inBackground(this.store.updateTodo(this.todo().id, { url }));
+  }
+
+  protected pickDays(): void {
+    this.pickedDays.set([...(this.rule()?.days ?? [])]);
+  }
+
+  protected toggleDay(day: RepeatDay): void {
+    const picked = this.pickedDays() ?? [];
+    this.pickedDays.set(picked.includes(day) ? picked.filter(d => d !== day) : [...picked, day]);
+  }
+
+  protected setRepeat(days: readonly RepeatDay[] | null): void {
+    this.menu.set(null);
+    this.pickedDays.set(null);
+    const current = this.rule()?.days;
+    if (days === null ? current === undefined : current !== undefined && sameDays(current, days)) return;
+    inBackground(this.store.setTodoRepeat(this.todo().id, days === null ? null : REPEAT_DAYS.filter(day => days.includes(day))));
   }
 
   protected openAgentSheet(): void {

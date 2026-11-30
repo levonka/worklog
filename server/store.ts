@@ -186,6 +186,7 @@ export interface TodoPatch {
   due?: string | null;
   url?: string | null;
   time?: string | null;
+  note?: string | null;
 }
 
 export interface StoreOptions {
@@ -522,15 +523,22 @@ export class Store {
     const text = patch.text === undefined ? undefined : requireText(patch.text, 'Текст дела');
     const due = patch.due === undefined || patch.due === null ? patch.due : requireDue(patch.due);
     const { url, time } = checkedLinkAndTime(patch);
+    const requestedBy = patch.requestedBy === undefined ? undefined : trimOrNull(patch.requestedBy);
+    const note = patch.note === undefined ? undefined : trimOrNull(patch.note);
     return this.mutate(s => {
       const todo = findTodo(s, id);
       if (typeof patch.directionId === 'string') findDirection(s, patch.directionId);
-      if (text !== undefined) todo.text = text;
-      assignOptional(todo, 'directionId', patch.directionId);
-      assignOptional(todo, 'requestedBy', patch.requestedBy === undefined ? undefined : trimOrNull(patch.requestedBy));
+      // an open todo of a rule is the rule's template: what it says goes to the next todos too; the due date stays its own
+      const rule = todo.done || todo.repeatId === undefined ? undefined : s.repeats.find(r => r.id === todo.repeatId);
+      for (const target of rule === undefined ? [todo] : [todo, rule]) {
+        if (text !== undefined) target.text = text;
+        assignOptional(target, 'directionId', patch.directionId);
+        assignOptional(target, 'requestedBy', requestedBy);
+        assignOptional(target, 'url', url);
+        assignOptional(target, 'time', time);
+        assignOptional(target, 'note', note);
+      }
       assignOptional(todo, 'due', due);
-      assignOptional(todo, 'url', url);
-      assignOptional(todo, 'time', time);
       if (patch.done !== undefined && patch.done !== todo.done) {
         todo.done = patch.done;
         if (patch.done) todo.doneAt = nowIso();
@@ -581,6 +589,42 @@ export class Store {
     });
   }
 
+  /** a rule made from the todo, its days changed, or (null) the rule removed; today's todo is this one */
+  async setTodoRepeat(id: string, days: RepeatDay[] | null, now: Date = new Date()): Promise<Todo> {
+    if (days !== null && days.length === 0) throw new ValidationError('Не указаны дни повтора');
+    return this.mutate(s => {
+      const todo = findTodo(s, id);
+      const repeatId = todo.repeatId;
+      const rule = repeatId === undefined ? undefined : s.repeats.find(r => r.id === repeatId);
+      if (days === null) {
+        s.repeats = s.repeats.filter(r => r.id !== repeatId);
+        for (const t of s.todos) if (repeatId !== undefined && t.repeatId === repeatId) delete t.repeatId;
+        return todo;
+      }
+      if (todo.done) throw new ValidationError('Выполненное дело не повторить');
+      const ordered = REPEAT_DAYS.filter(day => days.includes(day));
+      if (rule !== undefined) {
+        rule.days = ordered;
+        return todo;
+      }
+      const made: RepeatRule = {
+        id: newId(),
+        text: todo.text,
+        days: ordered,
+        ...(todo.directionId === undefined ? {} : { directionId: todo.directionId }),
+        ...(todo.requestedBy === undefined ? {} : { requestedBy: todo.requestedBy }),
+        ...(todo.url === undefined ? {} : { url: todo.url }),
+        ...(todo.time === undefined ? {} : { time: todo.time }),
+        ...(todo.note === undefined ? {} : { note: todo.note }),
+        createdAt: nowIso(),
+        lastOn: localDate(now),
+      };
+      s.repeats.push(made);
+      todo.repeatId = made.id;
+      return todo;
+    });
+  }
+
   /** the todos it already made stay as ordinary ones */
   async removeRepeat(id: string): Promise<RepeatRule> {
     return this.mutate(s => {
@@ -605,7 +649,7 @@ export class Store {
           open.due = today;
           continue;
         }
-        const todo = insertTodo(s, { text: rule.text, directionId: rule.directionId, requestedBy: rule.requestedBy, due: today, url: rule.url, time: rule.time });
+        const todo = insertTodo(s, { text: rule.text, directionId: rule.directionId, requestedBy: rule.requestedBy, due: today, url: rule.url, time: rule.time, note: rule.note });
         todo.repeatId = rule.id;
       }
       return steps.length;
@@ -1011,7 +1055,7 @@ function insertByTime(events: WorkEvent[], event: WorkEvent): void {
   else events.splice(index, 0, event);
 }
 
-function insertTodo(state: WorklogState, input: { text: string; directionId?: string; requestedBy?: string; due?: string; url?: string; time?: string }): Todo {
+function insertTodo(state: WorklogState, input: { text: string; directionId?: string; requestedBy?: string; due?: string; url?: string; time?: string; note?: string }): Todo {
   const todo: Todo = {
     id: newId(),
     text: input.text,
@@ -1020,6 +1064,7 @@ function insertTodo(state: WorklogState, input: { text: string; directionId?: st
     ...(input.due === undefined ? {} : { due: input.due }),
     ...(input.url === undefined ? {} : { url: input.url }),
     ...(input.time === undefined ? {} : { time: input.time }),
+    ...(input.note === undefined ? {} : { note: input.note }),
     done: false,
     createdAt: nowIso(),
   };
@@ -1191,7 +1236,7 @@ function applyWaitingFor(direction: Direction, waitingFor: string | null): void 
   else direction.waitingFor = text;
 }
 
-type TodoOptionalField = 'directionId' | 'requestedBy' | 'due' | 'url' | 'time';
+type TodoOptionalField = 'directionId' | 'requestedBy' | 'due' | 'url' | 'time' | 'note';
 
 function assignOptional(target: Partial<Record<TodoOptionalField, string>>, field: TodoOptionalField, value: string | null | undefined): void {
   if (value === undefined) return;
@@ -1362,7 +1407,8 @@ function isTodo(v: unknown): v is Todo {
     isString(v.createdAt) &&
     isOptionalString(v.repeatId) &&
     isOptionalString(v.url) &&
-    isOptionalString(v.time)
+    isOptionalString(v.time) &&
+    isOptionalString(v.note)
   );
 }
 
@@ -1378,6 +1424,7 @@ function isRepeatRule(v: unknown): v is RepeatRule {
     isOptionalString(v.requestedBy) &&
     isOptionalString(v.url) &&
     isOptionalString(v.time) &&
+    isOptionalString(v.note) &&
     isString(v.createdAt) &&
     isOptionalString(v.lastOn)
   );

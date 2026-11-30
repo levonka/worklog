@@ -84,7 +84,7 @@ const USAGES = {
   'link desc': 'link desc <ref> <url> <text>',
   'link rm': 'link rm <ref> <url>',
   'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL]',
-  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link]',
+  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note]',
   'todo done': 'todo done <id>',
   'todo undo': 'todo undo <id>',
   'todo list': 'todo list [--json]',
@@ -230,6 +230,7 @@ function todoLine(todo: Todo, state: WorklogState): string {
   if (todo.requestedBy) parts.push(`от ${todo.requestedBy}`);
   if (todo.due) parts.push(`до ${todo.due}`);
   if (todo.time) parts.push(`в ${todo.time}`);
+  if (todo.note) parts.push('≡');
   const rule = state.repeats.find(r => r.id === todo.repeatId);
   if (rule) parts.push(`↻ ${repeatLabel(rule.days)}`);
   if (todo.url) parts.push(todo.url);
@@ -241,6 +242,12 @@ const LINK_TIME_OPTIONS = {
   'no-time': { type: 'boolean' },
   link: { type: 'string' },
   'no-link': { type: 'boolean' },
+} as const;
+
+const TODO_EDIT_OPTIONS = {
+  ...LINK_TIME_OPTIONS,
+  note: { type: 'string' },
+  'no-note': { type: 'boolean' },
 } as const;
 
 /** `--x VALUE` sets, `--no-x` removes, neither leaves it as it is */
@@ -255,6 +262,16 @@ function linkTimePatch(values: { time?: string; 'no-time'?: boolean; link?: stri
   if (values['no-link']) patch.url = null;
   if (Object.keys(patch).length === 0) throw new Error(`Нечего менять. Использование: worklog ${USAGES[command]}`);
   return patch;
+}
+
+function todoEditPatch(values: { time?: string; 'no-time'?: boolean; link?: string; 'no-link'?: boolean; note?: string; 'no-note'?: boolean }): { url?: string | null; time?: string | null; note?: string | null } {
+  if (values.note !== undefined && values['no-note']) {
+    throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['todo edit']}`);
+  }
+  const note = values.note !== undefined ? values.note : values['no-note'] ? null : undefined;
+  if (note === undefined) return linkTimePatch(values, 'todo edit');
+  const onlyNote = values.time === undefined && !values['no-time'] && values.link === undefined && !values['no-link'];
+  return onlyNote ? { note } : { ...linkTimePatch(values, 'todo edit'), note };
 }
 
 async function stateCommand(args: string[], store: Store): Promise<string> {
@@ -444,9 +461,9 @@ async function todoAdd(args: string[], store: Store): Promise<string> {
 }
 
 async function todoEdit(args: string[], store: Store): Promise<string> {
-  const { values, positionals } = parseArgs({ args, options: LINK_TIME_OPTIONS, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs({ args, options: TODO_EDIT_OPTIONS, allowPositionals: true, strict: true });
   const [id] = positionalsOf(positionals, 'todo edit');
-  const todo = await store.updateTodo(id, linkTimePatch(values, 'todo edit'));
+  const todo = await store.updateTodo(id, todoEditPatch(values));
   return `Изменено: ${todoLine(todo, await store.read())}`;
 }
 

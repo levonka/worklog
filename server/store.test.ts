@@ -386,6 +386,15 @@ test('todos carry a link and a time, which can be changed and removed', async t 
   await assert.rejects(store.updateTodo(todo.id, { url: '  ' }), /Ссылка/);
 });
 
+test('a todo keeps a note of several lines; an empty one or null removes it', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const todo = await store.addTodo({ text: 'Завести задачу на бэк' });
+  assert.equal((await store.updateTodo(todo.id, { note: '  строка 1\nстрока 2  ' })).note, 'строка 1\nстрока 2');
+  assert.equal('note' in (await store.updateTodo(todo.id, { note: '' })), false);
+  await store.updateTodo(todo.id, { note: 'снова' });
+  assert.equal('note' in (await store.updateTodo(todo.id, { note: null })), false);
+});
+
 test('a repeat rule gives its link and time to the todos it makes; editing it updates its open todo', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   const rule = await store.addRepeat({ text: 'Платформенный звонок', days: ['mon'], url: 'meet.example.com/f416', time: '12.00' });
@@ -407,6 +416,67 @@ test('a repeat rule gives its link and time to the todos it makes; editing it up
   assert.deepEqual([done?.url, done?.time], ['https://meet.example.com/f416', '12:00']);
   await assert.rejects(store.updateRepeat('nope', { time: null }), /Повтор не найден/);
   await assert.rejects(store.updateRepeat(rule.id, { time: '7' }), /Время/);
+});
+
+test('editing an open todo of a rule changes the rule too; the due date, a done todo and a lost rule stay apart', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'Созвоны' });
+  const rule = await store.addRepeat({ text: 'Дейлик', days: ['mon'], time: '11:30', url: 'meet.example.com/a' });
+  await store.applyRepeats(new Date(2026, 10, 9, 9));
+  const [made] = (await store.read()).todos;
+
+  await store.updateTodo(made.id, { text: 'Дейлик команды', directionId: dir.id, requestedBy: 'Ани', time: '12:00', url: null, note: 'повестка в треде', due: '2026-11-10' });
+  let [changed] = (await store.read()).repeats;
+  assert.deepEqual(
+    [changed.text, changed.directionId, changed.requestedBy, changed.time, changed.url, changed.note, changed.days],
+    ['Дейлик команды', dir.id, 'Ани', '12:00', undefined, 'повестка в треде', ['mon']],
+  );
+  assert.equal((await store.read()).todos[0].due, '2026-11-10');
+
+  await store.setTodoDone(made.id, true);
+  await store.updateTodo(made.id, { text: 'Дейлик, был' });
+  [changed] = (await store.read()).repeats;
+  assert.equal(changed.text, 'Дейлик команды');
+
+  await store.removeRepeat(rule.id);
+  const orphan = await store.addTodo({ text: 'Сирота' });
+  await store.mutate(s => {
+    const todo = s.todos.find(t => t.id === orphan.id);
+    if (todo !== undefined) todo.repeatId = 'gone';
+  });
+  assert.equal((await store.updateTodo(orphan.id, { text: 'Сирота 2' })).text, 'Сирота 2');
+});
+
+test('setTodoRepeat makes a rule of a todo, changes its days and removes it', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'Почта' });
+  const todo = await store.addTodo({ text: 'Разобрать почту', directionId: dir.id, requestedBy: 'Олега', url: 'mail.example.com', time: '10:00' });
+  await store.updateTodo(todo.id, { note: 'сначала входящие' });
+  // a Monday
+  const now = new Date(2026, 10, 9, 9);
+
+  const repeated = await store.setTodoRepeat(todo.id, ['fri', 'mon', 'wed'], now);
+  const [rule] = (await store.read()).repeats;
+  assert.equal(repeated.repeatId, rule.id);
+  assert.deepEqual(
+    [rule.text, rule.directionId, rule.requestedBy, rule.url, rule.time, rule.note, rule.days, rule.lastOn],
+    ['Разобрать почту', dir.id, 'Олега', 'https://mail.example.com', '10:00', 'сначала входящие', ['mon', 'wed', 'fri'], '2026-11-09'],
+  );
+  // this todo is today's: no second one today
+  assert.equal(await store.applyRepeats(now), 0);
+  assert.equal((await store.read()).todos.length, 1);
+
+  await store.setTodoRepeat(todo.id, ['sat'], now);
+  assert.deepEqual((await store.read()).repeats.map(r => [r.id, r.days]), [[rule.id, ['sat']]]);
+
+  const plain = await store.setTodoRepeat(todo.id, null, now);
+  assert.equal('repeatId' in plain, false);
+  assert.deepEqual((await store.read()).repeats, []);
+
+  await assert.rejects(store.setTodoRepeat(todo.id, [], now), /дни/);
+  await store.setTodoDone(todo.id, true);
+  await assert.rejects(store.setTodoRepeat(todo.id, ['mon'], now), /Выполненное дело/);
+  await assert.rejects(store.setTodoRepeat('nope', ['mon'], now), /не найдено/);
 });
 
 test('removing a repeat rule keeps its todos as ordinary ones; deleting a direction unbinds its rules', async t => {

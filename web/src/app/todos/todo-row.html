@@ -68,7 +68,25 @@
     @if (todo().url; as url) {
       <a class="tr__link" [href]="url" target="_blank" rel="noopener" [title]="url">↗ {{ linkHost() }}</a>
     }
+    @if (todo().note) {
+      <button type="button" class="tr__note-toggle" [attr.aria-expanded]="noteOpen()" (click)="noteOpen.set(!noteOpen())">≡ заметка</button>
+    }
   </span>
+
+  @if (noteEditing()) {
+    <textarea
+      #noteEditor
+      class="tr__note-edit"
+      aria-label="Заметка"
+      rows="3"
+      [value]="todo().note ?? ''"
+      (keydown.escape)="cancelNote($event)"
+      (keydown.meta.enter)="saveNote(noteEditor.value)"
+      (blur)="saveNote(noteEditor.value)"
+    ></textarea>
+  } @else if (noteOpen() && todo().note) {
+    <p class="tr__note wl-selectable" title="Нажмите, чтобы править" (click)="noteEditing.set(true)">{{ todo().note }}</p>
+  }
 </div>
 
 @if (dropTitle(); as title) {
@@ -100,9 +118,22 @@
         @if (!todo().done || run()) {
           <hr class="tr__sep" />
         }
+        @if (!todo().done) {
+          <button type="button" class="tr__item" (click)="postpone()">{{ snooze().label }}</button>
+          <hr class="tr__sep" />
+        }
         <button type="button" class="tr__item" (click)="menu.set('direction')">Направление <span class="tr__arrow">▸</span></button>
         <button type="button" class="tr__item" (click)="menu.set('requester')">Кто попросил</button>
         <button type="button" class="tr__item" (click)="menu.set('due')">Срок</button>
+        <button type="button" class="tr__item" (click)="menu.set('time')">Время</button>
+        <button type="button" class="tr__item" (click)="menu.set('link')">Ссылка</button>
+        @if (!todo().done) {
+          <button type="button" class="tr__item" (click)="openRepeat()">Повтор <span class="tr__arrow">▸</span></button>
+        }
+        <button type="button" class="tr__item" (click)="openNote()">Заметка</button>
+        @if (rule() && !todo().done) {
+          <p class="tr__hint">↻ меняется для всех повторов</p>
+        }
         <hr class="tr__sep" />
         <button type="button" class="tr__item tr__item_danger" (click)="remove()">Удалить</button>
       }
@@ -138,6 +169,52 @@
         <button type="button" class="tr__item" (click)="saveDue(field)">Сохранить</button>
         @if (todo().due) {
           <button type="button" class="tr__item" (click)="setDue(null)">Убрать срок</button>
+        }
+      }
+      @case ('time') {
+        <label class="tr__field">
+          <input #field type="time" class="tr__input" aria-label="Время" [value]="todo().time ?? ''" (keydown.enter)="saveTime(field)" />
+        </label>
+        <button type="button" class="tr__item" (click)="saveTime(field)">Сохранить</button>
+        @if (todo().time) {
+          <button type="button" class="tr__item" (click)="setTime(null)">Убрать время</button>
+        }
+      }
+      @case ('link') {
+        <label class="tr__field">
+          <input
+            #field
+            class="tr__input"
+            placeholder="https://…"
+            aria-label="Ссылка"
+            autocomplete="off"
+            [value]="todo().url ?? ''"
+            (keydown.enter)="saveLink(field.value)"
+          />
+        </label>
+        <button type="button" class="tr__item" (click)="saveLink(field.value)">Сохранить</button>
+        @if (todo().url) {
+          <button type="button" class="tr__item" (click)="setLink(null)">Убрать ссылку</button>
+        }
+      }
+      @case ('repeat') {
+        <button type="button" class="tr__item" [class.tr__item_current]="repeatKind() === 'none'" (click)="setRepeat(null)">Не повторять</button>
+        <button type="button" class="tr__item" [class.tr__item_current]="repeatKind() === 'day'" (click)="setRepeat(everyDay)">Каждый день</button>
+        <button type="button" class="tr__item" [class.tr__item_current]="repeatKind() === 'weekdays'" (click)="setRepeat(weekdays)">По будням</button>
+        <button type="button" class="tr__item" [class.tr__item_current]="repeatKind() === 'days'" (click)="pickDays()">По дням недели</button>
+        @if (pickedDays(); as picked) {
+          <div class="tr__days" role="group" aria-label="Дни повтора">
+            @for (day of weekDays; track day) {
+              <button
+                type="button"
+                class="tr__day"
+                [class.tr__day_on]="picked.includes(day)"
+                [attr.aria-pressed]="picked.includes(day)"
+                (click)="toggleDay(day)"
+              >{{ dayShort(day) }}</button>
+            }
+          </div>
+          <button type="button" class="tr__item" [disabled]="picked.length === 0" (click)="setRepeat(picked)">Сохранить</button>
         }
       }
     }

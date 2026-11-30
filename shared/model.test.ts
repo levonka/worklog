@@ -608,6 +608,14 @@ test('agentPrompt holds the task, the chosen context, the extra text and the rul
   assert.match(prompt, /`~\/.local\/bin\/worklog agent done run1`\.\n$/);
 });
 
+test('agentPrompt takes the note of the todo right after the todo', () => {
+  const s = agentState();
+  const noted: WorklogState = { ...s, todos: s.todos.map(t => (t.id === 't1' ? { ...t, note: 'Аня скинула пример' } : t)) };
+  const prompt = agentPrompt(noted, { template: 'execute', todoId: 't1', include: [], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
+  assert.match(prompt, /Дело: «Разобрать обёртки»[^\n]*\.\nЗаметка к делу:\nАня скинула пример/);
+  assert.doesNotMatch(agentPrompt(s, { template: 'execute', todoId: 't1', include: [], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE), /Заметка к делу/);
+});
+
 test('agentPrompt for tabs sorts Chrome tabs by the skill and leaves git alone', () => {
   const prompt = agentPrompt(agentState(), { template: 'tabs', include: [], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
   assert.match(prompt, /worklog-chrome-tabs/);
@@ -995,4 +1003,92 @@ test('a running run with its update process is judged by that process, not by it
     startedAt: '2026-11-13T11:59:00.000Z',
     error: 'обновление прервалось',
   });
+});
+
+import type { TodoInputKind } from './model.ts';
+import { nextWorkday, parseTodoInput } from './model.ts';
+
+// Monday
+const INPUT_TODAY = new Date(2026, 10, 30);
+
+function dueOfInput(text: string): string | undefined {
+  return parseTodoInput(text, INPUT_TODAY).fields.due;
+}
+
+test('parseTodoInput takes the due date, the time, the requester and the link out of the text', () => {
+  const input = 'Завести задачу на бэк завтра в 15:00 от Ани https://jira.example.com/browse/APP-7';
+  const parsed = parseTodoInput(input, INPUT_TODAY);
+  assert.equal(parsed.text, 'Завести задачу на бэк');
+  assert.deepEqual(parsed.fields, { due: '2026-12-01', time: '15:00', requestedBy: 'Ани', url: 'https://jira.example.com/browse/APP-7' });
+  const pieces = Object.fromEntries(parsed.parts.map(part => [part.kind, input.slice(part.start, part.end)]));
+  assert.deepEqual(pieces, { due: 'завтра', time: 'в 15:00', requestedBy: 'от Ани', url: 'https://jira.example.com/browse/APP-7' });
+});
+
+test('parseTodoInput reads relative days, weekdays and dates', () => {
+  assert.equal(dueOfInput('Созвон сегодня'), '2026-11-30');
+  assert.equal(dueOfInput('Созвон послезавтра'), '2026-12-02');
+  assert.equal(dueOfInput('Отчёт в пт'), '2026-12-04');
+  assert.equal(dueOfInput('Отчёт в пятницу'), '2026-12-04');
+  assert.equal(dueOfInput('Ревью во вторник'), '2026-12-01');
+  // today's weekday means next week
+  assert.equal(dueOfInput('Созвон в пн'), '2026-12-07');
+  assert.equal(dueOfInput('Сдать 5.12'), '2026-12-05');
+  assert.equal(dueOfInput('Сдать 05.12'), '2026-12-05');
+  // already past this year
+  assert.equal(dueOfInput('Сдать 1.11'), '2027-11-01');
+  assert.equal(dueOfInput('Сдать 5.12.2027'), '2027-12-05');
+  assert.equal(dueOfInput('Сдать 31.02'), undefined);
+});
+
+test('parseTodoInput reads a time only with «в» or with minutes', () => {
+  const timeOf = (text: string): string | undefined => parseTodoInput(text, INPUT_TODAY).fields.time;
+  assert.equal(timeOf('Созвон в 9:30'), '09:30');
+  assert.equal(timeOf('Созвон в 15'), '15:00');
+  assert.equal(timeOf('Созвон 15:00'), '15:00');
+  assert.equal(timeOf('Созвон в 25'), undefined);
+  assert.equal(timeOf('Выкатить версия 2'), undefined);
+});
+
+test('parseTodoInput takes the requester only at the end and with a capital letter', () => {
+  const fromOf = (text: string): string | undefined => parseTodoInput(text, INPUT_TODAY).fields.requestedBy;
+  assert.equal(fromOf('Посмотреть MR от Олега'), 'Олега');
+  assert.equal(parseTodoInput('Посмотреть MR от Олега', INPUT_TODAY).text, 'Посмотреть MR');
+  assert.equal(fromOf('Посмотреть MR от Ани Лесной'), 'Ани Лесной');
+  assert.equal(fromOf('Ответить от имени команды'), undefined);
+  assert.equal(fromOf('Спросить от Ани про релиз'), undefined);
+});
+
+test('parseTodoInput leaves words that only contain a keyword', () => {
+  for (const text of ['Купить завтрак', 'Отчёт вторника', 'пятничный релиз', 'сегодняшний созвон']) {
+    assert.deepEqual(parseTodoInput(text, INPUT_TODAY), { text, parts: [], fields: {} }, text);
+  }
+});
+
+test('parseTodoInput takes the first piece of each kind and skips ignored kinds', () => {
+  const twice = parseTodoInput('Решить завтра или послезавтра', INPUT_TODAY);
+  assert.equal(twice.fields.due, '2026-12-01');
+  assert.equal(twice.text, 'Решить или послезавтра');
+
+  const ignored: TodoInputKind[] = ['due'];
+  const parsed = parseTodoInput('Созвон завтра в 15 от Ани', INPUT_TODAY, ignored);
+  assert.equal(parsed.text, 'Созвон завтра');
+  assert.deepEqual(parsed.fields, { time: '15:00', requestedBy: 'Ани' });
+});
+
+test('parseTodoInput tidies what is left', () => {
+  assert.equal(parseTodoInput('Прочитать https://example.com/a, завтра', INPUT_TODAY).text, 'Прочитать');
+  assert.equal(parseTodoInput('Во вторник ревью', INPUT_TODAY).text, 'Ревью');
+  assert.equal(parseTodoInput('Ревью  завтра  кода', INPUT_TODAY).text, 'Ревью кода');
+});
+
+test('parseTodoInput keeps the whole line when nothing but the pieces is left', () => {
+  assert.deepEqual(parseTodoInput('завтра в 15', INPUT_TODAY), { text: 'завтра в 15', parts: [], fields: {} });
+});
+
+test('nextWorkday skips the weekend', () => {
+  assert.equal(nextWorkday('2026-11-30'), '2026-12-01');
+  assert.equal(nextWorkday('2026-12-04'), '2026-12-07');
+  assert.equal(nextWorkday('2026-12-05'), '2026-12-07');
+  assert.equal(nextWorkday('2026-12-06'), '2026-12-07');
+  assert.equal(nextWorkday('2026-12-31'), '2027-01-01');
 });

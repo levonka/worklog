@@ -2,11 +2,14 @@ import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import type { CdkDragDrop, CdkDragMove } from '@angular/cdk/drag-drop';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import type { Todo } from '@worklog/model';
+import type { Todo, TodoInputKind, TodoInputPart } from '@worklog/model';
+import { parseTodoInput } from '@worklog/model';
+import type { NewTodo } from '../core/api';
+import { Clock } from '../core/clock';
 import { DragCancel } from '../core/drag-cancel';
 import { attributeAt, DropHint } from '../core/drop-hint';
 import { WorklogStore } from '../core/worklog-store';
-import { TodoRow } from './todo-row';
+import { dueOf, hostOf, TodoRow } from './todo-row';
 import { inBackground } from '../core/background';
 import { clearUntilFailed } from '../core/clear-until-failed';
 
@@ -21,6 +24,7 @@ import { clearUntilFailed } from '../core/clear-until-failed';
 export class TodoList {
   private readonly store = inject(WorklogStore);
   private readonly document = inject(DOCUMENT);
+  private readonly clock = inject(Clock);
   protected readonly dropHint = inject(DropHint);
   protected readonly dragCancel = inject(DragCancel);
 
@@ -29,13 +33,41 @@ export class TodoList {
 
   protected readonly todos = computed(() => this.ofDirection(this.store.openTodos()));
   protected readonly doneToday = computed(() => this.ofDirection(this.store.doneToday()));
-  protected readonly doneExpanded = signal(false);
+  protected readonly doneExpanded = signal(true);
+  /** what the new-todo field holds, and the kinds of pieces the user told not to read */
+  protected readonly draft = signal('');
+  protected readonly skipped = signal<TodoInputKind[]>([]);
+  protected readonly parsed = computed(() => parseTodoInput(this.draft(), this.clock.today(), this.skipped()));
+  protected readonly chips = computed(() => this.parsed().parts.map(part => ({ kind: part.kind, label: this.chipLabel(part) })));
 
   protected add(field: HTMLInputElement): void {
-    const text = field.value.trim();
-    if (text === '') return;
+    if (field.value.trim() === '') return;
+    const { text, fields } = parseTodoInput(field.value, this.clock.today(), this.skipped());
     const directionId = this.directionId();
-    clearUntilFailed([field], this.store.addTodo(directionId === undefined ? { text } : { text, directionId }));
+    const body: NewTodo = { text, ...fields, ...(directionId === undefined ? {} : { directionId }) };
+    const request = this.store.addTodo(body);
+    clearUntilFailed([field], request);
+    this.draft.set('');
+    this.skipped.set([]);
+    // the text given back after a failure gets its pieces again
+    request.catch(() => this.draft.set(field.value));
+  }
+
+  protected skip(kind: TodoInputKind): void {
+    this.skipped.update(kinds => [...kinds, kind]);
+  }
+
+  private chipLabel(part: TodoInputPart): string {
+    switch (part.kind) {
+      case 'due':
+        return `срок: ${dueOf(part.value, this.clock.today()).label}`;
+      case 'time':
+        return part.value;
+      case 'requestedBy':
+        return `от ${part.value}`;
+      case 'url':
+        return `↗ ${hostOf(part.value)}`;
+    }
   }
 
   protected todoMoved(todo: Todo, event: Pick<CdkDragMove, 'pointerPosition'>): void {

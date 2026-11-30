@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import type { AgentRequest, AgentRun, BoardStatus, DailyDraft, Direction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, Status, WorklogState } from '@worklog/model';
+import type { AgentRequest, AgentRun, BoardStatus, DailyDraft, Direction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, RepeatDay, Status, WorklogState } from '@worklog/model';
 import {
   activeDraft,
   activeRuns,
@@ -19,7 +19,7 @@ import {
 } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
-import type { NoteBody } from './api';
+import type { NewTodo, NoteBody, TodoPatch } from './api';
 import { ApiClient } from './api';
 import { Clock, startOfDay } from './clock';
 import { messageOf, NO_CONNECTION } from './error-message';
@@ -232,12 +232,17 @@ export class WorklogStore {
     return this.send(this.api.removeLink(id, url));
   }
 
-  addTodo(body: { text: string; directionId?: string }): Promise<void> {
+  addTodo(body: NewTodo): Promise<void> {
     return this.send(this.api.addTodo(body));
   }
 
-  updateTodo(id: string, patch: { text?: string; directionId?: string | null; requestedBy?: string | null; due?: string | null }): Promise<void> {
+  updateTodo(id: string, patch: TodoPatch): Promise<void> {
     return this.send(this.api.patchTodo(id, patch));
+  }
+
+  /** null: the todo stops repeating */
+  setTodoRepeat(id: string, days: RepeatDay[] | null): Promise<void> {
+    return this.send(days === null ? this.api.deleteTodoRepeat(id) : this.api.putTodoRepeat(id, days));
   }
 
   setTodoDone(id: string, done: boolean): Promise<void> {

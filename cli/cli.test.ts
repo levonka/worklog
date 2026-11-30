@@ -571,6 +571,22 @@ test('repeat add makes today\'s todo at once; list, state and rm', async t => {
   assert.equal(todo.repeatId, undefined);
 });
 
+test('todo edit --note writes a note, --no-note removes it, and the list marks the todo', async t => {
+  const dataDir = await tempDir(t);
+  const id = (await runCli(['todo', 'add', 'Завести задачу на бэк'], { dataDir })).stdout.trim();
+  const edited = await runCli(['todo', 'edit', id, '--note', 'Аня скинула пример'], { dataDir });
+  assert.equal(edited.code, 0, edited.stderr);
+  assert.match(edited.stdout, /≡/);
+  assert.match((await runCli(['todo', 'list'], { dataDir })).stdout, /Завести задачу на бэк · ≡/);
+  let [todo] = parsed<Todo[]>((await runCli(['todo', 'list', '--json'], { dataDir })).stdout);
+  assert.equal(todo.note, 'Аня скинула пример');
+
+  assert.equal((await runCli(['todo', 'edit', id, '--note', 'x', '--no-note'], { dataDir })).code, 1);
+  assert.equal((await runCli(['todo', 'edit', id, '--no-note'], { dataDir })).code, 0);
+  [todo] = parsed<Todo[]>((await runCli(['todo', 'list', '--json'], { dataDir })).stdout);
+  assert.equal(todo.note, undefined);
+});
+
 test('todo and repeat take --link and --time; todo edit and repeat edit change or remove them', async t => {
   const dataDir = await tempDir(t);
   const id = (await runCli(['todo', 'add', 'Звонок', '--link', 'meet.example.com/f416', '--time', '12.00'], { dataDir })).stdout.trim();

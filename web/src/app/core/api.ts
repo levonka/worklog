@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -41,6 +41,8 @@ export interface NewTodo {
   directionId?: string;
   requestedBy?: string;
   due?: string;
+  time?: string;
+  url?: string;
 }
 
 export interface TodoPatch {
@@ -48,6 +50,9 @@ export interface TodoPatch {
   directionId?: string | null;
   requestedBy?: string | null;
   due?: string | null;
+  time?: string | null;
+  url?: string | null;
+  note?: string | null;
   done?: boolean;
 }
 
@@ -210,6 +215,14 @@ export class ApiClient {
 
   patchTodo(id: string, body: TodoPatch): Observable<Todo> {
     return this.http.patch<Todo>(todoUrl(id), body);
+  }
+
+  putTodoRepeat(id: string, days: RepeatDay[]): Observable<Todo> {
+    return this.http.put<Todo>(`${todoUrl(id)}/repeat`, { days });
+  }
+
+  deleteTodoRepeat(id: string): Observable<Todo> {
+    return this.http.delete<Todo>(`${todoUrl(id)}/repeat`);
   }
 
   moveTodo(id: string, index: number): Observable<void> {

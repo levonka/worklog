@@ -252,6 +252,27 @@ test('todo link and time are set on create and cleared with null', async t => {
   assert.equal((await call(base, 'PATCH', `/api/todos/${todo.id}`, { time: '7' })).status, 400);
 });
 
+test('a todo note is set and cleared through PATCH', async t => {
+  const base = await startApp(t);
+  const todo = await json<Todo>(await call(base, 'POST', '/api/todos', { text: 'Завести задачу на бэк' }));
+  const noted = await json<Todo>(await call(base, 'PATCH', `/api/todos/${todo.id}`, { note: 'Аня скинула пример' }));
+  assert.equal(noted.note, 'Аня скинула пример');
+  const cleared = await json<Todo>(await call(base, 'PATCH', `/api/todos/${todo.id}`, { note: null }));
+  assert.equal('note' in cleared, false);
+});
+
+test('a todo gets a repeat rule through PUT and loses it through DELETE', async t => {
+  const base = await startApp(t);
+  const todo = await json<Todo>(await call(base, 'POST', '/api/todos', { text: 'Разобрать почту' }));
+  const repeated = await json<Todo>(await call(base, 'PUT', `/api/todos/${todo.id}/repeat`, { days: ['mon'] }));
+  assert.equal(typeof repeated.repeatId, 'string');
+  assert.equal((await call(base, 'PUT', `/api/todos/${todo.id}/repeat`, { days: [] })).status, 400);
+  assert.equal((await call(base, 'PUT', `/api/todos/${todo.id}/repeat`, { days: ['xx'] })).status, 400);
+  const plain = await json<Todo>(await call(base, 'DELETE', `/api/todos/${todo.id}/repeat`));
+  assert.equal('repeatId' in plain, false);
+  assert.equal((await call(base, 'PUT', '/api/todos/nope/repeat', { days: ['mon'] })).status, 404);
+});
+
 test('a path with a broken percent-encoding gives 400', async t => {
   const base = await startApp(t);
   assert.equal((await call(base, 'DELETE', '/api/directions/%E0%A4%A')).status, 400);

@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import type { Agent, JiraHealth } from '../shared/model.ts';
-import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, LINK_KINDS, STATUSES, summaryRunState } from '../shared/model.ts';
+import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
@@ -138,9 +138,16 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
         due: nullableString(body, 'due'),
         url: nullableString(body, 'url'),
         time: nullableString(body, 'time'),
+        note: nullableString(body, 'note'),
       };
       return { status: OK, body: await store.updateTodo(id, patch) };
     }),
+    route('PUT', /^\/api\/todos\/([^/]+)\/repeat$/, async ctx => {
+      const body = await readObject(ctx);
+      const days = (optionalStringArray(body, 'days') ?? []).map(day => oneOfValue(day, 'days', REPEAT_DAYS, 'нет такого дня'));
+      return { status: OK, body: await store.setTodoRepeat(ctx.params[0], days) };
+    }),
+    route('DELETE', /^\/api\/todos\/([^/]+)\/repeat$/, async ctx => ({ status: OK, body: await store.setTodoRepeat(ctx.params[0], null) })),
     route('POST', /^\/api\/todos\/([^/]+)\/move$/, async ctx => {
       const body = await readObject(ctx);
       await store.moveTodo(ctx.params[0], requiredInteger(body, 'index'));

@@ -80,7 +80,7 @@ worklog link add <ref> <url> [--title T] [--kind K] [--desc TEXT]
 worklog link desc <ref> <url> <text>
 worklog link rm <ref> <url>
 worklog todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL]
-worklog todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link]
+worklog todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note]
 worklog todo done|undo <id>
 worklog todo list [--json]
 worklog repeat add <text> --every day|weekdays|mon,…,sun [--dir REF] [--from WHO] [--time HH:MM] [--link URL]

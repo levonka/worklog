@@ -147,6 +147,13 @@ describe('TodoList', () => {
     await answerRefresh();
   }
 
+  async function reload(state: WorklogState): Promise<void> {
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush(state);
+    await loading;
+    await fixture.whenStable();
+  }
+
   function press(element: HTMLElement, key: string): void {
     element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
   }
@@ -205,8 +212,6 @@ describe('TodoList', () => {
 
   it('open rows carry data-todo-id, done rows do not', async () => {
     expect(Array.from(host.querySelectorAll('[data-todo-id]')).map(element => element.getAttribute('data-todo-id'))).toEqual(['t1', 't2', 't3', 't4']);
-    host.querySelector<HTMLButtonElement>('.tl__done-toggle')?.click();
-    await fixture.whenStable();
     expect(host.querySelectorAll('.wl-todo-row_done').length).toBeGreaterThan(0);
     expect(host.querySelectorAll('.wl-todo-row_done[data-todo-id]')).toHaveLength(0);
   });
@@ -269,8 +274,6 @@ describe('TodoList', () => {
     const grip = host.querySelector('[data-todo-id="t1"] .tr__grip');
     expect(grip?.getAttribute('title')).toBe('Перетащить в списке или на карточку направления');
     expect(grip?.querySelectorAll('svg circle')).toHaveLength(6);
-    host.querySelector<HTMLButtonElement>('.tl__done-toggle')?.click();
-    await fixture.whenStable();
     expect(host.querySelector('.wl-todo-row_done .tr__grip')?.childElementCount).toBe(0);
   });
 
@@ -387,7 +390,7 @@ describe('TodoList', () => {
   it('checking a todo calls setTodoDone and moves it to Сделано сегодня', async () => {
     const toggle = query('.tl__done-toggle', HTMLButtonElement);
     expect(text(toggle)).toBe('Сделано сегодня 1');
-    expect(doneTexts()).toEqual([]);
+    expect(doneTexts()).toEqual([DEVOPS_DONE]);
 
     query('.tr__check', HTMLButtonElement, row(SEO_TASK)).click();
 
@@ -398,18 +401,22 @@ describe('TodoList', () => {
 
     expect(openTexts()).toEqual([MR, TRANSLATE, SEO_ADMIN]);
     expect(text(toggle)).toBe('Сделано сегодня 2');
-    expect(doneTexts()).toEqual([]);
+    expect(doneTexts()).toEqual([SEO_TASK, DEVOPS_DONE]);
+  });
+
+  it('«Сделано сегодня» is open at start and folds on click', async () => {
+    const toggle = query('.tl__done-toggle', HTMLButtonElement);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(doneTexts()).toEqual([DEVOPS_DONE]);
 
     toggle.click();
     await fixture.whenStable();
 
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(doneTexts()).toEqual([SEO_TASK, DEVOPS_DONE]);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(doneTexts()).toEqual([]);
   });
 
   it('unchecking a done todo returns it to the list', async () => {
-    query('.tl__done-toggle', HTMLButtonElement).click();
-    await fixture.whenStable();
     const done = row(DEVOPS_DONE);
     expect(query('.tr__check', HTMLButtonElement, done).getAttribute('aria-checked')).toBe('true');
 
@@ -553,7 +560,18 @@ describe('TodoList', () => {
   it('menu «Направление ▸» links the todo to a direction or to none', async () => {
     const translate = row(TRANSLATE);
     await openMenu(translate);
-    expect(menuItems(translate).map(text)).toEqual(['✦ Поручить агенту', 'Направление ▸', 'Кто попросил', 'Срок', 'Удалить']);
+    expect(menuItems(translate).map(text)).toEqual([
+      '✦ Поручить агенту',
+      'Отложить до завтра',
+      'Направление ▸',
+      'Кто попросил',
+      'Срок',
+      'Время',
+      'Ссылка',
+      'Повтор ▸',
+      'Заметка',
+      'Удалить',
+    ]);
 
     menuItem(translate, 'Направление ▸').click();
     await fixture.whenStable();
@@ -615,6 +633,261 @@ describe('TodoList', () => {
 
     http.expectNone({ method: 'PATCH', url: '/api/todos/t1' });
     expect(seo.querySelector('.tr__menu')).not.toBeNull();
+  });
+
+  it('«Отложить» moves the due date to the next workday', async () => {
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Отложить до завтра');
+    expect(translate.querySelector('.tr__menu')).toBeNull();
+    await expectPatch('t3', { due: '2026-11-06' });
+
+    // Friday and Saturday wait for Monday; on Sunday Monday is tomorrow
+    for (const [day, label] of [[6, 'Отложить до понедельника'], [7, 'Отложить до понедельника'], [8, 'Отложить до завтра']] as const) {
+      vi.setSystemTime(new Date(2026, 10, day, 10));
+      window.dispatchEvent(new Event('focus'));
+      await fixture.whenStable();
+      await openMenu(translate, label);
+      await expectPatch('t3', { due: '2026-11-09' });
+    }
+  });
+
+  it('a done todo has neither «Отложить» nor «Повтор»', async () => {
+    const done = row(DEVOPS_DONE);
+    await openMenu(done);
+    const labels = menuItems(done).map(text);
+    expect(labels).not.toContain('Отложить до завтра');
+    expect(labels).not.toContain('Повтор ▸');
+  });
+
+  it('menu sets and removes the time', async () => {
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Время');
+    const time = query('.tr__menu input[type="time"]', HTMLInputElement, translate);
+    expect(document.activeElement).toBe(time);
+    time.value = '';
+    press(time, 'Enter');
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH', url: '/api/todos/t3' });
+    expect(translate.querySelector('.tr__menu')).not.toBeNull();
+
+    time.value = '11:30';
+    press(time, 'Enter');
+    await expectPatch('t3', { time: '11:30' });
+
+    const timed = withTodo('t3', { time: '11:30' });
+    await reload(timed);
+    await openMenu(row(TRANSLATE), 'Время');
+    expect(query('.tr__menu input[type="time"]', HTMLInputElement, row(TRANSLATE)).value).toBe('11:30');
+    menuItem(row(TRANSLATE), 'Убрать время').click();
+    await expectPatch('t3', { time: null });
+  });
+
+  it('menu sets, clears and removes the link', async () => {
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Ссылка');
+    const link = query('.tr__menu input', HTMLInputElement, translate);
+    link.value = ' git.example.com/mr/42 ';
+    press(link, 'Enter');
+    await expectPatch('t3', { url: 'git.example.com/mr/42' });
+
+    await reload(withTodo('t3', { url: 'https://git.example.com/mr/42' }));
+    await openMenu(row(TRANSLATE), 'Ссылка');
+    const filled = query('.tr__menu input', HTMLInputElement, row(TRANSLATE));
+    expect(filled.value).toBe('https://git.example.com/mr/42');
+    filled.value = '';
+    press(filled, 'Enter');
+    await expectPatch('t3', { url: null });
+
+    await reload(withTodo('t3', { url: 'https://git.example.com/mr/42' }));
+    await openMenu(row(TRANSLATE), 'Ссылка');
+    menuItem(row(TRANSLATE), 'Убрать ссылку').click();
+    await expectPatch('t3', { url: null });
+  });
+
+  it('menu «Повтор ▸» makes, changes and removes the rule of a todo', async () => {
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Повтор ▸');
+    expect(menuItem(translate, 'Не повторять').classList).toContain('tr__item_current');
+    menuItem(translate, 'По будням').click();
+    let request = http.expectOne({ method: 'PUT', url: '/api/todos/t3/repeat' });
+    expect(request.request.body).toStrictEqual({ days: ['mon', 'tue', 'wed', 'thu', 'fri'] });
+    request.flush({});
+    await answerRefresh();
+
+    await openMenu(row(TRANSLATE), 'Повтор ▸');
+    menuItem(row(TRANSLATE), 'По дням недели').click();
+    await fixture.whenStable();
+    const days = Array.from(row(TRANSLATE).querySelectorAll('.tr__day'));
+    expect(days.map(text)).toEqual(['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']);
+    expect(menuItem(row(TRANSLATE), 'Сохранить').disabled).toBe(true);
+    for (const day of [days[4], days[0]]) if (day instanceof HTMLButtonElement) day.click();
+    await fixture.whenStable();
+    menuItem(row(TRANSLATE), 'Сохранить').click();
+    request = http.expectOne({ method: 'PUT', url: '/api/todos/t3/repeat' });
+    expect(request.request.body).toStrictEqual({ days: ['mon', 'fri'] });
+    request.flush({});
+    await answerRefresh();
+
+    const repeated: WorklogState = {
+      ...withTodo('t3', { repeatId: 'r1' }),
+      repeats: [{ id: 'r1', text: TRANSLATE, days: ['mon', 'fri'], createdAt: AT }],
+    };
+    await reload(repeated);
+    await openMenu(row(TRANSLATE));
+    expect(text(row(TRANSLATE).querySelector('.tr__hint'))).toBe('↻ меняется для всех повторов');
+    expect(row(MR).querySelector('.tr__hint')).toBeNull();
+    menuItem(row(TRANSLATE), 'Повтор ▸').click();
+    await fixture.whenStable();
+    expect(menuItem(row(TRANSLATE), 'По дням недели').classList).toContain('tr__item_current');
+    expect(Array.from(row(TRANSLATE).querySelectorAll('.tr__day_on')).map(text)).toEqual(['пн', 'пт']);
+    menuItem(row(TRANSLATE), 'Не повторять').click();
+    http.expectOne({ method: 'DELETE', url: '/api/todos/t3/repeat' }).flush({});
+    await answerRefresh(repeated);
+  });
+
+  it('a note opens under the todo and is edited in place', async () => {
+    await reload(withTodo('t3', { note: 'Аня скинула пример' }));
+    const translate = row(TRANSLATE);
+    const toggle = query('.tr__note-toggle', HTMLButtonElement, translate);
+    expect(text(toggle)).toBe('≡ заметка');
+    expect(translate.querySelector('.tr__note')).toBeNull();
+    toggle.click();
+    await fixture.whenStable();
+    expect(text(translate.querySelector('.tr__note'))).toBe('Аня скинула пример');
+    toggle.click();
+    await fixture.whenStable();
+    expect(translate.querySelector('.tr__note')).toBeNull();
+
+    toggle.click();
+    await fixture.whenStable();
+    query('.tr__note', HTMLElement, translate).click();
+    await fixture.whenStable();
+    let editor = query('.tr__note-edit', HTMLTextAreaElement, translate);
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe('Аня скинула пример');
+    editor.value = 'Аня скинула пример\nформат как у списка';
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+    await expectPatch('t3', { note: 'Аня скинула пример\nформат как у списка' });
+    // the answer to the save above holds the old note
+    await reload(withTodo('t3', { note: 'Аня скинула пример' }));
+
+    query('.tr__note', HTMLElement, row(TRANSLATE)).click();
+    await fixture.whenStable();
+    editor = query('.tr__note-edit', HTMLTextAreaElement, row(TRANSLATE));
+    editor.value = 'Аня скинула пример';
+    editor.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH', url: '/api/todos/t3' });
+
+    query('.tr__note', HTMLElement, row(TRANSLATE)).click();
+    await fixture.whenStable();
+    editor = query('.tr__note-edit', HTMLTextAreaElement, row(TRANSLATE));
+    editor.value = '  ';
+    editor.dispatchEvent(new FocusEvent('blur'));
+    await expectPatch('t3', { note: null });
+  });
+
+  it('Escape drops a note edit, and the blur after it saves nothing', async () => {
+    await reload(withTodo('t3', { note: 'Аня скинула пример' }));
+    const translate = row(TRANSLATE);
+    query('.tr__note-toggle', HTMLButtonElement, translate).click();
+    await fixture.whenStable();
+    query('.tr__note', HTMLElement, translate).click();
+    await fixture.whenStable();
+    const editor = query('.tr__note-edit', HTMLTextAreaElement, translate);
+    editor.value = 'другое';
+    press(editor, 'Escape');
+    editor.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH', url: '/api/todos/t3' });
+    expect(translate.querySelector('.tr__note-edit')).toBeNull();
+    expect(text(translate.querySelector('.tr__note'))).toBe('Аня скинула пример');
+  });
+
+  it('menu «Заметка» opens an empty note in focus; leaving it empty saves nothing', async () => {
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Заметка');
+    const editor = query('.tr__note-edit', HTMLTextAreaElement, translate);
+    expect(document.activeElement).toBe(editor);
+    expect(editor.value).toBe('');
+    editor.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH', url: '/api/todos/t3' });
+    expect(translate.querySelector('.tr__note-edit')).toBeNull();
+  });
+
+  function type(field: HTMLInputElement, value: string): void {
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  }
+
+  it('the new-todo field reads the due date, the time, the requester and the link into chips', async () => {
+    const field = query('.tl__new', HTMLInputElement);
+    type(field, 'Завести задачу на бэк завтра в 15:00 от Ани https://jira.example.com/browse/APP-7');
+    await fixture.whenStable();
+    expect(Array.from(host.querySelectorAll('.tl__chip')).map(text)).toEqual(['срок: завтра ✕', '15:00 ✕', 'от Ани ✕', '↗ jira.example.com ✕']);
+    expect(text(host.querySelector('.tl__hint'))).toBe('Enter создаст дело «Завести задачу на бэк»');
+
+    press(field, 'Enter');
+    const request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({
+      text: 'Завести задачу на бэк',
+      due: '2026-11-06',
+      time: '15:00',
+      requestedBy: 'Ани',
+      url: 'https://jira.example.com/browse/APP-7',
+    });
+    request.flush({});
+    await answerRefresh();
+    expect(field.value).toBe('');
+    expect(host.querySelector('.tl__chip')).toBeNull();
+    expect(host.querySelector('.tl__hint')).toBeNull();
+  });
+
+  it('✕ on a chip leaves its words in the text until the field is used for the next todo', async () => {
+    const field = query('.tl__new', HTMLInputElement);
+    type(field, 'Завести задачу на бэк завтра');
+    await fixture.whenStable();
+    query('.tl__chip-x', HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(host.querySelector('.tl__chip')).toBeNull();
+    press(field, 'Enter');
+    let request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'Завести задачу на бэк завтра' });
+    request.flush({});
+    await answerRefresh();
+
+    type(field, 'Позвонить завтра');
+    await fixture.whenStable();
+    expect(Array.from(host.querySelectorAll('.tl__chip')).map(text)).toEqual(['срок: завтра ✕']);
+    press(field, 'Enter');
+    request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'Позвонить', due: '2026-11-06' });
+    request.flush({});
+    await answerRefresh();
+  });
+
+  it('a direction list adds its direction to a parsed todo; a plain line has no chips', async () => {
+    fixture.componentRef.setInput('directionId', 'seo');
+    await fixture.whenStable();
+    const field = query('.tl__new', HTMLInputElement);
+    type(field, 'Проверить перевод в 12');
+    await fixture.whenStable();
+    press(field, 'Enter');
+    let request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'Проверить перевод', time: '12:00', directionId: 'seo' });
+    request.flush({});
+    await answerRefresh();
+
+    type(field, 'Проверить перевод на стенде');
+    await fixture.whenStable();
+    expect(host.querySelector('.tl__chips')).toBeNull();
+    expect(host.querySelector('.tl__hint')).toBeNull();
+    press(field, 'Enter');
+    request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'Проверить перевод на стенде', directionId: 'seo' });
+    request.flush({});
+    await answerRefresh();
   });
 
   it('the menu opens upwards when the row is near the bottom of the pane', async () => {

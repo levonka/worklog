@@ -134,6 +134,8 @@ export interface Todo {
   url?: string;
   /** HH:MM */
   time?: string;
+  /** plain text, may span lines */
+  note?: string;
 }
 
 export const REPEAT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -160,6 +162,8 @@ export interface RepeatRule {
   url?: string;
   /** HH:MM */
   time?: string;
+  /** given to the todos it makes */
+  note?: string;
   createdAt: string;
   /** YYYY-MM-DD of the last day it was applied */
   lastOn?: string;
@@ -191,6 +195,11 @@ export function repeatLabel(days: readonly RepeatDay[]): string {
   if (days.length === WEEKDAYS.length && WEEKDAYS.every(day => days.includes(day))) return 'по будням';
   if (days.length === 1) return REPEAT_DAY_FORMS[days[0]].plural;
   return REPEAT_DAYS.filter(day => days.includes(day)).map(day => REPEAT_DAY_FORMS[day].short).join(', ');
+}
+
+/** пн, вт… */
+export function repeatDayShort(day: RepeatDay): string {
+  return REPEAT_DAY_FORMS[day].short;
 }
 
 export function repeatDayOf(date: Date): RepeatDay {
@@ -418,6 +427,156 @@ export function localDate(date: Date): string {
 export function localStamp(iso: string): string {
   const date = new Date(iso);
   return `${pad2(date.getDate())}.${pad2(date.getMonth() + 1)} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+/** a YYYY-MM-DD local date as midnight of that day */
+function dateFromLocal(date: string): Date {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** the first Monday to Friday after `today` (YYYY-MM-DD); holidays are not known */
+export function nextWorkday(today: string): string {
+  const date = dateFromLocal(today);
+  do date.setDate(date.getDate() + 1);
+  while (date.getDay() === 0 || date.getDay() === 6);
+  return localDate(date);
+}
+
+export const TODO_INPUT_KINDS = ['due', 'time', 'requestedBy', 'url'] as const;
+export type TodoInputKind = (typeof TODO_INPUT_KINDS)[number];
+
+/** a piece of the typed line read as a todo field: `start`/`end` in the line, `value` as the field takes it */
+export interface TodoInputPart {
+  kind: TodoInputKind;
+  value: string;
+  start: number;
+  end: number;
+}
+
+export interface TodoInputFields {
+  due?: string;
+  time?: string;
+  requestedBy?: string;
+  url?: string;
+}
+
+export interface ParsedTodoInput {
+  text: string;
+  parts: TodoInputPart[];
+  fields: TodoInputFields;
+}
+
+// \b does not know Cyrillic
+const WORD_START = '(?<![\\p{L}\\d])';
+const WORD_END = '(?![\\p{L}\\d])';
+// «в 5» of «в 5.12» is no time
+const NUMBER_END = '(?![\\p{L}\\d]|[.:]\\d)';
+const URL_INPUT = /https?:\/\/\S+?(?=[.,;:!?)»]*(?:\s|$))/gu;
+const RELATIVE_INPUT = new RegExp(`${WORD_START}(сегодня|завтра|послезавтра)${WORD_END}`, 'giu');
+const RELATIVE_DAYS: Record<string, number> = { сегодня: 0, завтра: 1, послезавтра: 2 };
+// Monday first, as REPEAT_DAYS
+const WEEKDAY_WORDS = [
+  ['пн', 'понедельник'],
+  ['вт', 'вторник'],
+  ['ср', 'среду'],
+  ['чт', 'четверг'],
+  ['пт', 'пятницу'],
+  ['сб', 'субботу'],
+  ['вс', 'воскресенье'],
+] as const;
+const WEEKDAY_INPUT = new RegExp(`${WORD_START}во?\\s+(${WEEKDAY_WORDS.flat().join('|')})${WORD_END}`, 'giu');
+const DATE_INPUT = new RegExp(`${WORD_START}(\\d{1,2})\\.(\\d{2})(?:\\.(\\d{4}))?${NUMBER_END}`, 'gu');
+const TIME_AFTER_V_INPUT = new RegExp(`${WORD_START}в\\s+(\\d{1,2})(?::(\\d{2}))?${NUMBER_END}`, 'giu');
+const TIME_INPUT = new RegExp(`${WORD_START}(\\d{1,2}):(\\d{2})${NUMBER_END}`, 'gu');
+// one or two capitalised words closing the line
+const REQUESTER_INPUT = new RegExp(`${WORD_START}от\\s+(\\p{Lu}[\\p{L}-]*(?:\\s+\\p{Lu}[\\p{L}-]*)?)[\\s.,;!]*$`, 'u');
+const EDGE_PUNCTUATION = /^[\s,.;:—–-]+|[\s,.;:—–-]+$/gu;
+
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
+/** the date when it exists, else null */
+function realDate(year: number, month: number, day: number): Date | null {
+  const date = new Date(year, month - 1, day);
+  return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+}
+
+function dueFromMatch(match: RegExpMatchArray, today: Date): string | null {
+  const word = match[1].toLowerCase();
+  if (word in RELATIVE_DAYS) return localDate(addDays(today, RELATIVE_DAYS[word]));
+  const weekday = WEEKDAY_WORDS.findIndex(words => words.some(w => w === word));
+  if (weekday >= 0) return localDate(addDays(today, (weekday - REPEAT_DAYS.indexOf(repeatDayOf(today)) + 7) % 7 || 7));
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  if (match[3] !== undefined) {
+    const date = realDate(Number(match[3]), month, day);
+    return date === null ? null : localDate(date);
+  }
+  const thisYear = realDate(today.getFullYear(), month, day);
+  if (thisYear !== null && thisYear >= today) return localDate(thisYear);
+  const nextYear = realDate(today.getFullYear() + 1, month, day);
+  return nextYear === null ? null : localDate(nextYear);
+}
+
+function timeFromMatch(match: RegExpMatchArray): string | null {
+  const hours = Number(match[1]);
+  const minutes = match[2] === undefined ? 0 : Number(match[2]);
+  return hours > 23 || minutes > 59 ? null : `${pad2(hours)}:${pad2(minutes)}`;
+}
+
+/**
+ * Reads the due date, the time, «от Кого» at the end and a link out of a typed todo, the first piece of each kind.
+ * When nothing but those pieces is left, the line is kept whole.
+ */
+export function parseTodoInput(input: string, today: Date, ignored: readonly TodoInputKind[] = []): ParsedTodoInput {
+  const parts: TodoInputPart[] = [];
+  const taken = (start: number, end: number): boolean => parts.some(part => start < part.end && part.start < end);
+  const take = (kind: TodoInputKind, patterns: readonly RegExp[], read: (match: RegExpMatchArray) => string | null): void => {
+    if (ignored.includes(kind)) return;
+    const found = patterns
+      .flatMap(pattern => [...input.matchAll(pattern)])
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      .find(match => {
+        const start = match.index ?? 0;
+        return !taken(start, start + match[0].length) && read(match) !== null;
+      });
+    if (found === undefined) return;
+    const start = found.index ?? 0;
+    parts.push({ kind, value: read(found) ?? '', start, end: start + found[0].length });
+  };
+  take('url', [URL_INPUT], match => match[0]);
+  take('due', [RELATIVE_INPUT, WEEKDAY_INPUT, DATE_INPUT], match => dueFromMatch(match, today));
+  take('time', [TIME_AFTER_V_INPUT, TIME_INPUT], timeFromMatch);
+  if (!ignored.includes('requestedBy')) {
+    const masked = parts.reduce((line, part) => line.slice(0, part.start) + ' '.repeat(part.end - part.start) + line.slice(part.end), input);
+    const match = REQUESTER_INPUT.exec(masked);
+    if (match !== null) {
+      const start = match.index;
+      parts.push({ kind: 'requestedBy', value: match[1], start, end: start + match[0].lastIndexOf(match[1]) + match[1].length });
+    }
+  }
+  parts.sort((a, b) => a.start - b.start);
+  const text = tidyTodoText(input, parts);
+  if (parts.length === 0 || text === '') return { text: input.trim(), parts: [], fields: {} };
+  const fields: TodoInputFields = {};
+  for (const part of parts) fields[part.kind] = part.value;
+  return { text, parts, fields };
+}
+
+function tidyTodoText(input: string, parts: readonly TodoInputPart[]): string {
+  let text = '';
+  let at = 0;
+  for (const part of parts) {
+    text += `${input.slice(at, part.start)} `;
+    at = part.end;
+  }
+  text += input.slice(at);
+  text = text.replace(/\s+/gu, ' ').replace(/\s+([,.;:!?])/gu, '$1').replace(EDGE_PUNCTUATION, '');
+  const first = input.trim().charAt(0);
+  if (text !== '' && first !== first.toLowerCase()) text = text.charAt(0).toUpperCase() + text.slice(1);
+  return text;
 }
 
 /** the todo as its done event and the daily name it */
@@ -1545,6 +1704,7 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
   const { direction, todo } = context;
   const task = [`# Задание\n${TEMPLATE_TASKS[request.template]}`];
   if (todo !== undefined) task.push(`Дело: ${todoDetails(todo)}.`);
+  if (todo?.note !== undefined) task.push(`Заметка к делу:\n${todo.note}`);
   if (direction !== undefined) {
     const waiting = direction.status === 'waiting' && direction.waitingFor !== undefined ? `, жду: ${direction.waitingFor}` : '';
     const stage = markOf(direction.status) === null ? '' : `, этап «${STATUS_LABELS[directionStage(direction)]}»`;

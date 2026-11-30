@@ -5,8 +5,21 @@
   placeholder="＋ Новое дело…"
   aria-label="Новое дело"
   autocomplete="off"
+  (input)="draft.set(field.value)"
   (keydown.enter)="add(field)"
 />
+
+@if (chips().length > 0) {
+  <div class="tl__chips">
+    @for (chip of chips(); track chip.kind) {
+      <span class="tl__chip">
+        {{ chip.label }}
+        <button type="button" class="tl__chip-x" aria-label="Не распознавать" title="Не распознавать" (click)="skip(chip.kind)">✕</button>
+      </span>
+    }
+  </div>
+  <p class="tl__hint">Enter создаст дело «{{ parsed().text }}»</p>
+}
 
 <div class="tl__list" cdkDropList (cdkDropListDropped)="dropped($event)">
   @if (todos().length === 0 && directionId() === undefined) {
