@@ -6,6 +6,7 @@ import type { WorklogState } from '@worklog/model';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { Tour } from '../onboarding/tour';
+import { WhatsNewStore } from '../whats-new/whats-new-store';
 import { UpdateStore } from '../update/update-store';
 import { ICON_COLORS, Sidebar } from './sidebar';
 
@@ -279,11 +280,19 @@ describe('Sidebar', () => {
   });
 
   it('the bottom holds Разобрать вкладки Chrome, then Как пользоваться', () => {
-    expect(texts('.sb__foot button')).toEqual(['Разобрать вкладки Chrome', 'Как пользоваться']);
+    expect(texts('.sb__foot button')).toEqual(['Разобрать вкладки Chrome', 'Что нового', 'Как пользоваться']);
+  });
+
+  it('Что нового opens the window with the releases', () => {
+    const open = vi.spyOn(TestBed.inject(WhatsNewStore), 'open').mockImplementation(() => undefined);
+    Array.from(host.querySelectorAll<HTMLButtonElement>('.sb__foot-link'))
+      .find(button => button.textContent?.trim() === 'Что нового')
+      ?.click();
+    expect(open).toHaveBeenCalled();
   });
 
   it('Проверить обновления checks now and tells the result for two seconds', async () => {
-    expect(texts('.sb__foot-link')).toEqual(['Как пользоваться']);
+    expect(texts('.sb__foot-link')).toEqual(['Что нового', 'Как пользоваться']);
     vi.useFakeTimers();
     const updates = TestBed.inject(UpdateStore);
     const loading = updates.load();

@@ -13,6 +13,8 @@ import { FirstSteps, firstStepsShown } from './onboarding/first-steps';
 import { Tour } from './onboarding/tour';
 import { UpdateStore } from './update/update-store';
 import { TourOverlay } from './onboarding/tour-overlay';
+import { WhatsNew } from './whats-new/whats-new';
+import { WhatsNewStore } from './whats-new/whats-new-store';
 import { Pane } from './pane/pane';
 import { Sidebar } from './sidebar/sidebar';
 import { TabBar } from './tab-bar/tab-bar';
@@ -26,7 +28,7 @@ interface Problem {
 
 @Component({
   selector: 'wl-root',
-  imports: [AgentSheetView, FirstSteps, Sidebar, TabBar, Pane, TourOverlay],
+  imports: [AgentSheetView, FirstSteps, Sidebar, TabBar, Pane, TourOverlay, WhatsNew],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,6 +42,7 @@ export class App implements OnInit {
   protected readonly tabs = inject(TabsStore);
   protected readonly hotkeys = inject(Hotkeys);
   protected readonly agentSheet = inject(AgentSheet);
+  protected readonly whatsNew = inject(WhatsNewStore);
   private readonly tour = inject(Tour);
 
   /** the window under the tour's dim takes no keyboard focus either */
@@ -62,6 +65,7 @@ export class App implements OnInit {
     effect(() => {
       if (this.store.state() !== EMPTY_STATE) untracked(() => this.tour.autoStart());
     });
+    this.whatsNew.autoShow();
   }
 
   ngOnInit(): void {

@@ -9,6 +9,7 @@ import { WorklogStore } from '../core/worklog-store';
 import { Favicon } from '../favicon/favicon';
 import { LinkDescription } from '../link-description/link-description';
 import { Tour } from '../onboarding/tour';
+import { WhatsNewStore } from '../whats-new/whats-new-store';
 import { UpdateStore } from '../update/update-store';
 import { inBackground } from '../core/background';
 
@@ -55,6 +56,7 @@ export class Sidebar {
   private readonly worklog = inject(WorklogStore);
   protected readonly tabs = inject(TabsStore);
   private readonly tour = inject(Tour);
+  protected readonly whatsNew = inject(WhatsNewStore);
   protected readonly updates = inject(UpdateStore);
 
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('linkTitle');

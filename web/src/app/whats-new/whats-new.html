@@ -1,0 +1,67 @@
+<div class="wn__backdrop" (click)="close()"></div>
+
+<div
+  class="wn__sheet"
+  [class.wn__sheet_single]="single()"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="wn-heading"
+  (keydown)="key($event)"
+>
+  @if (!single()) {
+    <nav class="wn__nav" aria-label="Новинки">
+      <h2 class="wn__heading" id="wn-heading">Что нового</h2>
+      @if (!dated()) {
+        <div class="wn__date">{{ firstDate() }}</div>
+      }
+      @for (group of groups(); track group.id) {
+        @if (dated()) {
+          <div class="wn__date wn__date_group">{{ group.label }}</div>
+        }
+        @for (entry of group.entries; track entry.index) {
+          <button
+            type="button"
+            class="wn__item"
+            [class.wn__item_on]="entry.index === selected()"
+            [attr.aria-current]="entry.index === selected() ? 'true' : null"
+            (click)="selected.set(entry.index)"
+          >
+            <span [class]="tileClass(entry.item)" aria-hidden="true">{{ entry.item.icon }}</span>
+            <span class="wn__item-text">
+              <span class="wn__item-title">{{ entry.item.title }}</span>
+              <span class="wn__item-sub">{{ entry.item.subtitle }}</span>
+            </span>
+          </button>
+        }
+      }
+    </nav>
+  }
+
+  <section class="wn__main">
+    @if (single()) {
+      <h2 class="wn__heading" id="wn-heading">Что нового</h2>
+      <div class="wn__date">{{ firstDate() }}</div>
+    }
+    <div class="wn__frame">
+      <img class="wn__shot" [src]="item().image" [alt]="item().alt" width="540" />
+    </div>
+    @if (!single()) {
+      <div class="wn__count">{{ selected() + 1 }} из {{ items().length }}</div>
+    }
+    <h3 class="wn__title">{{ item().title }}</h3>
+    <p class="wn__text">{{ item().text }}</p>
+    <div class="wn__foot">
+      @if (!single()) {
+        <span class="wn__keys">↑ ↓ — переключать · Esc — закрыть</span>
+      }
+      <button #ok type="button" class="wn__ok" (click)="close()">Понятно</button>
+    </div>
+  </section>
+
+  <button type="button" class="wn__close" aria-label="Закрыть" title="Закрыть" (click)="close()">✕</button>
+
+  <!-- the other pictures load at once, so switching does not flash -->
+  @for (other of items(); track other.image) {
+    <img class="wn__preload" [src]="other.image" alt="" aria-hidden="true" />
+  }
+</div>

@@ -15,7 +15,8 @@
     "module": "preserve",
     "paths": {
       "@worklog/model": ["../shared/model.ts"],
-      "@worklog/test-profile": ["../shared/test-profile.ts"]
+      "@worklog/test-profile": ["../shared/test-profile.ts"],
+      "@worklog/whats-new": ["../shared/whats-new.ts"]
     }
   },
   "angularCompilerOptions": {

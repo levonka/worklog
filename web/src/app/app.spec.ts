@@ -10,6 +10,7 @@ import { TabsStore } from './core/tabs-store';
 import { WorklogStore } from './core/worklog-store';
 import { Tour } from './onboarding/tour';
 import { UpdateStore } from './update/update-store';
+import { RELEASES } from '@worklog/whats-new';
 
 const STATE_REQUEST = { method: 'GET', url: '/api/state' };
 const UPDATE_REQUEST = { method: 'GET', url: '/api/update' };
@@ -169,6 +170,14 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.tu__title')?.textContent).toBe('Это Worklog');
+    // a new install learns from the tour: «Что нового» marks its releases seen without a window
+    const seen = http.expectOne({ method: 'PATCH', url: '/api/onboarding' });
+    expect(seen.request.body).toStrictEqual({ whatsNewSeen: RELEASES[0].id });
+    seen.flush({});
+    await new Promise(resolve => setTimeout(resolve));
+    http.match(STATE_REQUEST).forEach(request => request.flush({ ...EMPTY_STATE, directions: [], onboarding: { whatsNewSeen: RELEASES[0].id } }));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('wl-whats-new')).toBeNull();
     // keyboard focus stays in the bubble: the window under the dim takes no Tab or Space
     expect(fixture.nativeElement.querySelector('wl-sidebar')?.hasAttribute('inert')).toBe(true);
     expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(true);
@@ -181,5 +190,7 @@ describe('App', () => {
 
     expect(fixture.nativeElement.querySelector('.tu__bubble')).toBeNull();
     expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(false);
+    // someone who closed the tour before is shown what is new
+    expect(fixture.nativeElement.querySelector('wl-whats-new .wn__heading')?.textContent).toBe('Что нового');
   });
 });

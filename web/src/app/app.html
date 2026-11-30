@@ -52,3 +52,7 @@
 }
 
 <wl-tour />
+
+@if (whatsNew.shown(); as releases) {
+  <wl-whats-new [releases]="releases" />
+}
