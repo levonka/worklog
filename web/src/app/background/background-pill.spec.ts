@@ -95,6 +95,14 @@ describe('BackgroundPill', () => {
     await fixture.whenStable();
   });
 
+  it('comes back closed after everything ran out while the bubble was open', async () => {
+    await openBubble();
+    await load(state([], []));
+    await load(state([REVIEW], []));
+    expect(host.querySelector('.bp__pill')).not.toBeNull();
+    expect(host.querySelector('.bp__pop')).toBeNull();
+  });
+
   it('Escape and a click beside close the bubble', async () => {
     await openBubble();
     host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

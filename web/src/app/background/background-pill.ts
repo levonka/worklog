@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { compareText } from '@worklog/model';
 import { Clock } from '../core/clock';
 import { inBackground } from '../core/background';
@@ -38,6 +38,12 @@ export class BackgroundPill {
     const runs = this.store.activeRuns().map(run => ({ kind: 'run' as const, id: run.id, title: run.title, startedAt: run.startedAt, since: sinceLabel(run.startedAt, today) }));
     return [...todos, ...runs].sort((a, b) => compareText(a.startedAt, b.startedAt));
   });
+
+  constructor() {
+    effect(() => {
+      if (this.rows().length === 0) untracked(() => this.open.set(false));
+    });
+  }
 
   protected toggle(): void {
     this.open.update(open => !open);
