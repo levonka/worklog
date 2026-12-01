@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import type { TabId } from '../core/tabs-layout';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
+import { BackgroundPill } from '../background/background-pill';
 import { FocusPill } from '../focus/focus-pill';
 import { UpdateButton } from '../update/update-button';
 
@@ -25,7 +26,7 @@ function contains(zone: Zone, point: Point): boolean {
 
 @Component({
   selector: 'wl-tab-bar',
-  imports: [CdkDropList, CdkDrag, FocusPill, UpdateButton],
+  imports: [CdkDropList, CdkDrag, BackgroundPill, FocusPill, UpdateButton],
   templateUrl: './tab-bar.html',
   styleUrl: './tab-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

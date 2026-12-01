@@ -1,0 +1,23 @@
+@if (rows().length > 0) {
+  <button type="button" class="bp__pill" aria-haspopup="dialog" [attr.aria-expanded]="open()" (click)="toggle()">⟳ {{ rows().length }} на фоне</button>
+
+  @if (open()) {
+    <div class="bp__backdrop" (click)="open.set(false)"></div>
+    <div class="bp__pop" role="dialog" aria-label="Идёт на фоне">
+      <div class="bp__label">Идёт на фоне</div>
+      @for (row of rows(); track row.kind + row.id) {
+        <div class="bp__row">
+          <span class="bp__title wl-selectable" [class.bp__title_run]="row.kind === 'run'">{{ row.kind === 'run' ? '✦ ' : '' }}{{ row.title }}</span>
+          <span class="bp__since">{{ row.since }}</span>
+          <button
+            type="button"
+            class="bp__off"
+            [title]="row.kind === 'run' ? 'Снять отметку агента' : 'Снять «на фоне»'"
+            [attr.aria-label]="(row.kind === 'run' ? 'Снять отметку агента: ' : 'Снять «на фоне»: ') + row.title"
+            (click)="takeOff(row)"
+          >✕</button>
+        </div>
+      }
+    </div>
+  }
+}
