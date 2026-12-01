@@ -20,6 +20,7 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('event', map, 'Разобрал BRD, задал аналитику вопросы по радиусу поиска');
   worklog('event', map, 'Сверстал виджет карты, осталось состояние ошибки');
   worklog('todo', 'add', 'Уточнить текст ошибки карты', '--dir', map, '--from', 'Ани');
+  worklog('todo', 'edit', worklog('todo', 'add', 'Прогнать e2e по карте', '--dir', map), '--background');
 
   const certificate = worklog('dir', 'add', 'Сертификат для стенда', '--ticket', 'WEB-110', '--status', 'wait', '--waiting', 'девопсы');
   worklog('event', certificate, 'Создал задачу девопсам на выпуск сертификата, жду реакции');
@@ -34,7 +35,8 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('dir', 'add', 'SEO-тексты', '--ticket', 'WEB-160', '--status', 'done');
 
   worklog('todo', 'add', 'Ответить в треде про релиз', '--due', localDate(new Date()));
-  worklog('todo', 'add', 'Посмотреть MR коллеги', '--from', 'Олега', '--link', 'https://git.example.com/team/app/-/merge_requests/41');
+  const review = worklog('todo', 'add', 'Посмотреть MR коллеги', '--from', 'Олега', '--link', 'https://git.example.com/team/app/-/merge_requests/41');
+  worklog('todo', 'edit', review, '--background');
   worklog('repeat', 'add', 'Дейлик', '--every', 'weekdays', '--time', '11:30', '--link', 'https://meet.example.com/daily');
   worklog('repeat', 'add', 'Проверить почту', '--every', 'day', '--link', 'https://mail.example.com');
 

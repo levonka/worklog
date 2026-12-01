@@ -7,6 +7,9 @@ import type { Release } from '@worklog/whats-new';
 import { RELEASES } from '@worklog/whats-new';
 import { WhatsNew } from './whats-new';
 
+// the first release, fixed: later releases do not change what these tests see
+const SHOWN = RELEASES.slice(-1);
+
 const OLDER: Release = {
   id: '2026-11-01',
   date: '2026-11-01',
@@ -59,39 +62,39 @@ describe('WhatsNew', () => {
   }
 
   it('lists the items, shows the first one big and puts the focus on «Понятно»', async () => {
-    await render(RELEASES);
+    await render(SHOWN);
     const items = Array.from(host.querySelectorAll('.wn__item'));
-    expect(items.map(item => text(item.querySelector('.wn__item-title')))).toEqual(RELEASES[0].items.map(item => item.title));
+    expect(items.map(item => text(item.querySelector('.wn__item-title')))).toEqual(SHOWN[0].items.map(item => item.title));
     expect(items[0].classList).toContain('wn__item_on');
     expect(text(host.querySelector('.wn__date'))).toBe('Обновление 30 ноября');
-    expect(shot().getAttribute('src')).toBe(RELEASES[0].items[0].image);
-    expect(shot().alt).toBe(RELEASES[0].items[0].alt);
-    expect(text(host.querySelector('.wn__count'))).toBe(`1 из ${RELEASES[0].items.length}`);
-    expect(text(host.querySelector('.wn__title'))).toBe(RELEASES[0].items[0].title);
+    expect(shot().getAttribute('src')).toBe(SHOWN[0].items[0].image);
+    expect(shot().alt).toBe(SHOWN[0].items[0].alt);
+    expect(text(host.querySelector('.wn__count'))).toBe(`1 из ${SHOWN[0].items.length}`);
+    expect(text(host.querySelector('.wn__title'))).toBe(SHOWN[0].items[0].title);
     expect(document.activeElement).toBe(host.querySelector('.wn__ok'));
   });
 
   it('a click and the arrow keys choose the item', async () => {
-    await render(RELEASES);
+    await render(SHOWN);
     host.querySelectorAll<HTMLButtonElement>('.wn__item')[2].click();
     await fixture.whenStable();
-    expect(shot().getAttribute('src')).toBe(RELEASES[0].items[2].image);
+    expect(shot().getAttribute('src')).toBe(SHOWN[0].items[2].image);
 
     const sheet = host.querySelector('.wn__sheet');
     const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
     sheet?.dispatchEvent(down);
     await fixture.whenStable();
     expect(down.defaultPrevented).toBe(true);
-    expect(text(host.querySelector('.wn__count'))).toBe(`4 из ${RELEASES[0].items.length}`);
+    expect(text(host.querySelector('.wn__count'))).toBe(`4 из ${SHOWN[0].items.length}`);
     sheet?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     sheet?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     await fixture.whenStable();
-    expect(text(host.querySelector('.wn__count'))).toBe(`2 из ${RELEASES[0].items.length}`);
+    expect(text(host.querySelector('.wn__count'))).toBe(`2 из ${SHOWN[0].items.length}`);
   });
 
   it('«Понятно», ✕ and a click outside close it and mark the releases seen', async () => {
     for (const selector of ['.wn__ok', '.wn__close', '.wn__backdrop']) {
-      await render(RELEASES);
+      await render(SHOWN);
       host.querySelector<HTMLElement>(selector)?.click();
       expectSeen();
       await settle();
@@ -100,7 +103,7 @@ describe('WhatsNew', () => {
   });
 
   it('Escape closes it and stays inside the window', async () => {
-    await render(RELEASES);
+    await render(SHOWN);
     const outside = vi.fn();
     document.addEventListener('keydown', outside);
     host.querySelector('.wn__sheet')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -111,13 +114,13 @@ describe('WhatsNew', () => {
   });
 
   it('holds the keyboard wherever the focus is: Escape and the arrows work, the window\'s shortcuts wait', async () => {
-    await render(RELEASES);
+    await render(SHOWN);
     (document.activeElement instanceof HTMLElement ? document.activeElement : document.body).blur();
     const outside = vi.fn();
     document.addEventListener('keydown', outside);
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     await fixture.whenStable();
-    expect(text(host.querySelector('.wn__count'))).toBe(`2 из ${RELEASES[0].items.length}`);
+    expect(text(host.querySelector('.wn__count'))).toBe(`2 из ${SHOWN[0].items.length}`);
     const closeTab = new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', metaKey: true, bubbles: true, cancelable: true });
     document.body.dispatchEvent(closeTab);
     expect(closeTab.defaultPrevented).toBe(true);
@@ -129,14 +132,14 @@ describe('WhatsNew', () => {
   });
 
   it('a tall picture stays inside its frame', async () => {
-    await render(RELEASES);
+    await render(SHOWN);
     expect(getComputedStyle(shot()).maxHeight).toBe('100%');
   });
 
   it('several releases get a date over each', async () => {
-    await render([...RELEASES, OLDER]);
+    await render([...SHOWN, OLDER]);
     expect(Array.from(host.querySelectorAll('.wn__date_group')).map(text)).toEqual(['Обновление 30 ноября', 'Обновление 1 ноября']);
-    expect(host.querySelectorAll('.wn__item')).toHaveLength(RELEASES[0].items.length + 1);
+    expect(host.querySelectorAll('.wn__item')).toHaveLength(SHOWN[0].items.length + 1);
   });
 
   it('a single item has no list', async () => {
