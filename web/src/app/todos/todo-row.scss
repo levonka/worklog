@@ -18,6 +18,15 @@
   background: color-mix(in srgb, var(--wl-text) 4%, transparent);
 }
 
+// before _current: the current todo keeps its own tint
+:host(.wl-todo-row_bg) {
+  background: color-mix(in srgb, #00a3b4 9%, transparent);
+}
+
+:host(.wl-todo-row_bg:hover) {
+  background: color-mix(in srgb, #00a3b4 14%, transparent);
+}
+
 // shows up with the row under the pointer, like the … button
 .tr__grip {
   width: 14px;

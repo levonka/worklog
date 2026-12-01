@@ -973,6 +973,8 @@ describe('TodoList', () => {
 
     const tag = query('.tr__bg', HTMLElement, row(SEO_ADMIN));
     expect([text(tag), tag.title]).toEqual(['⟳ с 10:00', 'Идёт на фоне']);
+    expect(row(SEO_ADMIN).classList).toContain('wl-todo-row_bg');
+    expect(row(SEO_TASK).classList).not.toContain('wl-todo-row_bg');
     await openMenu(row(SEO_ADMIN), 'Снять «на фоне»');
     await expectPatch('t4', { background: false });
   });

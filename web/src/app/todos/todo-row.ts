@@ -75,6 +75,7 @@ export function hostOf(url: string): string {
     '[attr.data-todo-id]': 'todo().done ? null : todo().id',
     '[class.wl-todo-row_menu]': 'menu() !== null',
     '[class.wl-todo-row_current]': 'isCurrent()',
+    '[class.wl-todo-row_bg]': 'backgroundSince() !== \'\'',
     '(keydown.escape)': 'menu.set(null)',
   },
 })
