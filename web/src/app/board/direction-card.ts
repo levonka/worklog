@@ -56,6 +56,7 @@ export class DirectionCard {
     const run = this.run();
     return run === undefined ? '' : `✦ агент работает · ${runSince(run, this.clock.today())}`;
   });
+  protected readonly background = computed(() => (this.stats()?.background ?? 0) > 0);
   protected readonly badge = computed(() => {
     const stats = this.stats();
     if (stats === undefined || stats.count === 0) return '';

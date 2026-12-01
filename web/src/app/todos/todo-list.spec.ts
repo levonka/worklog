@@ -563,6 +563,7 @@ describe('TodoList', () => {
     await openMenu(translate);
     expect(menuItems(translate).map(text)).toEqual([
       '✦ Поручить агенту',
+      'Идёт на фоне',
       'Отложить до завтра',
       'Направление ▸',
       'Кто попросил',
@@ -960,6 +961,25 @@ describe('TodoList', () => {
     http.expectOne({ method: 'DELETE', url: '/api/todos/t3' }).flush(null, { status: 204, statusText: 'No Content' });
     await answerRefresh({ ...STATE, todos: STATE.todos.filter(item => item.id !== 't3') });
     expect(openTexts()).toEqual([SEO_TASK, MR, SEO_ADMIN]);
+  });
+
+  it('marks a todo as running in the background, shows since when, and takes the mark off', async () => {
+    await openMenu(row(SEO_ADMIN), 'Идёт на фоне');
+    const since = new Date(2026, 10, 5, 10, 0).toISOString();
+    const request = http.expectOne({ method: 'PATCH', url: '/api/todos/t4' });
+    expect(request.request.body).toEqual({ background: true });
+    request.flush(todo('t4', SEO_ADMIN, { backgroundSince: since }));
+    await answerRefresh({ ...STATE, todos: STATE.todos.map(item => (item.id === 't4' ? { ...item, backgroundSince: since } : item)) });
+
+    const tag = query('.tr__bg', HTMLElement, row(SEO_ADMIN));
+    expect([text(tag), tag.title]).toEqual(['⟳ с 10:00', 'Идёт на фоне']);
+    await openMenu(row(SEO_ADMIN), 'Снять «на фоне»');
+    await expectPatch('t4', { background: false });
+  });
+
+  it('offers no background mark for a done todo', async () => {
+    await openMenu(row(DEVOPS_DONE));
+    expect(menuItems(row(DEVOPS_DONE)).map(item => text(item))).not.toContain('Идёт на фоне');
   });
 
   it('hands a todo to the agent and shows the running agent with a way to take the mark off', async () => {

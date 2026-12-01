@@ -3,6 +3,7 @@ import type { AgentRequest, AgentRun, BoardStatus, DailyDraft, Direction, FocusA
 import {
   activeDraft,
   activeRuns,
+  backgroundTodos,
   isExample,
   ownDirections,
   clampIndex,
@@ -27,6 +28,8 @@ import { messageOf, NO_CONNECTION } from './error-message';
 export interface TodoStats {
   count: number;
   requesters: string[];
+  /** how many of them run in the background */
+  background: number;
 }
 
 interface LocalChange {
@@ -76,8 +79,9 @@ export class WorklogStore {
     const stats = new Map<string, TodoStats>();
     for (const todo of this.openTodos()) {
       if (todo.directionId === undefined) continue;
-      const entry = stats.get(todo.directionId) ?? { count: 0, requesters: [] };
+      const entry = stats.get(todo.directionId) ?? { count: 0, requesters: [], background: 0 };
       entry.count++;
+      if (todo.backgroundSince !== undefined) entry.background++;
       if (todo.requestedBy !== undefined && !entry.requesters.includes(todo.requestedBy)) entry.requesters.push(todo.requestedBy);
       stats.set(todo.directionId, entry);
     }
@@ -102,6 +106,7 @@ export class WorklogStore {
   readonly notes = computed(() => [...this.state().notes].sort((a, b) => compareText(b.updatedAt, a.updatedAt)));
 
   readonly activeRuns = computed(() => activeRuns(this.state().runs));
+  readonly backgroundTodos = computed(() => backgroundTodos(this.state().todos));
 
   /** the latest running agent of the direction, its todos' agents included */
   runOfDirection(directionId: string): AgentRun | undefined {

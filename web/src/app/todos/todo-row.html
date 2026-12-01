@@ -56,6 +56,9 @@
     @if (run(); as run) {
       <span class="tr__agent" [title]="'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
     }
+    @if (backgroundSince(); as since) {
+      <span class="tr__bg" title="Идёт на фоне">⟳ {{ since }}</span>
+    }
     @if (repeat(); as repeat) {
       <span class="tr__repeat" [title]="'Повторяется ' + repeat" [attr.aria-label]="'Повторяется ' + repeat">↻</span>
     }
@@ -127,6 +130,11 @@
         }
         @if (run(); as run) {
           <button type="button" class="tr__item" (click)="finishAgent(run.id)">Снять отметку агента</button>
+        }
+        @if (backgroundSince()) {
+          <button type="button" class="tr__item" (click)="setBackground(false)">Снять «на фоне»</button>
+        } @else if (!todo().done) {
+          <button type="button" class="tr__item" (click)="setBackground(true)">Идёт на фоне</button>
         }
         @if (!todo().done || run()) {
           <hr class="tr__sep" />

@@ -118,15 +118,16 @@ describe('WorklogStore', () => {
         directions: [direction('seo', 'in_progress', 0)],
         todos: [
           todo('t1', { directionId: 'seo', requestedBy: 'Олега' }),
-          todo('t2', { directionId: 'seo', requestedBy: 'Олега' }),
+          todo('t2', { directionId: 'seo', requestedBy: 'Олега', backgroundSince: CREATED_AT }),
           todo('t3', { directionId: 'seo', requestedBy: 'Ани', done: true, doneAt: CREATED_AT }),
           todo('t4'),
         ],
       }),
     );
 
-    expect(store.todoStats().get('seo')).toEqual({ count: 2, requesters: ['Олега'] });
+    expect(store.todoStats().get('seo')).toEqual({ count: 2, requesters: ['Олега'], background: 1 });
     expect(store.todoStats().size).toBe(1);
+    expect(store.backgroundTodos().map(item => item.id)).toEqual(['t2']);
   });
 
   it('moveDirection updates columns before the request completes', async () => {

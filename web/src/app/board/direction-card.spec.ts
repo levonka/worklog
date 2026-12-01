@@ -142,6 +142,19 @@ describe('DirectionCard', () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
+  it('shows that something of the direction runs in the background', async () => {
+    fixture = TestBed.createComponent(DirectionCard);
+    fixture.componentRef.setInput('direction', direction());
+    fixture.componentRef.setInput('stats', { count: 2, requesters: [], background: 1 });
+    host = fixture.nativeElement;
+    await fixture.whenStable();
+    expect(host.querySelector('.dc__bg')?.textContent?.trim()).toBe('⟳ на фоне');
+
+    fixture.componentRef.setInput('stats', { count: 2, requesters: [], background: 0 });
+    await fixture.whenStable();
+    expect(host.querySelector('.dc__bg')).toBeNull();
+  });
+
   it('shows the running agent with its start time', async () => {
     fixture = TestBed.createComponent(DirectionCard);
     fixture.componentRef.setInput('direction', direction());

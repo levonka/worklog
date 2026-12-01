@@ -2,7 +2,7 @@ import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import type { Direction, RepeatDay, Todo } from '@worklog/model';
 import { BOARD_STATUSES, localDate, nextWorkday, parseRepeatDays, REPEAT_DAYS, repeatDayShort, repeatLabel } from '@worklog/model';
-import { runSince } from '../agent/run-since';
+import { runSince, sinceLabel } from '../agent/run-since';
 import { AgentSheet } from '../core/agent-sheet';
 import { Clock, daysBetween } from '../core/clock';
 import { DropHint } from '../core/drop-hint';
@@ -136,6 +136,10 @@ export class TodoRow {
     return url === undefined ? '' : hostOf(url);
   });
   protected readonly run = computed(() => this.store.runOfTodo(this.todo().id));
+  protected readonly backgroundSince = computed(() => {
+    const since = this.todo().backgroundSince;
+    return since === undefined || this.todo().done ? '' : sinceLabel(since, this.clock.today());
+  });
   protected readonly runSince = computed(() => {
     const run = this.run();
     return run === undefined ? '' : runSince(run, this.clock.today());
@@ -314,6 +318,11 @@ export class TodoRow {
     this.menu.set(null);
     const { id, directionId } = this.todo();
     this.agentSheet.open(directionId === undefined ? { todoId: id } : { todoId: id, directionId });
+  }
+
+  protected setBackground(background: boolean): void {
+    this.menu.set(null);
+    inBackground(this.store.updateTodo(this.todo().id, { background }));
   }
 
   protected finishAgent(id: string): void {

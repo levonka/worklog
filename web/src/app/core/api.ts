@@ -54,6 +54,7 @@ export interface TodoPatch {
   url?: string | null;
   note?: string | null;
   done?: boolean;
+  background?: boolean;
 }
 
 export interface NewQuickLink {
