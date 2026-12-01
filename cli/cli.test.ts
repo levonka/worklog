@@ -596,6 +596,18 @@ test('todo edit --note writes a note, --no-note removes it, and the list marks t
   assert.equal(todo.note, undefined);
 });
 
+test('todo edit --background marks the todo in the list, --no-background removes it', async t => {
+  const dataDir = await tempDir(t);
+  const id = (await runCli(['todo', 'add', 'Ревью МР'], { dataDir })).stdout.trim();
+  const edited = await runCli(['todo', 'edit', id, '--background'], { dataDir });
+  assert.equal(edited.code, 0, edited.stderr);
+  assert.match((await runCli(['todo', 'list'], { dataDir })).stdout, /Ревью МР · ⟳ на фоне/);
+  assert.equal((await runCli(['todo', 'edit', id, '--background', '--no-background'], { dataDir })).code, 1);
+  assert.equal((await runCli(['todo', 'edit', id, '--no-background'], { dataDir })).code, 0);
+  const [todo] = parsed<Todo[]>((await runCli(['todo', 'list', '--json'], { dataDir })).stdout);
+  assert.equal(todo.backgroundSince, undefined);
+});
+
 test('todo and repeat take --link and --time; todo edit and repeat edit change or remove them', async t => {
   const dataDir = await tempDir(t);
   const id = (await runCli(['todo', 'add', 'Звонок', '--link', 'meet.example.com/f416', '--time', '12.00'], { dataDir })).stdout.trim();

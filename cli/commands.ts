@@ -88,7 +88,7 @@ const USAGES = {
   'link desc': 'link desc <ref> <url> <text>',
   'link rm': 'link rm <ref> <url>',
   'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL]',
-  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note]',
+  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background]',
   'todo done': 'todo done <id>',
   'todo undo': 'todo undo <id>',
   'todo list': 'todo list [--json]',
@@ -235,6 +235,7 @@ function todoLine(todo: Todo, state: WorklogState): string {
   if (todo.due) parts.push(`до ${todo.due}`);
   if (todo.time) parts.push(`в ${todo.time}`);
   if (todo.note) parts.push('≡');
+  if (todo.backgroundSince && !todo.done) parts.push('⟳ на фоне');
   const rule = state.repeats.find(r => r.id === todo.repeatId);
   if (rule) parts.push(`↻ ${repeatLabel(rule.days)}`);
   if (todo.url) parts.push(todo.url);
@@ -252,6 +253,8 @@ const TODO_EDIT_OPTIONS = {
   ...LINK_TIME_OPTIONS,
   note: { type: 'string' },
   'no-note': { type: 'boolean' },
+  background: { type: 'boolean' },
+  'no-background': { type: 'boolean' },
 } as const;
 
 /** `--x VALUE` sets, `--no-x` removes, neither leaves it as it is */
@@ -276,6 +279,14 @@ function todoEditPatch(values: { time?: string; 'no-time'?: boolean; link?: stri
   if (note === undefined) return linkTimePatch(values, 'todo edit');
   const onlyNote = values.time === undefined && !values['no-time'] && values.link === undefined && !values['no-link'];
   return onlyNote ? { note } : { ...linkTimePatch(values, 'todo edit'), note };
+}
+
+function backgroundPatch(values: { background?: boolean; 'no-background'?: boolean }): { background?: boolean } {
+  if (values.background && values['no-background']) {
+    throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['todo edit']}`);
+  }
+  if (values.background) return { background: true };
+  return values['no-background'] ? { background: false } : {};
 }
 
 /** «Сейчас: дело · помидор 18:30» while a todo is current */
@@ -488,7 +499,16 @@ async function todoAdd(args: string[], store: Store): Promise<string> {
 async function todoEdit(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: TODO_EDIT_OPTIONS, allowPositionals: true, strict: true });
   const [id] = positionalsOf(positionals, 'todo edit');
-  const todo = await store.updateTodo(id, todoEditPatch(values));
+  const background = backgroundPatch(values);
+  const onlyBackground =
+    background.background !== undefined &&
+    values.time === undefined &&
+    !values['no-time'] &&
+    values.link === undefined &&
+    !values['no-link'] &&
+    values.note === undefined &&
+    !values['no-note'];
+  const todo = await store.updateTodo(id, onlyBackground ? background : { ...todoEditPatch(values), ...background });
   return `Изменено: ${todoLine(todo, await store.read())}`;
 }
 

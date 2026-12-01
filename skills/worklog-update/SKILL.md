@@ -35,6 +35,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | a todo, a colleague's request that can't be done right away | `todo add "<what to do>" [--dir <ref>] [--from <name in genitive: Олега>] [--due YYYY-MM-DD] [--time HH:MM] [--link <url>]` |
 | a link or time for an existing todo or repeating todo: «к делу "проверить почту" добавь ссылку на почту» | `todo edit <id>` or `repeat edit <id>` (ids from `todo list` / `repeat list`) with `--link <url>` / `--no-link`, `--time HH:MM` / `--no-time`; editing an open todo made by a rule changes the rule too |
 | a note for a todo, a few lines of its context: «к делу про бэк запиши: нужны поля адреса» | `todo edit <id> --note "<text>"` (`--no-note` removes it); the note goes along when the todo is given to the agent |
+| something for a todo now runs on its own: «запустил ревьюер на МР Димы, отметь на фоне» | `todo edit <id> --background` (`--no-background` removes it; a done todo loses the mark) |
 | a todo is done | `todo done <id>` (id from `state` or `todo list`) |
 | a repeating todo: «каждый день проверять почту», «по понедельникам встреча» | `repeat add "<what to do>" --every day\|weekdays\|mon,…,sun [--dir <ref>] [--from <name>] [--time HH:MM] [--link <url>]` — today's todo appears at once if today is one of its days; `repeat list`, `repeat rm <id>` to stop it |
 | a permanent link for the sidebar | `quicklink add "<group>" "<title>" <url> [--desc "<text>"]` — groups: Каждый день, Разработка, Дизайн и доки, Корпоративное |

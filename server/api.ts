@@ -141,6 +141,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
         url: nullableString(body, 'url'),
         time: nullableString(body, 'time'),
         note: nullableString(body, 'note'),
+        background: optionalBoolean(body, 'background'),
       };
       return { status: OK, body: await store.updateTodo(id, patch) };
     }),

@@ -219,6 +219,17 @@ test('read accepts a direction with doneAt and rejects a non-string doneAt', asy
   await assert.rejects(new Store(dataDir, { profile: TEST_PROFILE }).read(), DataError);
 });
 
+test('read accepts a todo with backgroundSince and rejects a non-string one', async t => {
+  const dataDir = await tempDataDir(t);
+  const file = path.join(dataDir, 'todos.json');
+  const todo = { id: 't1', text: 'Ревью', done: false, createdAt: '2026-11-05T10:00:00.000Z' };
+  await writeFile(file, JSON.stringify([{ ...todo, backgroundSince: '2026-11-05T11:00:00.000Z' }]));
+  assert.equal((await new Store(dataDir, { profile: TEST_PROFILE }).read()).todos[0].backgroundSince, '2026-11-05T11:00:00.000Z');
+
+  await writeFile(file, JSON.stringify([{ ...todo, backgroundSince: 5 }]));
+  await assert.rejects(new Store(dataDir, { profile: TEST_PROFILE }).read(), DataError);
+});
+
 test('read accepts a ticket with jira and rejects a malformed one', async t => {
   const dataDir = await tempDataDir(t);
   await mkdir(path.join(dataDir, 'directions'));

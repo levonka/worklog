@@ -136,6 +136,8 @@ export interface Todo {
   time?: string;
   /** plain text, may span lines */
   note?: string;
+  /** ISO: since when something started for it runs on its own */
+  backgroundSince?: string;
 }
 
 export const REPEAT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -1761,6 +1763,12 @@ const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 /** a subset of git's rules that is safe to put into a shell command unquoted */
 export function isBranchName(name: string): boolean {
   return BRANCH_NAME.test(name) && !name.includes('..') && !name.includes('//') && !name.endsWith('/') && !name.endsWith('.') && !name.endsWith('.lock');
+}
+
+export function backgroundTodos(todos: readonly Todo[]): Todo[] {
+  return todos
+    .filter((todo): todo is Todo & { backgroundSince: string } => !todo.done && todo.backgroundSince !== undefined)
+    .sort((a, b) => compareText(a.backgroundSince, b.backgroundSince));
 }
 
 export function activeRuns(runs: readonly AgentRun[]): AgentRun[] {

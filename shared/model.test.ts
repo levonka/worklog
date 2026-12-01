@@ -462,7 +462,7 @@ test('noteMatches looks for every word in the note and its directions', () => {
 // --- agent ---
 
 import type { AgentRequest, AgentRun } from './model.ts';
-import { activeRuns, agentContext, agentPrompt, agentRunTitle, baseBranch, directionBranch, isBranchName, suggestBranch } from './model.ts';
+import { activeRuns, agentContext, backgroundTodos, agentPrompt, agentRunTitle, baseBranch, directionBranch, isBranchName, suggestBranch } from './model.ts';
 
 test('directionBranch joins one key per project in the profile order', () => {
   const keys = (...list: string[]) => list.map(key => ticketFromKey(key, TEST_PROFILE));
@@ -503,6 +503,17 @@ test('suggestBranch falls back to main without a profile', () => {
 test('isBranchName accepts feature branches and refuses what a shell or git would choke on', () => {
   for (const name of ['dev', 'feature/APP-7301_WEB-4410', 'release/1.2']) assert.equal(isBranchName(name), true, name);
   for (const name of ['', '-x', 'a b', 'a;rm', 'a..b', 'a//b', 'a/', 'a.', 'a.lock', '$(x)', "a'b"]) assert.equal(isBranchName(name), false, name);
+});
+
+test('backgroundTodos are the open marked ones, oldest start first', () => {
+  const todo = (id: string, fields: Partial<Todo>): Todo => ({ id, text: id, done: false, createdAt: '2026-11-05T09:00:00.000Z', ...fields });
+  const todos = [
+    todo('late', { backgroundSince: '2026-11-05T12:00:00.000Z' }),
+    todo('plain', {}),
+    todo('done', { done: true, backgroundSince: '2026-11-05T08:00:00.000Z' }),
+    todo('early', { backgroundSince: '2026-11-05T10:00:00.000Z' }),
+  ];
+  assert.deepEqual(backgroundTodos(todos).map(t => t.id), ['early', 'late']);
 });
 
 test('activeRuns are the unfinished ones, oldest first', () => {

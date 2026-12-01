@@ -203,6 +203,7 @@ export interface TodoPatch {
   url?: string | null;
   time?: string | null;
   note?: string | null;
+  background?: boolean;
 }
 
 export interface StoreOptions {
@@ -556,11 +557,14 @@ export class Store {
         assignOptional(target, 'note', note);
       }
       assignOptional(todo, 'due', due);
+      if (patch.background === true && todo.backgroundSince === undefined) todo.backgroundSince = nowIso();
+      if (patch.background === false) delete todo.backgroundSince;
       if (patch.done !== undefined && patch.done !== todo.done) {
         todo.done = patch.done;
         if (patch.done) todo.doneAt = nowIso();
         else delete todo.doneAt;
       }
+      if (todo.done) delete todo.backgroundSince;
       syncDoneEvent(s, todo);
       return todo;
     });
@@ -1495,7 +1499,8 @@ function isTodo(v: unknown): v is Todo {
     isOptionalString(v.repeatId) &&
     isOptionalString(v.url) &&
     isOptionalString(v.time) &&
-    isOptionalString(v.note)
+    isOptionalString(v.note) &&
+    isOptionalString(v.backgroundSince)
   );
 }
 

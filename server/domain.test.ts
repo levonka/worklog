@@ -307,6 +307,30 @@ test('updateTodo patches fields and null removes them', async t => {
   await assert.rejects(store.updateTodo('nope', { text: 'x' }), NotFoundError);
 });
 
+test('updateTodo background marks a todo with its start, keeps it on repeat, and done clears it', async t => {
+  const store = await tempStore(t);
+  const todo = await store.addTodo({ text: 'Ревью МР' });
+  const marked = await store.updateTodo(todo.id, { background: true });
+  assert.equal(typeof marked.backgroundSince, 'string');
+  const again = await store.updateTodo(todo.id, { background: true });
+  assert.equal(again.backgroundSince, marked.backgroundSince);
+  const unmarked = await store.updateTodo(todo.id, { background: false });
+  assert.equal('backgroundSince' in unmarked, false);
+  await store.updateTodo(todo.id, { background: true });
+  const done = await store.updateTodo(todo.id, { done: true });
+  assert.equal('backgroundSince' in done, false);
+});
+
+test('updateTodo background stays on the todo of a repeat rule, not on the rule', async t => {
+  const store = await tempStore(t);
+  const todo = await store.addTodo({ text: 'Сборка' });
+  await store.setTodoRepeat(todo.id, ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+  await store.updateTodo(todo.id, { background: true });
+  const state = await store.read();
+  assert.equal(state.repeats.length, 1);
+  assert.equal('backgroundSince' in state.repeats[0], false);
+});
+
 test('setTodoDone adds todo-done event "Завести задачу бэку (от Олега)" and undo removes it', async t => {
   const store = await tempStore(t);
   const created = await store.createDirection({ title: 'Д' });
