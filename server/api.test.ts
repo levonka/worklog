@@ -1194,3 +1194,21 @@ test('a launch that fails answers 500 and records nothing', async t => {
   assert.deepEqual(await errorOf(await call(app.base, 'POST', '/api/update')), [500, 'Не удалось запустить обновление']);
   assert.equal((await updateStatus(app.base)).run, null);
 });
+
+test('коллеги: создание, архив и отмена, ошибки', async t => {
+  const base = await startApp(t);
+  const created = await call(base, 'POST', '/api/colleagues', { name: 'Олег Смирнов', areas: ['бэк'], birthday: '03-14' });
+  assert.equal(created.status, 201);
+  const oleg = await json<{ id: string }>(created);
+  const state = await json<{ colleagues: { id: string; name: string }[] }>(await call(base, 'GET', '/api/state'));
+  assert.deepEqual(state.colleagues.map(c => c.name), ['Олег Смирнов']);
+  const archived = await json<{ archivedAt?: string }>(await call(base, 'PATCH', `/api/colleagues/${oleg.id}`, { archived: true, team: null }));
+  assert.ok(archived.archivedAt !== undefined);
+  assert.equal((await call(base, 'POST', '/api/undo')).status, 200);
+  const after = await json<{ colleagues: { archivedAt?: string }[] }>(await call(base, 'GET', '/api/state'));
+  assert.equal(after.colleagues[0].archivedAt, undefined);
+  assert.equal((await call(base, 'POST', '/api/colleagues', { name: 'Марина', birthday: '14.03' })).status, 400);
+  assert.equal((await call(base, 'POST', '/api/agreements', { text: 'x', participantIds: [oleg.id] })).status, 201);
+  assert.equal((await call(base, 'DELETE', '/api/calls/nope')).status, 404);
+  assert.equal((await call(base, 'PATCH', '/api/calls/nope', { summary: 'x' })).status, 404);
+});

@@ -13,7 +13,7 @@ import type { History, HistoryResult } from './history.ts';
 import type { JiraPoller } from './jira-poller.ts';
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
-import type { NotePatch, TodoPatch } from './store.ts';
+import type { ColleaguePatch, NotePatch, TodoPatch } from './store.ts';
 import { Store, ValidationError } from './store.ts';
 import type { UpdateOptions } from './update-routes.ts';
 import { createUpdateRoutes, updateRunning } from './update-routes.ts';
@@ -126,6 +126,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
         due: optionalString(body, 'due'),
         url: optionalString(body, 'url'),
         time: optionalString(body, 'time'),
+        callId: optionalString(body, 'callId'),
       });
       return { status: CREATED, body: todo };
     }),
@@ -184,6 +185,43 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
     route('PATCH', /^\/api\/notes\/([^/]+)$/, async ctx => ({ status: OK, body: await store.updateNote(ctx.params[0], notePatch(await readObject(ctx))) })),
     route('DELETE', /^\/api\/notes\/([^/]+)$/, async ctx => {
       await store.deleteNote(ctx.params[0]);
+      return { status: NO_CONTENT };
+    }),
+    route('POST', /^\/api\/colleagues$/, async ctx => {
+      const body = await readObject(ctx);
+      const colleague = await store.createColleague({
+        name: requiredString(body, 'name'),
+        position: optionalString(body, 'position'),
+        team: optionalString(body, 'team'),
+        areas: optionalStringArray(body, 'areas'),
+        contact: optionalString(body, 'contact'),
+        birthday: optionalString(body, 'birthday'),
+        note: optionalString(body, 'note'),
+      });
+      return { status: CREATED, body: colleague };
+    }),
+    route('PATCH', /^\/api\/colleagues\/([^/]+)$/, async ctx => ({ status: OK, body: await store.updateColleague(ctx.params[0], colleaguePatch(await readObject(ctx))) })),
+    route('POST', /^\/api\/agreements$/, async ctx => {
+      const body = await readObject(ctx);
+      const agreement = await store.addAgreement({
+        text: requiredString(body, 'text'),
+        participantIds: optionalStringArray(body, 'participantIds') ?? [],
+        date: optionalString(body, 'date'),
+        directionId: optionalString(body, 'directionId'),
+        url: optionalString(body, 'url'),
+      });
+      return { status: CREATED, body: agreement };
+    }),
+    route('DELETE', /^\/api\/agreements\/([^/]+)$/, async ctx => {
+      await store.deleteAgreement(ctx.params[0]);
+      return { status: NO_CONTENT };
+    }),
+    route('PATCH', /^\/api\/calls\/([^/]+)$/, async ctx => {
+      const body = await readObject(ctx);
+      return { status: OK, body: await store.updateCall(ctx.params[0], { summary: optionalString(body, 'summary'), outcomes: optionalStringArray(body, 'outcomes') }) };
+    }),
+    route('DELETE', /^\/api\/calls\/([^/]+)$/, async ctx => {
+      await store.deleteCall(ctx.params[0]);
       return { status: NO_CONTENT };
     }),
     route('DELETE', /^\/api\/link-groups\/([^/]+)\/links$/, async ctx => {
@@ -385,6 +423,19 @@ function requiredDescription(body: Params): string | null {
   const value = nullableString(body, 'description');
   if (value === undefined) throw wrongType('description', 'строка или null');
   return value;
+}
+
+function colleaguePatch(body: Params): ColleaguePatch {
+  return {
+    name: optionalString(body, 'name'),
+    position: nullableString(body, 'position'),
+    team: nullableString(body, 'team'),
+    areas: optionalStringArray(body, 'areas'),
+    contact: nullableString(body, 'contact'),
+    birthday: nullableString(body, 'birthday'),
+    note: nullableString(body, 'note'),
+    archived: optionalBoolean(body, 'archived'),
+  };
 }
 
 function notePatch(body: Params): NotePatch {
