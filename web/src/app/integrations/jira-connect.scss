@@ -1,0 +1,178 @@
+:host {
+  --jc-fill: color-mix(in srgb, var(--wl-text) 6%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jc__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jc__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.jc__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.jc__sub {
+  margin: 2px 0 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.jc__dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wl-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.jc__dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wl-text-3);
+}
+
+.jc__dot_on::before {
+  background: var(--wl-st-awaiting_release);
+}
+
+.jc__dot_error {
+  color: var(--wl-danger);
+}
+
+.jc__dot_error::before {
+  background: var(--wl-danger);
+}
+
+.jc__note,
+.jc__error {
+  margin: 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.jc__error {
+  color: var(--wl-danger);
+}
+
+.jc__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 0 0 18px;
+  border-top: 1px solid var(--wl-sep);
+}
+
+.jc__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.jc__step-name {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.jc__step-sub {
+  color: var(--wl-text-2);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.jc__how {
+  flex-basis: 100%;
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.jc__field {
+  display: flex;
+  gap: 6px;
+}
+
+.jc__input {
+  width: 260px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--wl-sep);
+  border-radius: 6px;
+  outline: none;
+  background: var(--wl-bg);
+  color: var(--wl-text);
+  font-size: 12px;
+}
+
+.jc__input:focus {
+  border-color: var(--wl-accent);
+}
+
+.jc__file {
+  font-size: 12px;
+}
+
+.jc__done {
+  color: var(--wl-st-awaiting_release);
+  font-size: 12px;
+}
+
+.jc__done_warn {
+  color: var(--wl-warn);
+}
+
+.jc__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jc__button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--jc-fill);
+  color: var(--wl-text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jc__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.jc__button_primary {
+  background: var(--wl-accent);
+  color: #fff;
+}
+
+.jc__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}

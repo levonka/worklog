@@ -1,0 +1,94 @@
+@let current = jira();
+<div class="jc__row">
+  <div class="jc__main">
+    <h2 class="jc__name">Jira</h2>
+    <p class="jc__sub">Статусы тикетов и этапы направлений</p>
+  </div>
+  <span [class]="'jc__dot jc__dot_' + current.state">{{ current.state === 'on' ? 'Подключено' : current.state === 'off' ? 'Отключено' : current.state === 'error' ? 'Ошибка' : 'Не подключено' }}</span>
+</div>
+
+@if (current.state === 'on') {
+  <p class="jc__note">{{ current.detail }}</p>
+} @else if (current.state === 'off') {
+  <p class="jc__note">Отключена; сертификат и токен сохранены</p>
+} @else if (current.state === 'error') {
+  <p class="jc__error">{{ current.detail }}</p>
+  @if (current.fix) {
+    <p class="jc__note">{{ current.fix }}</p>
+  }
+}
+
+@if (open()) {
+  <ol class="jc__steps">
+    @if (current.steps.cert !== 'skip') {
+      <li class="jc__step">
+        <span class="jc__step-name">Сертификат <span class="jc__step-sub">файл .p12, который выдали для Jira</span></span>
+        @if (current.steps.cert === 'legacy' && !replacing().has('cert')) {
+          <span class="jc__done jc__done_warn">Старый формат — Node его не открывает</span>
+          @if (store.running().has('jira-repack')) {
+            <span class="jc__note">Агент работает в терминале…</span>
+          } @else {
+            <button type="button" class="jc__button jc__button_primary" (click)="repack()">Перепаковать через агента</button>
+          }
+          <button type="button" class="jc__link" (click)="replace('cert')">Выбрать другой</button>
+        } @else if (shows('cert', current.steps.cert)) {
+          <input class="jc__file" type="file" accept=".p12,.pfx" aria-label="Файл сертификата" [disabled]="sending()" (change)="pickCert($event)" />
+        } @else {
+          <span class="jc__done">✓ Сохранён</span>
+          <button type="button" class="jc__link" (click)="replace('cert')">Заменить</button>
+        }
+      </li>
+    }
+    @if (current.steps.password !== 'skip') {
+      <li class="jc__step">
+        <span class="jc__step-name">Пароль сертификата</span>
+        @if (shows('password', current.steps.password)) {
+          <span class="jc__field">
+            <input #password class="jc__input" type="password" autocomplete="off" data-autosave aria-label="Пароль сертификата" (keydown.enter)="saveSecret('cert-password', password)" />
+            <button type="button" class="jc__button" [disabled]="sending()" (click)="saveSecret('cert-password', password)">Сохранить</button>
+          </span>
+        } @else {
+          <span class="jc__done">✓ В связке ключей</span>
+          <button type="button" class="jc__link" (click)="replace('password')">Заменить</button>
+        }
+      </li>
+    }
+    <li class="jc__step">
+      <span class="jc__step-name">Токен <span class="jc__step-sub">личный, только для чтения статусов</span></span>
+      @if (shows('token', current.steps.token)) {
+        <span class="jc__how">
+          <a class="jc__link" [href]="current.tokenPageUrl" target="_blank" rel="noopener">Открыть страницу токенов</a>
+          → Create token → имя <b>worklog</b> → Create → Copy, затем вставьте сюда
+        </span>
+        <span class="jc__field">
+          <input #token class="jc__input" type="password" autocomplete="off" data-autosave aria-label="Токен Jira" (keydown.enter)="saveSecret('token', token)" />
+          <button type="button" class="jc__button" [disabled]="sending()" (click)="saveSecret('token', token)">Сохранить</button>
+        </span>
+      } @else {
+        <span class="jc__done">✓ В связке ключей</span>
+        <button type="button" class="jc__link" (click)="replace('token')">Заменить</button>
+      }
+    </li>
+  </ol>
+}
+
+<div class="jc__actions">
+  @if (store.running().has('jira-fix')) {
+    <span class="jc__note">Агент работает в терминале…</span>
+  } @else if (current.state === 'on') {
+    <button type="button" class="jc__button" (click)="turn(false)">Отключить</button>
+    <button type="button" class="jc__link" (click)="replace('token')">Заменить токен</button>
+  } @else if (current.state === 'error') {
+    <button type="button" class="jc__button jc__button_primary" (click)="fix()">Починить через агента</button>
+    <button type="button" class="jc__button" (click)="turn(false)">Отключить</button>
+  } @else if (current.state === 'off') {
+    <button type="button" class="jc__button jc__button_primary" (click)="turn(true)">Включить</button>
+  } @else if (open()) {
+    <button type="button" class="jc__button jc__button_primary" [disabled]="!ready()" (click)="turn(true)">Включить Jira</button>
+    @if (!ready()) {
+      <span class="jc__note">Станет доступно, когда все шаги готовы</span>
+    }
+  } @else {
+    <button type="button" class="jc__button jc__button_primary" (click)="unfold()">Подключить</button>
+  }
+</div>
