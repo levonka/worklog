@@ -1,0 +1,129 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
+import type { IntegrationsView as View, IntegrationTask } from '@worklog/model';
+import { IntegrationsStore } from './integrations-store';
+import { IntegrationsView } from './integrations-view';
+
+const JIRA: NonNullable<View['jira']> = { state: 'none', detail: 'не подключена', steps: { cert: 'todo', password: 'todo', token: 'todo' }, tokenPageUrl: 'https://jira.example.com/secure/ViewProfile.jspa' };
+
+const VIEW: View = {
+  jira: JIRA,
+  transcribe: { state: 'none', detail: 'расшифровка не подключена' },
+  secondAgent: { agent: 'codex', state: 'none', detail: 'Codex найден: /opt/codex' },
+  terminal: { value: 'terminal', installed: ['warp', 'terminal'] },
+  editor: { value: null, installed: ['vscode'] },
+};
+
+function fakeIntegrations(view: View | null) {
+  return {
+    view: signal<View | null>(view),
+    loading: signal(false),
+    restarting: signal(false),
+    failure: signal<string | null>(null),
+    running: signal<ReadonlySet<IntegrationTask>>(new Set()),
+    load: vi.fn(async () => undefined),
+    reloadIfWatched: vi.fn(),
+    set: vi.fn(async () => undefined),
+    start: vi.fn(async () => undefined),
+    saveCert: vi.fn(async () => true),
+    saveSecret: vi.fn(async () => true),
+  };
+}
+
+describe('IntegrationsView', () => {
+  let fixture: ComponentFixture<IntegrationsView>;
+  let host: HTMLElement;
+  let store: ReturnType<typeof fakeIntegrations>;
+
+  function render(view: View | null): void {
+    store = fakeIntegrations(view);
+    TestBed.configureTestingModule({ providers: [{ provide: IntegrationsStore, useValue: store }] });
+    fixture = TestBed.createComponent(IntegrationsView);
+    host = fixture.nativeElement;
+    fixture.detectChanges();
+  }
+
+  function button(text: string): HTMLButtonElement | undefined {
+    return Array.from(host.querySelectorAll('button')).find(item => item.textContent?.trim() === text);
+  }
+
+  function groups(): string[] {
+    return Array.from(host.querySelectorAll('.iv__group')).map(group => group.getAttribute('aria-label') ?? '');
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('loads on opening and shows a group for each integration', () => {
+    render(VIEW);
+    expect(store.load).toHaveBeenCalled();
+    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Второй агент', 'Терминал и редактор']);
+  });
+
+  it('has no Jira without it in the profile and no second agent when none is found', () => {
+    render({ ...VIEW, jira: null, secondAgent: null });
+    expect(groups()).toEqual(['Расшифровка созвонов', 'Терминал и редактор']);
+  });
+
+  it('Подключить hands the transcription to the agent; while it works no second start', () => {
+    render(VIEW);
+    const transcribe = host.querySelector('[aria-label="Расшифровка созвонов"]');
+    Array.from(transcribe?.querySelectorAll('button') ?? []).find(item => item.textContent?.trim() === 'Подключить')?.click();
+    expect(store.start).toHaveBeenCalledWith('transcribe-connect');
+    store.running.set(new Set(['transcribe-connect']));
+    fixture.detectChanges();
+    expect(transcribe?.textContent).toContain('Агент работает в терминале…');
+    expect(Array.from(transcribe?.querySelectorAll('button') ?? []).map(item => item.textContent?.trim())).toEqual([]);
+  });
+
+  it('Удалить asks again in its row before the agent removes the transcription', () => {
+    render({ ...VIEW, transcribe: { state: 'on', detail: 'whisper, модель ggml-small.bin' } });
+    button('Удалить')?.click();
+    fixture.detectChanges();
+    expect(store.start).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Убрать программы и модель расшифровки?');
+    host.querySelector<HTMLButtonElement>('.iv__button_danger')?.click();
+    expect(store.start).toHaveBeenCalledWith('transcribe-remove');
+  });
+
+  it('a broken integration shows why and offers the agent to fix it', () => {
+    render({ ...VIEW, secondAgent: { agent: 'codex', state: 'error', detail: '/opt/codex не найден или не запускается', fix: 'почини второго агента в worklog' } });
+    expect(host.textContent).toContain('/opt/codex не найден или не запускается');
+    button('Починить')?.click();
+    expect(store.start).toHaveBeenCalledWith('second-agent-fix');
+  });
+
+  it('the second agent is switched off in place', () => {
+    render({ ...VIEW, secondAgent: { agent: 'codex', state: 'on', detail: '/opt/codex' } });
+    button('Отключить')?.click();
+    expect(store.set).toHaveBeenCalledWith('second-agent', 'off');
+  });
+
+  it('a terminal or editor is sent only when it changes', () => {
+    render(VIEW);
+    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
+    const editor = host.querySelector<HTMLSelectElement>('select[aria-label="Редактор"]');
+    expect(Array.from(terminal?.options ?? []).map(option => option.textContent)).toEqual(['Warp', 'Терминал']);
+    expect(Array.from(editor?.options ?? []).map(option => option.textContent)).toEqual(['VS Code', 'Нет']);
+    expect(editor?.value).toBe('none');
+    terminal?.dispatchEvent(new Event('change'));
+    expect(store.set).not.toHaveBeenCalled();
+    if (terminal !== null) terminal.value = 'warp';
+    terminal?.dispatchEvent(new Event('change'));
+    expect(store.set).toHaveBeenCalledWith('terminal', 'warp');
+  });
+
+  it('keeps a chosen editor that is no longer found in the list', () => {
+    render({ ...VIEW, editor: { value: 'cursor', installed: ['vscode'] } });
+    const editor = host.querySelector<HTMLSelectElement>('select[aria-label="Редактор"]');
+    expect(Array.from(editor?.options ?? []).map(option => option.textContent)).toEqual(['Cursor — не найден', 'VS Code', 'Нет']);
+  });
+
+  it('while the server restarts it says so instead of the rows', () => {
+    render(VIEW);
+    store.restarting.set(true);
+    fixture.detectChanges();
+    expect(groups()).toEqual([]);
+    expect(host.textContent).toContain('Worklog перезапускается с новыми настройками…');
+  });
+});

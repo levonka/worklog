@@ -42,6 +42,15 @@
         <p class="pn__error">Не удалось загрузить страницу: Worklog обновился. Нажмите ⌘R.</p>
       }
     }
+    @case ('integrations') {
+      @defer {
+        <wl-integrations-view>
+          <ng-container [ngTemplateOutlet]="paneActions" />
+        </wl-integrations-view>
+      } @error {
+        <p class="pn__error">Не удалось загрузить страницу: Worklog обновился. Нажмите ⌘R.</p>
+      }
+    }
     @case ('daily') {
       <wl-daily-view>
         <ng-container [ngTemplateOutlet]="paneActions" />

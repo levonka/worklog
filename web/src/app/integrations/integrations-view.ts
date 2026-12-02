@@ -1,0 +1,74 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, Terminal } from '@worklog/model';
+import { AGENT_LABELS } from '@worklog/model';
+import { inBackground } from '../core/background';
+import { IntegrationsStore } from './integrations-store';
+import { JiraConnect } from './jira-connect';
+
+export const STATE_LABELS: Record<IntegrationState, string> = { on: 'Подключено', none: 'Не подключено', off: 'Отключено', error: 'Ошибка' };
+const TERMINAL_LABELS: Record<Terminal, string> = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал' };
+const EDITOR_LABELS: Record<Editor, string> = { jetbrains: 'JetBrains', vscode: 'VS Code', cursor: 'Cursor' };
+const NO_EDITOR = 'none';
+
+interface Choice {
+  value: string;
+  label: string;
+}
+
+/** Projected content goes to the end of the header: the pane puts its own controls there */
+@Component({
+  selector: 'wl-integrations-view',
+  imports: [JiraConnect],
+  templateUrl: './integrations-view.html',
+  styleUrl: './integrations-view.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'wl-integrations-view' },
+})
+export class IntegrationsView {
+  protected readonly store = inject(IntegrationsStore);
+  protected readonly stateLabels = STATE_LABELS;
+  protected readonly agentLabels = AGENT_LABELS;
+  /** «Удалить» of the transcription asks once more in its row */
+  protected readonly confirmingRemove = signal(false);
+
+  constructor() {
+    inBackground(this.store.load());
+  }
+
+  protected check(): void {
+    inBackground(this.store.load());
+  }
+
+  protected start(task: IntegrationTask): void {
+    this.confirmingRemove.set(false);
+    inBackground(this.store.start(task));
+  }
+
+  protected switchOffSecondAgent(): void {
+    inBackground(this.store.set('second-agent', 'off'));
+  }
+
+  protected terminals(value: Terminal, installed: readonly Terminal[]): Choice[] {
+    const names = installed.includes(value) ? installed : [value, ...installed];
+    return names.map(name => ({ value: name, label: installed.includes(name) ? TERMINAL_LABELS[name] : `${TERMINAL_LABELS[name]} — не найден` }));
+  }
+
+  protected editors(value: Editor | null, installed: readonly Editor[]): Choice[] {
+    const names = value === null || installed.includes(value) ? installed : [value, ...installed];
+    return [...names.map(name => ({ value: name, label: installed.includes(name) ? EDITOR_LABELS[name] : `${EDITOR_LABELS[name]} — не найден` })), { value: NO_EDITOR, label: 'Нет' }];
+  }
+
+  protected editorValue(value: Editor | null): string {
+    return value ?? NO_EDITOR;
+  }
+
+  /** the same value as now sends nothing: the server would restart for nothing */
+  protected choose(setting: 'terminal' | 'editor', current: string, event: Event): void {
+    if (!(event.target instanceof HTMLSelectElement) || event.target.value === current) return;
+    inBackground(this.store.set(setting, event.target.value));
+  }
+
+  protected dotClass(line: IntegrationLine): string {
+    return `iv__dot iv__dot_${line.state}`;
+  }
+}

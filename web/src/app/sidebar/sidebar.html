@@ -87,10 +87,10 @@
 <!-- needed only now and then: out of the sections, at the very bottom -->
 <div class="sb__foot">
   <wl-chrome-tabs />
-  <button type="button" class="sb__foot-link" title="Jira, расшифровка созвонов, второй агент, терминал и редактор" (click)="tabs.openTab('integrations')">Интеграции</button>
   @if (updates.enabled()) {
     <button type="button" class="sb__foot-link" [disabled]="checkNote() !== null" (click)="checkUpdates()">{{ checkNote() ?? 'Проверить обновления' }}</button>
   }
+  <button type="button" class="sb__foot-link" title="Jira, расшифровка созвонов, второй агент, терминал и редактор" (click)="tabs.openTab('integrations')">Интеграции</button>
   <button type="button" class="sb__foot-link" title="Новинки последних обновлений" (click)="whatsNew.open()">Что нового</button>
   <button type="button" class="sb__foot-link" title="Экскурсия по Worklog" (click)="startTour()">Как пользоваться</button>
 </div>

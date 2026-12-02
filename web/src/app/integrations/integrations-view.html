@@ -1,0 +1,107 @@
+<header class="iv__bar">
+  <h1 class="iv__title">Интеграции</h1>
+  <span class="iv__spacer"></span>
+  <button type="button" class="iv__check" [disabled]="store.loading() || store.restarting()" (click)="check()">{{ store.loading() ? 'Проверяю…' : 'Проверить' }}</button>
+  <ng-content />
+</header>
+
+<div class="iv__body">
+  <p class="iv__intro">Подключайте то, что нужно, когда понадобится. Остальное Worklog умеет и без этого.</p>
+
+  @if (store.failure(); as failure) {
+    <p class="iv__failure" role="alert">{{ failure }}</p>
+  }
+
+  @if (store.restarting()) {
+    <p class="iv__restarting" role="status">Worklog перезапускается с новыми настройками…</p>
+  } @else if (store.view(); as view) {
+    @if (view.jira; as jira) {
+      <section class="iv__group" aria-label="Jira">
+        <wl-jira-connect [jira]="jira" />
+      </section>
+    }
+
+    <section class="iv__group" aria-label="Расшифровка созвонов">
+      <div class="iv__row">
+        <div class="iv__main">
+          <h2 class="iv__name">Расшифровка созвонов</h2>
+          <p class="iv__sub">Видеозапись созвона → текст, прямо на этой машине</p>
+        </div>
+        <span [class]="dotClass(view.transcribe)">{{ stateLabels[view.transcribe.state] }}</span>
+      </div>
+      @if (view.transcribe.state === 'error') {
+        <p class="iv__detail">{{ view.transcribe.detail }}</p>
+      }
+      <div class="iv__actions">
+        @if (store.running().has('transcribe-connect') || store.running().has('transcribe-fix') || store.running().has('transcribe-remove')) {
+          <span class="iv__working">Агент работает в терминале…</span>
+        } @else if (view.transcribe.state === 'none') {
+          <button type="button" class="iv__button iv__button_primary" (click)="start('transcribe-connect')">Подключить</button>
+          <span class="iv__hint">Откроется агент в терминале с готовым заданием; перед установкой он спросит разрешение</span>
+        } @else if (view.transcribe.state === 'error') {
+          <button type="button" class="iv__button iv__button_primary" (click)="start('transcribe-fix')">Починить</button>
+        } @else if (confirmingRemove()) {
+          <span class="iv__hint">Убрать программы и модель расшифровки?</span>
+          <button type="button" class="iv__button iv__button_danger" (click)="start('transcribe-remove')">Удалить</button>
+          <button type="button" class="iv__button" (click)="confirmingRemove.set(false)">Отмена</button>
+        } @else {
+          <button type="button" class="iv__button" (click)="confirmingRemove.set(true)">Удалить</button>
+        }
+      </div>
+    </section>
+
+    @if (view.secondAgent; as agent) {
+      <section class="iv__group" aria-label="Второй агент">
+        <div class="iv__row">
+          <div class="iv__main">
+            <h2 class="iv__name">Второй агент · {{ agentLabels[agent.agent] }}</h2>
+            <p class="iv__sub">Поручения на выбор и дейлик из его сессий</p>
+          </div>
+          <span [class]="dotClass(agent)">{{ stateLabels[agent.state] }}</span>
+        </div>
+        @if (agent.state === 'error') {
+          <p class="iv__detail">{{ agent.detail }}</p>
+        }
+        <div class="iv__actions">
+          @if (store.running().has('second-agent-connect') || store.running().has('second-agent-fix')) {
+            <span class="iv__working">Агент работает в терминале…</span>
+          } @else if (agent.state === 'on') {
+            <button type="button" class="iv__button" (click)="switchOffSecondAgent()">Отключить</button>
+          } @else if (agent.state === 'error') {
+            <button type="button" class="iv__button iv__button_primary" (click)="start('second-agent-fix')">Починить</button>
+          } @else {
+            <button type="button" class="iv__button iv__button_primary" (click)="start('second-agent-connect')">Подключить</button>
+            <span class="iv__hint">Откроется агент в терминале с готовым заданием; разрешения он попросит сам</span>
+          }
+        </div>
+      </section>
+    }
+
+    <section class="iv__group" aria-label="Терминал и редактор">
+      <label class="iv__row">
+        <span class="iv__main">
+          <span class="iv__name">Терминал</span>
+          <span class="iv__sub">Куда открываются поручения агенту</span>
+        </span>
+        <select class="iv__select" aria-label="Терминал" (change)="choose('terminal', view.terminal.value, $event)">
+          @for (choice of terminals(view.terminal.value, view.terminal.installed); track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === view.terminal.value">{{ choice.label }}</option>
+          }
+        </select>
+      </label>
+      <label class="iv__row">
+        <span class="iv__main">
+          <span class="iv__name">Редактор</span>
+          <span class="iv__sub">Открывает файлы из заметок на нужной строке</span>
+        </span>
+        <select class="iv__select" aria-label="Редактор" (change)="choose('editor', editorValue(view.editor.value), $event)">
+          @for (choice of editors(view.editor.value, view.editor.installed); track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === editorValue(view.editor.value)">{{ choice.label }}</option>
+          }
+        </select>
+      </label>
+    </section>
+  } @else if (store.loading()) {
+    <p class="iv__intro">Проверяю…</p>
+  }
+</div>
