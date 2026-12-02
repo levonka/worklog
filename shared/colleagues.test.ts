@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Agreement, Call, Colleague, Direction, Note, Todo, WorklogState } from './model.ts';
+import { TEST_PROFILE } from './test-profile.ts';
 import {
   EMPTY_STATE,
+  agentPrompt,
+  periodDigest,
+  templateText,
   birthdayMark,
   colleagueHistory,
   colleagueMatches,
@@ -150,4 +154,27 @@ test('colleagueHistory: всё, где есть человек, новое св�
   assert.deepEqual(historyEntriesFor(history, 'agreements').map(e => e.id), ['g1']);
   assert.deepEqual(historyEntriesFor(history, 'notes').map(e => e.id), ['n1']);
   assert.equal(historyEntriesFor(history, 'all').length, history.length);
+});
+
+test('дейлик и поручение агенту: упоминания — простые имена', () => {
+  const m = mentionToken(OLEG_FULL);
+  const state: WorklogState = {
+    ...EMPTY_STATE,
+    colleagues: PEOPLE,
+    directions: [
+      direction('d1', { events: [{ id: 'e1', at: '2026-12-02T09:00:00.000Z', text: `Обсудил с ${m} формат статуса`, source: 'manual', kind: 'note' }] }),
+      direction('d2', { status: 'waiting', waitingFor: mentionToken(MARINA) }),
+    ],
+    todos: [{ id: 't1', text: `спросить ${m}`, requestedBy: mentionToken(MARINA), due: '2026-12-02', directionId: 'd1', done: false, createdAt: AT }],
+  };
+  const digest = periodDigest(state, '2026-12-01T00:00:00.000Z', null, '2026-12-02');
+  assert.equal(digest.groups[0].events[0].text, 'Обсудил с Олег Смирнов формат статуса');
+  assert.equal(digest.waiting[0].direction.waitingFor, 'Марина Соколова');
+  assert.equal(digest.today.todos[0].requestedBy, 'Марина Соколова');
+  const text = templateText(digest);
+  assert.match(text, /Олег Смирнов/);
+  assert.doesNotMatch(text, /@/);
+  const prompt = agentPrompt(state, { template: 'execute', directionId: 'd1', include: ['events', 'todos'], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
+  assert.match(prompt, /Обсудил с Олег Смирнов/);
+  assert.doesNotMatch(prompt, /@\[/);
 });

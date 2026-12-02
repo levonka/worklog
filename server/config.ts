@@ -1,4 +1,4 @@
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Editor, Terminal } from '../shared/model.ts';
 import { EDITORS, TERMINALS } from '../shared/model.ts';
@@ -9,6 +9,7 @@ import { EDITOR_BINS } from './code-files.ts';
 import type { SettingName } from './env-file.ts';
 import { MAX_SUMMARY_TIMEOUT_MS, NO_EDITOR, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
+import type { TranscribeConfig } from './transcribe.ts';
 
 const CONFIG_DIR = path.join(homedir(), '.config', 'worklog');
 export const ENV_FILE = envFilePath();
@@ -56,6 +57,13 @@ export const JIRA_FILES: JiraFiles = {
 export const JIRA_POLL_MS = intSetting('WORKLOG_JIRA_POLL_MS', 300_000);
 export const JIRA_ON = setting('WORKLOG_JIRA') !== 'off';
 export const UPDATE_CHECK_ON = setting('WORKLOG_UPDATE_CHECK') !== 'off';
+export const TRANSCRIBE: TranscribeConfig = {
+  whisperBin: setting('WORKLOG_WHISPER_BIN'),
+  model: setting('WORKLOG_WHISPER_MODEL'),
+  lang: setting('WORKLOG_WHISPER_LANG') || 'auto',
+  ffmpegBin: setting('WORKLOG_FFMPEG_BIN') || 'ffmpeg',
+  tmpDir: tmpdir(),
+};
 /** the last update by the button: written by server/update-main.ts, read by the server after its restart */
 export const UPDATE_RUN_FILE = path.join(ROOT_DIR, 'logs', 'update.json');
 

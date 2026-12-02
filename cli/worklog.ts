@@ -23,6 +23,7 @@ async function withConfig(argv: string[]): Promise<CliResult> {
     profilePath: config.PROFILE_PATH,
     profileSource: config.PROFILE_SOURCE,
     gitlabUser: config.GITLAB_USER,
+    transcribe: config.TRANSCRIBE,
   });
 }
 

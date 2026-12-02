@@ -118,3 +118,16 @@ test('договорённость и карточка коллеги с ист�
   const missing = await runCli(['agreement', 'add', 'x'], { dataDir });
   assert.match(missing.stderr, /--with/);
 });
+
+test('call transcribe: путь к тексту, без настроек — понятная ошибка', async t => {
+  const dataDir = await tempDir(t);
+  const video = path.join(dataDir, 'call.mov');
+  await writeFile(video, '');
+  const config = { whisperBin: '/opt/whisper', model: '/m.bin', lang: 'ru', ffmpegBin: 'ffmpeg', tmpDir: dataDir };
+  const done = await runCli(['call', 'transcribe', video], { dataDir, transcribe: config, transcribeRun: async () => undefined });
+  assert.equal(done.code, 0, done.stderr);
+  assert.match(done.stdout, /^Расшифровка: .*transcript\.txt\n$/);
+  const off = await runCli(['call', 'transcribe', video], { dataDir, transcribe: { ...config, whisperBin: undefined } });
+  assert.equal(off.code, 1);
+  assert.match(off.stderr, /не настроена/);
+});

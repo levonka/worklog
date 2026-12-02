@@ -1571,8 +1571,14 @@ function waitingSince(direction: Direction): string {
 
 /** `today` is the local date, YYYY-MM-DD */
 export function periodDigest(state: WorklogState, periodStart: string, summary: SessionSummary | null, today: string): PeriodDigest {
+  // the daily is for other people: mentions become plain names
+  const plain = (text: string): string => renderMentions(text, state.colleagues, 'plain');
   // the onboarding example never reaches the daily
-  const directions = ownDirections(state.directions);
+  const directions = ownDirections(state.directions).map(d => ({
+    ...d,
+    ...(d.waitingFor === undefined ? {} : { waitingFor: plain(d.waitingFor) }),
+    events: d.events.map(e => ({ ...e, text: plain(e.text) })),
+  }));
   const examples = new Set(state.directions.filter(isExample).map(d => d.id));
   const known = new Set(directions.map(d => d.id));
   const items = summary?.items ?? [];
@@ -1597,7 +1603,9 @@ export function periodDigest(state: WorklogState, periodStart: string, summary: 
     today: {
       directions: directions.filter(d => d.status === 'in_progress' && !grouped.has(d.id)).sort((a, b) => a.order - b.order),
       // repeating todos are routine, not news for the daily
-      todos: state.todos.filter(t => !t.done && t.repeatId === undefined && t.due !== undefined && t.due <= today && (t.directionId === undefined || !examples.has(t.directionId))),
+      todos: state.todos
+        .filter(t => !t.done && t.repeatId === undefined && t.due !== undefined && t.due <= today && (t.directionId === undefined || !examples.has(t.directionId)))
+        .map(t => ({ ...t, text: plain(t.text), ...(t.requestedBy === undefined ? {} : { requestedBy: plain(t.requestedBy) }) })),
     },
     eventCount,
   };
@@ -1936,7 +1944,7 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
     `Когда работа закончена или я скажу, что закончили, выполни \`${WORKLOG_CLI} agent done ${runId}\`.`,
   ];
   parts.push(`# Правила\n${rules.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`);
-  return `${parts.join('\n\n')}\n`;
+  return renderMentions(`${parts.join('\n\n')}\n`, state.colleagues, 'plain');
 }
 
 // colleagues

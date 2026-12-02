@@ -37,6 +37,10 @@ export const SETTINGS = [
   'WORKLOG_JIRA_TOKEN_KEYCHAIN',
   'WORKLOG_JIRA_POLL_MS',
   'WORKLOG_UPDATE_CHECK',
+  'WORKLOG_WHISPER_BIN',
+  'WORKLOG_WHISPER_MODEL',
+  'WORKLOG_WHISPER_LANG',
+  'WORKLOG_FFMPEG_BIN',
 ] as const;
 export type SettingName = (typeof SETTINGS)[number];
 

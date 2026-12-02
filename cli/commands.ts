@@ -47,6 +47,8 @@ import type { MatchedTab } from '../server/chrome-tabs.ts';
 import { matchTabs, readChromeTabs } from '../server/chrome-tabs.ts';
 import { resolveDirection } from '../server/resolve.ts';
 import { resolveColleague } from '../server/resolve-colleague.ts';
+import type { TranscribeConfig, TranscribeRunner } from '../server/transcribe.ts';
+import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcribe.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import { NotFoundError, Store } from '../server/store.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
@@ -67,6 +69,9 @@ interface Env {
   profilePath?: string;
   profileSource?: string;
   gitlabUser?: string;
+  transcribe?: TranscribeConfig;
+  /** runs ffmpeg and whisper; tests give a recorder */
+  transcribeRun?: TranscribeRunner;
 }
 
 type Handler = (args: string[], store: Store, env: Env) => Promise<string>;
@@ -127,6 +132,7 @@ const USAGES = {
   'call add': 'call add --with REF... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--dir REF] [--summary T] [--outcome T]... [--transcript FILE]',
   'call show': 'call show <id> [--transcript] [--json]',
   'call rm': 'call rm <id>',
+  'call transcribe': 'call transcribe <video> [--json]',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -164,7 +170,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   agent: { list: agentList, done: agentDone },
   colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
   agreement: { add: agreementAdd, rm: agreementRm },
-  call: { add: callAdd, show: callShow, rm: callRm },
+  call: { add: callAdd, show: callShow, rm: callRm, transcribe: callTranscribe },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
   data: { init: dataInit, commit: dataCommit },
 };
@@ -1167,4 +1173,13 @@ async function callRm(args: string[], store: Store): Promise<string> {
   const [id] = positionalsOf(positionals, 'call rm');
   await store.deleteCall(id);
   return 'Созвон удалён';
+}
+
+async function callTranscribe(args: string[], _store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const [video] = positionalsOf(positionals, 'call transcribe');
+  if (env.transcribe === undefined) throw new Error(TRANSCRIBE_NOT_SET);
+  const result = await transcribe(video, env.transcribe, env.transcribeRun ?? spawnRunner);
+  if (values.json) return json(result);
+  return [`Расшифровка: ${result.transcriptPath}`, ...(result.durationMin === null ? [] : [`Длительность: ${result.durationMin} мин`])].join('\n');
 }
