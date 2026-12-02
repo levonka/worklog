@@ -1,0 +1,131 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import type { AgentRun, IntegrationsView, WorklogState } from '@worklog/model';
+import { WorklogStore } from '../core/worklog-store';
+import { IntegrationsStore } from './integrations-store';
+
+const GET = { method: 'GET', url: '/api/integrations' };
+const STATE = { method: 'GET', url: '/api/state' };
+const STARTED = '2026-12-02T09:00:00.000Z';
+
+const JIRA: NonNullable<IntegrationsView['jira']> = { state: 'none', detail: 'не подключена', steps: { cert: 'todo', password: 'todo', token: 'todo' }, tokenPageUrl: 'https://jira.example.com/secure/ViewProfile.jspa' };
+
+const VIEW: IntegrationsView = {
+  jira: JIRA,
+  transcribe: { state: 'none', detail: 'расшифровка не подключена' },
+  secondAgent: { agent: 'codex', state: 'none', detail: 'Codex найден: /opt/codex' },
+  terminal: { value: 'terminal', installed: ['warp', 'terminal'] },
+  editor: { value: null, installed: ['vscode'] },
+};
+
+function worklog(runs: AgentRun[]): WorklogState {
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs };
+}
+
+function run(finishedAt?: string): AgentRun {
+  return { id: 'r1', template: 'integration', integration: 'transcribe-connect', branch: 'dev', title: 'Интеграция · подключи расшифровку созвонов в worklog', startedAt: STARTED, ...(finishedAt === undefined ? {} : { finishedAt }) };
+}
+
+function settle(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve));
+}
+
+describe('IntegrationsStore', () => {
+  let store: IntegrationsStore;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    store = TestBed.inject(IntegrationsStore);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    try {
+      http.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  async function load(): Promise<void> {
+    const loading = store.load();
+    http.expectOne(GET).flush(VIEW);
+    await loading;
+  }
+
+  it('loads the view; a server without the page answers «Интеграции недоступны»', async () => {
+    await load();
+    expect(store.view()).toEqual(VIEW);
+    const again = store.load();
+    http.expectOne(GET).flush({ error: 'Интеграции недоступны' }, { status: 503, statusText: 'Unavailable' });
+    await again;
+    expect(store.failure()).toBe('Интеграции недоступны');
+  });
+
+  it('waits for the restart after a setting and drops the wait on the next answer', async () => {
+    await load();
+    const setting = store.set('editor', 'none');
+    const request = http.expectOne({ method: 'PUT', url: '/api/integrations/editor' });
+    expect(request.request.body).toEqual({ value: 'none' });
+    request.flush({ restarting: true }, { status: 202, statusText: 'Accepted' });
+    await setting;
+    expect(store.restarting()).toBe(true);
+    const down = store.load();
+    http.expectOne(GET).error(new ProgressEvent('error'));
+    await down;
+    expect([store.restarting(), store.failure()]).toEqual([true, null]);
+    store.reloadIfWatched();
+    http.expectOne(GET).flush(VIEW);
+    await settle();
+    expect(store.restarting()).toBe(false);
+  });
+
+  it('keeps a refused secret out of its message and takes the answer of a saved one', async () => {
+    await load();
+    const refused = store.saveSecret('token', 'tok-123');
+    http.expectOne({ method: 'PUT', url: '/api/integrations/jira/secret' }).flush({ error: 'Связка ключей не приняла значение (worklog-jira-token)' }, { status: 500, statusText: 'Error' });
+    expect(await refused).toBe(false);
+    expect(store.failure()).toBe('Связка ключей не приняла значение (worklog-jira-token)');
+    const saved = store.saveSecret('token', 'tok-123');
+    const request = http.expectOne({ method: 'PUT', url: '/api/integrations/jira/secret' });
+    expect(request.request.body).toEqual({ kind: 'token', value: 'tok-123' });
+    const jira: typeof JIRA = { ...JIRA, steps: { cert: 'todo', password: 'todo', token: 'done' } };
+    request.flush(jira);
+    expect(await saved).toBe(true);
+    expect(store.view()?.jira).toEqual(jira);
+    expect(store.failure()).toBeNull();
+  });
+
+  it('sends the certificate in base64', async () => {
+    await load();
+    const saving = store.saveCert(new File(['cert'], 'jira.p12'));
+    await settle();
+    const request = http.expectOne({ method: 'PUT', url: '/api/integrations/jira/cert' });
+    expect(request.request.body).toEqual({ p12: 'Y2VydA==' });
+    request.flush(VIEW.jira);
+    expect(await saving).toBe(true);
+  });
+
+  it('starts the agent once per task and reads the view again when its run ends', async () => {
+    await load();
+    const starting = store.start('transcribe-connect');
+    const request = http.expectOne({ method: 'POST', url: '/api/agent/runs' });
+    expect(request.request.body).toMatchObject({ template: 'integration', integration: 'transcribe-connect', include: [], extra: '' });
+    request.flush(run());
+    await settle();
+    http.expectOne(STATE).flush(worklog([run()]));
+    await starting;
+    TestBed.tick();
+    expect(store.running().has('transcribe-connect')).toBe(true);
+    await store.start('transcribe-connect');
+    const worklogStore = TestBed.inject(WorklogStore);
+    const refreshing = worklogStore.refresh();
+    http.expectOne(STATE).flush(worklog([run('2026-12-02T09:10:00.000Z')]));
+    await refreshing;
+    TestBed.tick();
+    http.expectOne(GET).flush(VIEW);
+    await settle();
+  });
+});

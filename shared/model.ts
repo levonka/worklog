@@ -2201,6 +2201,12 @@ export const INTEGRATION_TASK_PHRASES: Record<IntegrationTask, string> = {
   'jira-fix': 'почини jira в worklog',
 };
 
+/** what the page and `worklog integration set` switch */
+export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent'] as const;
+export type IntegrationSetting = (typeof INTEGRATION_SETTINGS)[number];
+export const SECRET_KINDS = ['cert-password', 'token'] as const;
+export type SecretKind = (typeof SECRET_KINDS)[number];
+
 export const INTEGRATION_STATES = ['on', 'none', 'off', 'error'] as const;
 export type IntegrationState = (typeof INTEGRATION_STATES)[number];
 export const JIRA_STEP_STATES = ['done', 'todo', 'skip', 'legacy'] as const;

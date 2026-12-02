@@ -3,6 +3,7 @@ import { JiraHealthStore } from './jira-health';
 import { ProfileStore } from './profile-store';
 import { WorklogStore } from './worklog-store';
 import { inBackground } from './background';
+import { IntegrationsStore } from '../integrations/integrations-store';
 import { UpdateStore } from '../update/update-store';
 
 const RECONNECT_MS = 3_000;
@@ -13,6 +14,7 @@ export class LiveUpdates {
   private readonly jira = inject(JiraHealthStore);
   private readonly profiles = inject(ProfileStore);
   private readonly updates = inject(UpdateStore);
+  private readonly integrations = inject(IntegrationsStore);
   private readonly isConnected = signal(true);
   private started = false;
 
@@ -30,8 +32,9 @@ export class LiveUpdates {
     source.addEventListener('open', () => {
       this.isConnected.set(true);
       this.reload();
-      // a restarted server may have a different profile
+      // a restarted server may have a different profile and new settings
       inBackground(this.profiles.load());
+      this.integrations.reloadIfWatched();
     });
     source.addEventListener('error', () => {
       this.isConnected.set(false);

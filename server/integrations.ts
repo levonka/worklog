@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Agent, Editor, IntegrationLine, IntegrationsView, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { AGENT_LABELS, AGENTS, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
@@ -30,8 +30,6 @@ export interface IntegrationsEnv {
   probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
 }
 
-export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent'] as const;
-export type IntegrationSetting = (typeof INTEGRATION_SETTINGS)[number];
 
 const AGENT_BIN_SETTINGS: Record<Agent, SettingName> = { claude: 'WORKLOG_CLAUDE_BIN', codex: 'WORKLOG_CODEX_BIN' };
 /** JetBrains: WebStorm first, IntelliJ IDEA otherwise */

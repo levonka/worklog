@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, Agreement, Call, Colleague, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, Agreement, Call, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -213,6 +213,23 @@ export class ApiClient {
 
   deleteAgreement(id: string): Observable<void> {
     return this.http.delete<void>(`/api/agreements/${encodeURIComponent(id)}`);
+  }
+
+  integrations(): Observable<IntegrationsView> {
+    return this.http.get<IntegrationsView>('/api/integrations');
+  }
+
+  /** the server writes the setting and restarts */
+  setIntegration(setting: IntegrationSetting, value: string): Observable<{ restarting: true }> {
+    return this.http.put<{ restarting: true }>(`/api/integrations/${setting}`, { value });
+  }
+
+  saveJiraCert(p12: string): Observable<IntegrationsView['jira']> {
+    return this.http.put<IntegrationsView['jira']>('/api/integrations/jira/cert', { p12 });
+  }
+
+  saveJiraSecret(kind: SecretKind, value: string): Observable<IntegrationsView['jira']> {
+    return this.http.put<IntegrationsView['jira']>('/api/integrations/jira/secret', { kind, value });
   }
 
   startAgent(request: AgentRequest): Observable<AgentRun> {

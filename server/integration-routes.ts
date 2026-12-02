@@ -1,10 +1,12 @@
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
 import { isRecord } from './guards.ts';
-import type { IntegrationsEnv, IntegrationSetting } from './integrations.ts';
-import { applyIntegrationSetting, INTEGRATION_SETTINGS, readIntegrations } from './integrations.ts';
-import type { KeychainWrite, SecretKind } from './integration-secrets.ts';
-import { saveP12, SECRET_KINDS, secretProblem } from './integration-secrets.ts';
+import type { IntegrationSetting, SecretKind } from '../shared/model.ts';
+import { INTEGRATION_SETTINGS, SECRET_KINDS } from '../shared/model.ts';
+import type { IntegrationsEnv } from './integrations.ts';
+import { applyIntegrationSetting, readIntegrations } from './integrations.ts';
+import type { KeychainWrite } from './integration-secrets.ts';
+import { saveP12, secretProblem } from './integration-secrets.ts';
 
 const OK = 200;
 const ACCEPTED = 202;

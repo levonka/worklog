@@ -5,9 +5,6 @@ import { userInfo } from 'node:os';
 import path from 'node:path';
 import { ValidationError } from './store.ts';
 
-export const SECRET_KINDS = ['cert-password', 'token'] as const;
-export type SecretKind = (typeof SECRET_KINDS)[number];
-
 export type KeychainWrite = (service: string, secret: string) => Promise<void>;
 
 const MAX_SECRET_CHARS = 4096;

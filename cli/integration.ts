@@ -53,7 +53,8 @@ export function formatIntegrations(view: IntegrationsView): string {
 /** `integration list [--json]`, `integration set <setting> <value>`; a running Worklog restarts to take the setting */
 export async function runIntegration(args: string[]): Promise<CliResult> {
   const [sub, ...rest] = args;
-  const { readIntegrations, applyIntegrationSetting, INTEGRATION_SETTINGS } = await import('../server/integrations.ts');
+  const { readIntegrations, applyIntegrationSetting } = await import('../server/integrations.ts');
+  const { INTEGRATION_SETTINGS } = await import('../shared/model.ts');
   if (sub === 'list') {
     const { values, positionals } = parseArgs({ args: rest, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
     if (positionals.length > 0) return usage();
