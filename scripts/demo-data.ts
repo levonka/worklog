@@ -1,6 +1,7 @@
-// fills a data folder with invented directions, todos, links and a note for screenshots and manual checks: node scripts/demo-data.ts <data dir> <profile file>
+// fills a data folder with invented directions, todos, links, a note, colleagues and a call for screenshots and manual checks: node scripts/demo-data.ts <data dir> <profile file>
 import { execFileSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localDate } from '../shared/model.ts';
@@ -44,6 +45,28 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('quicklink', 'add', 'Каждый день', 'Календарь', 'https://calendar.example.com');
   worklog('quicklink', 'add', 'Разработка', 'Jira', 'https://jira.example.com', '--desc', 'Вход по сертификату');
   worklog('quicklink', 'add', 'Разработка', 'GitLab', 'https://git.example.com');
+
+  const today = new Date();
+  const monthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  worklog('colleague', 'add', 'Олег Смирнов', '--position', 'Бэкенд-разработчик', '--team', 'Платежи', '--area', 'бэк: платежи', '--area', 'бэк: профиль', '--contact', '@oleg.s', '--birthday', '03-14', '--note', 'Отвечает быстро в личке, созвоны лучше после 14');
+  worklog('colleague', 'add', 'Марина Соколова', '--position', 'QA', '--area', 'тестирование', '--area', 'оплата', '--birthday', monthDay);
+  worklog('colleague', 'add', 'Вера Козлова', '--position', 'Дизайнер', '--area', 'дизайн', '--area', 'карта пунктов');
+  worklog('colleague', 'add', 'Игорь Лебедев', '--position', 'Тимлид бэкенда', '--area', 'бэк');
+  worklog('colleague', 'edit', 'Игорь Лебедев', '--archive');
+  worklog('event', map, '@Марина Соколова подтвердила баг выдачи точек на стенде');
+  worklog('todo', 'add', 'Прислать макет состояния ошибки', '--dir', map, '--from', '@Вера Козлова');
+  worklog('agreement', 'add', 'Ошибку 409 на оплате показываем как «повторите позже»', '--with', 'Олег Смирнов', '--dir', map, '--link', 'https://chat.example.com/m/409');
+  const transcriptDir = await mkdtemp(path.join(tmpdir(), 'worklog-demo-call-'));
+  const transcript = path.join(transcriptDir, 'call.txt');
+  await writeFile(transcript, 'Олег: статус заказа отдадим отдельным полем status.\nМарина: тогда тесты на ошибки перепишу под него.\n');
+  const call = worklog(
+    'call', 'add', '--with', 'Олег Смирнов', '--with', 'Марина Соколова', '--at', `${localDate(today)} 10:00`, '--duration', '30', '--dir', map,
+    '--summary', 'Формат статуса заказа и ошибки оплаты на карте',
+    '--outcome', '@Олег Смирнов отдаёт поле status', '--outcome', 'Ошибки показываем по коду, не по тексту',
+    '--transcript', transcript,
+  );
+  await rm(transcriptDir, { recursive: true, force: true });
+  worklog('todo', 'add', 'Переписать разбор статуса на поле status', '--dir', map, '--from', '@Олег Смирнов', '--call', call);
 
   worklog('note', 'add', 'Ключ карты на стендах', '--dir', map, '--body', 'На стендах ключ API карты берётся из конфига стенда, на проде — из переменной окружения.', '--link', 'https://wiki.example.com/pages/viewpage.action?pageId=102 Настройки карты');
 }

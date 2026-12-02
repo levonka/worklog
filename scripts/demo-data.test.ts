@@ -26,9 +26,13 @@ test('seedDemo fills every column and links only to invented hosts', async t => 
   parseProfile(JSON.parse(await readFile(profilePath, 'utf8')));
   const env = { ...process.env, WORKLOG_DATA_DIR: dataDir, WORKLOG_PROFILE: profilePath, WORKLOG_ENV_FILE: '/nonexistent', WORKLOG_JIRA: 'off' };
   const json = execFileSync(path.join(ROOT_DIR, 'bin', 'worklog'), ['state', '--json'], { env, encoding: 'utf8' });
-  const state: { directions: { status: string }[]; todos: unknown[]; notes?: unknown[] } = JSON.parse(json);
+  const state: { directions: { status: string; events: { text: string }[] }[]; todos: unknown[]; notes?: unknown[]; colleagues: unknown[]; calls: unknown[]; agreements: unknown[] } = JSON.parse(json);
   assert.deepEqual(new Set(state.directions.map(direction => direction.status)), new Set(['in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release', 'parked', 'done']));
   assert.ok(state.todos.length >= 4);
+  assert.equal(state.colleagues.length, 4);
+  assert.equal(state.calls.length, 1);
+  assert.equal(state.agreements.length, 1);
+  assert.ok(state.directions.some(direction => direction.events.some(event => event.text.startsWith('@Марина Соколова'))));
 
   const hosts = new Set(Array.from(json.matchAll(/https:\/\/([^/"\s]+)/g), match => match[1]));
   for (const host of hosts) assert.match(host, /(^|\.)(example\.com|figma\.com)$/, host);
