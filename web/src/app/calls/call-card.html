@@ -42,6 +42,9 @@
   @if (c.recording) {
     <button type="button" class="ccd__btn" [title]="c.recording" (click)="openRecording()">▶ Запись</button>
   }
+  @if (!editing()) {
+    <button type="button" class="ccd__btn" (click)="startEdit()">✎ Править</button>
+  }
   <span class="ccd__spacer"></span>
   <button type="button" class="ccd__btn ccd__btn_danger" (click)="remove()">Удалить созвон</button>
 </div>
@@ -57,6 +60,35 @@
   </div>
 }
 
+@if (editing()) {
+  @let d = draft();
+  <div class="ccd__form" (keydown.escape)="cancelEdit()" (keydown.meta.enter)="save(read())">
+    <label class="ccd__field-row">
+      <span class="ccd__block-title">Название</span>
+      <input class="ccd__field" aria-label="Название" autocomplete="off" [value]="d.title" />
+    </label>
+    <label class="ccd__check">
+      <input type="checkbox" aria-label="Меня не было" [checked]="d.absent" />
+      меня не было
+    </label>
+    @for (f of formFields; track f.key) {
+      <label class="ccd__field-row">
+        <span class="ccd__block-title">{{ f.label }}</span>
+        @if (f.hint) {
+          <span class="ccd__hint">{{ f.hint }}</span>
+        }
+        <textarea class="ccd__field" wlMentionPicker rows="3" [attr.aria-label]="f.label" [attr.data-field]="f.key" [value]="d[f.key]"></textarea>
+      </label>
+    }
+    @if (problem(); as message) {
+      <p class="ccd__edit-error">{{ message }}</p>
+    }
+    <div class="ccd__actions">
+      <button type="button" class="ccd__btn ccd__btn_main" (click)="save(read())">Сохранить</button>
+      <button type="button" class="ccd__btn" (click)="cancelEdit()">Отмена</button>
+    </div>
+  </div>
+} @else {
 @switch (tab()) {
   @case ('summary') {
     <div class="ccd__blocks">
@@ -154,6 +186,8 @@
       }
     </div>
   }
+}
+
 }
 
 @if (viewing(); as frame) {

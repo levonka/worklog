@@ -135,4 +135,59 @@ describe('CallCard', () => {
     TestBed.tick();
     expect(host.querySelector('.wl-frame-viewer')).toBeNull();
   });
+
+  function field<T extends HTMLElement>(host: HTMLElement, label: string, type: new () => T): T {
+    const found = host.querySelector(`[aria-label="${label}"]`);
+    if (!(found instanceof type)) throw new Error(`${label} not found`);
+    return found;
+  }
+
+  async function editing(call: Call, state: Partial<WorklogState> = {}): Promise<HTMLElement> {
+    const host = await render(call, state);
+    button(host, 'Править').click();
+    TestBed.tick();
+    return host;
+  }
+
+  it('правка: только изменённые поля уходят одним PATCH', async () => {
+    const host = await editing(FULL);
+    field(host, 'Название', HTMLInputElement).value = 'Планёрка склада';
+    field(host, 'Темы', HTMLTextAreaElement).value = '[06:46] Склад — остатки\n[10:00] Касса';
+    button(host, 'Сохранить').click();
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/calls/k1' });
+    expect(patch.request.body).toEqual({ title: 'Планёрка склада', topics: [{ title: 'Склад', at: 406, text: 'остатки' }, { title: 'Касса', at: 600, text: '' }] });
+  });
+
+  it('правка: обещание коллеги показано как @Имя и без изменений не шлётся', async () => {
+    const renamed = { ...OLEG, name: 'Олег Смирнов-Лебедев' };
+    const host = await editing(FULL, { colleagues: [renamed] });
+    expect(field(host, 'Обещали', HTMLTextAreaElement).value).toBe('@Олег Смирнов-Лебедев: схема');
+    button(host, 'Сохранить').click();
+    http.expectNone({ method: 'PATCH' });
+    TestBed.tick();
+    expect(host.querySelector('[aria-label="Обещали"]')).toBeNull();
+  });
+
+  it('правка: неразборчивая тема — подсказка с форматом, запроса нет', async () => {
+    const host = await editing(FULL);
+    field(host, 'Темы', HTMLTextAreaElement).value = '[7:99] X';
+    button(host, 'Сохранить').click();
+    http.expectNone({ method: 'PATCH' });
+    TestBed.tick();
+    expect(host.querySelector('.ccd__edit-error')?.textContent).toContain('[мм:сс] Заголовок — текст');
+  });
+
+  it('правка: Esc без запроса, снятая «меня не было» шлёт attended', async () => {
+    const host = await editing(FULL);
+    field(host, 'Название', HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    TestBed.tick();
+    http.expectNone({ method: 'PATCH' });
+    expect(host.querySelector('[aria-label="Название"]')).toBeNull();
+    button(host, 'Править').click();
+    TestBed.tick();
+    field(host, 'Меня не было', HTMLInputElement).click();
+    button(host, 'Сохранить').click();
+    expect(http.expectOne({ method: 'PATCH', url: '/api/calls/k1' }).request.body).toEqual({ attended: true });
+  });
 });
+

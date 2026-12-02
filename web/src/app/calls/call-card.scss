@@ -268,3 +268,50 @@
   font-size: 12px;
   line-height: 1.35;
 }
+
+.ccd__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ccd__field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ccd__hint {
+  color: var(--wl-text-3);
+  font-size: 11px;
+}
+
+.ccd__field {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  outline: none;
+  background: color-mix(in srgb, var(--wl-text) 5%, transparent);
+  color: var(--wl-text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.ccd__field:focus {
+  box-shadow: 0 0 0 1px var(--wl-accent);
+}
+
+.ccd__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.ccd__edit-error {
+  margin: 0;
+  color: var(--wl-danger);
+  font-size: 12px;
+}
