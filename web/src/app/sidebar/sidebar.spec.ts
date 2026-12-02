@@ -22,6 +22,9 @@ const STATE: WorklogState = {
   draft: null,
   notes: [],
   runs: [],
+  colleagues: [],
+  calls: [],
+  agreements: [],
 };
 
 describe('Sidebar', () => {

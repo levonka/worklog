@@ -1117,10 +1117,12 @@ export class Store {
       requirePeriod(s, input.periodStart, now);
       const summary = activeDraft(s, input.periodStart)?.summary ?? null;
       const digest = periodDigest(s, input.periodStart, summary, localDate(now));
+      // the digest holds copies with plain names: the items go into the stored directions
       for (const group of digest.groups) {
+        const direction = findDirection(s, group.direction.id);
         for (const item of group.items) {
-          insertByTime(group.direction.events, { id: newId(), at: item.at, text: item.text, source: 'session-summary', kind: 'note' });
-          group.direction.updatedAt = now.toISOString();
+          insertByTime(direction.events, { id: newId(), at: item.at, text: item.text, source: 'session-summary', kind: 'note' });
+          direction.updatedAt = now.toISOString();
         }
       }
       const daily: Daily = { id: newId(), heldAt: now.toISOString(), periodStart: input.periodStart, text, items: dailyItems(digest) };

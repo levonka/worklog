@@ -65,6 +65,9 @@ test('mutate persists direction, todos and link groups', async t => {
     draft: null,
     notes: [],
     runs: [],
+    colleagues: [],
+    calls: [],
+    agreements: [],
   });
   const text = await readFile(path.join(dataDir, 'directions', 'd1.json'), 'utf8');
   assert.equal(text, `${JSON.stringify(direction('d1'), null, 2)}\n`);
