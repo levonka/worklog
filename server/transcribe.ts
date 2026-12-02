@@ -20,7 +20,7 @@ const STDERR_TAIL = 2000;
 export const TRANSCRIBE_NOT_SET = 'Расшифровка не подключена: страница «Интеграции» в окне Worklog или фраза агенту «подключи расшифровку созвонов в worklog»';
 
 // whisper writes these over silence; nobody says them on a call
-const SILENCE_PHRASES = ['субтитры создавал', 'субтитры делал', 'редактор субтитров', 'продолжение следует', 'спасибо за просмотр'];
+const SILENCE_PHRASES = ['субтитры создавал', 'субтитры делал', 'субтитры сделал', 'редактор субтитров', 'продолжение следует', 'спасибо за просмотр'];
 const SRT_TIME = /^(\d{2}):(\d{2}):(\d{2})[,.]\d{3}\s+-->/;
 
 /** `[чч:мм:сс] текст` lines from whisper's srt */

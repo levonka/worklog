@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -1266,6 +1266,7 @@ async function callAdd(args: string[], store: Store, env: Env): Promise<string> 
   const fields = callFieldsPatch(state, values);
   const frames = frameFlagsOf(values.frame ?? []);
   if (frames.length > MAX_CALL_FRAMES) throw new Error(`Кадров больше ${MAX_CALL_FRAMES}`);
+  await requireFrameSources(frames);
   const call = await store.addCall({
     startedAt: parseStartedAt(values.at),
     durationMin: fields.durationMin ?? undefined,
@@ -1284,7 +1285,13 @@ async function callAdd(args: string[], store: Store, env: Env): Promise<string> 
     recording: fields.recording ?? undefined,
     transcript: values.transcript === undefined ? undefined : await readFile(values.transcript, 'utf8'),
   });
-  if (frames.length > 0) await store.updateCall(call.id, { frames: await importFrames(store, call.id, frames, env) });
+  if (frames.length > 0) {
+    try {
+      await store.updateCall(call.id, { frames: await importFrames(store, call.id, frames, env) });
+    } catch (error) {
+      throw new Error(`Созвон ${call.id} записан без кадров: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   return call.id;
 }
 
@@ -1302,6 +1309,16 @@ const CLEARABLE = [
   ['no-frame', 'frame'],
 ] as const;
 
+async function requireFrameSources(flags: readonly FrameFlag[]): Promise<void> {
+  for (const flag of flags) {
+    try {
+      await access(flag.file);
+    } catch {
+      throw new Error(`Нет файла: ${flag.file}`);
+    }
+  }
+}
+
 function promiseIdAt(call: Call, raw: string): string {
   const index = Number(raw);
   const promise = Number.isInteger(index) ? call.promises[index - 1] : undefined;
@@ -1314,8 +1331,14 @@ async function callEdit(args: string[], store: Store, env: Env): Promise<string>
   const [id] = positionalsOf(positionals, 'call edit');
   const conflict = (values.absent && values.attended) || (values.read && values.unread) || CLEARABLE.some(([off, on]) => values[off] && values[on] !== undefined);
   if (conflict) throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['call edit']}`);
+  const promiseMarks = values['promise-done'] !== undefined || values['promise-undo'] !== undefined;
+  if (promiseMarks && (values.promise !== undefined || values['no-promise'])) {
+    throw new Error('--promise-done и --promise-undo — отдельной командой после замены обещаний: номера берутся из call show');
+  }
   const state = await store.read();
   const call = findCallById(state, id);
+  const attendedAfter = values.absent ? false : values.attended ? true : call.attended;
+  if ((values.read || values.unread) && attendedAfter) throw new Error('Созвон, где я был, всегда прочитан: --read и --unread только вместе с --absent или для созвона без меня');
   const patch = callFieldsPatch(state, values);
   if (values.attended) patch.attended = true;
   if (values['no-title']) patch.title = null;
@@ -1331,6 +1354,7 @@ async function callEdit(args: string[], store: Store, env: Env): Promise<string>
   if (values['no-frame']) patch.frames = [];
   const flags = frameFlagsOf(values.frame ?? []);
   if ((values['no-frame'] ? 0 : call.frames.length) + flags.length > MAX_CALL_FRAMES) throw new Error(`Кадров больше ${MAX_CALL_FRAMES}`);
+  await requireFrameSources(flags);
   const done = (values['promise-done'] ?? []).map(raw => promiseIdAt(call, raw));
   const undone = (values['promise-undo'] ?? []).map(raw => promiseIdAt(call, raw));
   const marks = flags.length + done.length + undone.length + (values.read || values.unread ? 1 : 0);

@@ -56,6 +56,9 @@ describe('созвоны', () => {
     assert.deepEqual(parseTopicLine('[06:46] Инициализация — четыре этапа старта'), { title: 'Инициализация', at: 406, text: 'четыре этапа старта' });
     assert.deepEqual(parseTopicLine('Кэш картинок'), { title: 'Кэш картинок', text: '' });
     assert.equal(parseTopicLine('[7:99] X'), null);
+    assert.deepEqual(parseTopicLine('[06:46] Склад - остатки'), { title: 'Склад', at: 406, text: 'остатки' });
+    assert.deepEqual(parseTopicLine('Склад – остатки'), { title: 'Склад', text: 'остатки' });
+    assert.deepEqual(parseTopicLine('Фронт-энд склада'), { title: 'Фронт-энд склада', text: '' });
     assert.equal(parseTopicLine('   '), null);
     for (const line of ['[06:46] Инициализация — четыре этапа старта', 'Кэш картинок']) {
       const topic = parseTopicLine(line);

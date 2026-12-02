@@ -105,3 +105,30 @@ test('дела: заметка при создании, привязка к со
   assert.equal((await store.updateTodo(todo.id, { callId: call.id })).callId, call.id);
   assert.equal((await store.updateTodo(todo.id, { callId: null })).callId, undefined);
 });
+
+test('удаление коллеги: обещавший — в архив, упоминания в блоках становятся текстом', async t => {
+  const { store } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  const vera = await store.createColleague({ name: 'Вера Козлова' });
+  await store.addCall({ startedAt: AT, participantIds: [], guests: ['Пётр'], promises: [{ colleagueId: oleg.id, text: 'схема' }] });
+  await assert.rejects(store.deleteColleague(oleg.id), /в архив/);
+  const v = `@[Вера Козлова](${vera.id})`;
+  const call = await store.addCall({
+    startedAt: AT, participantIds: [], guests: ['Пётр'],
+    forMe: [`спросить ${v}`], topics: [{ title: `Тема ${v}`, text: `текст ${v}` }], promises: [{ guest: 'Пётр', text: `отдать ${v}` }], open: [`решит ${v}`], next: [`позвать ${v}`],
+  });
+  await store.deleteColleague(vera.id);
+  const after = (await store.read()).calls.find(c => c.id === call.id);
+  assert.deepEqual(after?.forMe, ['спросить Вера Козлова']);
+  assert.deepEqual(after?.topics, [{ title: 'Тема Вера Козлова', text: 'текст Вера Козлова' }]);
+  assert.equal(after?.promises[0].text, 'отдать Вера Козлова');
+  assert.deepEqual([after?.open, after?.next], [['решит Вера Козлова'], ['позвать Вера Козлова']]);
+});
+
+test('кадр: только своё имя файла, «..» и пути — ошибка', async t => {
+  const { store } = await tempStore(t);
+  const call = await store.addCall({ startedAt: AT, participantIds: [], guests: ['Пётр'] });
+  for (const file of ['..', '../x.jpg', 'a/b.jpg', 'X.JPG']) {
+    await assert.rejects(store.updateCall(call.id, { frames: [{ file, caption: '' }] }), /Нет файла кадра/, file);
+  }
+});

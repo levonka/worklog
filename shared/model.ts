@@ -2225,7 +2225,8 @@ export function historyEntriesFor(entries: readonly ColleagueHistoryEntry[], fil
 export const MAX_CALL_FRAMES = 8;
 
 const TIMECODE = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/;
-const TOPIC_LINE = /^(?:\[([^\]]*)\]\s*)?(.*?)(?:\s+—\s+(.*))?$/;
+// « — », « – » and « - » with spaces split the title from the text; a hyphen inside a word does not
+const TOPIC_LINE = /^(?:\[([^\]]*)\]\s*)?(.*?)(?:\s+[—–-]\s+(.*))?$/;
 const PROMISE_MENTION = /^@\[[^\]\n]+\]\(([a-z0-9]+)\)\s*:\s*(.*)$/;
 
 export function parseTimecode(raw: string): number | null {

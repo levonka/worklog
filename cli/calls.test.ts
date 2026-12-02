@@ -146,3 +146,27 @@ test('call frames: без видео — понятная ошибка', async t
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /Нет файла/);
 });
+
+test('call add: неудачный кадр — созвон не записан', async t => {
+  const { dataDir } = await setup(t);
+  const failed = await run(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--frame', path.join(dataDir, 'nope.png'));
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, /Нет файла/);
+  assert.equal(await ok(dataDir, 'call', 'list'), 'Созвонов нет');
+});
+
+test('call edit: ошибка проверки — ничего не записано', async t => {
+  const { dataDir } = await setup(t);
+  const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--title', 'Старое', '--promise', 'Пётр: макет');
+  const read = await run(dataDir, 'call', 'edit', id, '--title', 'Новое', '--read');
+  assert.equal(read.code, 1);
+  assert.match(read.stderr, /всегда прочитан/);
+  const mixed = await run(dataDir, 'call', 'edit', id, '--title', 'Новое', '--promise', 'Пётр: x', '--promise-done', '1');
+  assert.equal(mixed.code, 1);
+  assert.match(mixed.stderr, /--promise-done/);
+  const call = parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json'));
+  assert.equal(call.title, 'Старое');
+  assert.deepEqual(call.promises.map(p => p.text), ['макет']);
+  await ok(dataDir, 'call', 'edit', id, '--absent', '--read');
+  assert.ok(parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json')).readAt !== undefined);
+});

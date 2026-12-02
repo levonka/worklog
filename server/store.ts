@@ -126,6 +126,7 @@ const FOCUS_REFUSALS: Record<FocusAction, string> = {
 const JSON_EXT = '.json';
 const NOTES_DIR = 'notes';
 const NOTE_EXT = '.md';
+const FRAME_FILE = /^[a-z0-9]+\.jpg$/;
 const RUNS_DIR = 'runs';
 const COLLEAGUES_FILE = 'colleagues.json';
 const AGREEMENTS_FILE = 'agreements.json';
@@ -662,7 +663,8 @@ export class Store {
   async deleteColleague(id: string): Promise<void> {
     return this.mutate(s => {
       const colleague = findColleague(s, id);
-      if (s.calls.some(c => c.participantIds.includes(id)) || s.agreements.some(a => a.participantIds.includes(id))) {
+      const promised = s.calls.some(c => c.promises.some(p => p.colleagueId === id));
+      if (promised || s.calls.some(c => c.participantIds.includes(id)) || s.agreements.some(a => a.participantIds.includes(id))) {
         throw new ConflictError(`${colleague.name} — участник созвонов или договорённостей: отправьте в архив вместо удаления`);
       }
       const unlink = (text: string): string => unlinkMentions(text, colleague);
@@ -679,6 +681,11 @@ export class Store {
       for (const call of s.calls) {
         call.summary = unlink(call.summary);
         call.outcomes = call.outcomes.map(unlink);
+        call.forMe = call.forMe.map(unlink);
+        call.open = call.open.map(unlink);
+        call.next = call.next.map(unlink);
+        call.topics = call.topics.map(topic => ({ ...topic, title: unlink(topic.title), text: unlink(topic.text) }));
+        call.promises = call.promises.map(promise => ({ ...promise, text: unlink(promise.text) }));
       }
       for (const agreement of s.agreements) agreement.text = unlink(agreement.text);
       s.colleagues = s.colleagues.filter(c => c.id !== id);
@@ -822,7 +829,7 @@ export class Store {
   private async checkFrames(callId: string, frames: readonly CallFrame[]): Promise<void> {
     if (frames.length > MAX_CALL_FRAMES) throw new ValidationError(`Кадров больше ${MAX_CALL_FRAMES}`);
     for (const frame of frames) {
-      if (frame.file !== path.basename(frame.file)) throw new ValidationError(`Нет файла кадра: ${frame.file}`);
+      if (!FRAME_FILE.test(frame.file)) throw new ValidationError(`Нет файла кадра: ${frame.file}`);
       try {
         await access(path.join(this.callFramesDir(callId), frame.file));
       } catch {
