@@ -2,6 +2,7 @@ import type { HistoryFilter, HistoryKind } from '@worklog/model';
 
 export const HISTORY_ICONS: Record<HistoryKind, string> = {
   call: '📞',
+  promise: '🤞',
   agreement: '🤝',
   event: '●',
   todo: '○',
@@ -12,6 +13,7 @@ export const HISTORY_ICONS: Record<HistoryKind, string> = {
 export const HISTORY_FILTER_LABELS: Record<HistoryFilter, string> = {
   all: 'все',
   calls: 'созвоны',
+  promises: 'обещания',
   agreements: 'договорённости',
   tasks: 'задачи',
   notes: 'знания',

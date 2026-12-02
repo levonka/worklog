@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import type { Call, CallPromise, Colleague } from './model.ts';
 import {
   callMatches,
+  callSeries,
+  callTitle,
+  promisesOf,
+  transcriptLineAt,
+  transcriptLines,
   callSeriesKey,
   formatPromiseLine,
   formatTimecode,
@@ -122,4 +127,36 @@ describe('созвоны', () => {
     }
     assert.equal(callMatches(full, 'олег', [OLEG, MARINA]), false);
   });
+
+  test('заголовок: название, иначе участники и гости', () => {
+    assert.equal(callTitle({ title: 'Планёрка', participantIds: ['a1'], guests: [] }, [OLEG]), 'Планёрка');
+    assert.equal(callTitle({ participantIds: ['a1'], guests: ['Пётр'] }, [OLEG]), 'Олег Смирнов, Пётр');
+    assert.equal(callTitle({ participantIds: [], guests: [] }, [OLEG]), 'Созвон');
+  });
+
+  test('серия: соседи по времени среди созвонов с тем же названием', () => {
+    const a = call({ id: 'a', title: 'Планёрка', startedAt: '2026-11-01T10:00:00.000Z' });
+    const b = call({ id: 'b', title: ' планёрка ', startedAt: '2026-11-08T10:00:00.000Z' });
+    const c = call({ id: 'c', title: 'ПЛАНЁРКА', startedAt: '2026-11-15T10:00:00.000Z' });
+    const other = call({ id: 'o', title: 'Другое', startedAt: '2026-11-09T10:00:00.000Z' });
+    const series = callSeries([c, other, a, b], b);
+    assert.deepEqual([series.prev?.id, series.next?.id, series.size], ['a', 'c', 3]);
+    assert.deepEqual(callSeries([a, b], call({ id: 'n' })), { prev: null, next: null, size: 1 });
+  });
+
+  test('строки расшифровки и строка по таймкоду', () => {
+    assert.deepEqual(transcriptLines('[00:00:01] а\n\nбез времени\n[01:02:03] б'), [{ at: 1, text: 'а' }, { text: 'без времени' }, { at: 3723, text: 'б' }]);
+    const lines = [{ at: 0, text: 'x' }, { at: 2519, text: 'y' }, { at: 3723, text: 'z' }];
+    assert.equal(transcriptLineAt(lines, 3000), 1);
+    assert.equal(transcriptLineAt(lines, 99999), 2);
+    assert.equal(transcriptLineAt([{ text: 'a' }, { text: 'b' }], 100), 0);
+    assert.equal(transcriptLineAt([], 100), -1);
+  });
+
+  test('обещания коллеги: из всех созвонов, старые сверху', () => {
+    const late = call({ id: 'late', startedAt: '2026-11-20T10:00:00.000Z', promises: [{ id: 'p2', colleagueId: 'a1', text: 'позже' }] });
+    const early = call({ id: 'early', startedAt: '2026-11-10T10:00:00.000Z', promises: [{ id: 'p1', colleagueId: 'a1', text: 'раньше' }, { id: 'p3', guest: 'Пётр', text: 'гость' }, { id: 'p4', colleagueId: 'a2', text: 'чужое' }] });
+    assert.deepEqual(promisesOf([late, early], 'a1').map(p => [p.callId, p.promise.id, p.at]), [['early', 'p1', early.startedAt], ['late', 'p2', late.startedAt]]);
+  });
 });
+

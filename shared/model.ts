@@ -2163,13 +2163,14 @@ export function unlinkMentions(text: string, colleague: Pick<Colleague, 'id' | '
   return text.replace(MENTION_PATTERN, (token, _name: string, id: string) => (id === colleague.id ? colleague.name : token));
 }
 
-export const HISTORY_KINDS = ['call', 'agreement', 'event', 'todo', 'direction', 'note'] as const;
+export const HISTORY_KINDS = ['call', 'promise', 'agreement', 'event', 'todo', 'direction', 'note'] as const;
 export type HistoryKind = (typeof HISTORY_KINDS)[number];
 /** «все · созвоны · договорённости · задачи · знания» */
-export const HISTORY_FILTERS = ['all', 'calls', 'agreements', 'tasks', 'notes'] as const;
+export const HISTORY_FILTERS = ['all', 'calls', 'promises', 'agreements', 'tasks', 'notes'] as const;
 export type HistoryFilter = (typeof HISTORY_FILTERS)[number];
 const HISTORY_FILTER_KINDS: Record<Exclude<HistoryFilter, 'all'>, readonly HistoryKind[]> = {
   calls: ['call'],
+  promises: ['promise'],
   agreements: ['agreement'],
   tasks: ['event', 'todo', 'direction'],
   notes: ['note'],
@@ -2192,6 +2193,9 @@ export function colleagueHistory(state: WorklogState, colleagueId: string): Coll
   const entries: ColleagueHistoryEntry[] = [];
   for (const call of state.calls) {
     if (call.participantIds.includes(colleagueId)) entries.push({ kind: 'call', at: call.startedAt, id: call.id, ...withDirection(call.directionIds[0]), text: plain(call.summary || (call.outcomes[0] ?? '')) });
+    for (const promise of call.promises) {
+      if (promise.colleagueId === colleagueId) entries.push({ kind: 'promise', at: call.startedAt, id: promise.id, ...withDirection(call.directionIds[0]), text: plain(promise.text), done: promise.doneAt !== undefined });
+    }
   }
   for (const agreement of state.agreements) {
     if (agreement.participantIds.includes(colleagueId)) entries.push({ kind: 'agreement', at: agreement.date, id: agreement.id, ...withDirection(agreement.directionId), text: plain(agreement.text) });
@@ -2320,6 +2324,61 @@ export function callMatches(call: Call, query: string, colleagues: readonly Coll
     call.transcript,
   ];
   return texts.some(text => renderMentions(text, colleagues, 'plain').toLocaleLowerCase('ru').includes(needle));
+}
+export function callTitle(call: Pick<Call, 'title' | 'participantIds' | 'guests'>, colleagues: readonly Pick<Colleague, 'id' | 'name'>[]): string {
+  if (call.title !== undefined && call.title.trim() !== '') return call.title;
+  const people = [...call.participantIds.map(id => colleagues.find(c => c.id === id)?.name ?? ''), ...call.guests].filter(name => name !== '');
+  return people.length > 0 ? people.join(', ') : 'Созвон';
+}
+
+export function callSeries(calls: readonly Call[], call: Call): { prev: Call | null; next: Call | null; size: number } {
+  const key = callSeriesKey(call.title);
+  if (key === null) return { prev: null, next: null, size: 1 };
+  const series = calls.filter(c => callSeriesKey(c.title) === key).sort((a, b) => compareText(a.startedAt, b.startedAt));
+  const index = series.findIndex(c => c.id === call.id);
+  return { prev: series[index - 1] ?? null, next: series[index + 1] ?? null, size: series.length };
+}
+
+export interface TranscriptLine {
+  at?: number;
+  text: string;
+}
+
+const TRANSCRIPT_LINE = /^\[(\d{1,2}:\d{2}:\d{2})\]\s*(.*)$/;
+
+export function transcriptLines(transcript: string): TranscriptLine[] {
+  return transcript
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line !== '')
+    .map(line => {
+      const match = TRANSCRIPT_LINE.exec(line);
+      const at = match === null ? null : parseTimecode(match[1]);
+      return match === null || at === null ? { text: line } : { at, text: match[2] };
+    });
+}
+
+/** the last line said at or before the moment; the first when no line has a time */
+export function transcriptLineAt(lines: readonly TranscriptLine[], seconds: number): number {
+  if (lines.length === 0) return -1;
+  let found = 0;
+  lines.forEach((line, index) => {
+    if (line.at !== undefined && line.at <= seconds) found = index;
+  });
+  return found;
+}
+
+export interface ColleaguePromise {
+  callId: string;
+  promise: CallPromise;
+  /** when the call was */
+  at: string;
+}
+
+export function promisesOf(calls: readonly Call[], colleagueId: string): ColleaguePromise[] {
+  return calls
+    .flatMap(call => call.promises.filter(p => p.colleagueId === colleagueId).map(promise => ({ callId: call.id, promise, at: call.startedAt })))
+    .sort((a, b) => compareText(a.at, b.at));
 }
 // end of calls
 

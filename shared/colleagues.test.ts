@@ -219,3 +219,13 @@ test('строка нового дела: «от @Полное Имя» — эт
   assert.equal(parsed.text, 'проверить статус');
   assert.equal(parsed.fields.requestedBy, '@Олег Смирнов');
 });
+
+test('история коллеги: обещания отдельным видом и фильтром', () => {
+  const promised: Call = { id: 'k9', startedAt: '2026-11-21T12:00:00.000Z', participantIds: [], guests: ['Пётр'], directionIds: ['d1'], attended: true, summary: '', forMe: [], topics: [], promises: [{ id: 'p1', colleagueId: 'a2', text: 'схема', doneAt: AT }], outcomes: [], open: [], next: [], frames: [], transcript: '', createdAt: AT, updatedAt: AT };
+  const state: WorklogState = { ...EMPTY_STATE, calls: [promised] };
+  const history = colleagueHistory(state, 'a2');
+  assert.deepEqual(history, [{ kind: 'promise', at: promised.startedAt, id: 'p1', directionId: 'd1', text: 'схема', done: true }]);
+  assert.deepEqual(historyEntriesFor(history, 'promises').map(e => e.id), ['p1']);
+  assert.deepEqual(historyEntriesFor(history, 'calls'), []);
+});
+
