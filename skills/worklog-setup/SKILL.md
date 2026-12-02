@@ -1,6 +1,6 @@
 ---
 name: worklog-setup
-description: Use when the user asks to install, finish installing, update, re-check, repair or remove Worklog, or to update its company profile — «обнови worklog», «обнови профиль worklog», «продолжи установку worklog», «worklog не работает», «проверь worklog», «удали worklog».
+description: Use when the user asks to install, finish installing, update, re-check, repair or remove Worklog, to update its company profile, or to connect, repair or remove a Worklog integration — «обнови worklog», «обнови профиль worklog», «продолжи установку worklog», «worklog не работает», «проверь worklog», «удали worklog», «подключи расшифровку созвонов в worklog», «подключи второго агента в worklog», «подключи jira в worklog», «перепакуй сертификат jira для worklog», «удали расшифровку созвонов из worklog», «поменяй редактор в worklog».
 ---
 
 # Worklog: install, update, repair
@@ -10,6 +10,7 @@ description: Use when the user asks to install, finish installing, update, re-ch
    - «продолжи установку worklog», «установи worklog» — «Install», from the first step whose `doctor` checks do not pass;
    - «обнови worklog» — «Update Worklog»;
    - «обнови профиль worklog» — «Update the profile»;
+   - «подключи / почини / отключи / удали <интеграцию> в worklog», «перепакуй сертификат jira», терминал, редактор, Jira вкл/выкл — «Integrations»;
    - «worklog не работает», «проверь worklog» — «Worklog does not work»;
    - «удали worklog» — «Uninstall».
 3. Do what the section says. Run the CLI as `~/.local/bin/worklog <command>`, one command per call. Talk to the user in Russian.

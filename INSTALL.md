@@ -1,25 +1,25 @@
 # Installing Worklog — instructions for the agent
 
-You are an AI coding agent (Claude Code or Codex) installing Worklog for a colleague. Usually they started you in their work project and wrote one line: «установи worklog по инструкции https://raw.githubusercontent.com/levonka/worklog/main/INSTALL.md. данные о компании бери здесь <profile link>». If you were given only the repository link, read this file before cloning anything. The profile link points to the company profile, a JSON file in the company's GitLab. Keep it for step 3. If there is no profile link, ask once whether the company has a profile; without one Worklog is a plain tracker: skip step 3, step 6 and the profile links of step 8. Jira can also be put off (step 6) and the editor left out (step 4).
+You are an AI coding agent (Claude Code or Codex) installing Worklog for a colleague. Usually they started you in their work project and wrote one line: «установи worklog по инструкции https://raw.githubusercontent.com/levonka/worklog/main/INSTALL.md. данные о компании бери здесь <profile link>». If you were given only the repository link, read this file before cloning anything. The profile link points to the company profile, a JSON file in the company's GitLab. Keep it for step 3. If there is no profile link, ask once whether the company has a profile; without one Worklog is a plain tracker: skip step 3, step 6 and the profile links of step 8. Jira, call transcription, a second agent, the terminal and the editor are not part of the install: the colleague connects them later on the «Интеграции» page of the Worklog window or with a phrase to the agent (section «Integrations»).
 
 ## Rules
 
 - Talk to the colleague in Russian. Ask one question at a time and say what you are about to do before each step.
-- **Never see a secret.** Do not run `security find-generic-password … -w` with output that reaches you, do not print files that hold a token or a password, and do not take screenshots or read the page while a Jira token is shown. The colleague types the certificate password; the token reaches the keychain through the clipboard (step 6).
+- **Never see a secret.** Do not run `security find-generic-password … -w` with output that reaches you, do not print files that hold a token or a password, and do not take screenshots or read the page while a Jira token is shown. The colleague types the certificate password and the Jira token on the «Интеграции» page of the window, never through you (section «Integrations»).
 - **Nothing irreversible or foreign without asking.** Do not overwrite or delete skills, data, `~/.claude/settings.json` or files you did not create. When something is in the way, show it and ask.
 - **Check every step.** After each step run `doctor` (`<clone>/bin/worklog doctor --json` until step 7, `~/.local/bin/worklog doctor --json` after) and go on only when the checks of that step (table below) pass: `ok` or `skip` (the check does not apply: no Jira in the profile, Codex is not installed). A `warn` passes only where the step says so; a `fail` never does. The output is `{ "ok": …, "checks": [{ "id", "status", "detail", "fix" }] }`; `status` is `ok`, `warn`, `fail` or `skip`; `fix` says what to do.
 - **Browser steps.** If you have a browser tool (Claude in Chrome or another), do the browser steps yourself, except where a step says the colleague acts. Without one, tell the colleague exactly what to open and do, and wait until they say it is done.
-- **Every step can be repeated.** «продолжи установку worklog» means: run `doctor` and continue from the first step whose checks do not pass. If `p12`, `token` and `jira` say «Jira отложена», ask once whether to set Jira up now (step 6).
-- **Dead end.** If a step cannot be fixed, stop and tell the colleague what broke and whom to ask: no access to the profile — the profile's author; Jira does not let them in — check the certificate and the VPN, then ask whoever issues Jira certificates, and offer to put Jira off (step 6). Do not work around the problem.
+- **Every step can be repeated.** «продолжи установку worklog» means: run `doctor` and continue from the first step whose checks do not pass. `skip` «не подключена» is not a failure: integrations are connected later, not during the install.
+- **Dead end.** If a step cannot be fixed, stop and tell the colleague what broke and whom to ask: no access to the profile — the profile's author; Jira does not let them in — check the certificate and the VPN, then ask whoever issues Jira certificates, and leave Jira off meanwhile. Do not work around the problem.
 
 | Step | doctor checks |
 |---|---|
 | 0. Prerequisites | `macos`, `node`, `git` |
 | 1. Project folder | `code-root` |
 | 3. Profile | `profile` |
-| 4. Machine settings | `env`, `chrome`, `agents`, `terminal`, `editor` |
+| 4. Machine settings | `env`, `chrome`, `agents` |
 | 5. Build | `web` |
-| 6. Jira | `p12`, `token`, `jira` |
+| 6. Jira off | `p12`, `token`, `jira` (`skip`) |
 | 7. Skills and CLI | `skills`, `codex-data`, `cli` |
 | 8. Data | `data` |
 | 10. Final check | all, `port` says `работает Worklog` |
@@ -37,33 +37,13 @@ You are an AI coding agent (Claude Code or Codex) installing Worklog for a colle
 **4. Machine settings.** Each with `worklog config set <NAME> <value>`, full paths only:
 - `WORKLOG_NODE` — a stable node path: Homebrew `/opt/homebrew/bin/node`, fnm `~/.local/share/fnm/aliases/default/bin/node` (expanded), nvm `~/.nvm/versions/node/<version>/bin/node`. Never a path under `fnm_multishells`: it disappears with the shell.
 - `WORKLOG_AGENT` — you yourself: `claude` or `codex`.
-- `WORKLOG_CLAUDE_BIN` and `WORKLOG_CODEX_BIN` — `command -v claude`, `command -v codex`. A path under `fnm_multishells` (a tool installed with npm under fnm) disappears with the shell: take `realpath` of it instead. Set yours; if the other one is found too, ask whether the colleague uses it as well and set it only on a yes. Both set: skills go to both, the daily summary reads the sessions of both, and the colleague picks the agent when handing over a task.
-- `WORKLOG_TERMINAL` — offer the installed ones: `warp` (`/Applications/Warp.app`), `iterm` (`/Applications/iTerm.app`), `terminal` (always there). Worklog opens a new tab there when the colleague hands a task to an agent.
-- `WORKLOG_EDITOR` and `WORKLOG_EDITOR_BIN` — offer the installed ones: `jetbrains` (`webstorm` or `idea`), `vscode` (`code`), `cursor` (`cursor`); the binary from `command -v`. If the shell command is missing: JetBrains Toolbox → settings → «Shell scripts»; VS Code and Cursor → command palette → «Shell Command: Install … in PATH». If the colleague uses none of them, `WORKLOG_EDITOR none` and no `WORKLOG_EDITOR_BIN`: file links in knowledge notes then show as text and do not open; `editor` is `skip`.
+- `WORKLOG_CLAUDE_BIN` or `WORKLOG_CODEX_BIN` — yours only, from `command -v claude` or `command -v codex`. A path under `fnm_multishells` (a tool installed with npm under fnm) disappears with the shell: take `realpath` of it instead. The other agent is not asked about: it is connected later as an integration.
 - `WORKLOG_GITLAB_USER` — only when the profile has `gitlab`: `ssh -T -p <gitlab.sshPort> git@<gitlab.sshHost>` answers «Welcome to GitLab, @login!». If it does not, ask the colleague for their GitLab login.
+- The terminal and the editor are not asked about. Tasks for the agent open in Terminal until the colleague picks another one. The editor: if `command -v` finds exactly one of `webstorm` (or `idea`), `code`, `cursor`, set it after step 7 with `~/.local/bin/worklog integration set editor <jetbrains|vscode|cursor>` without a question; none or several — leave it, the colleague picks on the page.
 
 **5. Build.** In the clone: `npm ci`, `npm ci --prefix web`, `npm run build`.
 
-**6. Jira** — only when the profile has `jira`.
-- **Put off.** If the colleague has no certificate or token yet, or Jira does not let them in now, offer to finish without Jira: `worklog config set WORKLOG_JIRA off`. Worklog works without it — no ticket statuses, stages are set by hand — and `p12`, `token`, `jira` become `skip` «Jira отложена». Coming back: `worklog config set WORKLOG_JIRA on`, this step, then restart the server if it runs (CLAUDE.md of the clone).
-- **Certificate** (when `jira.clientCert` is `true`). Ask where their `.p12` lies, then `mkdir -p -m 700 ~/.config/worklog && install -m 600 <file> ~/.config/worklog/jira.p12`. For the password, write a script and open it in Terminal — the colleague types the password there and you never see it:
-  ```bash
-  f="$TMPDIR/worklog-p12-password.command"
-  printf '%s\n' '#!/bin/zsh' 'security add-generic-password -U -s worklog-jira-p12 -a "$USER" -w && echo "Готово, окно можно закрыть"' > "$f"
-  chmod 700 "$f" && open "$f"
-  ```
-  Tell the colleague to type the certificate password twice in the new window, then delete `$f`. If `doctor` says the certificate has the old format (RC2), repack it with the same password. Ask the colleague first and make sure their original `.p12` is still where they keep it: it is the copy to go back to. It needs OpenSSL 3 (`brew install openssl@3`); macOS's own `/usr/bin/openssl` is LibreSSL and writes the old format again. The password goes through a variable and is never printed; `jira.p12` is replaced only once the new file is written, and the decrypted key in `jira.tmp.pem` is removed whatever happens:
-  ```bash
-  OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
-  cd ~/.config/worklog && umask 077 && export P12PASS="$(security find-generic-password -s worklog-jira-p12 -w)" && "$OPENSSL" pkcs12 -legacy -in jira.p12 -nodes -passin env:P12PASS -out jira.tmp.pem && "$OPENSSL" pkcs12 -export -in jira.tmp.pem -out jira.new.p12 -passout env:P12PASS && mv jira.new.p12 jira.p12; rm -f jira.tmp.pem jira.new.p12; unset P12PASS
-  ```
-- **Token.** Open `<jira.url>/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens` (with a browser tool, or ask the colleague to), press «Create token» and type the name `worklog`. Then stop acting in the browser and tell the colleague: «Нажми Create, затем Copy в окне с токеном и закрой это окно. Напиши, когда готово». Until they answer, do not take screenshots and do not read the page: the token would land in the transcript. Then:
-  ```bash
-  [[ $(pbpaste) =~ ^[A-Za-z0-9+/=_-]{20,}$ ]] && echo "похоже на токен" || echo "в буфере не токен"
-  security add-generic-password -U -s worklog-jira-token -a "$USER" -w "$(pbpaste)" && pbcopy < /dev/null
-  ```
-  If the clipboard no longer holds the token, ask the colleague to revoke the `worklog` token on the same page and repeat.
-- If `jira` says the server certificate is not trusted, ask the colleague for the company's root certificate and save it as `~/.config/worklog/jira-ca.crt`. A network error usually means the VPN is off.
+**6. Jira off** — only when the profile has `jira`: `worklog config set WORKLOG_JIRA off`. Jira is connected later on the «Интеграции» page (certificate, password and token are typed there, never through you); until then `p12`, `token` and `jira` are `skip` «Jira не подключена».
 
 **7. Skills and CLI.** In the clone: `npm run skills`. It links the skills into `~/.claude/skills` (if `~/.claude` exists) and `~/.agents/skills` (if `~/.codex` exists) and the CLI to `~/.local/bin/worklog`, and skips a name that is already taken by something else — then show it to the colleague and ask. Permissions, each only with the colleague's yes and keeping everything else in the file:
 - Claude Code: the rule `Bash(~/.local/bin/worklog:*)` in `permissions.allow` of `~/.claude/settings.json`.
@@ -73,7 +53,7 @@ You are an AI coding agent (Claude Code or Codex) installing Worklog for a colle
 
 **9. Launcher.** In the clone: `npm run launcher` — `Worklog.app` appears on the Desktop. It replaces only a launcher of its own; if it says another `Worklog.app` is there, show it to the colleague and ask.
 
-**10. Final check.** `open ~/Desktop/Worklog.app`; a Chrome window with Worklog opens. Then `doctor`: every check passes, `port` says `работает Worklog`, `jira` is `ok` when the profile has Jira and it is not put off. With Terminal or iTerm2 as the terminal, ask the colleague to hand one task to the agent from the window once («✦ Поручить агенту» → «Вопрос», any text): macOS asks whether Worklog may control the terminal («Автоматизация») — the answer must be «Разрешить». Close that tab afterwards. Tell the colleague what changed on their machine: the list from README «Что появляется на машине», only what this install really did, with the real paths (the clone, the skill folders it linked into). Then that «обнови worklog», «обнови профиль worklog», «worklog не работает» and «удали worklog» work from any session, and that the end-of-session review is `/worklog` in Claude Code and `$worklog` in Codex.
+**10. Final check.** `open ~/Desktop/Worklog.app`; a Chrome window with Worklog opens. Then `doctor`: every check passes, `port` says `работает Worklog`; `jira`, `transcribe` and, without an editor, `editor` are `skip` «не подключена». With Terminal or iTerm2 as the terminal, ask the colleague to hand one task to the agent from the window once («✦ Поручить агенту» → «Вопрос», any text): macOS asks whether Worklog may control the terminal («Автоматизация») — the answer must be «Разрешить». Close that tab afterwards. Tell the colleague what changed on their machine: the list from README «Что появляется на машине», only what this install really did, with the real paths (the clone, the skill folders it linked into). Then that Jira (when the profile has it), call transcription, a second agent, the terminal and the editor are connected on the «Интеграции» page in the sidebar of the window, or with a phrase such as «подключи расшифровку созвонов в worklog». Then that «обнови worklog», «обнови профиль worklog», «worklog не работает» and «удали worklog» work from any session, and that the end-of-session review is `/worklog` in Claude Code and `$worklog` in Codex.
 
 ## Update Worklog («обнови worklog»)
 
@@ -91,6 +71,38 @@ The window runs the same steps by itself from its «Обновить Worklog» b
 
 `~/.local/bin/worklog profile update`, then restart the server if it runs (step 5 above). Sidebar links are left alone; when the colleague asks for the missing ones, `quicklink import` adds only links whose address they do not have yet.
 
+## Integrations
+
+What is not part of the install. The window's «Интеграции» page shows each one, switches the settings itself and, for what needs programs installed, starts you with one of the phrases below; the colleague may also say the phrase in any session. `~/.local/bin/worklog integration list` shows the same state as the page.
+
+- Ask before installing anything or editing a file you did not create, as in the install. Run `doctor` after each change.
+- **Never type a secret.** The Jira certificate password and token are entered on the «Интеграции» page only; when the colleague wants Jira, send them there.
+- A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: it writes the env file and restarts a running Worklog by itself.
+
+**«подключи расшифровку созвонов в worklog».** Local transcription of call recordings: ffmpeg, whisper.cpp and a model; nothing leaves the machine.
+1. `brew install ffmpeg whisper-cpp`, after the colleague agrees. If brew cannot write as this user (another user owns Homebrew), say so and stop: the colleague installs them and says when it is done.
+2. The model into `~/.local/share/whisper/`: by default `ggml-large-v3-turbo-q5_0.bin` from `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/` — about 550 MB, say so before the download; with little free space offer `ggml-small.bin` (about 470 MB, worse Russian).
+3. Full paths: `worklog config set WORKLOG_WHISPER_BIN <command -v whisper-cli>`, `WORKLOG_WHISPER_MODEL <model file>`, `WORKLOG_FFMPEG_BIN <command -v ffmpeg>`. `WORKLOG_WHISPER_LANG` only when the colleague wants a fixed language instead of detection.
+4. Check: `transcribe` in `doctor` is `ok`; then `ffmpeg -f lavfi -i sine=d=10 -y $TMPDIR/worklog-check.mp4` and `~/.local/bin/worklog call transcribe $TMPDIR/worklog-check.mp4` print a transcript file; remove both files.
+
+**«почини расшифровку созвонов в worklog».** Follow the `fix` of `transcribe` in `doctor`; a missing program or model — the steps above.
+
+**«удали расшифровку созвонов из worklog».** `worklog config set <NAME> ''` for `WORKLOG_WHISPER_BIN`, `WORKLOG_WHISPER_MODEL`, `WORKLOG_WHISPER_LANG`, `WORKLOG_FFMPEG_BIN`; remove the model file after asking; `brew uninstall whisper-cpp` and `ffmpeg` only on a separate yes — other programs may use ffmpeg.
+
+**«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Then the window offers both agents and the daily reads the sessions of both. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
+
+**«подключи jira в worklog».** Send the colleague to the «Интеграции» page: the certificate file, its password and the token are entered there, and the page turns Jira on when every step passes. Without the page: nothing — the agent never types the secrets.
+
+**«перепакуй сертификат jira для worklog».** The page says the certificate has the old format (RC2). Repack it with the same password. Ask the colleague first and make sure their original `.p12` is still where they keep it: it is the copy to go back to. It needs OpenSSL 3 (`brew install openssl@3`); macOS's own `/usr/bin/openssl` is LibreSSL and writes the old format again. The password goes through a variable and is never printed; `jira.p12` is replaced only once the new file is written, and the decrypted key in `jira.tmp.pem` is removed whatever happens:
+```bash
+OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+cd ~/.config/worklog && umask 077 && export P12PASS="$(security find-generic-password -s worklog-jira-p12 -w)" && "$OPENSSL" pkcs12 -legacy -in jira.p12 -nodes -passin env:P12PASS -out jira.tmp.pem && "$OPENSSL" pkcs12 -export -in jira.tmp.pem -out jira.new.p12 -passout env:P12PASS && mv jira.new.p12 jira.p12; rm -f jira.tmp.pem jira.new.p12; unset P12PASS
+```
+
+**«почини jira в worklog».** Follow the `fix` of `p12`, `token`, `jira` in `doctor`. A network error usually means the VPN is off. If the server certificate is not trusted, ask the colleague for the company's root certificate and save it as `~/.config/worklog/jira-ca.crt`. A new token or password — the «Интеграции» page.
+
+**Terminal, editor, Jira on and off.** `worklog integration set terminal warp|iterm|terminal`, `worklog integration set editor jetbrains|vscode|cursor|none`, `worklog integration set jira on|off` — no questions needed. Jira turns on only when the certificate, password and token are in place; otherwise the command says what is missing.
+
 ## Uninstall («удали worklog»)
 
 Every step is the colleague's to decide: say what it removes, ask, and skip what they decline. Read `jira.url` from `~/.config/worklog/profile.json` before step 4 deletes it.
@@ -98,9 +110,9 @@ Every step is the colleague's to decide: say what it removes, ask, and skip what
 1. **Data.** `~/.local/bin/worklog data commit`, then ask whether to keep the data. Offer a copy: `cp -R <clone>/data ~/Documents/worklog-data-<YYYY-MM-DD>`. The copy keeps its own git; put it in place of `data/` of a new clone to get everything back. Go on only once this is answered.
 2. **What points at the clone.** Ask the colleague to close the Worklog window, then `zsh <clone>/scripts/uninstall.sh`. It stops this clone's server and removes the skill and CLI links into the clone, `~/Desktop/Worklog.app` when it is this clone's launcher and the Warp tab files of agent runs; anything foreign stays. Show its output.
 3. **Permissions.** Remove only what the install added and keep the rest of each file: the rule `Bash(~/.local/bin/worklog:*)` in `permissions.allow` of `~/.claude/settings.json`; the `<clone>/data` path in `writable_roots` of `~/.codex/config.toml`.
-4. **Settings and secrets.** `rm -rf ~/.config/worklog` (machine settings, profile, Jira certificates), `security delete-generic-password -s worklog-jira-p12` and `security delete-generic-password -s worklog-jira-token` (a missing item is an error that changes nothing). The token itself stays valid in Jira until the colleague revokes the `worklog` token on `<jira.url>/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens`: say so.
+4. **Settings and secrets.** `rm -rf ~/.config/worklog` (machine settings, profile, Jira certificates), the transcription model from `~/.local/share/whisper/` if Worklog's integration downloaded it, `security delete-generic-password -s worklog-jira-p12` and `security delete-generic-password -s worklog-jira-token` (a missing item is an error that changes nothing). The token itself stays valid in Jira until the colleague revokes the `worklog` token on `<jira.url>/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens`: say so.
 5. **The clone.** Only on a clear yes after step 1: `rm -rf <clone>`. It takes `data/` with it.
-6. **Report.** List what was removed, with the real paths. Say what stays for the colleague to remove by hand if they want: the «Автоматизация» permission of the terminal (System Settings → Privacy & Security → Automation) and Node, git or OpenSSL 3 if the install added them.
+6. **Report.** List what was removed, with the real paths. Say what stays for the colleague to remove by hand if they want: the «Автоматизация» permission of the terminal (System Settings → Privacy & Security → Automation) and Node, git, OpenSSL 3, ffmpeg or whisper-cpp if the install or an integration added them.
 
 ## Worklog does not work («worklog не работает»)
 
