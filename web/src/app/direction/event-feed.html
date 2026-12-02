@@ -16,7 +16,12 @@
       @case ('call') {
         @if (item.kind === 'call') {
           <li class="ef__event ef__event_block">
-            <wl-call-item class="ef__call" [call]="item.call" />
+            <!-- loaded with the first call: it keeps the first load within the budget -->
+            @defer {
+              <wl-call-item class="ef__call" [call]="item.call" />
+            } @placeholder {
+              <span class="ef__text">📞 созвон</span>
+            }
           </li>
         }
       }
