@@ -1,11 +1,32 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TranscribeConfig } from './transcribe.ts';
-import { transcribe } from './transcribe.ts';
+import { srtToTranscript, transcribe } from './transcribe.ts';
+
+const SRT = [
+  '1',
+  '00:00:01,200 --> 00:00:04,000',
+  'привет всем',
+  '',
+  '2',
+  '00:05:46,000 --> 00:06:16,000',
+  'Субтитры создавал Кто-то',
+  '',
+  '3',
+  '00:41:59,100 --> 00:42:03,000',
+  'обсудили субтитры',
+  'к видео',
+  '',
+].join('\n');
+
+test('srt в строки с таймкодами, без фраз на тишине', () => {
+  assert.equal(srtToTranscript(SRT), '[00:00:01] привет всем\n[00:41:59] обсудили субтитры к видео');
+  assert.equal(srtToTranscript(SRT.replace(/\n/g, '\r\n')), '[00:00:01] привет всем\n[00:41:59] обсудили субтитры к видео');
+});
 
 async function setup(t: TestContext): Promise<{ video: string; config: TranscribeConfig }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-transcribe-'));
@@ -21,11 +42,13 @@ test('расшифровка: звук через ffmpeg, текст через 
   const result = await transcribe(video, config, async (bin, args) => {
     calls.push([bin, ...args]);
     if (bin === 'ffmpeg') await writeFile(args[args.length - 2], Buffer.alloc(44 + 32_000 * 90));
+    else await writeFile(`${args[args.indexOf('-of') + 1]}.srt`, SRT);
   });
   const audio = calls[0][calls[0].length - 2];
   assert.deepEqual(calls[0], ['ffmpeg', '-i', video, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', audio, '-y']);
   const out = result.transcriptPath.replace(/\.txt$/, '');
-  assert.deepEqual(calls[1], ['/opt/whisper', '-m', '/models/m.bin', '-l', 'auto', '-f', audio, '-otxt', '-of', out, '-np']);
+  assert.deepEqual(calls[1], ['/opt/whisper', '-m', '/models/m.bin', '-l', 'auto', '-f', audio, '-osrt', '-of', out, '-np']);
+  assert.match(await readFile(result.transcriptPath, 'utf8'), /^\[00:00:01\] привет всем/);
   assert.equal(result.durationMin, 2);
   await assert.rejects(access(audio), /ENOENT/);
 });

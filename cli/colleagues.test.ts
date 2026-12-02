@@ -125,7 +125,13 @@ test('call transcribe: путь к тексту, без настроек — п�
   const video = path.join(dataDir, 'call.mov');
   await writeFile(video, '');
   const config = { whisperBin: '/opt/whisper', model: '/m.bin', lang: 'ru', ffmpegBin: 'ffmpeg', tmpDir: dataDir };
-  const done = await runCli(['call', 'transcribe', video], { dataDir, transcribe: config, transcribeRun: async () => undefined });
+  const done = await runCli(['call', 'transcribe', video], {
+    dataDir,
+    transcribe: config,
+    transcribeRun: async (_bin, args) => {
+      if (args.includes('-osrt')) await writeFile(`${args[args.indexOf('-of') + 1]}.srt`, '1\n00:00:01,000 --> 00:00:02,000\nпривет\n');
+    },
+  });
   assert.equal(done.code, 0, done.stderr);
   assert.match(done.stdout, /^Расшифровка: .*transcript\.txt\n$/);
   const off = await runCli(['call', 'transcribe', video], { dataDir, transcribe: { ...config, whisperBin: undefined } });
