@@ -87,7 +87,7 @@ describe('ColleaguesView', () => {
   });
 
   it('созвон без направления — в истории участника, раскрывается там же', async () => {
-    const call = { id: 'k1', startedAt: '2026-12-01T12:00:00.000Z', participantIds: ['a2'], summary: 'один на один', outcomes: ['созвон по пятницам'], transcript: '', createdAt: AT, updatedAt: AT };
+    const call = { id: 'k1', startedAt: '2026-12-01T12:00:00.000Z', participantIds: ['a2'], guests: [], directionIds: [], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: 'один на один', outcomes: ['созвон по пятницам'], transcript: '', createdAt: AT, updatedAt: AT };
     await render({ calls: [call] });
     host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();
     await fixture.whenStable();

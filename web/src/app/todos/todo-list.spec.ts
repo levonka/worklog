@@ -648,7 +648,7 @@ describe('TodoList', () => {
   });
 
   it('дело из созвона: метка с датой открывает направление созвона', async () => {
-    const call = { id: 'k1', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: [], directionId: 'seo', summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+    const call = { id: 'k1', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: [], guests: [], directionIds: ['seo'], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
     await reload({ ...STATE, calls: [call], todos: [todo('t3', TRANSLATE, { callId: 'k1' })] });
     const mark = query('.tr__call', HTMLButtonElement, row(TRANSLATE));
     expect(mark.textContent).toBe('📞 созвон 1 дек');
@@ -657,7 +657,7 @@ describe('TodoList', () => {
   });
 
   it('дело из созвона без направления: метка открывает участника во вкладке «Коллеги»', async () => {
-    const call = { id: 'k2', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: ['a2'], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+    const call = { id: 'k2', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: ['a2'], guests: [], directionIds: [], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
     const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
     await reload({ ...STATE, colleagues: [oleg], calls: [call], todos: [todo('t3', TRANSLATE, { callId: 'k2' })] });
     query('.tr__call', HTMLButtonElement, row(TRANSLATE)).click();
