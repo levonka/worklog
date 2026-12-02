@@ -11,7 +11,7 @@ A call in Worklog is a record: when, with whom (colleagues), the direction, what
 
 1. Find the file. A recording dropped into the chat may arrive only as an icon: look for the newest video in `~/Movies` by the time the user names, and ask if unsure.
 2. `call transcribe <video>` — the sound to text on this machine. It takes about a minute per ten minutes of recording: run it in the background if you can and tell the user it is running. It prints the transcript file and the length.
-   - «Расшифровка не настроена» — say so in one line and ask for the text or a short retelling instead; setting it up is the user's choice (`WORKLOG_WHISPER_BIN`, `WORKLOG_WHISPER_MODEL`, optional `WORKLOG_WHISPER_LANG`, `WORKLOG_FFMPEG_BIN` through `worklog config set`).
+   - «Расшифровка не подключена» — say so in one line and offer to connect it: the «Интеграции» page in the Worklog window, or the phrase «подключи расшифровку созвонов в worklog» (the `worklog-setup` skill). Connecting installs programs and downloads a model of several hundred megabytes, so it is the user's choice; meanwhile ask for the text or a short retelling instead.
 3. Read the transcript, then `colleague list --json` and `state`. On silence whisper sometimes writes lines that were never said («Субтитры создавал…», «Продолжение следует…», «Спасибо за просмотр»): ignore them.
 4. Show a draft and wait for the user's corrections:
    - date and time (from the file name or its time), length;

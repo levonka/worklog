@@ -130,7 +130,7 @@ test('call transcribe: путь к тексту, без настроек — п�
   assert.match(done.stdout, /^Расшифровка: .*transcript\.txt\n$/);
   const off = await runCli(['call', 'transcribe', video], { dataDir, transcribe: { ...config, whisperBin: undefined } });
   assert.equal(off.code, 1);
-  assert.match(off.stderr, /не настроена/);
+  assert.match(off.stderr, /Расшифровка не подключена/);
 });
 
 test('colleague rm только по id или полному имени', async t => {

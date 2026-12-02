@@ -17,7 +17,7 @@ const WAV_HEADER_BYTES = 44;
 const WAV_BYTES_PER_SECOND = 32_000;
 const STDERR_TAIL = 2000;
 
-export const TRANSCRIBE_NOT_SET = 'Расшифровка не настроена: задайте WORKLOG_WHISPER_BIN и WORKLOG_WHISPER_MODEL (worklog config set …)';
+export const TRANSCRIBE_NOT_SET = 'Расшифровка не подключена: страница «Интеграции» в окне Worklog или фраза агенту «подключи расшифровку созвонов в worklog»';
 
 /** the sound of the video to text with whisper on this machine; nothing leaves it */
 export async function transcribe(video: string, config: TranscribeConfig, run: TranscribeRunner): Promise<{ transcriptPath: string; durationMin: number | null }> {

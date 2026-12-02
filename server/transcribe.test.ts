@@ -33,7 +33,7 @@ test('расшифровка: звук через ffmpeg, текст через 
 test('расшифровка: не настроена, нет файла, сбой программы', async t => {
   const { video, config } = await setup(t);
   const run = async (): Promise<void> => undefined;
-  await assert.rejects(transcribe(video, { ...config, model: undefined }, run), /не настроена/);
+  await assert.rejects(transcribe(video, { ...config, model: undefined }, run), /Расшифровка не подключена: страница «Интеграции»/);
   await assert.rejects(transcribe(`${video}.nope`, config, run), /Нет файла/);
   await assert.rejects(
     transcribe(video, config, async () => {
