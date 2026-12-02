@@ -45,6 +45,7 @@ import {
   advanceFocus,
   applyFocusAction,
   AGENT_TEMPLATES,
+  INTEGRATION_TASKS,
   AGENTS,
   AGENT_TEMPLATE_LABELS,
   AGENT_TEMPLATES_NEEDING_EXTRA,
@@ -1141,8 +1142,11 @@ export class Store {
       throw new ValidationError(`Для «${AGENT_TEMPLATE_LABELS[request.template]}» нужен дополнительный контекст`);
     }
     const aboutNothing = request.directionId === undefined && request.todoId === undefined;
+    if ((request.template === 'integration') !== (request.integration !== undefined)) {
+      throw new ValidationError(request.integration === undefined ? 'Не указано, какую интеграцию настроить' : 'Интеграция указывается только для её настройки');
+    }
     if (DIRECTIONLESS_TEMPLATES.includes(request.template)) {
-      if (!aboutNothing) throw new ValidationError('Разбор вкладок не привязан к направлению');
+      if (!aboutNothing) throw new ValidationError('Это поручение не привязано к направлению');
     } else if (aboutNothing) throw new ValidationError('Поручение должно быть о направлении или деле');
     return this.mutate(s => {
       if (request.todoId !== undefined) findTodo(s, request.todoId);
@@ -1153,11 +1157,12 @@ export class Store {
         id: newId(),
         ...(request.agent === undefined ? {} : { agent: request.agent }),
         template: request.template,
+        ...(request.integration === undefined ? {} : { integration: request.integration }),
         ...(context.direction === undefined ? {} : { directionId: context.direction.id }),
         ...(context.todo === undefined ? {} : { todoId: context.todo.id }),
         branch,
         // the terminal tab and the «на фоне» bubble show it as it is
-        title: renderMentions(agentRunTitle(context, request.template), s.colleagues, 'plain'),
+        title: renderMentions(agentRunTitle(context, request.template, request.integration), s.colleagues, 'plain'),
         startedAt: now.toISOString(),
       };
       s.runs.push(run);
@@ -1673,6 +1678,7 @@ const isEventSource = oneOf(EVENT_SOURCES);
 const isEventKind = oneOf(EVENT_KINDS);
 const isDailyItemOrigin = oneOf(DAILY_ITEM_ORIGINS);
 const isAgentTemplate = oneOf(AGENT_TEMPLATES);
+const isIntegrationTask = oneOf(INTEGRATION_TASKS);
 const isAgent = oneOf(AGENTS);
 const isTodoList = arrayOf(isTodo);
 const isRepeatList = arrayOf(isRepeatRule);
@@ -1876,6 +1882,7 @@ function isAgentRun(v: unknown): v is AgentRun {
     isString(v.id) &&
     (v.agent === undefined || isAgent(v.agent)) &&
     isAgentTemplate(v.template) &&
+    (v.integration === undefined || isIntegrationTask(v.integration)) &&
     isOptionalString(v.directionId) &&
     isOptionalString(v.todoId) &&
     isString(v.branch) &&

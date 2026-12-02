@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
-import type { Agent, JiraHealth, WorklogState } from '../shared/model.ts';
-import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
+import type { Agent, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
+import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
@@ -303,6 +303,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       const body = await readObject(ctx);
       const run = await launchAgent(store, agent, {
         template: requiredOneOf(body, 'template', AGENT_TEMPLATES, 'неизвестный шаблон'),
+        ...integrationOf(body),
         directionId: optionalString(body, 'directionId'),
         todoId: optionalString(body, 'todoId'),
         include: (optionalStringArray(body, 'include') ?? []).map(part => oneOfValue(part, 'include', AGENT_CONTEXT_PARTS, 'неизвестная часть контекста')),
@@ -469,6 +470,11 @@ function requiredQuery(ctx: RouteContext, key: string): string {
   const value = ctx.query.get(key);
   if (value === null) throw new ValidationError(`Параметр ${key} обязателен`);
   return value;
+}
+
+function integrationOf(body: Record<string, unknown>): { integration?: IntegrationTask } {
+  const name = optionalString(body, 'integration');
+  return name === undefined ? {} : { integration: oneOfValue(name, 'integration', INTEGRATION_TASKS, 'неизвестная интеграция') };
 }
 
 function agentOf(body: Record<string, unknown>): { agent?: Agent } {

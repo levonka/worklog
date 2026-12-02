@@ -1247,3 +1247,32 @@ test('a new day starts the day count anew and an idle cycle from the first pomod
   const tomorrow = advanceFocus(idle, FOCUS_TODOS, new Date(2026, 11, 1, 9, 0)).data;
   assert.deepEqual([tomorrow.day, tomorrow.today, tomorrow.current?.round, tomorrow.counts.t1], ['2026-12-01', 0, 1, 6]);
 });
+
+import { INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraTokenPageUrl } from './model.ts';
+import type { JiraSteps } from './model.ts';
+
+const STEPS_DONE: JiraSteps = { cert: 'done', password: 'done', token: 'done' };
+
+test('jiraIntegrationState: on is checked, off is «отключена» only with every step passed', () => {
+  assert.equal(jiraIntegrationState(true, STEPS_DONE, 'fail'), 'error');
+  assert.equal(jiraIntegrationState(true, STEPS_DONE, 'ok'), 'on');
+  assert.equal(jiraIntegrationState(false, STEPS_DONE, null), 'off');
+  assert.equal(jiraIntegrationState(false, { cert: 'skip', password: 'skip', token: 'done' }, null), 'off');
+  assert.equal(jiraIntegrationState(false, { ...STEPS_DONE, token: 'todo' }, null), 'none');
+  assert.equal(jiraIntegrationState(false, { ...STEPS_DONE, cert: 'legacy' }, null), 'none');
+});
+
+test('jiraTokenPageUrl joins without a double slash', () => {
+  const page = '/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens';
+  assert.equal(jiraTokenPageUrl('https://jira.example.com/'), `https://jira.example.com${page}`);
+  assert.equal(jiraTokenPageUrl('https://jira.example.com'), `https://jira.example.com${page}`);
+});
+
+test('agentPrompt for an integration names the phrase and leaves git and records alone', () => {
+  const prompt = agentPrompt(agentState(), { template: 'integration', integration: 'transcribe-connect', include: [], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
+  assert.match(prompt, /разделы «Rules» и «Integrations»/);
+  assert.match(prompt, new RegExp(`Фраза: «${INTEGRATION_TASK_PHRASES['transcribe-connect']}»`));
+  assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1/);
+  assert.doesNotMatch(prompt, /worklog-update|worklog-notes|Коммить|переключись/);
+  assert.equal(agentRunTitle({ direction: undefined, todo: undefined }, 'integration', 'transcribe-connect'), 'Интеграция · подключи расшифровку созвонов в worklog');
+});

@@ -812,6 +812,7 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
   assert.equal((await json<WorklogState>(await call(base, 'GET', '/api/state'))).runs[0].finishedAt, undefined);
 
   assert.equal((await call(base, 'POST', '/api/agent/runs', { template: 'nope', directionId: direction.id, branch: 'dev' })).status, 400);
+  assert.equal((await call(base, 'POST', '/api/agent/runs', { template: 'integration', integration: 'nope', branch: 'dev' })).status, 400);
   assert.equal((await call(base, 'POST', '/api/agent/runs', { template: 'execute', directionId: direction.id, include: ['secrets'], branch: 'dev' })).status, 400);
   assert.equal((await call(base, 'POST', '/api/agent/runs', { template: 'question', directionId: direction.id, branch: 'dev' })).status, 400);
   assert.equal((await call(base, 'POST', '/api/agent/runs', { template: 'execute', branch: 'dev' })).status, 400);

@@ -508,7 +508,7 @@ export interface Agreement {
   createdAt: string;
 }
 
-export const AGENT_TEMPLATES = ['execute', 'decompose', 'docs', 'question', 'custom', 'tabs'] as const;
+export const AGENT_TEMPLATES = ['execute', 'decompose', 'docs', 'question', 'custom', 'tabs', 'integration'] as const;
 export type AgentTemplate = (typeof AGENT_TEMPLATES)[number];
 
 /** the task window offers these; the others start from their own buttons */
@@ -516,7 +516,7 @@ export const AGENT_SHEET_TEMPLATES = ['execute', 'decompose', 'docs', 'question'
 export type AgentSheetTemplate = (typeof AGENT_SHEET_TEMPLATES)[number];
 
 /** about neither a direction nor a todo, and never touching git */
-export const DIRECTIONLESS_TEMPLATES: readonly AgentTemplate[] = ['tabs'];
+export const DIRECTIONLESS_TEMPLATES: readonly AgentTemplate[] = ['tabs', 'integration'];
 
 export const AGENT_TEMPLATE_LABELS: Record<AgentTemplate, string> = {
   execute: 'Выполнить задачу',
@@ -525,6 +525,7 @@ export const AGENT_TEMPLATE_LABELS: Record<AgentTemplate, string> = {
   question: 'Вопрос',
   custom: 'Своё',
   tabs: 'Разобрать вкладки Chrome',
+  integration: 'Интеграция',
 };
 
 /** these say nothing by themselves: the task is in the extra context */
@@ -539,6 +540,8 @@ export interface AgentRun {
   /** missing in runs started before Codex: those were claude */
   agent?: Agent;
   template: AgentTemplate;
+  /** only with the integration template */
+  integration?: IntegrationTask;
   directionId?: string;
   todoId?: string;
   branch: string;
@@ -551,6 +554,8 @@ export interface AgentRequest {
   /** the main agent when missing */
   agent?: Agent;
   template: AgentTemplate;
+  /** only with the integration template */
+  integration?: IntegrationTask;
   directionId?: string;
   todoId?: string;
   include: AgentContextPart[];
@@ -1803,7 +1808,7 @@ const AGENT_RECENT_EVENTS = 5;
 /** the one form of the CLI path, so one permission rule covers every call */
 const WORKLOG_CLI = '~/.local/bin/worklog';
 
-const BRANCHLESS_TEMPLATES: readonly AgentTemplate[] = ['question', 'docs', 'tabs'];
+const BRANCHLESS_TEMPLATES: readonly AgentTemplate[] = ['question', 'docs', 'tabs', 'integration'];
 
 /** the first ticket of each profile project, in the profile's order, joined by its branch format; other tickets never make a branch */
 export function directionBranch(tickets: readonly Ticket[], profile: Profile | null): string | null {
@@ -1865,7 +1870,8 @@ export function agentContext(state: WorklogState, target: { directionId?: string
   };
 }
 
-export function agentRunTitle(context: Pick<AgentContext, 'direction' | 'todo'>, template: AgentTemplate): string {
+export function agentRunTitle(context: Pick<AgentContext, 'direction' | 'todo'>, template: AgentTemplate, integration?: IntegrationTask): string {
+  if (template === 'integration' && integration !== undefined) return `${AGENT_TEMPLATE_LABELS.integration} · ${INTEGRATION_TASK_PHRASES[integration]}`;
   const subject = context.todo?.text ?? context.direction?.title ?? 'Worklog';
   return `${subject} · ${AGENT_TEMPLATE_LABELS[template].toLowerCase()}`;
 }
@@ -1877,6 +1883,7 @@ const TEMPLATE_TASKS: Record<AgentTemplate, string> = {
   question: 'Ответь на вопрос из дополнительного контекста. Код не меняй.',
   custom: 'Сделай то, что описано в дополнительном контексте.',
   tabs: 'Разбери открытые вкладки Chrome в Worklog по скиллу worklog-chrome-tabs. Код не меняй.',
+  integration: 'Настрой интеграцию Worklog: найди клон (`readlink ~/.local/bin/worklog`), прочитай в его INSTALL.md разделы «Rules» и «Integrations» и сделай то, что там сказано для фразы ниже. Код рабочего проекта не трогай.',
 };
 
 function indented(text: string): string {
@@ -1928,6 +1935,7 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
   const context = agentContext(state, request);
   const { direction, todo } = context;
   const task = [`# Задание\n${TEMPLATE_TASKS[request.template]}`];
+  if (request.template === 'integration' && request.integration !== undefined) task.push(`Фраза: «${INTEGRATION_TASK_PHRASES[request.integration]}».`);
   if (todo !== undefined) task.push(`Дело: ${todoDetails(todo)}.`);
   if (todo?.note !== undefined) task.push(`Заметка к делу:\n${todo.note}`);
   if (direction !== undefined) {
@@ -1941,14 +1949,21 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
 
   const dirFlag = direction === undefined ? '' : ` (к направлению — \`--dir ${direction.id}\`)`;
   const gitRules = DIRECTIONLESS_TEMPLATES.includes(request.template) ? [] : [branchRule(request.branch, baseBranch(profile)), 'Коммить и пушь только когда я попрошу в этой сессии.'];
+  const setup = request.template === 'integration';
   const rules = [
     ...gitRules,
     ...(direction === undefined ? [] : [`Перед работой посмотри заметки базы знаний по направлению: \`${WORKLOG_CLI} note list --dir ${direction.id}\`.`]),
-    `Результаты — дела, ссылки, заметки, событие о сделанном — записывай в Worklog через \`${WORKLOG_CLI}\`${dirFlag} по скиллам worklog-update и worklog-notes. Каждый раз сначала покажи, что запишешь, и дождись моего подтверждения. Тексты — от первого лица единственного числа, без упоминаний ИИ, Claude, агента и сессии.`,
+    ...(setup ? [] : [resultsRule(dirFlag)]),
     `Когда работа закончена или я скажу, что закончили, выполни \`${WORKLOG_CLI} agent done ${runId}\`.`,
   ];
   parts.push(`# Правила\n${rules.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`);
   return renderMentions(`${parts.join('\n\n')}\n`, state.colleagues, 'plain');
+}
+
+function resultsRule(dirFlag: string): string {
+  return (
+    `Результаты — дела, ссылки, заметки, событие о сделанном — записывай в Worklog через \`${WORKLOG_CLI}\`${dirFlag} по скиллам worklog-update и worklog-notes. Каждый раз сначала покажи, что запишешь, и дождись моего подтверждения. Тексты — от первого лица единственного числа, без упоминаний ИИ, Claude, агента и сессии.`
+  );
 }
 
 // colleagues
@@ -2170,3 +2185,60 @@ export function historyEntriesFor(entries: readonly ColleagueHistoryEntry[], fil
   return entries.filter(entry => kinds.includes(entry.kind));
 }
 // end of colleagues
+
+// integrations
+export const INTEGRATION_TASKS = ['transcribe-connect', 'transcribe-fix', 'transcribe-remove', 'second-agent-connect', 'second-agent-fix', 'jira-repack', 'jira-fix'] as const;
+export type IntegrationTask = (typeof INTEGRATION_TASKS)[number];
+
+/** the phrase the agent gets; INSTALL.md «Integrations» answers each */
+export const INTEGRATION_TASK_PHRASES: Record<IntegrationTask, string> = {
+  'transcribe-connect': 'подключи расшифровку созвонов в worklog',
+  'transcribe-fix': 'почини расшифровку созвонов в worklog',
+  'transcribe-remove': 'удали расшифровку созвонов из worklog',
+  'second-agent-connect': 'подключи второго агента в worklog',
+  'second-agent-fix': 'почини второго агента в worklog',
+  'jira-repack': 'перепакуй сертификат jira для worklog',
+  'jira-fix': 'почини jira в worklog',
+};
+
+export const INTEGRATION_STATES = ['on', 'none', 'off', 'error'] as const;
+export type IntegrationState = (typeof INTEGRATION_STATES)[number];
+export const JIRA_STEP_STATES = ['done', 'todo', 'skip', 'legacy'] as const;
+export type JiraStepState = (typeof JIRA_STEP_STATES)[number];
+
+export interface JiraSteps {
+  cert: JiraStepState;
+  password: JiraStepState;
+  token: JiraStepState;
+}
+
+export interface IntegrationLine {
+  state: IntegrationState;
+  detail: string;
+  fix?: string;
+}
+
+export interface IntegrationsView {
+  /** null: no Jira in the profile */
+  jira: (IntegrationLine & { steps: JiraSteps; tokenPageUrl: string }) | null;
+  transcribe: IntegrationLine;
+  /** null: the other agent is neither set nor found on the machine */
+  secondAgent: (IntegrationLine & { agent: Agent }) | null;
+  terminal: { value: Terminal; installed: Terminal[] };
+  editor: { value: Editor | null; installed: Editor[] };
+}
+
+export function jiraStepsDone(steps: JiraSteps): boolean {
+  return Object.values(steps).every(step => step === 'done' || step === 'skip');
+}
+
+/** off with every step passed is «отключена», with some missing «не подключена»; on is checked for real */
+export function jiraIntegrationState(on: boolean, steps: JiraSteps, check: 'ok' | 'fail' | null): IntegrationState {
+  if (on) return check === 'fail' ? 'error' : 'on';
+  return jiraStepsDone(steps) ? 'off' : 'none';
+}
+
+export function jiraTokenPageUrl(jiraUrl: string): string {
+  return `${jiraUrl.replace(/\/+$/, '')}/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens`;
+}
+// end of integrations

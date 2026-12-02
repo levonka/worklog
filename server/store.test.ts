@@ -1084,9 +1084,22 @@ test('startRun takes tabs only without a direction or a todo', async t => {
   assert.equal(run.directionId, undefined);
   assert.equal(run.todoId, undefined);
   assert.match(prompt, /worklog-chrome-tabs/);
-  await assert.rejects(store.startRun({ ...request, template: 'tabs', directionId: own.id }), /Разбор вкладок не привязан к направлению/);
+  await assert.rejects(store.startRun({ ...request, template: 'tabs', directionId: own.id }), /Это поручение не привязано к направлению/);
   await assert.rejects(store.startRun({ ...request, template: 'execute' }), /Поручение должно быть о направлении или деле/);
   assert.equal((await store.read()).runs.length, 1);
+});
+
+test('startRun takes the integration template only with its task and without a direction', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const own = await store.createDirection({ title: 'Своё' });
+  const request = { include: [], extra: '', branch: 'dev' };
+  await assert.rejects(store.startRun({ ...request, template: 'integration' }), /Не указано, какую интеграцию настроить/);
+  await assert.rejects(store.startRun({ ...request, template: 'tabs', integration: 'jira-fix' }), /Интеграция указывается только для её настройки/);
+  await assert.rejects(store.startRun({ ...request, template: 'integration', integration: 'jira-fix', directionId: own.id }), /не привязано к направлению/);
+  const { run } = await store.startRun({ ...request, template: 'integration', integration: 'transcribe-connect' });
+  assert.equal(run.integration, 'transcribe-connect');
+  assert.equal(run.title, 'Интеграция · подключи расшифровку созвонов в worklog');
+  assert.equal((await store.read()).runs[0].integration, 'transcribe-connect');
 });
 
 test('deleting the example deletes its todo and note; deleting an own direction only unlinks them', async t => {
