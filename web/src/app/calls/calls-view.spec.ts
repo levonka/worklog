@@ -103,4 +103,14 @@ describe('CallsView', () => {
     const host = await render([]);
     expect(host.querySelector('.csv__empty')?.textContent).toContain('разбери созвон');
   });
+
+  it('переход к созвону, скрытому фильтром, всё равно показывает его карточку', async () => {
+    const host = await render([OLD, NOV, UNREAD]);
+    [...host.querySelectorAll<HTMLButtonElement>('.csv__filter')].find(b => b.textContent?.includes('Не прочитано'))?.click();
+    TestBed.tick();
+    TestBed.inject(CallNav).select('old');
+    TestBed.tick();
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Старая планёрка');
+  });
 });
+

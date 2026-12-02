@@ -72,10 +72,10 @@ export class CallsView {
     }
     return groups;
   });
+  // a call opened from elsewhere, or one that just left the filter, stays on screen
   protected readonly selected = computed(() => {
-    const rows = this.rows();
     const id = this.nav.selected();
-    return rows.find(row => row.call.id === id)?.call ?? rows.at(0)?.call ?? null;
+    return this.store.state().calls.find(call => call.id === id) ?? this.rows().at(0)?.call ?? null;
   });
 
   constructor() {

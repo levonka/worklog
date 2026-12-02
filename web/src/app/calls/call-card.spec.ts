@@ -189,5 +189,28 @@ describe('CallCard', () => {
     button(host, 'Сохранить').click();
     expect(http.expectOne({ method: 'PATCH', url: '/api/calls/k1' }).request.body).toEqual({ attended: true });
   });
+
+  it('без расшифровки таймкод темы — просто текст', async () => {
+    const host = await render(testCall({ id: 'k3', guests: ['Пётр'], topics: [{ title: 'Склад', at: 420, text: '' }] }));
+    expect([...host.querySelectorAll('button')].some(b => b.textContent?.includes('07:00'))).toBe(false);
+    expect(host.querySelector('.ccd__topic-head')?.textContent).toContain('07:00');
+  });
+
+  it('по расшифровке без таймкодов строка не подсвечивается', async () => {
+    const host = await render(FULL);
+    button(host, '06:46').click();
+    http.expectOne({ method: 'GET', url: '/api/calls/k1' }).flush({ ...FULL, transcript: 'просто текст' });
+    await settle();
+    TestBed.tick();
+    expect(host.querySelector('.ccd__line_on')).toBeNull();
+  });
+
+  it('клик по имени и тексту обещания галочку не ставит', async () => {
+    const host = await render(FULL);
+    host.querySelector<HTMLElement>('.ccd__promise-text')?.click();
+    host.querySelector<HTMLElement>('.ccd__promise .wl-mention')?.click();
+    http.expectNone({ method: 'POST', url: '/api/calls/k1/promises/p1' });
+    expect(host.querySelector('.ccd__promise input')?.getAttribute('aria-label')).toBe('Выполнено: схема');
+  });
 });
 

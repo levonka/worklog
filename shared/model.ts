@@ -2284,14 +2284,17 @@ export function formatPromiseLine(promise: CallPromise, colleagues: readonly Pic
   return `${who}: ${promise.text}`;
 }
 
-/** keeps the id and the done mark of a promise with the same person and text */
+// a mention compared by its colleague: a renamed one is the same text
+const sameText = (text: string): string => text.replace(MENTION_PATTERN, (_, _name: string, id: string) => `@(${id})`);
+
+/** keeps the id and the done mark of a promise with the same person and text; the text itself is the new one */
 export function mergePromises(old: readonly CallPromise[], next: readonly Omit<CallPromise, 'id' | 'doneAt'>[], newId: () => string): CallPromise[] {
   const left = [...old];
   return next.map(promise => {
-    const index = left.findIndex(o => o.colleagueId === promise.colleagueId && o.guest === promise.guest && o.text === promise.text);
+    const index = left.findIndex(o => o.colleagueId === promise.colleagueId && o.guest === promise.guest && sameText(o.text) === sameText(promise.text));
     if (index === -1) return { id: newId(), ...promise };
     const [same] = left.splice(index, 1);
-    return same;
+    return { ...same, text: promise.text };
   });
 }
 
@@ -2358,10 +2361,11 @@ export function transcriptLines(transcript: string): TranscriptLine[] {
     });
 }
 
-/** the last line said at or before the moment; the first when no line has a time */
+/** the last line said at or before the moment; -1 when no line has a time to go by */
 export function transcriptLineAt(lines: readonly TranscriptLine[], seconds: number): number {
-  if (lines.length === 0) return -1;
-  let found = 0;
+  const timed = lines.map((line, index) => (line.at === undefined ? -1 : index)).filter(index => index !== -1);
+  if (timed.length === 0) return -1;
+  let found = timed[0];
   lines.forEach((line, index) => {
     if (line.at !== undefined && line.at <= seconds) found = index;
   });

@@ -112,15 +112,15 @@
         <section class="ccd__block">
           <h3 class="ccd__block-title">Обещали</h3>
           @for (item of promises(); track item.promise.id) {
-            <label class="ccd__promise" [class.ccd__promise_done]="item.promise.doneAt !== undefined">
-              <input type="checkbox" [checked]="item.promise.doneAt !== undefined" (change)="setDone(item.promise.id, !item.promise.doneAt)" />
+            <div class="ccd__promise" [class.ccd__promise_done]="item.promise.doneAt !== undefined">
+              <input type="checkbox" [attr.aria-label]="'Выполнено: ' + store.plain(item.promise.text)" [checked]="item.promise.doneAt !== undefined" (change)="setDone(item.promise.id, !item.promise.doneAt)" />
               @if (item.who; as who) {
                 <wl-mention [colleagueId]="who.id" [name]="who.name" />
               } @else {
                 <span class="ccd__guest">{{ item.promise.guest }}</span>
               }
               <span class="ccd__promise-text wl-selectable"><wl-mention-text [text]="item.promise.text" /></span>
-            </label>
+            </div>
           }
         </section>
       }
@@ -131,7 +131,11 @@
             <div class="ccd__topic">
               <div class="ccd__topic-head">
                 @if (topic.at !== undefined) {
-                  <button type="button" class="ccd__timecode" title="Открыть расшифровку на этом месте" (click)="jumpTo(topic.at)">{{ timecode(topic.at) }}</button>
+                  @if (hasTranscript()) {
+                    <button type="button" class="ccd__timecode" title="Открыть расшифровку на этом месте" (click)="jumpTo(topic.at)">{{ timecode(topic.at) }}</button>
+                  } @else {
+                    <span class="ccd__line-time">{{ timecode(topic.at) }}</span>
+                  }
                 }
                 <span class="ccd__topic-title wl-selectable"><wl-mention-text [text]="topic.title" /></span>
               </div>

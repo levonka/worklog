@@ -149,7 +149,7 @@ describe('созвоны', () => {
     const lines = [{ at: 0, text: 'x' }, { at: 2519, text: 'y' }, { at: 3723, text: 'z' }];
     assert.equal(transcriptLineAt(lines, 3000), 1);
     assert.equal(transcriptLineAt(lines, 99999), 2);
-    assert.equal(transcriptLineAt([{ text: 'a' }, { text: 'b' }], 100), 0);
+    assert.equal(transcriptLineAt([{ text: 'a' }, { text: 'b' }], 100), -1);
     assert.equal(transcriptLineAt([], 100), -1);
   });
 
@@ -157,6 +157,12 @@ describe('созвоны', () => {
     const late = call({ id: 'late', startedAt: '2026-11-20T10:00:00.000Z', promises: [{ id: 'p2', colleagueId: 'a1', text: 'позже' }] });
     const early = call({ id: 'early', startedAt: '2026-11-10T10:00:00.000Z', promises: [{ id: 'p1', colleagueId: 'a1', text: 'раньше' }, { id: 'p3', guest: 'Пётр', text: 'гость' }, { id: 'p4', colleagueId: 'a2', text: 'чужое' }] });
     assert.deepEqual(promisesOf([late, early], 'a1').map(p => [p.callId, p.promise.id, p.at]), [['early', 'p1', early.startedAt], ['late', 'p2', late.startedAt]]);
+  });
+
+  test('замена обещаний: упоминание переименованного коллеги в тексте не снимает «выполнено»', () => {
+    const old: CallPromise[] = [{ id: 'p1', guest: 'Анна', text: 'отдать схему @[Олег Смирнов](a1)', doneAt: AT }];
+    const merged = mergePromises(old, [{ guest: 'Анна', text: 'отдать схему @[Олег Смирнов-Лебедев](a1)' }], () => 'new');
+    assert.deepEqual(merged, [{ id: 'p1', guest: 'Анна', text: 'отдать схему @[Олег Смирнов-Лебедев](a1)', doneAt: AT }]);
   });
 });
 
