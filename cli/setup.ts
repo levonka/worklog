@@ -19,6 +19,7 @@ export async function runSetup(argv: string[], env: SetupEnv): Promise<CliResult
   try {
     if (command === 'config' && rest[0] === 'set') return ok(await configSet(rest.slice(1), env));
     if (command === 'doctor') return await doctor(rest, env);
+    if (command === 'integration') return await (await import('./integration.ts')).runIntegration(rest);
     return { code: EXIT_USAGE, stdout: '', stderr: `Использование: worklog ${SETUP_USAGES['config set']}\n` };
   } catch (error) {
     return { code: EXIT_ERROR, stdout: '', stderr: `${errorMessage(error)}\n` };

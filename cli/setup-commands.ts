@@ -2,8 +2,10 @@
 export const SETUP_USAGES = {
   'config set': 'config set <NAME> <value>',
   doctor: 'doctor [--json]',
+  'integration list': 'integration list [--json]',
+  'integration set': 'integration set <terminal|editor|jira|second-agent> <значение>',
 } as const;
 
 export function isSetupCommand(command: string | undefined): boolean {
-  return command === 'config' || command === 'doctor';
+  return command === 'config' || command === 'doctor' || command === 'integration';
 }
