@@ -6,7 +6,11 @@ root=${0:A:h:h}
 source "$root/scripts/settings.sh"
 dir=$(mktemp -d -t worklog-demo)
 mkdir -p "$dir/sessions"
-export WORKLOG_DATA_DIR=$dir/data WORKLOG_PROFILE=$dir/profile.json WORKLOG_ENV_FILE=/nonexistent WORKLOG_JIRA=off WORKLOG_JIRA_P12=/nonexistent WORKLOG_UPDATE_CHECK=off
+export WORKLOG_DATA_DIR=$dir/data WORKLOG_PROFILE=$dir/profile.json WORKLOG_ENV_FILE=$dir/env WORKLOG_JIRA=off WORKLOG_JIRA_P12=/nonexistent WORKLOG_UPDATE_CHECK=off
+# integrations: invented programs instead of this machine's, keychain names that do not exist
+mkdir -p "$dir/bin"
+for program in code codex; do print '#!/bin/sh\nexit 0' > "$dir/bin/$program"; chmod 755 "$dir/bin/$program"; done
+export WORKLOG_BIN_PATH=$dir/bin WORKLOG_JIRA_KEYCHAIN=worklog-demo-p12 WORKLOG_JIRA_TOKEN_KEYCHAIN=worklog-demo-token
 export WORKLOG_CLAUDE_PROJECTS_DIR=$dir/sessions WORKLOG_CODEX_SESSIONS_DIR=$dir/sessions WORKLOG_PORT=${WORKLOG_PORT:-4399}
 "$NODE" "$root/scripts/demo-data.ts" "$WORKLOG_DATA_DIR" "$WORKLOG_PROFILE"
 print "Демо: http://127.0.0.1:$WORKLOG_PORT — данные в $dir, выход — Ctrl+C"

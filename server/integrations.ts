@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { access, readFile, realpath } from 'node:fs/promises';
+import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Agent, Editor, IntegrationLine, IntegrationsView, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { AGENT_LABELS, AGENTS, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
@@ -39,7 +40,7 @@ const JIRA_STEP_NAMES = ['cert', 'password', 'token'] as const satisfies readonl
 const STEP_LABELS: Record<keyof JiraSteps, string> = { cert: 'сертификат', password: 'пароль сертификата', token: 'токен' };
 
 /** `command -v` in a login zsh, where the colleague's PATH is, then realpath; null when not found */
-export const findBin = async (name: string): Promise<string | null> => {
+async function loginShellBin(name: string): Promise<string | null> {
   try {
     const { stdout } = await run('/bin/zsh', ['-lc', 'command -v "$1"', 'zsh', name], { timeout: 10_000 });
     const found = stdout.trim().split('\n')[0];
@@ -47,7 +48,28 @@ export const findBin = async (name: string): Promise<string | null> => {
   } catch {
     return null;
   }
-};
+}
+
+/** WORKLOG_BIN_PATH (folders through `:`) — look only there, no login shell: the demo and tests */
+export function binFinder(searchPath: string | undefined): (name: string) => Promise<string | null> {
+  if (searchPath === undefined || searchPath === '') return loginShellBin;
+  const dirs = searchPath.split(':').filter(dir => dir !== '');
+  return async name => {
+    for (const dir of dirs) {
+      const file = path.join(dir, name);
+      try {
+        await access(file, constants.X_OK);
+        if ((await stat(file)).isFile()) return await realpath(file);
+      } catch {
+        // not here
+      }
+    }
+    return null;
+  };
+}
+
+// not through setting(): it is needed before the env file is read
+export const findBin = binFinder(process.env.WORKLOG_BIN_PATH);
 
 async function exists(file: string): Promise<boolean> {
   try {

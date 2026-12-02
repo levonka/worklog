@@ -27,6 +27,7 @@ async function rig(t: TestContext): Promise<{ envFile: string; env: Record<strin
       WORKLOG_JIRA_KEYCHAIN: 'worklog-test-missing-p12',
       WORKLOG_JIRA_TOKEN_KEYCHAIN: 'worklog-test-missing-token',
       WORKLOG_DATA_DIR: path.join(dir, 'data'),
+      WORKLOG_BIN_PATH: dir,
     },
   };
 }
@@ -64,6 +65,11 @@ test('integration list --json answers every integration', async t => {
   const view: unknown = JSON.parse(list.stdout);
   assert.ok(view !== null && typeof view === 'object');
   assert.deepEqual(Object.keys(view).sort(), ['editor', 'jira', 'secondAgent', 'terminal', 'transcribe']);
+  assert.ok('secondAgent' in view && 'editor' in view);
+  assert.equal(view.secondAgent, null);
+  assert.deepEqual(view.editor, { value: null, installed: [] });
+  const text = await runBin(['integration', 'list'], { ...env, WORKLOG_JIRA: 'off', WORKLOG_TERMINAL: 'terminal' });
+  assert.match(text.stdout, /^Терминал: Терминал \(/m);
   assert.equal((await runBin(['integration', 'nope'], env)).code, 2);
 });
 

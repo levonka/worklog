@@ -147,3 +147,23 @@ test('JetBrains is found by webstorm or by idea', async t => {
   await applyIntegrationSetting(env, 'editor', 'jetbrains');
   assert.match(await envText(env), /^WORKLOG_EDITOR_BIN=\/usr\/local\/bin\/webstorm$/m);
 });
+
+test('binFinder with a search path looks only in its folders and only for programs', async t => {
+  const { dir } = await rig(t);
+  const { binFinder } = await import('./integrations.ts');
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(path.join(dir, 'a'));
+  await mkdir(path.join(dir, 'b'));
+  await writeFile(path.join(dir, 'b', 'code'), '#!/bin/sh\n');
+  await chmod(path.join(dir, 'b', 'code'), 0o755);
+  await writeFile(path.join(dir, 'a', 'cursor'), 'not a program');
+  const find = binFinder(`${path.join(dir, 'a')}:${path.join(dir, 'b')}`);
+  assert.equal(await find('code'), path.join(await realpathOf(dir), 'b', 'code'));
+  assert.equal(await find('cursor'), null);
+  assert.equal(await find('codex'), null);
+});
+
+async function realpathOf(dir: string): Promise<string> {
+  const { realpath } = await import('node:fs/promises');
+  return realpath(dir);
+}

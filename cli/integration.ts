@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import path from 'node:path';
 import type { IntegrationLine, IntegrationState, IntegrationsView } from '../shared/model.ts';
-import { AGENT_LABELS, TERMINAL_OPEN_LABELS } from '../shared/model.ts';
+import { AGENT_LABELS } from '../shared/model.ts';
 import type { IntegrationsEnv } from '../server/integrations.ts';
 import type { CliResult } from './commands.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
@@ -11,6 +11,7 @@ const EXIT_USAGE = 2;
 const RESTARTING = 'Worklog перезапускается, окно переподключится само';
 const STATE_LABELS: Record<IntegrationState, string> = { on: 'подключена', none: 'не подключена', off: 'отключена', error: 'ошибка' };
 const EDITOR_LABELS = { jetbrains: 'JetBrains', vscode: 'VS Code', cursor: 'Cursor' } as const;
+const TERMINAL_LABELS = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал' } as const;
 
 async function integrationsEnv(): Promise<IntegrationsEnv> {
   const config = await import('../server/config.ts');
@@ -43,7 +44,7 @@ export function formatIntegrations(view: IntegrationsView): string {
     ...(view.jira === null ? [] : lineText('Jira', view.jira)),
     ...lineText('Расшифровка созвонов', view.transcribe),
     ...(view.secondAgent === null ? [] : lineText(`Второй агент (${AGENT_LABELS[view.secondAgent.agent]})`, view.secondAgent)),
-    `Терминал: ${TERMINAL_OPEN_LABELS[view.terminal.value]} (установлены: ${view.terminal.installed.map(name => TERMINAL_OPEN_LABELS[name]).join(', ') || 'нет'})`,
+    `Терминал: ${TERMINAL_LABELS[view.terminal.value]} (установлены: ${view.terminal.installed.map(name => TERMINAL_LABELS[name]).join(', ') || 'нет'})`,
     `Редактор: ${view.editor.value === null ? 'нет' : EDITOR_LABELS[view.editor.value]} (установлены: ${view.editor.installed.map(name => EDITOR_LABELS[name]).join(', ') || 'нет'})`,
   ];
   return lines.join('\n');
