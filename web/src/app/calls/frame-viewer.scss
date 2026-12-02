@@ -1,0 +1,47 @@
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: color-mix(in srgb, #000 55%, transparent);
+}
+
+.frv__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+}
+
+.frv__image {
+  min-height: 0;
+  max-width: 100%;
+  max-height: calc(100vh - 120px);
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  object-fit: contain;
+}
+
+.frv__caption {
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+}
+
+.frv__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, #fff 20%, transparent);
+  color: #fff;
+  cursor: pointer;
+}

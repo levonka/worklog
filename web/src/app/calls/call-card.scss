@@ -1,0 +1,270 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ccd__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ccd__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ccd__meta,
+.ccd__people,
+.ccd__directions,
+.ccd__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ccd__when,
+.ccd__series,
+.ccd__note {
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.ccd__note {
+  margin: 0;
+}
+
+.ccd__badge {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--wl-jira-orange-bg);
+  color: var(--wl-jira-orange-fg);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ccd__guest {
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--wl-jira-gray-bg);
+  color: var(--wl-jira-gray-fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ccd__link,
+.ccd__direction {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ccd__direction {
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--wl-jira-blue-bg);
+  color: var(--wl-jira-blue-fg);
+  line-height: 18px;
+}
+
+.ccd__spacer {
+  flex: 1;
+}
+
+.ccd__btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+  color: var(--wl-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ccd__btn_main {
+  background: var(--wl-accent);
+  color: #fff;
+}
+
+.ccd__btn_danger {
+  background: none;
+  color: var(--wl-danger);
+}
+
+.ccd__error {
+  margin: 0;
+  color: var(--wl-danger);
+  font-size: 12px;
+}
+
+.ccd__tabs {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+}
+
+.ccd__tab {
+  height: 22px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--wl-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ccd__tab_on {
+  background: var(--wl-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  font-weight: 600;
+}
+
+.ccd__blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ccd__block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ccd__block_me {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--wl-jira-yellow-bg);
+}
+
+.ccd__block-title {
+  margin: 0;
+  color: var(--wl-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ccd__text,
+.ccd__topic-text {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.ccd__list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.45;
+}
+
+.ccd__promise {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.ccd__promise_done .ccd__promise-text {
+  color: var(--wl-text-3);
+  text-decoration: line-through;
+}
+
+.ccd__topic {
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--wl-sep);
+}
+
+.ccd__topic-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.ccd__timecode {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ccd__transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 60vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ccd__line {
+  display: flex;
+  gap: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+.ccd__line_on {
+  background: var(--wl-jira-blue-bg);
+}
+
+.ccd__line-time {
+  flex: none;
+  color: var(--wl-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ccd__frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.ccd__frame {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-text);
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.ccd__frame-image {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  background: var(--wl-bg-2);
+  object-fit: cover;
+}
+
+.ccd__frame-caption {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+}

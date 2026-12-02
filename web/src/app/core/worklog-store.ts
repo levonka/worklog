@@ -182,11 +182,9 @@ export class WorklogStore {
     return this.send(this.api.setCallPromiseDone(callId, promiseId, done));
   }
 
-  /** the server checks the file is still there; its error is thrown with the server's words */
+  /** the server checks the file is still there; a moved file comes back as its error */
   openRecording(id: string): Promise<void> {
-    return firstValueFrom(this.api.openRecording(id)).catch((error: unknown) => {
-      throw new Error(messageOf(error, 'Не удалось открыть запись'));
-    });
+    return firstValueFrom(this.api.openRecording(id));
   }
 
   frameUrl(callId: string, file: string): string {

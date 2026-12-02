@@ -1,0 +1,7 @@
+<figure class="frv__figure" (click)="$event.stopPropagation()">
+  <img class="frv__image" [src]="src()" [alt]="caption()" />
+  @if (caption()) {
+    <figcaption class="frv__caption">{{ caption() }}</figcaption>
+  }
+</figure>
+<button type="button" class="frv__close" aria-label="Закрыть" (click)="closed.emit()">✕</button>

@@ -1,0 +1,161 @@
+@let c = call();
+<header class="ccd__head">
+  <h2 class="ccd__title wl-selectable">{{ title() }}</h2>
+  <div class="ccd__meta">
+    <span class="ccd__when">{{ when() }}</span>
+    @if (series().size > 1) {
+      <span class="ccd__series">↻ серия</span>
+      @if (series().prev; as prev) {
+        <button type="button" class="ccd__link" (click)="openCall(prev.id)">← прошлый</button>
+      }
+      @if (series().next; as next) {
+        <button type="button" class="ccd__link" (click)="openCall(next.id)">следующий →</button>
+      }
+    }
+    @if (!c.attended) {
+      <span class="ccd__badge">меня не было</span>
+    }
+  </div>
+  @if (people().length > 0 || c.guests.length > 0) {
+    <div class="ccd__people">
+      @for (person of people(); track person.id) {
+        <wl-mention [colleagueId]="person.id" [name]="person.name" />
+      }
+      @for (guest of c.guests; track guest) {
+        <span class="ccd__guest" title="гость">{{ guest }}</span>
+      }
+    </div>
+  }
+  @if (directions().length > 0) {
+    <div class="ccd__directions">
+      @for (direction of directions(); track direction.id) {
+        <button type="button" class="ccd__direction" (click)="openDirection(direction.id)">{{ direction.title }}</button>
+      }
+    </div>
+  }
+</header>
+
+<div class="ccd__actions">
+  @if (unread()) {
+    <button type="button" class="ccd__btn ccd__btn_main" (click)="markRead()">✓ Прочитано</button>
+  }
+  @if (c.recording) {
+    <button type="button" class="ccd__btn" [title]="c.recording" (click)="openRecording()">▶ Запись</button>
+  }
+  <span class="ccd__spacer"></span>
+  <button type="button" class="ccd__btn ccd__btn_danger" (click)="remove()">Удалить созвон</button>
+</div>
+@if (error(); as message) {
+  <p class="ccd__error">{{ message }}</p>
+}
+
+@if (cardTabs().length > 0) {
+  <div class="ccd__tabs" role="tablist">
+    @for (t of cardTabs(); track t) {
+      <button type="button" role="tab" class="ccd__tab" [class.ccd__tab_on]="tab() === t" [attr.aria-selected]="tab() === t" (click)="showTab(t)">{{ tabLabel(t) }}</button>
+    }
+  </div>
+}
+
+@switch (tab()) {
+  @case ('summary') {
+    <div class="ccd__blocks">
+      @if (c.summary) {
+        <section class="ccd__block">
+          <h3 class="ccd__block-title">О чём говорили</h3>
+          <p class="ccd__text wl-selectable"><wl-mention-text [text]="c.summary" /></p>
+        </section>
+      }
+      @if (c.forMe.length > 0) {
+        <section class="ccd__block ccd__block_me">
+          <h3 class="ccd__block-title">Что касается меня</h3>
+          <ul class="ccd__list">
+            @for (line of c.forMe; track $index) {
+              <li class="wl-selectable"><wl-mention-text [text]="line" /></li>
+            }
+          </ul>
+        </section>
+      }
+      @if (promises().length > 0) {
+        <section class="ccd__block">
+          <h3 class="ccd__block-title">Обещали</h3>
+          @for (item of promises(); track item.promise.id) {
+            <label class="ccd__promise" [class.ccd__promise_done]="item.promise.doneAt !== undefined">
+              <input type="checkbox" [checked]="item.promise.doneAt !== undefined" (change)="setDone(item.promise.id, !item.promise.doneAt)" />
+              @if (item.who; as who) {
+                <wl-mention [colleagueId]="who.id" [name]="who.name" />
+              } @else {
+                <span class="ccd__guest">{{ item.promise.guest }}</span>
+              }
+              <span class="ccd__promise-text wl-selectable"><wl-mention-text [text]="item.promise.text" /></span>
+            </label>
+          }
+        </section>
+      }
+      @if (c.topics.length > 0) {
+        <section class="ccd__block">
+          <h3 class="ccd__block-title">Темы</h3>
+          @for (topic of c.topics; track $index) {
+            <div class="ccd__topic">
+              <div class="ccd__topic-head">
+                @if (topic.at !== undefined) {
+                  <button type="button" class="ccd__timecode" title="Открыть расшифровку на этом месте" (click)="jumpTo(topic.at)">{{ timecode(topic.at) }}</button>
+                }
+                <span class="ccd__topic-title wl-selectable"><wl-mention-text [text]="topic.title" /></span>
+              </div>
+              @if (topic.text) {
+                <p class="ccd__topic-text wl-selectable"><wl-mention-text [text]="topic.text" /></p>
+              }
+            </div>
+          }
+        </section>
+      }
+      @for (block of [{ title: 'Договорились', lines: c.outcomes }, { title: 'Не решили', lines: c.open }, { title: 'На следующий раз', lines: c.next }]; track block.title) {
+        @if (block.lines.length > 0) {
+          <section class="ccd__block">
+            <h3 class="ccd__block-title">{{ block.title }}</h3>
+            <ul class="ccd__list">
+              @for (line of block.lines; track $index) {
+                <li class="wl-selectable"><wl-mention-text [text]="line" /></li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    </div>
+  }
+  @case ('transcript') {
+    @if (loading()) {
+      <p class="ccd__note">Загружаю расшифровку…</p>
+    }
+    <ol class="ccd__transcript">
+      @for (line of lines(); track $index) {
+        <li class="ccd__line wl-selectable" [class.ccd__line_on]="highlighted() === $index">
+          @if (line.at !== undefined) {
+            <span class="ccd__line-time">{{ timecode(line.at) }}</span>
+          }
+          <span class="ccd__line-text">{{ line.text }}</span>
+        </li>
+      }
+    </ol>
+  }
+  @case ('frames') {
+    <div class="ccd__frames">
+      @for (frame of c.frames; track frame.file) {
+        <button type="button" class="ccd__frame" (click)="viewing.set(frame)">
+          <img class="ccd__frame-image" [src]="frameSrc(frame)" [alt]="frame.caption" loading="lazy" (error)="hideBroken($event)" />
+          <span class="ccd__frame-caption">
+            @if (frame.at !== undefined) {
+              <span class="ccd__line-time">{{ timecode(frame.at) }}</span>
+            }
+            {{ frame.caption }}
+          </span>
+        </button>
+      }
+    </div>
+  }
+}
+
+@if (viewing(); as frame) {
+  <wl-frame-viewer [src]="frameSrc(frame)" [caption]="frame.caption" (closed)="viewing.set(null)" />
+}
