@@ -1,6 +1,6 @@
 ---
 name: worklog-update
-description: Use when the user asks to record something in Worklog, their personal tracker of work directions — an event in a direction («по сео: Олег подтвердил баг бэка»), a link or ticket («добавь к карте ссылку на BRD»), a new direction («заведи направление»), a status change («сео на тестировании», «жду девопсов по сертификату»), a todo or a colleague's request («аналитик попросил завести задачу на бэк»), a sidebar link, a description of a link («к КЭДО допиши, что там подписываю отпуска»), or «подготовь дейлик». Knowledge notes («запиши в базу») are the `worklog-notes` skill.
+description: Use when the user asks to record something in Worklog, their personal tracker of work directions — an event in a direction («по сео: Олег подтвердил баг бэка»), a link or ticket («добавь к карте ссылку на BRD»), a new direction («заведи направление»), a status change («сео на тестировании», «жду девопсов по сертификату»), a todo or a colleague's request («аналитик попросил завести задачу на бэк»), a sidebar link, a description of a link («к КЭДО допиши, что там подписываю отпуска»), a colleague («Олег Смирнов — бэкенд, платежи»), who does what («кто у нас по бэку?», «что мы решали с Олегом»), an agreement with a colleague («договорились с Олегом, что…»), or «подготовь дейлик». Knowledge notes («запиши в базу») are the `worklog-notes` skill; call recordings are `worklog-calls`.
 ---
 
 # Worklog: record by phrase
@@ -32,7 +32,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | больше не жду, вернуть из отложенных | `dir unmark <ref>` |
 | stage: в работе / в мерж реквесте / тестирование / ждёт релиза / готово | `dir status <ref> work\|mr\|test\|release\|done` — only for a direction whose `dir show` says `Этап: … (вручную)` |
 | when a done direction was done: «промокоды сделал 9 апреля» | `dir done-at <ref> YYYY-MM-DD` — the app stamps the date itself when a direction becomes done |
-| a todo, a colleague's request that can't be done right away | `todo add "<what to do>" [--dir <ref>] [--from <name in genitive: Олега>] [--due YYYY-MM-DD] [--time HH:MM] [--link <url>]` |
+| a todo, a colleague's request that can't be done right away | `todo add "<what to do>" [--dir <ref>] [--from "@Полное Имя"] [--due YYYY-MM-DD] [--time HH:MM] [--link <url>]` — `--from` without `@` for someone who is not a colleague in Worklog («девопсы») |
 | a link or time for an existing todo or repeating todo: «к делу "проверить почту" добавь ссылку на почту» | `todo edit <id>` or `repeat edit <id>` (ids from `todo list` / `repeat list`) with `--link <url>` / `--no-link`, `--time HH:MM` / `--no-time`; editing an open todo made by a rule changes the rule too |
 | a note for a todo, a few lines of its context: «к делу про бэк запиши: нужны поля адреса» | `todo edit <id> --note "<text>"` (`--no-note` removes it); the note goes along when the todo is given to the agent |
 | something for a todo now runs on its own: «запустил ревьюер на МР Димы, отметь на фоне» | `todo edit <id> --background` (`--no-background` removes it; a done todo loses the mark) |
@@ -40,6 +40,11 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | a repeating todo: «каждый день проверять почту», «по понедельникам встреча» | `repeat add "<what to do>" --every day\|weekdays\|mon,…,sun [--dir <ref>] [--from <name>] [--time HH:MM] [--link <url>]` — today's todo appears at once if today is one of its days; `repeat list`, `repeat rm <id>` to stop it |
 | a permanent link for the sidebar | `quicklink add "<group>" "<title>" <url> [--desc "<text>"]` — groups: Каждый день, Разработка, Дизайн и доки, Корпоративное |
 | what a link is, how to log in, anything useful about it | direction link: `link desc <ref> <url> "<text>"`; sidebar link: `quicklink desc "<group>" <url> "<text>"`; `""` removes it. `link add … --desc` sets it at once |
+| a colleague: «Олег Смирнов — бэкенд, платежи, ДР 14 марта» | `colleague add "Олег Смирнов" --position "Бэкенд-разработчик" --area "бэк: платежи" --birthday 03-14` (`--team`, `--contact`, `--note`); changes — `colleague edit <ref>` |
+| a colleague left the company | `colleague edit <ref> --archive` — never `colleague rm`: that is only for one added by mistake |
+| «кто у нас по бэку / кто тестирует / кто делает дизайн» | `colleague list --search <word>`; answer in one or two lines with names and positions |
+| «что мы решали с Олегом», «когда созванивались с Мариной» | `colleague show <ref>` (the last ten entries; `--json` for all); answer briefly from it |
+| an agreement with a colleague, in a chat or anywhere: «договорились с Олегом, что 409 показываем как „повторите позже“» | `agreement add "<what was agreed>" --with "<Полное Имя>"... [--dir <ref>] [--date YYYY-MM-DD] [--link <url of the message>]` — only to remember, it has no state of being done |
 | the agent's work in this session is finished (the starting prompt names the run id) | `agent done <id>`; `agent list` shows the running ones |
 | «подготовь дейлик» | see below |
 
@@ -48,10 +53,17 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 - A link description replaces the old one: to add a line, read the current text first (`dir show <ref>` or `state --json`) and send the whole new text. It is for the user only, not the daily: write it as a short reference («Кадровый ЭДО: отпуска, справки, подпись документов. Вход — корпоративный логин»), never put passwords in it.
 - Do not invent facts, names or numbers the user did not give; take URLs and keys only from the user or the open conversation.
 
+## Colleagues and mentions
+
+- Before writing any text about people, run `colleague list --json` once per conversation.
+- A colleague in a text is written as `@Полное Имя` in the nominative, exactly as in the list: «Обсудил с @Олег Смирнов формат статуса», `--from "@Марина Соколова"`, `dir status <ref> wait --waiting "@Олег Смирнов"`. Turn the user's form («с Олегом», «Марине», «от Олега») into it yourself; the app shows it as a name chip and links it to the colleague's card.
+- Two colleagues fit the name — ask which one. Nobody fits — say so and offer to add them (`colleague add`), then write. A name without `@` stays plain text; a `@Name` nobody has is refused by the CLI.
+- The CLI prints mentions as `@Полное Имя`; text read with `show` can be sent back as it is.
+
 ## Event texts
 
 Events go into the daily report the user reads to their manager. Hard rules:
-- First person singular, past or present tense, as the user would say it: «Пообщался с Олегом Соколовым: это баг бэка, договорились завести задачу на фикс», «Создал задачу девопсам через их дашборд (INFRA-2208), жду реакции».
+- First person singular, past or present tense, as the user would say it: «Пообщался с @Олег Соколов: это баг бэка, договорились завести задачу на фикс», «Создал задачу девопсам через их дашборд (INFRA-2208), жду реакции».
 - Never mention AI, Claude, an agent, a session or generation — the work is the user's own.
 - One or two short sentences, no Markdown. Keep the user's own wording when it is already fine; add ticket keys when they matter.
 - Text that starts with `-` goes after `--`: `event <ref> -- "-5 багов"`.
