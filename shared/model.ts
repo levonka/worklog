@@ -488,7 +488,10 @@ export interface Call {
   directionId?: string;
   summary: string;
   outcomes: string[];
+  /** empty in the window's state: GET /api/calls/:id gives it */
   transcript: string;
+  /** only in the window's state: the length of the transcript left out */
+  transcriptChars?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -2001,7 +2004,11 @@ export function sortColleagues(colleagues: readonly Colleague[], today: Date): C
 export const MENTION_PATTERN = /@\[([^\]\n]+)\]\(([a-z0-9]+)\)/g;
 const MENTION_SPLIT = /(@\[[^\]\n]+\]\([a-z0-9]+\))/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
-const BEFORE_MENTION = /[\p{L}\p{N}._-]/u;
+// an address, a path or code: `a@b.com`, `/@user`, `` `@scope/pkg` ``
+const BEFORE_MENTION = /[\p{L}\p{N}._\-/`]/u;
+const MIN_STEM = 3;
+/** «Олегу» is «Олег», «Анне» is «Анна»: Russian endings take up to two letters */
+const ENDING_LETTERS = 2;
 const LEADING_WORD = /^[\p{L}\p{N}]+/u;
 const LEADING_ID = /^[a-z0-9]+/;
 
@@ -2026,18 +2033,37 @@ export function renderMentions(text: string, colleagues: readonly Pick<Colleague
 
 export type MentionParse = { text: string } | { error: string };
 
-function mentionAt(rest: string, colleagues: readonly Colleague[]): { token: string; length: number } | null {
-  const lower = rest.toLowerCase();
-  const byName = [...colleagues]
-    .sort((a, b) => b.name.length - a.name.length)
-    .find(c => lower.startsWith(c.name.toLowerCase()) && !WORD_CHAR.test(rest.charAt(c.name.length)));
-  if (byName !== undefined) return { token: mentionToken(byName), length: byName.name.length };
-  const id = LEADING_ID.exec(rest)?.[0];
-  const byId = id === undefined || WORD_CHAR.test(rest.charAt(id.length)) ? undefined : colleagues.find(c => c.id === id);
-  return byId === undefined || id === undefined ? null : { token: mentionToken(byId), length: id.length };
+type MentionFound = { token: string; length: number } | { candidates: Colleague[]; word: string } | null;
+
+function sharesStem(word: string, nameWord: string): boolean {
+  const [a, b] = [word.toLowerCase(), nameWord.toLowerCase()];
+  let common = 0;
+  while (common < a.length && common < b.length && a[common] === b[common]) common += 1;
+  return common >= MIN_STEM && common >= Math.min(a.length, b.length) - ENDING_LETTERS;
 }
 
-/** `@Полное Имя` or `@<id>` at a word start → tokens; the longest name wins; tokens already there stay */
+/** a colleague's name, a declined form of one (ask which), or null: not about a colleague, plain text */
+function mentionAt(rest: string, colleagues: readonly Colleague[]): MentionFound {
+  const lower = rest.toLowerCase();
+  const prefixes = colleagues.filter(c => lower.startsWith(c.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length);
+  const longest = prefixes.at(0);
+  if (longest !== undefined) {
+    if (!WORD_CHAR.test(rest.charAt(longest.name.length))) return { token: mentionToken(longest), length: longest.name.length };
+    const tail = LEADING_WORD.exec(rest.slice(longest.name.length))?.[0] ?? '';
+    return { candidates: prefixes, word: rest.slice(0, longest.name.length) + tail };
+  }
+  const id = LEADING_ID.exec(rest)?.[0];
+  const byId = id === undefined || WORD_CHAR.test(rest.charAt(id.length)) ? undefined : colleagues.find(c => c.id === id);
+  if (byId !== undefined && id !== undefined) return { token: mentionToken(byId), length: id.length };
+  const word = LEADING_WORD.exec(rest)?.[0] ?? '';
+  const candidates = colleagues.filter(c => c.name.split(' ').some(part => sharesStem(word, part)));
+  return candidates.length === 0 ? null : { candidates, word };
+}
+
+/**
+ * `@Полное Имя` or `@<id>` at a word start → tokens; the longest name wins; tokens already there stay.
+ * A declined or partial name of a colleague is an error with the candidates; an `@word` like nobody stays text.
+ */
 export function parseMentions(text: string, colleagues: readonly Colleague[]): MentionParse {
   const parts = text.split(MENTION_SPLIT);
   for (let index = 0; index < parts.length; index += 2) {
@@ -2046,19 +2072,17 @@ export function parseMentions(text: string, colleagues: readonly Colleague[]): M
     let i = 0;
     while (i < part.length) {
       const startsMention = part[i] === '@' && (i === 0 || !BEFORE_MENTION.test(part[i - 1])) && WORD_CHAR.test(part.charAt(i + 1));
-      if (!startsMention) {
+      const found = startsMention ? mentionAt(part.slice(i + 1), colleagues) : null;
+      if (found === null) {
         out += part[i];
         i += 1;
-        continue;
+      } else if ('candidates' in found) {
+        const list = found.candidates.map(c => `${c.id} ${c.name}`).join('; ');
+        return { error: `Не понял «@${found.word}»: это ${list}? Напишите @Полное Имя в именительном падеже, как в списке коллег` };
+      } else {
+        out += found.token;
+        i += 1 + found.length;
       }
-      const rest = part.slice(i + 1);
-      const found = mentionAt(rest, colleagues);
-      if (found === null) {
-        const word = LEADING_WORD.exec(rest)?.[0] ?? rest;
-        return { error: `Нет коллеги «@${word}». Заведите его: worklog colleague add "<имя>" — или уберите @` };
-      }
-      out += found.token;
-      i += 1 + found.length;
     }
     parts[index] = out;
   }

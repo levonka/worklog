@@ -53,9 +53,10 @@ test('упоминания: сохраняются меткой, выводят�
   assert.equal(shown.events.at(-1)?.text, 'Обсудил с @Олег Смирнов формат');
   const stored = (await new Store(dataDir).read()).directions[0].events.at(-1)?.text ?? '';
   assert.match(stored, /^Обсудил с @\[Олег Смирнов\]\([0-9a-z]+\) формат$/);
-  const failed = await runCli(['event', direction, '@Волков ок'], { dataDir });
+  const failed = await runCli(['event', direction, '@Олегу сказал'], { dataDir });
   assert.equal(failed.code, 1);
-  assert.match(failed.stderr, /colleague add/);
+  assert.match(failed.stderr, /Олег Смирнов/);
+  await ok(dataDir, 'event', direction, 'обновил @angular/core');
 });
 
 test('--from и --waiting: с @ — коллега, без @ — строка', async t => {
@@ -130,4 +131,12 @@ test('call transcribe: путь к тексту, без настроек — п�
   const off = await runCli(['call', 'transcribe', video], { dataDir, transcribe: { ...config, whisperBin: undefined } });
   assert.equal(off.code, 1);
   assert.match(off.stderr, /не настроена/);
+});
+
+test('colleague rm только по id или полному имени', async t => {
+  const { dataDir } = await withPeople(t);
+  const partial = await runCli(['colleague', 'rm', 'Марин'], { dataDir });
+  assert.equal(partial.code, 1);
+  assert.match(partial.stderr, /полное имя или id/);
+  await ok(dataDir, 'colleague', 'rm', 'марина соколова');
 });

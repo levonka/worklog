@@ -32,7 +32,7 @@ async function summarize(store: Store, config: SummaryConfig, periodStart: strin
     const digest = periodDigest(state, periodStart, null, localDate(end));
     // the onboarding example is no work to summarise
     const directions = ownDirections(state.directions);
-    const prompt = buildSummaryPrompt({ periodStart, periodEnd: end.toISOString(), sessions, directions, digest });
+    const prompt = buildSummaryPrompt({ periodStart, periodEnd: end.toISOString(), sessions, directions, digest, colleagues: state.colleagues });
     const output = await runSummaryAgent(prompt, config.agent);
     const directionIds = new Set(directions.map(d => d.id));
     await store.finishSummaryRun(periodStart, parseSummary(output, sessions, directionIds, now()), now());

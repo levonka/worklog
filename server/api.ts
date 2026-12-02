@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import type { Agent, JiraHealth } from '../shared/model.ts';
+import type { Agent, JiraHealth, WorklogState } from '../shared/model.ts';
 import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
@@ -14,7 +14,7 @@ import type { JiraPoller } from './jira-poller.ts';
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
 import type { ColleaguePatch, NotePatch, TodoPatch } from './store.ts';
-import { Store, ValidationError } from './store.ts';
+import { NotFoundError, Store, ValidationError } from './store.ts';
 import type { UpdateOptions } from './update-routes.ts';
 import { createUpdateRoutes, updateRunning } from './update-routes.ts';
 
@@ -46,7 +46,12 @@ export interface ApiOptions {
 export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
-    route('GET', /^\/api\/state$/, async () => ({ status: OK, body: await store.read() })),
+    route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
+    route('GET', /^\/api\/calls\/([^/]+)$/, async ctx => {
+      const call = (await store.read()).calls.find(c => c.id === ctx.params[0]);
+      if (call === undefined) throw new NotFoundError(`Созвон не найден: ${ctx.params[0]}`);
+      return { status: OK, body: call };
+    }),
     route('GET', /^\/api\/profile$/, async () => ({ status: OK, body: { profile: store.profile } })),
 
     route('POST', /^\/api\/directions$/, async ctx => {
@@ -423,6 +428,11 @@ function requiredDescription(body: Params): string | null {
   const value = nullableString(body, 'description');
   if (value === undefined) throw wrongType('description', 'строка или null');
   return value;
+}
+
+/** transcripts stay out: the window asks for one when it opens the call */
+function windowState(state: WorklogState): WorklogState {
+  return { ...state, calls: state.calls.map(call => ({ ...call, transcript: '', transcriptChars: call.transcript.length })) };
 }
 
 function colleaguePatch(body: Params): ColleaguePatch {

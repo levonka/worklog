@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TranscribeConfig } from './transcribe.ts';
@@ -27,6 +27,7 @@ test('расшифровка: звук через ffmpeg, текст через 
   const out = result.transcriptPath.replace(/\.txt$/, '');
   assert.deepEqual(calls[1], ['/opt/whisper', '-m', '/models/m.bin', '-l', 'auto', '-f', audio, '-otxt', '-of', out, '-np']);
   assert.equal(result.durationMin, 2);
+  await assert.rejects(access(audio), /ENOENT/);
 });
 
 test('расшифровка: не настроена, нет файла, сбой программы', async t => {

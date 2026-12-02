@@ -1212,3 +1212,17 @@ test('коллеги: создание, архив и отмена, ошибки
   assert.equal((await call(base, 'DELETE', '/api/calls/nope')).status, 404);
   assert.equal((await call(base, 'PATCH', '/api/calls/nope', { summary: 'x' })).status, 404);
 });
+
+test('состояние отдаёт созвоны без расшифровки, расшифровка — отдельно', async t => {
+  const dataDir = await tempDir(t, 'worklog-api-calls-');
+  const store = new Store(dataDir);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  const saved = await store.addCall({ startedAt: '2026-12-01T12:00:00Z', participantIds: [oleg.id], transcript: 'Олег: привет' });
+  const base = await startApp(t, { dataDir });
+  const state = await json<{ calls: { transcript: string; transcriptChars?: number }[] }>(await call(base, 'GET', '/api/state'));
+  assert.equal(state.calls[0].transcript, '');
+  assert.equal(state.calls[0].transcriptChars, 'Олег: привет'.length);
+  const full = await json<{ transcript: string }>(await call(base, 'GET', `/api/calls/${saved.id}`));
+  assert.equal(full.transcript, 'Олег: привет');
+  assert.equal((await call(base, 'GET', '/api/calls/nope')).status, 404);
+});

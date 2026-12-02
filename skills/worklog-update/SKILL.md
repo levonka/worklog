@@ -37,7 +37,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | a note for a todo, a few lines of its context: «к делу про бэк запиши: нужны поля адреса» | `todo edit <id> --note "<text>"` (`--no-note` removes it); the note goes along when the todo is given to the agent |
 | something for a todo now runs on its own: «запустил ревьюер на МР Димы, отметь на фоне» | `todo edit <id> --background` (`--no-background` removes it; a done todo loses the mark) |
 | a todo is done | `todo done <id>` (id from `state` or `todo list`) |
-| a repeating todo: «каждый день проверять почту», «по понедельникам встреча» | `repeat add "<what to do>" --every day\|weekdays\|mon,…,sun [--dir <ref>] [--from <name>] [--time HH:MM] [--link <url>]` — today's todo appears at once if today is one of its days; `repeat list`, `repeat rm <id>` to stop it |
+| a repeating todo: «каждый день проверять почту», «по понедельникам встреча» | `repeat add "<what to do>" --every day\|weekdays\|mon,…,sun [--dir <ref>] [--from "@Полное Имя"] [--time HH:MM] [--link <url>]` — today's todo appears at once if today is one of its days; `repeat list`, `repeat rm <id>` to stop it |
 | a permanent link for the sidebar | `quicklink add "<group>" "<title>" <url> [--desc "<text>"]` — groups: Каждый день, Разработка, Дизайн и доки, Корпоративное |
 | what a link is, how to log in, anything useful about it | direction link: `link desc <ref> <url> "<text>"`; sidebar link: `quicklink desc "<group>" <url> "<text>"`; `""` removes it. `link add … --desc` sets it at once |
 | a colleague: «Олег Смирнов — бэкенд, платежи, ДР 14 марта» | `colleague add "Олег Смирнов" --position "Бэкенд-разработчик" --area "бэк: платежи" --birthday 03-14` (`--team`, `--contact`, `--note`); changes — `colleague edit <ref>` |
@@ -56,14 +56,14 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 ## Colleagues and mentions
 
 - Before writing any text about people, run `colleague list --json` once per conversation.
-- A colleague in a text is written as `@Полное Имя` in the nominative, exactly as in the list: «Обсудил с @Олег Смирнов формат статуса», `--from "@Марина Соколова"`, `dir status <ref> wait --waiting "@Олег Смирнов"`. Turn the user's form («с Олегом», «Марине», «от Олега») into it yourself; the app shows it as a name chip and links it to the colleague's card.
-- Two colleagues fit the name — ask which one. Nobody fits — say so and offer to add them (`colleague add`), then write. A name without `@` stays plain text; a `@Name` nobody has is refused by the CLI.
+- A colleague in a text is written as `@Полное Имя` in the nominative, exactly as in the list, and the sentence is built so the nominative reads right in the daily («@Олег Смирнов подтвердил…», «созвонился, @Олег Смирнов…»): «Обсудил с @Олег Смирнов формат статуса», `--from "@Марина Соколова"`, `dir status <ref> wait --waiting "@Олег Смирнов"`. Turn the user's form («с Олегом», «Марине», «от Олега») into it yourself; the app shows it as a name chip and links it to the colleague's card.
+- Two colleagues fit the name — ask which one. Nobody fits — say so and offer to add them (`colleague add`), then write. A name without `@` stays plain text, and so does `@word` like no colleague (`@angular/core`); a declined or partial name of a colleague is refused with the candidates — rewrite it as `@Полное Имя`.
 - The CLI prints mentions as `@Полное Имя`; text read with `show` can be sent back as it is.
 
 ## Event texts
 
 Events go into the daily report the user reads to their manager. Hard rules:
-- First person singular, past or present tense, as the user would say it: «Пообщался с @Олег Соколов: это баг бэка, договорились завести задачу на фикс», «Создал задачу девопсам через их дашборд (INFRA-2208), жду реакции».
+- First person singular, past or present tense, as the user would say it: «@Олег Соколов подтвердил: это баг бэка, договорились завести задачу на фикс», «Создал задачу девопсам через их дашборд (INFRA-2208), жду реакции».
 - Never mention AI, Claude, an agent, a session or generation — the work is the user's own.
 - One or two short sentences, no Markdown. Keep the user's own wording when it is already fine; add ticket keys when they matter.
 - Text that starts with `-` goes after `--`: `event <ref> -- "-5 багов"`.

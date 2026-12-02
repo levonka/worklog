@@ -82,12 +82,8 @@ test('parseMentions: адреса и одиночный @ остаются те�
   for (const text of ['почта oleg@example.com', 'итог: @', 'email@[x]', 'a @ b']) assert.deepEqual(parseMentions(text, PEOPLE), { text });
 });
 
-test('parseMentions: неизвестное имя — ошибка с подсказкой', () => {
-  const result = parseMentions('@Волков подтвердил', PEOPLE);
-  assert.ok('error' in result);
-  assert.match(result.error, /@Волков/);
-  assert.match(result.error, /worklog colleague add/);
-  assert.ok('error' in parseMentions('@Олегу сказал', PEOPLE));
+test('parseMentions: имя, непохожее ни на кого, остаётся текстом', () => {
+  assert.deepEqual(parseMentions('@Волков подтвердил', PEOPLE), { text: '@Волков подтвердил' });
 });
 
 test('parseMentions: сохранённые метки проходят как есть', () => {
@@ -177,4 +173,28 @@ test('дейлик и поручение агенту: упоминания — 
   const prompt = agentPrompt(state, { template: 'execute', directionId: 'd1', include: ['events', 'todos'], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
   assert.match(prompt, /Обсудил с Олег Смирнов/);
   assert.doesNotMatch(prompt, /@\[/);
+});
+
+test('parseMentions: @ из кода и адресов — текст, если не похоже на коллегу', () => {
+  for (const text of ['используем `@ngrx/signals` и @Input()', 'обновил @angular/core до 22', 'ссылка https://example.com/@user', 'пакет @types/node']) {
+    assert.deepEqual(parseMentions(text, PEOPLE), { text }, text);
+  }
+});
+
+test('parseMentions: склонённое полное имя — ошибка со списком, а не короткий коллега', () => {
+  const result = parseMentions('позвонить @Олег Смирнову', PEOPLE);
+  assert.ok('error' in result);
+  assert.match(result.error, /a2 Олег Смирнов/);
+  assert.doesNotMatch(result.error, /colleague add/);
+});
+
+test('parseMentions: похожее имя — ошибка с кандидатами без совета завести', () => {
+  const people = [...PEOPLE, colleague('a4', 'Анна Козлова')];
+  for (const text of ['@Анна ок', '@Анне Козловой', '@Олегу сказал']) {
+    const result = parseMentions(text, people);
+    assert.ok('error' in result, text);
+    assert.doesNotMatch(result.error, /colleague add/, text);
+  }
+  const anna = parseMentions('@Анне Козловой', people);
+  assert.ok('error' in anna && /a4 Анна Козлова/.test(anna.error));
 });

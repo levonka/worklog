@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Agent, Direction, PeriodDigest, SessionSummary, SummaryItem, TodoCandidate } from '../shared/model.ts';
-import { STATUS_LABELS, eventSentence, localStamp, todoLabel } from '../shared/model.ts';
+import type { Agent, Colleague, Direction, PeriodDigest, SessionSummary, SummaryItem, TodoCandidate } from '../shared/model.ts';
+import { STATUS_LABELS, eventSentence, localStamp, renderMentions, todoLabel } from '../shared/model.ts';
 import { isErrorCode } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import type { PreparedSession } from './sessions.ts';
@@ -85,6 +85,8 @@ export interface SummaryPromptInput {
   sessions: PreparedSession[];
   directions: Direction[];
   digest: PeriodDigest;
+  /** for their current names; without them a mention shows the name it was written with */
+  colleagues?: readonly Colleague[];
 }
 
 function dayMonth(date: string): string {
@@ -123,7 +125,8 @@ export function buildSummaryPrompt(input: SummaryPromptInput): string {
     const body = s.messages.map(m => `${m.role === 'user' ? '[он]' : '[помощник]'} ${m.text}`);
     return [head, ...body].join('\n');
   });
-  return [
+  // mentions reach the agent as plain names: it copies them into the daily text
+  return renderMentions([
     SUMMARY_MARKER,
     `Ты готовишь материалы к ежедневному созвону (дейлику) фронтенд-разработчика. Ниже — его переписка с помощником по программированию за период ${localStamp(input.periodStart)} — ${localStamp(input.periodEnd)}, его рабочие направления и события этого периода (с пометкой [Jira] — изменения из Jira). Верни JSON по схеме.`,
     '',
@@ -140,7 +143,7 @@ export function buildSummaryPrompt(input: SummaryPromptInput): string {
     '',
     'Сессии:',
     sessionBlocks.join('\n\n'),
-  ].join('\n');
+  ].join('\n'), input.colleagues ?? [], 'plain');
 }
 
 export interface ClaudeOptions {

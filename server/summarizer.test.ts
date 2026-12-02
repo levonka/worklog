@@ -252,3 +252,11 @@ test('runSummaryAgent picks the agent', async t => {
   const claude = await stub(t, `process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: '{}', structured_output: { by: 'claude' } }));`);
   assert.deepEqual(await runSummaryAgent('x', { agent: 'claude', bin: claude.bin, cwd: tmpdir(), timeoutMs: 5000 }), { by: 'claude' });
 });
+
+test('buildSummaryPrompt: упоминания — простые имена', () => {
+  const waiting = direction('w', 'Карта', [], { status: 'waiting', waitingFor: '@[Олег Смирнов](a2)' });
+  const state = { directions: [waiting], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
+  const prompt = buildSummaryPrompt({ periodStart: at(4, 11, 30), periodEnd: at(5, 11), sessions: [], directions: state.directions, digest: periodDigest(state, at(4, 11, 30), null, '2026-11-05') });
+  assert.ok(prompt.includes('жду: Олег Смирнов'));
+  assert.ok(!prompt.includes('@['));
+});

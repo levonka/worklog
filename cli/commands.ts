@@ -1063,7 +1063,7 @@ async function colleagueList(args: string[], store: Store): Promise<string> {
 async function colleagueRm(args: string[], store: Store): Promise<string> {
   const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
   const [ref] = positionalsOf(positionals, 'colleague rm');
-  const colleague = resolveColleague((await store.read()).colleagues, ref);
+  const colleague = resolveColleague((await store.read()).colleagues, ref, true);
   await store.deleteColleague(colleague.id);
   return `Удалён: ${colleague.name}`;
 }

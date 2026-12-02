@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, mkdtemp, stat } from 'node:fs/promises';
+import { access, mkdtemp, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface TranscribeConfig {
@@ -34,6 +34,8 @@ export async function transcribe(video: string, config: TranscribeConfig, run: T
   await run(config.whisperBin, ['-m', config.model, '-l', config.lang, '-f', audio, '-otxt', '-of', transcript, '-np']);
   const bytes = (await stat(audio).catch(() => null))?.size;
   const durationMin = bytes === undefined ? null : Math.max(1, Math.round((bytes - WAV_HEADER_BYTES) / WAV_BYTES_PER_SECOND / 60));
+  // about 115 MB an hour: only the text is needed
+  await rm(audio, { force: true });
   return { transcriptPath: `${transcript}.txt`, durationMin };
 }
 
