@@ -11,6 +11,7 @@ import {
   CODE_ROOT,
   DATA_DIR,
   EDITOR,
+  ENV_FILE,
   IDLE_MS,
   JIRA_FILES,
   JIRA_ON,
@@ -24,11 +25,16 @@ import {
   SUMMARY_MODEL,
   SUMMARY_TIMEOUT_MS,
   TERMINAL,
+  TRANSCRIBE,
   UPDATE_CHECK_ON,
   UPDATE_RUN_FILE,
   WARP_TAB_DIR,
 } from './config.ts';
+import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
+import { keychainWriter } from './integration-secrets.ts';
+import { findBin } from './integrations.ts';
+import { launchRestart } from './server-process.ts';
 import { isErrorCode } from './fs-utils.ts';
 import { createJiraFetch, jiraConfig } from './jira.ts';
 import { loadProfile } from './profile.ts';
@@ -93,6 +99,22 @@ try {
           ...(profile?.gitlab?.mergeRequestsUrl === undefined ? {} : { mergeRequests: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
+    integrations: {
+      env: {
+        profile,
+        envFile: ENV_FILE,
+        jiraOn: JIRA_ON,
+        jiraFiles: JIRA_FILES,
+        transcribe: TRANSCRIBE,
+        agents: AGENT_SETUP,
+        terminal: TERMINAL,
+        editor: EDITOR,
+        terminalApps: defaultMachine(ROOT_DIR, ENV_FILE).apps.terminals,
+        probes: { ...defaultProbes, findBin },
+      },
+      writeSecret: keychainWriter(),
+      restart: () => launchRestart(ROOT_DIR, process.pid),
+    },
     update: UPDATE_CHECK_ON ? { facts: () => updateFacts(clone), intervalMs: UPDATE_CHECK_MS, version: await currentVersion(clone), runFile: UPDATE_RUN_FILE, launch: launchUpdate } : undefined,
   });
   console.log(`Worklog: http://localhost:${new URL(app.url).port}`);

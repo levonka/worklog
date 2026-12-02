@@ -17,6 +17,8 @@ import type { ColleaguePatch, NotePatch, TodoPatch } from './store.ts';
 import { NotFoundError, Store, ValidationError } from './store.ts';
 import type { UpdateOptions } from './update-routes.ts';
 import { createUpdateRoutes, updateRunning } from './update-routes.ts';
+import type { IntegrationRoutesOptions } from './integration-routes.ts';
+import { createIntegrationRoutes } from './integration-routes.ts';
 
 const OK = 200;
 const CREATED = 201;
@@ -41,9 +43,11 @@ export interface ApiOptions {
   update?: UpdateOptions;
   /** after a change of the pomodoro: the server sets its timer anew */
   onFocus?: () => void;
+  /** the integrations page; none, it answers 503 */
+  integrations?: IntegrationRoutesOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus, integrations }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -271,6 +275,10 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       return { status: ACCEPTED, body: { started: true } };
     }),
     ...createUpdateRoutes(update, async () => summaryRunState((await store.read()).draft?.run ?? null, new Date()) === 'running'),
+    ...createIntegrationRoutes(integrations, async () => {
+      if (summaryRunState((await store.read()).draft?.run ?? null, new Date()) === 'running') return 'Идёт сборка дейлика из сессий — поменяйте после неё';
+      return (await updateRunning(update)) ? 'Идёт обновление Worklog' : null;
+    }),
     // outside history: a pomodoro is no change of the user's data, and undo must not stop or restart one
     route('POST', /^\/api\/focus$/, async ctx => {
       const body = await readObject(ctx);

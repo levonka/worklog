@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AgentConfig } from './agent-launch.ts';
 import { createApiRoutes } from './api.ts';
+import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import type { CodeConfig } from './code-files.ts';
 import type { SummaryConfig } from './daily.ts';
 import { snapshotData } from './data-git.ts';
@@ -62,6 +63,8 @@ export interface AppOptions {
   profile?: Profile | null;
   /** put the onboarding example into empty data on start: the real app does, tests ask for it */
   seedExample?: boolean;
+  /** the integrations page; none, it answers 503 */
+  integrations?: IntegrationRoutesOptions;
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off */
   update?: {
     facts: () => Promise<UpdateFacts | null>;
@@ -132,7 +135,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus });
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus, integrations: opts.integrations });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
