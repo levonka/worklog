@@ -2,6 +2,9 @@ import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import type {
+  Agreement,
+  Call,
+  Colleague,
   AgentRequest,
   AgentRun,
   Profile,
@@ -79,6 +82,8 @@ import {
   mergeRequestUrl,
   moveInList,
   normalizeTicketKey,
+  parseBirthday,
+  unlinkMentions,
   parseTime,
   periodDigest,
   placeDirection,
@@ -93,6 +98,7 @@ import { DataError, isErrorCode, readdirIfExists, readJsonFile, withLock, writeJ
 import type { Guard } from './guards.ts';
 import { arrayOf, isLineNumber, isNullableString, isOptionalString, isRecord, isString, isStringArray, oneOf } from './guards.ts';
 import { parseNote, serializeNote } from './note-file.ts';
+import { parseCall, serializeCall } from './call-file.ts';
 
 const DIRECTIONS_DIR = 'directions';
 const TODOS_FILE = 'todos.json';
@@ -114,6 +120,12 @@ const JSON_EXT = '.json';
 const NOTES_DIR = 'notes';
 const NOTE_EXT = '.md';
 const RUNS_DIR = 'runs';
+const COLLEAGUES_FILE = 'colleagues.json';
+const AGREEMENTS_FILE = 'agreements.json';
+const CALLS_DIR = 'calls';
+const COLLEAGUE_TEXT_FIELDS = ['position', 'team', 'contact', 'note'] as const;
+type ColleagueTextField = (typeof COLLEAGUE_TEXT_FIELDS)[number];
+const NAME_FORBIDDEN = /[[\]\n]/;
 
 export class NotFoundError extends Error {}
 
@@ -161,6 +173,7 @@ export interface NewTodoInput {
   due?: string;
   url?: string;
   time?: string;
+  callId?: string;
 }
 
 export type SummaryOutcome = { summary: SessionSummary; prose: string | null } | { error: string };
@@ -204,6 +217,50 @@ export interface TodoPatch {
   time?: string | null;
   note?: string | null;
   background?: boolean;
+}
+
+export interface ColleagueInput {
+  name: string;
+  position?: string;
+  team?: string;
+  areas?: string[];
+  contact?: string;
+  birthday?: string;
+  note?: string;
+}
+
+export interface ColleaguePatch {
+  name?: string;
+  position?: string | null;
+  team?: string | null;
+  areas?: string[];
+  contact?: string | null;
+  birthday?: string | null;
+  note?: string | null;
+  archived?: boolean;
+}
+
+export interface AgreementInput {
+  text: string;
+  participantIds: string[];
+  date?: string;
+  directionId?: string;
+  url?: string;
+}
+
+export interface CallInput {
+  startedAt: string;
+  durationMin?: number;
+  participantIds: string[];
+  directionId?: string;
+  summary?: string;
+  outcomes?: string[];
+  transcript?: string;
+}
+
+export interface CallPatch {
+  summary?: string;
+  outcomes?: string[];
 }
 
 export interface StoreOptions {
@@ -522,6 +579,146 @@ export class Store {
         return copy;
       });
       for (const rule of s.repeats) if (rule.directionId === id) delete rule.directionId;
+      for (const call of s.calls) if (call.directionId === id) delete call.directionId;
+      for (const agreement of s.agreements) if (agreement.directionId === id) delete agreement.directionId;
+    });
+  }
+
+  async createColleague(input: ColleagueInput): Promise<Colleague> {
+    const name = requireColleagueName(input.name);
+    const birthday = input.birthday === undefined ? undefined : requireBirthday(input.birthday);
+    return this.mutate(s => {
+      requireUniqueName(s, name, null);
+      const at = nowIso();
+      const colleague: Colleague = { id: newId(), name, areas: checkedAreas(input.areas ?? []), createdAt: at, updatedAt: at };
+      for (const field of COLLEAGUE_TEXT_FIELDS) setColleagueText(colleague, field, optionalText(input[field]) ?? null);
+      if (birthday !== undefined) colleague.birthday = birthday;
+      s.colleagues.push(colleague);
+      return colleague;
+    });
+  }
+
+  async updateColleague(id: string, patch: ColleaguePatch): Promise<Colleague> {
+    const name = patch.name === undefined ? undefined : requireColleagueName(patch.name);
+    const birthday = patch.birthday === undefined || patch.birthday === null ? patch.birthday : requireBirthday(patch.birthday);
+    return this.mutate(s => {
+      const colleague = findColleague(s, id);
+      const before = JSON.stringify(colleague);
+      if (name !== undefined) {
+        requireUniqueName(s, name, id);
+        colleague.name = name;
+      }
+      for (const field of COLLEAGUE_TEXT_FIELDS) {
+        const value = patch[field];
+        if (value !== undefined) setColleagueText(colleague, field, trimOrNull(value));
+      }
+      if (patch.areas !== undefined) colleague.areas = checkedAreas(patch.areas);
+      if (birthday === null) delete colleague.birthday;
+      else if (birthday !== undefined) colleague.birthday = birthday;
+      if (patch.archived === true && colleague.archivedAt === undefined) colleague.archivedAt = nowIso();
+      if (patch.archived === false) delete colleague.archivedAt;
+      if (JSON.stringify(colleague) !== before) colleague.updatedAt = nowIso();
+      return colleague;
+    });
+  }
+
+  /** only one made by mistake: a participant of a call or an agreement goes to the archive instead */
+  async deleteColleague(id: string): Promise<void> {
+    return this.mutate(s => {
+      const colleague = findColleague(s, id);
+      if (s.calls.some(c => c.participantIds.includes(id)) || s.agreements.some(a => a.participantIds.includes(id))) {
+        throw new ConflictError(`${colleague.name} — участник созвонов или договорённостей: отправьте в архив вместо удаления`);
+      }
+      const unlink = (text: string): string => unlinkMentions(text, colleague);
+      for (const item of [...s.todos, ...s.repeats]) {
+        item.text = unlink(item.text);
+        if (item.requestedBy !== undefined) item.requestedBy = unlink(item.requestedBy);
+        if (item.note !== undefined) item.note = unlink(item.note);
+      }
+      for (const direction of s.directions) {
+        if (direction.waitingFor !== undefined) direction.waitingFor = unlink(direction.waitingFor);
+        for (const event of direction.events) event.text = unlink(event.text);
+      }
+      for (const note of s.notes) note.body = unlink(note.body);
+      for (const call of s.calls) {
+        call.summary = unlink(call.summary);
+        call.outcomes = call.outcomes.map(unlink);
+      }
+      for (const agreement of s.agreements) agreement.text = unlink(agreement.text);
+      s.colleagues = s.colleagues.filter(c => c.id !== id);
+    });
+  }
+
+  async addAgreement(input: AgreementInput): Promise<Agreement> {
+    const text = requireText(input.text, 'Текст договорённости');
+    const date = input.date === undefined ? undefined : requireDay(input.date, 'Дата должна');
+    const url = input.url === undefined ? undefined : requireUrl(input.url);
+    return this.mutate(s => {
+      const participantIds = checkedParticipants(s, input.participantIds);
+      if (input.directionId !== undefined) findDirection(s, input.directionId);
+      const agreement: Agreement = {
+        id: newId(),
+        date: date ?? localDate(new Date()),
+        text,
+        participantIds,
+        ...(input.directionId === undefined ? {} : { directionId: input.directionId }),
+        ...(url === undefined ? {} : { url }),
+        createdAt: nowIso(),
+      };
+      s.agreements.push(agreement);
+      return agreement;
+    });
+  }
+
+  async deleteAgreement(id: string): Promise<void> {
+    return this.mutate(s => {
+      findById(s.agreements, id, 'Договорённость не найдена');
+      s.agreements = s.agreements.filter(a => a.id !== id);
+    });
+  }
+
+  async addCall(input: CallInput): Promise<Call> {
+    const startedAt = requireInstant(input.startedAt);
+    if (input.durationMin !== undefined && (!Number.isInteger(input.durationMin) || input.durationMin <= 0)) {
+      throw new ValidationError('Длительность: целое число минут больше нуля');
+    }
+    return this.mutate(s => {
+      const participantIds = checkedParticipants(s, input.participantIds);
+      if (input.directionId !== undefined) findDirection(s, input.directionId);
+      const at = nowIso();
+      const call: Call = {
+        id: newId(),
+        startedAt,
+        ...(input.durationMin === undefined ? {} : { durationMin: input.durationMin }),
+        participantIds,
+        ...(input.directionId === undefined ? {} : { directionId: input.directionId }),
+        summary: input.summary?.trim() ?? '',
+        outcomes: checkedOutcomes(input.outcomes ?? []),
+        transcript: (input.transcript ?? '').replace(/\r\n/g, '\n').trim(),
+        createdAt: at,
+        updatedAt: at,
+      };
+      s.calls.push(call);
+      return call;
+    });
+  }
+
+  async updateCall(id: string, patch: CallPatch): Promise<Call> {
+    return this.mutate(s => {
+      const call = findCall(s, id);
+      const before = JSON.stringify(call);
+      if (patch.summary !== undefined) call.summary = patch.summary.trim();
+      if (patch.outcomes !== undefined) call.outcomes = checkedOutcomes(patch.outcomes);
+      if (JSON.stringify(call) !== before) call.updatedAt = nowIso();
+      return call;
+    });
+  }
+
+  async deleteCall(id: string): Promise<void> {
+    return this.mutate(s => {
+      findCall(s, id);
+      s.calls = s.calls.filter(c => c.id !== id);
+      for (const todo of s.todos) if (todo.callId === id) delete todo.callId;
     });
   }
 
@@ -533,7 +730,8 @@ export class Store {
     const time = input.time === undefined ? undefined : requireTime(input.time);
     return this.mutate(s => {
       if (input.directionId !== undefined) findDirection(s, input.directionId);
-      return insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time });
+      if (input.callId !== undefined) findCall(s, input.callId);
+      return insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time, callId: input.callId });
     });
   }
 
@@ -1105,7 +1303,7 @@ function insertByTime(events: WorkEvent[], event: WorkEvent): void {
   else events.splice(index, 0, event);
 }
 
-function insertTodo(state: WorklogState, input: { text: string; directionId?: string; requestedBy?: string; due?: string; url?: string; time?: string; note?: string }): Todo {
+function insertTodo(state: WorklogState, input: { text: string; directionId?: string; requestedBy?: string; due?: string; url?: string; time?: string; note?: string; callId?: string }): Todo {
   const todo: Todo = {
     id: newId(),
     text: input.text,
@@ -1115,6 +1313,7 @@ function insertTodo(state: WorklogState, input: { text: string; directionId?: st
     ...(input.url === undefined ? {} : { url: input.url }),
     ...(input.time === undefined ? {} : { time: input.time }),
     ...(input.note === undefined ? {} : { note: input.note }),
+    ...(input.callId === undefined ? {} : { callId: input.callId }),
     done: false,
     createdAt: nowIso(),
   };
@@ -1155,6 +1354,59 @@ function findSummaryItem(summary: SessionSummary, id: string): SummaryItem {
 
 function findCandidate(summary: SessionSummary, id: string): TodoCandidate {
   return findById(summary.candidates, id, 'Кандидат в дела не найден');
+}
+
+function findColleague(state: WorklogState, id: string): Colleague {
+  return findById(state.colleagues, id, 'Коллега не найден');
+}
+
+function findCall(state: WorklogState, id: string): Call {
+  return findById(state.calls, id, 'Созвон не найден');
+}
+
+function requireColleagueName(value: string): string {
+  const name = requireText(value, 'Имя').replace(/\s+/g, ' ');
+  if (NAME_FORBIDDEN.test(name)) throw new ValidationError('Имя: без квадратных скобок');
+  return name;
+}
+
+function requireUniqueName(state: WorklogState, name: string, selfId: string | null): void {
+  const lower = name.toLowerCase();
+  if (state.colleagues.some(c => c.id !== selfId && c.name.toLowerCase() === lower)) throw new ValidationError(`Коллега с таким именем уже есть: ${name}`);
+}
+
+function requireBirthday(value: string): string {
+  const birthday = parseBirthday(value);
+  if (birthday === null) throw new ValidationError(`День рождения: нужно ММ-ДД или ГГГГ-ММ-ДД, а не «${value}»`);
+  return birthday;
+}
+
+function setColleagueText(colleague: Colleague, field: ColleagueTextField, value: string | null): void {
+  if (value === null) delete colleague[field];
+  else colleague[field] = value;
+}
+
+function checkedAreas(areas: readonly string[]): string[] {
+  return [...new Set(areas.map(area => area.trim()).filter(area => area !== ''))];
+}
+
+function checkedOutcomes(outcomes: readonly string[]): string[] {
+  return outcomes.map(outcome => outcome.trim()).filter(outcome => outcome !== '');
+}
+
+function checkedParticipants(state: WorklogState, ids: readonly string[]): string[] {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) throw new ValidationError('Участники: никого нет');
+  for (const id of unique) {
+    if (!state.colleagues.some(c => c.id === id)) throw new ValidationError(`Нет коллеги с id ${id}`);
+  }
+  return unique;
+}
+
+function requireInstant(value: string): string {
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) throw new ValidationError(`Время: не понял «${value}»`);
+  return new Date(time).toISOString();
 }
 
 function findDirection(state: WorklogState, id: string): Direction {
@@ -1295,7 +1547,7 @@ function assignOptional(target: Partial<Record<TodoOptionalField, string>>, fiel
 }
 
 async function readState(dataDir: string): Promise<WorklogState> {
-  const [directions, todos, repeats, linkGroups, dailies, draft, notes, runs, onboarding, focus] = await Promise.all([
+  const [directions, todos, repeats, linkGroups, dailies, draft, notes, runs, onboarding, focus, colleagues, calls, agreements] = await Promise.all([
     readRecords(path.join(dataDir, DIRECTIONS_DIR), JSON_EXT, jsonRecord(isDirection)),
     readTodos(dataDir),
     readRepeats(dataDir),
@@ -1306,6 +1558,9 @@ async function readState(dataDir: string): Promise<WorklogState> {
     readRecords(path.join(dataDir, RUNS_DIR), JSON_EXT, jsonRecord(isAgentRun)),
     readJsonFile<Onboarding>(path.join(dataDir, ONBOARDING_FILE), {}, isOnboarding),
     readFocusFile(dataDir),
+    readJsonFile<Colleague[]>(path.join(dataDir, COLLEAGUES_FILE), [], arrayOf(isColleague)),
+    readRecords(path.join(dataDir, CALLS_DIR), NOTE_EXT, parseCall),
+    readJsonFile<Agreement[]>(path.join(dataDir, AGREEMENTS_FILE), [], arrayOf(isAgreement)),
   ]);
   dailies.sort((a, b) => compareText(a.heldAt, b.heldAt));
   // no onboarding yet reads as the state did before it existed
@@ -1318,6 +1573,9 @@ async function readState(dataDir: string): Promise<WorklogState> {
     draft,
     notes,
     runs,
+    colleagues,
+    calls,
+    agreements,
     ...(Object.keys(onboarding).length > 0 ? { onboarding } : {}),
     ...(focus === null ? {} : { focus }),
   };
@@ -1386,6 +1644,9 @@ function fileTexts(dataDir: string, state: WorklogState): Map<string, string> {
   if (state.draft !== null) texts.set(path.join(dataDir, DRAFT_FILE), JSON.stringify(state.draft));
   for (const run of state.runs) record(RUNS_DIR, run);
   for (const note of state.notes) texts.set(path.join(dataDir, NOTES_DIR, `${note.id}${NOTE_EXT}`), serializeNote(note));
+  for (const call of state.calls) texts.set(path.join(dataDir, CALLS_DIR, `${call.id}${NOTE_EXT}`), serializeCall(call));
+  if (state.colleagues.length > 0) texts.set(path.join(dataDir, COLLEAGUES_FILE), JSON.stringify(state.colleagues));
+  if (state.agreements.length > 0) texts.set(path.join(dataDir, AGREEMENTS_FILE), JSON.stringify(state.agreements));
   if (state.onboarding !== undefined && Object.keys(state.onboarding).length > 0) texts.set(path.join(dataDir, ONBOARDING_FILE), JSON.stringify(state.onboarding));
   if (state.focus !== undefined) texts.set(path.join(dataDir, FOCUS_FILE), JSON.stringify(state.focus));
   return texts;
@@ -1500,7 +1761,38 @@ function isTodo(v: unknown): v is Todo {
     isOptionalString(v.url) &&
     isOptionalString(v.time) &&
     isOptionalString(v.note) &&
-    isOptionalString(v.backgroundSince)
+    isOptionalString(v.backgroundSince) &&
+    isOptionalString(v.callId)
+  );
+}
+
+function isColleague(v: unknown): v is Colleague {
+  return (
+    isRecord(v) &&
+    isString(v.id) &&
+    isString(v.name) &&
+    isOptionalString(v.position) &&
+    isOptionalString(v.team) &&
+    isStringArray(v.areas) &&
+    isOptionalString(v.contact) &&
+    isOptionalString(v.birthday) &&
+    isOptionalString(v.note) &&
+    isOptionalString(v.archivedAt) &&
+    isString(v.createdAt) &&
+    isString(v.updatedAt)
+  );
+}
+
+function isAgreement(v: unknown): v is Agreement {
+  return (
+    isRecord(v) &&
+    isString(v.id) &&
+    isString(v.date) &&
+    isString(v.text) &&
+    isStringArray(v.participantIds) &&
+    isOptionalString(v.directionId) &&
+    isOptionalString(v.url) &&
+    isString(v.createdAt)
   );
 }
 
