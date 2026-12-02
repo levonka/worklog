@@ -1,9 +1,12 @@
-import { readFile, rm } from 'node:fs/promises';
+import { access, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import type {
   Agreement,
   Call,
+  CallFrame,
+  CallPromise,
+  CallTopic,
   Colleague,
   AgentRequest,
   AgentRun,
@@ -41,6 +44,8 @@ import type {
 } from '../shared/model.ts';
 import {
   EMPTY_FOCUS,
+  MAX_CALL_FRAMES,
+  mergePromises,
   FOCUS_PHASES,
   advanceFocus,
   applyFocusAction,
@@ -176,6 +181,7 @@ export interface NewTodoInput {
   url?: string;
   time?: string;
   callId?: string;
+  note?: string;
 }
 
 export type SummaryOutcome = { summary: SessionSummary; prose: string | null } | { error: string };
@@ -219,6 +225,7 @@ export interface TodoPatch {
   time?: string | null;
   note?: string | null;
   background?: boolean;
+  callId?: string | null;
 }
 
 export interface ColleagueInput {
@@ -250,19 +257,46 @@ export interface AgreementInput {
   url?: string;
 }
 
+export type NewCallPromise = Omit<CallPromise, 'id' | 'doneAt'>;
+
 export interface CallInput {
   startedAt: string;
   durationMin?: number;
+  title?: string;
   participantIds: string[];
-  directionId?: string;
+  guests?: string[];
+  directionIds?: string[];
+  attended?: boolean;
   summary?: string;
+  forMe?: string[];
+  topics?: CallTopic[];
+  promises?: NewCallPromise[];
   outcomes?: string[];
+  open?: string[];
+  next?: string[];
+  recording?: string;
   transcript?: string;
 }
 
+/** undefined leaves a field, null removes it; lists are replaced whole */
 export interface CallPatch {
+  title?: string | null;
+  startedAt?: string;
+  durationMin?: number | null;
+  participantIds?: string[];
+  guests?: string[];
+  directionIds?: string[];
+  attended?: boolean;
   summary?: string;
+  forMe?: string[];
+  topics?: CallTopic[];
+  promises?: NewCallPromise[];
   outcomes?: string[];
+  open?: string[];
+  next?: string[];
+  recording?: string | null;
+  frames?: CallFrame[];
+  transcript?: string;
 }
 
 export interface StoreOptions {
@@ -581,7 +615,7 @@ export class Store {
         return copy;
       });
       for (const rule of s.repeats) if (rule.directionId === id) delete rule.directionId;
-      for (const call of s.calls) if (call.directionId === id) delete call.directionId;
+      for (const call of s.calls) if (call.directionIds.includes(id)) call.directionIds = call.directionIds.filter(d => d !== id);
       for (const agreement of s.agreements) if (agreement.directionId === id) delete agreement.directionId;
     });
   }
@@ -657,6 +691,7 @@ export class Store {
     const url = input.url === undefined ? undefined : requireUrl(input.url);
     return this.mutate(s => {
       const participantIds = checkedParticipants(s, input.participantIds);
+      requireSomeone(participantIds, []);
       if (input.directionId !== undefined) findDirection(s, input.directionId);
       const agreement: Agreement = {
         id: newId(),
@@ -681,21 +716,31 @@ export class Store {
 
   async addCall(input: CallInput): Promise<Call> {
     const startedAt = requireInstant(input.startedAt);
-    if (input.durationMin !== undefined && (!Number.isInteger(input.durationMin) || input.durationMin <= 0)) {
-      throw new ValidationError('Длительность: целое число минут больше нуля');
-    }
+    const durationMin = input.durationMin === undefined ? undefined : requireDuration(input.durationMin);
+    const title = optionalText(input.title);
     return this.mutate(s => {
       const participantIds = checkedParticipants(s, input.participantIds);
-      if (input.directionId !== undefined) findDirection(s, input.directionId);
+      const guests = checkedLines(input.guests ?? [], true);
+      requireSomeone(participantIds, guests);
       const at = nowIso();
       const call: Call = {
         id: newId(),
+        ...(title === undefined ? {} : { title }),
         startedAt,
-        ...(input.durationMin === undefined ? {} : { durationMin: input.durationMin }),
+        ...(durationMin === undefined ? {} : { durationMin }),
         participantIds,
-        ...(input.directionId === undefined ? {} : { directionId: input.directionId }),
+        guests,
+        directionIds: checkedDirections(s, input.directionIds ?? []),
+        attended: input.attended !== false,
         summary: input.summary?.trim() ?? '',
-        outcomes: checkedOutcomes(input.outcomes ?? []),
+        forMe: checkedLines(input.forMe ?? []),
+        topics: checkedTopics(input.topics ?? []),
+        promises: mergePromises([], checkedPromises(s, input.promises ?? []), () => newId()),
+        outcomes: checkedLines(input.outcomes ?? []),
+        open: checkedLines(input.open ?? []),
+        next: checkedLines(input.next ?? []),
+        ...(input.recording === undefined || input.recording.trim() === '' ? {} : { recording: input.recording.trim() }),
+        frames: [],
         transcript: (input.transcript ?? '').replace(/\r\n/g, '\n').trim(),
         createdAt: at,
         updatedAt: at,
@@ -706,14 +751,84 @@ export class Store {
   }
 
   async updateCall(id: string, patch: CallPatch): Promise<Call> {
+    const startedAt = patch.startedAt === undefined ? undefined : requireInstant(patch.startedAt);
+    const durationMin = patch.durationMin === undefined || patch.durationMin === null ? patch.durationMin : requireDuration(patch.durationMin);
+    const title = patch.title === undefined ? undefined : trimOrNull(patch.title);
+    const recording = patch.recording === undefined ? undefined : trimOrNull(patch.recording);
+    if (patch.frames !== undefined) await this.checkFrames(id, patch.frames);
     return this.mutate(s => {
       const call = findCall(s, id);
       const before = JSON.stringify(call);
+      if (title !== undefined) assignCallText(call, 'title', title);
+      if (recording !== undefined) assignCallText(call, 'recording', recording);
+      if (startedAt !== undefined) call.startedAt = startedAt;
+      if (durationMin === null) delete call.durationMin;
+      else if (durationMin !== undefined) call.durationMin = durationMin;
+      if (patch.participantIds !== undefined) call.participantIds = checkedParticipants(s, patch.participantIds);
+      if (patch.guests !== undefined) call.guests = checkedLines(patch.guests, true);
+      requireSomeone(call.participantIds, call.guests);
+      if (patch.directionIds !== undefined) call.directionIds = checkedDirections(s, patch.directionIds);
+      if (patch.attended !== undefined) {
+        call.attended = patch.attended;
+        if (patch.attended) delete call.readAt;
+      }
       if (patch.summary !== undefined) call.summary = patch.summary.trim();
-      if (patch.outcomes !== undefined) call.outcomes = checkedOutcomes(patch.outcomes);
+      if (patch.forMe !== undefined) call.forMe = checkedLines(patch.forMe);
+      if (patch.topics !== undefined) call.topics = checkedTopics(patch.topics);
+      if (patch.promises !== undefined) call.promises = mergePromises(call.promises, checkedPromises(s, patch.promises), () => newId());
+      if (patch.outcomes !== undefined) call.outcomes = checkedLines(patch.outcomes);
+      if (patch.open !== undefined) call.open = checkedLines(patch.open);
+      if (patch.next !== undefined) call.next = checkedLines(patch.next);
+      if (patch.frames !== undefined) call.frames = patch.frames.map(f => ({ ...f, caption: f.caption.trim() }));
+      if (patch.transcript !== undefined) call.transcript = patch.transcript.replace(/\r\n/g, '\n').trim();
       if (JSON.stringify(call) !== before) call.updatedAt = nowIso();
       return call;
     });
+  }
+
+  async setCallRead(id: string, read: boolean): Promise<Call> {
+    return this.mutate(s => {
+      const call = findCall(s, id);
+      if (call.attended) throw new ValidationError('Созвон, где я был, всегда прочитан');
+      if (read && call.readAt === undefined) call.readAt = nowIso();
+      if (!read) delete call.readAt;
+      return call;
+    });
+  }
+
+  async setCallPromiseDone(callId: string, promiseId: string, done: boolean): Promise<Call> {
+    return this.mutate(s => {
+      const call = findCall(s, callId);
+      const promise = findById(call.promises, promiseId, 'Обещание не найдено');
+      if (done && promise.doneAt === undefined) promise.doneAt = nowIso();
+      if (!done) delete promise.doneAt;
+      return call;
+    });
+  }
+
+  /** frames live next to the call file; they are outside undo, so a deleted call keeps them until the next start */
+  callFramesDir(callId: string): string {
+    return path.join(this.dataDir, CALLS_DIR, callId);
+  }
+
+  async pruneCallFolders(): Promise<void> {
+    const ids = new Set((await this.read()).calls.map(c => c.id));
+    const entries = await readdir(path.join(this.dataDir, CALLS_DIR), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.isDirectory() && !ids.has(entry.name)) await rm(path.join(this.dataDir, CALLS_DIR, entry.name), { recursive: true, force: true });
+    }
+  }
+
+  private async checkFrames(callId: string, frames: readonly CallFrame[]): Promise<void> {
+    if (frames.length > MAX_CALL_FRAMES) throw new ValidationError(`Кадров больше ${MAX_CALL_FRAMES}`);
+    for (const frame of frames) {
+      if (frame.file !== path.basename(frame.file)) throw new ValidationError(`Нет файла кадра: ${frame.file}`);
+      try {
+        await access(path.join(this.callFramesDir(callId), frame.file));
+      } catch {
+        throw new ValidationError(`Нет файла кадра: ${frame.file}`);
+      }
+    }
   }
 
   async deleteCall(id: string): Promise<void> {
@@ -733,7 +848,7 @@ export class Store {
     return this.mutate(s => {
       if (input.directionId !== undefined) findDirection(s, input.directionId);
       if (input.callId !== undefined) findCall(s, input.callId);
-      return insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time, callId: input.callId });
+      return insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time, note: optionalText(input.note), callId: input.callId });
     });
   }
 
@@ -746,6 +861,9 @@ export class Store {
     return this.mutate(s => {
       const todo = findTodo(s, id);
       if (typeof patch.directionId === 'string') findDirection(s, patch.directionId);
+      if (typeof patch.callId === 'string') findCall(s, patch.callId);
+      if (patch.callId === null) delete todo.callId;
+      else if (patch.callId !== undefined) todo.callId = patch.callId;
       // an open todo of a rule is the rule's template: what it says goes to the next todos too; the due date stays its own
       const rule = todo.done || todo.repeatId === undefined ? undefined : s.repeats.find(r => r.id === todo.repeatId);
       for (const target of rule === undefined ? [todo] : [todo, rule]) {
@@ -1403,9 +1521,56 @@ function checkedOutcomes(outcomes: readonly string[]): string[] {
   return outcomes.map(outcome => outcome.trim()).filter(outcome => outcome !== '');
 }
 
+function checkedLines(lines: readonly string[], unique = false): string[] {
+  const trimmed = checkedOutcomes(lines);
+  return unique ? [...new Set(trimmed)] : trimmed;
+}
+
+function checkedDirections(state: WorklogState, ids: readonly string[]): string[] {
+  const unique = [...new Set(ids)];
+  for (const id of unique) findDirection(state, id);
+  return unique;
+}
+
+function checkedTopics(topics: readonly CallTopic[]): CallTopic[] {
+  return topics
+    .map(t => ({ title: t.title.trim(), ...(t.at === undefined ? {} : { at: t.at }), text: t.text.trim() }))
+    .filter(t => t.title !== '');
+}
+
+function checkedPromises(state: WorklogState, promises: readonly NewCallPromise[]): NewCallPromise[] {
+  const result: NewCallPromise[] = [];
+  for (const p of promises) {
+    const text = p.text.trim();
+    if (text === '') continue;
+    if (p.colleagueId !== undefined) {
+      if (!state.colleagues.some(c => c.id === p.colleagueId)) throw new ValidationError(`Нет коллеги с id ${p.colleagueId}`);
+      result.push({ colleagueId: p.colleagueId, text });
+    } else {
+      const guest = (p.guest ?? '').trim();
+      if (guest === '') throw new ValidationError('Обещание: не указано, кто обещал');
+      result.push({ guest, text });
+    }
+  }
+  return result;
+}
+
+function requireSomeone(participantIds: readonly string[], guests: readonly string[]): void {
+  if (participantIds.length === 0 && guests.length === 0) throw new ValidationError('Участники: никого нет');
+}
+
+function requireDuration(minutes: number): number {
+  if (!Number.isInteger(minutes) || minutes <= 0) throw new ValidationError('Длительность: целое число минут больше нуля');
+  return minutes;
+}
+
+function assignCallText(call: Call, field: 'title' | 'recording', value: string | null): void {
+  if (value === null) delete call[field];
+  else call[field] = value;
+}
+
 function checkedParticipants(state: WorklogState, ids: readonly string[]): string[] {
   const unique = [...new Set(ids)];
-  if (unique.length === 0) throw new ValidationError('Участники: никого нет');
   for (const id of unique) {
     if (!state.colleagues.some(c => c.id === id)) throw new ValidationError(`Нет коллеги с id ${id}`);
   }

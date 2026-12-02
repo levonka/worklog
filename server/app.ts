@@ -171,6 +171,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     store.applyRepeats().catch(error => console.error('Повторяющиеся дела:', error));
   };
   applyRepeats();
+  store.pruneCallFolders().catch(error => console.error('Папки созвонов:', error));
   store.advanceFocus().then(scheduleFocus, error => {
     console.error('Помидоры:', error);
     armFocus(FOCUS_RETRY_MS);
