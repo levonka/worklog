@@ -521,6 +521,32 @@ describe('TodoList', () => {
     expect(host.querySelector('.tl__done')).toBeNull();
   });
 
+  it('упоминания: плашки в строке, поле правки с @Имя, склонённое имя не уходит', async () => {
+    const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
+    await reload({ ...STATE, colleagues: [oleg], todos: [todo('t3', 'спросить @[Олег Смирнов](a2) про доступ', { requestedBy: '@[Олег Смирнов](a2)' })] });
+    const mentioned = row('спросить Олег Смирнов про доступ');
+    expect(mentioned.querySelectorAll('.wl-mention')).toHaveLength(2);
+    expect(mentioned.textContent).not.toContain('@[');
+    query('.tr__text', HTMLElement, mentioned).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await fixture.whenStable();
+    const editor = query('.tr__edit', HTMLInputElement, mentioned);
+    expect(editor.value).toBe('спросить @Олег Смирнов про доступ');
+    press(editor, 'Enter');
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH' });
+    query('.tr__text', HTMLElement, mentioned).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await fixture.whenStable();
+    const again = query('.tr__edit', HTMLInputElement, mentioned);
+    again.value = 'спросить @Олегу про доступ';
+    press(again, 'Enter');
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH' });
+    expect(TestBed.inject(WorklogStore).actionError()).toContain('Олег Смирнов');
+    again.value = 'спросить @Олег Смирнов и всё';
+    press(again, 'Enter');
+    await expectPatch('t3', { text: 'спросить @[Олег Смирнов](a2) и всё' });
+  });
+
   it('double click edits the text: Enter and leaving the field save, Escape cancels', async () => {
     const translate = row(TRANSLATE);
     query('.tr__text', HTMLElement, translate).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));

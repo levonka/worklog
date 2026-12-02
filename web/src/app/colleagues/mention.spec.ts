@@ -52,9 +52,9 @@ describe('MentionText', () => {
   });
 
   it('наведение показывает карточку с должностью и зонами', async () => {
+    const host = await render('@[Олег Смирнов](a2)', [OLEG]);
     vi.useFakeTimers();
     try {
-      const host = await render('@[Олег Смирнов](a2)', [OLEG]);
       host.querySelector('.wl-mention')?.dispatchEvent(new MouseEvent('mouseenter'));
       vi.advanceTimersByTime(400);
       TestBed.tick();

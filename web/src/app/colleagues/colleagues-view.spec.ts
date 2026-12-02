@@ -79,6 +79,7 @@ describe('ColleaguesView', () => {
     const patch = http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' });
     expect(patch.request.body).toEqual({ position: 'Ведущий бэкенд-разработчик' });
     patch.flush(OLEG);
+    await new Promise(resolve => setTimeout(resolve));
     http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG, MARINA, IGOR] });
     await fixture.whenStable();
     host.querySelector<HTMLButtonElement>('.cc__archive')?.click();

@@ -96,6 +96,7 @@ describe('Sidebar', () => {
       ['🕘︎История', false],
       ['✓︎Сделано', false],
       ['📖︎Знания', false],
+      ['👥︎Коллеги', false],
     ]);
 
     query('.sb__item:nth-child(2)', HTMLButtonElement).click();
