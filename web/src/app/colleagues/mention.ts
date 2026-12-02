@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { BIRTHDAY_WHEN, birthdayMark, colleagueHistory } from '@worklog/model';
+import { BIRTHDAY_WHEN, birthdayMark, colleagueHistory, promisesOf } from '@worklog/model';
 import type { ColleagueHistoryEntry } from '@worklog/model';
 import { Clock } from '../core/clock';
 import { ColleagueNav } from '../core/colleague-nav';
@@ -64,6 +64,14 @@ export class Mention {
     return colleague === undefined ? '' : [colleague.position, colleague.team].filter(part => part !== undefined && part !== '').join(' · ');
   });
   protected readonly last = computed<ColleagueHistoryEntry | null>(() => (this.card() === null ? null : (colleagueHistory(this.store.state(), this.colleagueId())[0] ?? null)));
+  /** «обещал: …» with the oldest promise not kept yet */
+  protected readonly promised = computed(() => {
+    if (this.card() === null) return null;
+    const open = promisesOf(this.store.state().calls, this.colleagueId()).filter(p => p.promise.doneAt === undefined);
+    if (open.length === 0) return null;
+    const first = this.store.plain(open[0].promise.text);
+    return open.length > 1 ? `${first} · ещё ${open.length - 1}` : first;
+  });
   protected readonly icons = HISTORY_ICONS;
   protected readonly day = historyDay;
 

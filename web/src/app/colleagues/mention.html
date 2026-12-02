@@ -30,6 +30,9 @@
       @if (birthday(); as birthday) {
         <span class="mn__card-birthday">{{ birthday }}</span>
       }
+      @if (promised(); as promised) {
+        <span class="mn__card-promise">🤞 обещал: {{ promised }}</span>
+      }
       @if (last(); as last) {
         <span class="mn__card-last">{{ icons[last.kind] }} {{ day(last.at) }} · {{ last.text }}</span>
       }

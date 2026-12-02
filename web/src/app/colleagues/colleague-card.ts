@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { Colleague, ColleagueHistoryEntry, HistoryFilter } from '@worklog/model';
-import { colleagueHistory, HISTORY_FILTERS, historyEntriesFor, localDate } from '@worklog/model';
+import { callTitle, colleagueHistory, HISTORY_FILTERS, historyEntriesFor, localDate } from '@worklog/model';
 import type { ColleagueChange } from '../core/api';
 import { inBackground } from '../core/background';
 import { Clock } from '../core/clock';
+import { CallNav } from '../core/call-nav';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { birthdayShown, birthdayTyped, birthdayWhen, initials, toneOf } from './colleague-look';
@@ -27,6 +28,7 @@ type TextField = (typeof TEXT_FIELDS)[number];
 export class ColleagueCard {
   private readonly store = inject(WorklogStore);
   private readonly tabs = inject(TabsStore);
+  private readonly callNav = inject(CallNav);
   private readonly clock = inject(Clock);
 
   readonly colleague = input.required<Colleague>();
@@ -48,6 +50,7 @@ export class ColleagueCard {
       entry,
       direction: entry.directionId === undefined ? null : (this.store.directionById(entry.directionId)?.title ?? null),
       call: entry.kind === 'call' ? (this.store.state().calls.find(call => call.id === entry.id) ?? null) : null,
+      promise: entry.kind === 'promise' ? this.promiseOf(entry.id) : null,
     })),
   );
 
@@ -115,8 +118,23 @@ export class ColleagueCard {
     inBackground(this.store.deleteAgreement(entry.id));
   }
 
+  private promiseOf(promiseId: string): { callId: string; callTitle: string } | null {
+    const { calls, colleagues } = this.store.state();
+    const call = calls.find(c => c.promises.some(p => p.id === promiseId));
+    return call === undefined ? null : { callId: call.id, callTitle: callTitle(call, colleagues) };
+  }
+
+  protected setPromiseDone(callId: string, promiseId: string, done: boolean): void {
+    inBackground(this.store.setCallPromiseDone(callId, promiseId, done));
+  }
+
+  protected openCall(event: Event, callId: string): void {
+    event.stopPropagation();
+    this.callNav.open(callId);
+  }
+
   protected openEntry(entry: ColleagueHistoryEntry): void {
-    if (entry.kind === 'call') return;
+    if (entry.kind === 'call' || entry.kind === 'promise') return;
     if (entry.directionId !== undefined && this.store.directionById(entry.directionId) !== undefined) this.tabs.openTab(`direction:${entry.directionId}`);
   }
 

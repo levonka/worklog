@@ -235,3 +235,22 @@
   flex: 1;
   min-width: 0;
 }
+
+.cc__entry-check {
+  margin: 0;
+}
+
+.cc__entry-text_done {
+  color: var(--wl-text-3);
+  text-decoration: line-through;
+}
+
+.cc__entry-call {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font-size: 12px;
+  cursor: pointer;
+}

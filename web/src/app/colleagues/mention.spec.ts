@@ -66,4 +66,30 @@ describe('MentionText', () => {
       vi.useRealTimers();
     }
   });
+
+  it('наведение: самое старое невыполненное обещание и «ещё N»', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const base = { participantIds: [], guests: ['Пётр'], directionIds: [], attended: true, summary: '', forMe: [], topics: [], open: [], next: [], frames: [], outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+    const calls = [
+      { ...base, id: 'k2', startedAt: '2026-11-20T10:00:00.000Z', promises: [{ id: 'p2', colleagueId: 'a2', text: 'позже' }] },
+      { ...base, id: 'k1', startedAt: '2026-11-10T10:00:00.000Z', promises: [{ id: 'p1', colleagueId: 'a2', text: 'раньше' }, { id: 'p0', colleagueId: 'a2', text: 'сделано', doneAt: AT }] },
+    ];
+    const loading = TestBed.inject(WorklogStore).refresh();
+    TestBed.inject(HttpTestingController).expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG], calls });
+    await loading;
+    const fixture = TestBed.createComponent(MentionText);
+    fixture.componentRef.setInput('text', '@[Олег Смирнов](a2)');
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    vi.useFakeTimers();
+    try {
+      host.querySelector('.wl-mention')?.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(400);
+      TestBed.tick();
+      expect(document.querySelector('.mn__card-promise')?.textContent).toBe('🤞 обещал: раньше · ещё 1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+

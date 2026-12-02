@@ -95,7 +95,21 @@ describe('ColleaguesView', () => {
     expect(item?.textContent).toContain('один на один');
     item?.querySelector<HTMLElement>('.ci__head')?.click();
     await fixture.whenStable();
-    expect(item?.querySelector('.ci__outcomes')?.textContent).toContain('созвон по пятницам');
+    expect(item?.querySelector('.ccd__list')?.textContent).toContain('созвон по пятницам');
+  });
+
+  it('фильтр «обещания»: обещание с флажком и созвоном', async () => {
+    const call = { id: 'k1', title: 'Планёрка', startedAt: '2026-12-01T12:00:00.000Z', participantIds: [], guests: ['Пётр'], directionIds: [], attended: true, forMe: [], topics: [], promises: [{ id: 'p1', colleagueId: 'a2', text: 'прислать схему' }], open: [], next: [], frames: [], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+    await render({ calls: [call] });
+    host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();
+    await fixture.whenStable();
+    [...host.querySelectorAll<HTMLButtonElement>('.cc__filter')].find(b => b.textContent === 'обещания')?.click();
+    await fixture.whenStable();
+    const entry = host.querySelector('.cc__entry_promise');
+    expect(entry?.textContent).toContain('прислать схему');
+    expect(entry?.textContent).toContain('Планёрка');
+    entry?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+    expect(http.expectOne({ method: 'POST', url: '/api/calls/k1/promises/p1' }).request.body).toEqual({ done: true });
   });
 
   it('фильтр «договорённости» и новая договорённость с этим коллегой', async () => {

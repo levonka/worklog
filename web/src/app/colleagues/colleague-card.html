@@ -87,6 +87,13 @@
             <span class="cc__entry-dir">{{ title }}</span>
           }
         </li>
+      } @else if (item.promise; as given) {
+        <li class="cc__entry cc__entry_promise">
+          <input type="checkbox" class="cc__entry-check" [checked]="item.entry.done" [attr.aria-label]="item.entry.done ? 'Не выполнено' : 'Выполнено'" (change)="setPromiseDone(given.callId, item.entry.id, !item.entry.done)" />
+          <span class="cc__entry-day">{{ day(item.entry.at) }}</span>
+          <span class="cc__entry-text wl-selectable" [class.cc__entry-text_done]="item.entry.done"><wl-mention-text [text]="item.entry.text" /></span>
+          <button type="button" class="cc__entry-call" (click)="openCall($event, given.callId)">📞 {{ given.callTitle }}</button>
+        </li>
       } @else {
       <li class="cc__entry" [class.cc__entry_link]="item.direction !== null" (click)="openEntry(item.entry)">
         <span class="cc__entry-icon" aria-hidden="true">{{ item.entry.kind === 'todo' && item.entry.done ? '✓' : icons[item.entry.kind] }}</span>

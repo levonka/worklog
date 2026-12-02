@@ -84,34 +84,32 @@ describe('CallItem и лента направления', () => {
     expect(items).toEqual(['call', 'event', 'agreement']);
   });
 
-  it('раскрытие и расшифровка по запросу', async () => {
-    const host = await callItem();
-    expect(host.textContent).toContain('Итоги: 1');
+  it('свёрнутая строка: название и «не прочитано», раскрытие — карточка созвона', async () => {
+    await load();
+    const fixture = TestBed.createComponent(CallItem);
+    fixture.componentRef.setInput('call', { ...CALL, title: 'Планёрка', attended: false });
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('.ci__title')?.textContent).toBe('Планёрка');
+    expect(host.textContent).toContain('не прочитано');
+    expect(host.querySelector('.wl-call-card')).toBeNull();
     host.querySelector<HTMLElement>('.ci__head')?.click();
     TestBed.tick();
-    expect(host.querySelector('.ci__outcomes')?.textContent).toContain('бэк отдаёт status');
-    button(host, 'Расшифровка').click();
-    http.expectOne({ method: 'GET', url: '/api/calls/k1' }).flush({ ...CALL, transcript: 'Олег: привет' });
-    await new Promise(resolve => setTimeout(resolve));
-    TestBed.tick();
-    expect(host.querySelector('.ci__transcript')?.textContent).toBe('Олег: привет');
+    expect(host.querySelector('.wl-call-card .ccd__list')?.textContent).toContain('бэк отдаёт status');
   });
 
-  it('правка итогов: пустые строки выкидываются, без изменений — без запроса', async () => {
-    const host = await callItem();
-    host.querySelector<HTMLElement>('.ci__head')?.click();
-    TestBed.tick();
-    button(host, 'Править').click();
-    TestBed.tick();
-    button(host, 'Сохранить').click();
-    http.expectNone({ method: 'PATCH' });
-    TestBed.tick();
-    button(host, 'Править').click();
-    TestBed.tick();
-    const [, outcomes] = host.querySelectorAll('textarea');
-    outcomes.value = 'а\n\n  б  ';
-    button(host, 'Сохранить').click();
-    const patch = http.expectOne({ method: 'PATCH', url: '/api/calls/k1' });
-    expect(patch.request.body).toEqual({ summary: 'формат статуса с @[Олег Смирнов](a2)', outcomes: ['а', 'б'] });
+  it('созвон с двумя направлениями — в ленте каждого', async () => {
+    const other: Direction = { ...DIRECTION, id: 'd2', title: 'Промокоды', events: [] };
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne('/api/state').flush({ ...STATE, directions: [DIRECTION, other], calls: [{ ...CALL, directionIds: ['d1', 'd2'] }] });
+    await loading;
+    for (const direction of [DIRECTION, other]) {
+      const fixture = TestBed.createComponent(EventFeed);
+      fixture.componentRef.setInput('direction', direction);
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('.ef__event_block')).not.toBeNull();
+    }
   });
 });
