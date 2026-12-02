@@ -1,25 +1,20 @@
 // node server/update-main.ts --pid <server pid> --started-at <ISO> — started by the server, detached, on «Обновить Worklog».
 // Only static imports: everything is loaded before `git pull`, so the files it rewrites do not change this run.
-import { execFile, spawn } from 'node:child_process';
-import { closeSync, openSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import type { UpdateRun } from '../shared/model.ts';
 import { DATA_DIR, PORT, PROFILE_PATH, ROOT_DIR, UPDATE_RUN_FILE } from './config.ts';
-import { worklogHealth } from './doctor.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
+import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
 import { gitBatchEnv, gitIn } from './update-check.ts';
 import { runUpdate } from './update-run.ts';
 
 const run = promisify(execFile);
-const STOP_WAIT_MS = 10_000;
-const POLL_MS = 300;
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
 // each step well under any wait of the window; a hung npm fails the update instead of stalling it
 const NPM_TIMEOUT_MS = 10 * 60_000;
 const CLI_TIMEOUT_MS = 2 * 60_000;
-const LOGS_DIR = path.join(ROOT_DIR, 'logs');
 
 const { values } = parseArgs({ options: { pid: { type: 'string' }, 'started-at': { type: 'string' } }, strict: true });
 let serverPid = Number(values.pid);
@@ -30,59 +25,12 @@ const env = { ...(await gitBatchEnv(ROOT_DIR)), PATH: `${nodeDir}:${process.env.
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
 const writeRun = (next: UpdateRun): Promise<void> => writeJsonAtomic(UPDATE_RUN_FILE, next);
 
-const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
-
-async function waitFor(condition: () => Promise<boolean>, timeoutMs: number): Promise<boolean> {
-  const until = Date.now() + timeoutMs;
-  for (;;) {
-    if (await condition()) return true;
-    if (Date.now() >= until) return false;
-    await sleep(POLL_MS);
-  }
-}
-
-const portFree = async (): Promise<boolean> => (await worklogHealth(PORT)) === 'free';
-
-function signal(pid: number, name: NodeJS.Signals): void {
-  try {
-    process.kill(pid, name);
-  } catch {
-    // already gone
-  }
-}
-
-// the server may have shut down idle meanwhile: then its pid is nobody's to signal
-async function stopServer(): Promise<void> {
-  if (await portFree()) return;
-  if (!Number.isInteger(serverPid) || serverPid <= 0) throw new Error('нет pid сервера');
-  signal(serverPid, 'SIGTERM');
-  if (await waitFor(portFree, STOP_WAIT_MS)) return;
-  if ((await worklogHealth(PORT)) === 'worklog') signal(serverPid, 'SIGKILL');
-  if (!(await waitFor(portFree, STOP_WAIT_MS))) throw new Error(`порт ${PORT} занят`);
-}
-
-// the API answers and so does the window: a build in the wrong place would pass the health check alone
-async function healthy(timeoutMs: number): Promise<boolean> {
-  return waitFor(async () => {
-    if ((await worklogHealth(PORT)) !== 'worklog') return false;
-    const page = await fetch(`http://127.0.0.1:${PORT}/`).catch(() => null);
-    return page?.status === 200;
-  }, timeoutMs);
-}
+const portFree = (): Promise<boolean> => portIsFree(PORT);
+const stopServer = (): Promise<void> => stopServerOn(PORT, serverPid);
+const healthy = (timeoutMs: number): Promise<boolean> => healthyOn(PORT, timeoutMs);
 
 async function startServer(): Promise<void> {
-  await mkdir(LOGS_DIR, { recursive: true });
-  const out = openSync(path.join(LOGS_DIR, 'server.log'), 'a');
-  try {
-    const child = spawn(process.execPath, [path.join(ROOT_DIR, 'server', 'main.ts')], { cwd: ROOT_DIR, env, detached: true, stdio: ['ignore', out, out] });
-    // without a listener a failed spawn (node gone after an upgrade) would crash this process mid-update
-    child.on('error', error => log(`Сервер не запустился: ${error.message}`));
-    child.unref();
-    if (child.pid === undefined) throw new Error('сервер не запустился');
-    serverPid = child.pid;
-  } finally {
-    closeSync(out);
-  }
+  serverPid = await startServerIn(ROOT_DIR, env, log);
 }
 
 async function cli(args: string[]): Promise<{ code: number; output: string }> {
