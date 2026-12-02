@@ -1,0 +1,170 @@
+import { execFile } from 'node:child_process';
+import { access, readFile, realpath } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import type { Agent, Editor, IntegrationLine, IntegrationsView, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import { AGENT_LABELS, AGENTS, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
+import type { AgentSetup } from './agents.ts';
+import type { EditorCommand } from './code-files.ts';
+import { EDITOR_BINS } from './code-files.ts';
+import type { Check, DoctorProbes } from './doctor.ts';
+import { binProblem, jiraCheck, p12Check, p12Opens, tokenCheck, transcribeCheck } from './doctor.ts';
+import type { SettingName } from './env-file.ts';
+import { NO_EDITOR, setEnvValue } from './env-file.ts';
+import type { JiraFiles } from './jira.ts';
+import { ValidationError } from './store.ts';
+import type { TranscribeConfig } from './transcribe.ts';
+
+const run = promisify(execFile);
+
+export interface IntegrationsEnv {
+  profile: Profile | null;
+  envFile: string;
+  jiraOn: boolean;
+  jiraFiles: JiraFiles;
+  transcribe: TranscribeConfig;
+  agents: AgentSetup;
+  terminal: Terminal;
+  editor: EditorCommand | null;
+  terminalApps: Record<Terminal, string>;
+  probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
+}
+
+export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent'] as const;
+export type IntegrationSetting = (typeof INTEGRATION_SETTINGS)[number];
+
+const AGENT_BIN_SETTINGS: Record<Agent, SettingName> = { claude: 'WORKLOG_CLAUDE_BIN', codex: 'WORKLOG_CODEX_BIN' };
+const JIRA_STEP_NAMES = ['cert', 'password', 'token'] as const satisfies readonly (keyof JiraSteps)[];
+const STEP_LABELS: Record<keyof JiraSteps, string> = { cert: 'сертификат', password: 'пароль сертификата', token: 'токен' };
+
+/** `command -v` in a login zsh, where the colleague's PATH is, then realpath; null when not found */
+export const findBin = async (name: string): Promise<string | null> => {
+  try {
+    const { stdout } = await run('/bin/zsh', ['-lc', 'command -v "$1"', 'zsh', name], { timeout: 10_000 });
+    const found = stdout.trim().split('\n')[0];
+    return found.startsWith('/') ? await realpath(found) : null;
+  } catch {
+    return null;
+  }
+};
+
+async function exists(file: string): Promise<boolean> {
+  try {
+    await access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lineOf(item: Check): IntegrationLine {
+  const state = item.status === 'ok' ? 'on' : item.status === 'fail' ? 'error' : 'none';
+  return item.fix === undefined ? { state, detail: item.detail } : { state, detail: item.detail, fix: item.fix };
+}
+
+async function jiraSteps(jira: ProfileJira, env: IntegrationsEnv): Promise<JiraSteps> {
+  const token = (await env.probes.readPassword(env.jiraFiles.tokenService))?.trim() ? 'done' : 'todo';
+  if (!jira.clientCert) return { cert: 'skip', password: 'skip', token };
+  const pfx = await readFile(env.jiraFiles.p12Path).catch(() => null);
+  const passphrase = await env.probes.readPassword(env.jiraFiles.keychainService);
+  if (pfx === null) return { cert: 'todo', password: passphrase === null ? 'todo' : 'done', token };
+  if (passphrase === null) return { cert: 'done', password: 'todo', token };
+  const opened = p12Opens(pfx, passphrase);
+  return { cert: opened === 'legacy' ? 'legacy' : 'done', password: opened === 'wrong-password' ? 'todo' : 'done', token };
+}
+
+async function jiraLine(jira: ProfileJira, env: IntegrationsEnv): Promise<NonNullable<IntegrationsView['jira']>> {
+  const steps = await jiraSteps(jira, env);
+  const tokenPageUrl = jiraTokenPageUrl(jira.url);
+  if (!env.jiraOn) {
+    const state = jiraIntegrationState(false, steps, null);
+    return { state, detail: state === 'off' ? 'отключена; сертификат и токен сохранены' : 'не подключена', steps, tokenPageUrl };
+  }
+  const p12 = await p12Check(jira, env.jiraFiles, env.probes);
+  const token = await tokenCheck(jira, env.jiraFiles, env.probes);
+  const answer = await jiraCheck(jira, env.jiraFiles, env.probes, p12, token);
+  const failed = [p12, token, answer].find(item => item.status === 'fail');
+  const state = jiraIntegrationState(true, steps, failed === undefined ? 'ok' : 'fail');
+  const shown = failed ?? answer;
+  return { ...lineOf(shown), state, steps, tokenPageUrl };
+}
+
+async function secondAgentLine(env: IntegrationsEnv): Promise<IntegrationsView['secondAgent']> {
+  const agent = AGENTS.find(other => other !== env.agents.main);
+  if (agent === undefined) return null;
+  const bin = env.agents.bins[agent];
+  if (bin !== undefined) {
+    const problem = await binProblem(bin, agent);
+    return problem === null ? { agent, state: 'on', detail: bin } : { agent, state: 'error', detail: problem, fix: INTEGRATION_TASK_PHRASES['second-agent-fix'] };
+  }
+  const found = await env.probes.findBin(agent);
+  return found === null ? null : { agent, state: 'none', detail: `${AGENT_LABELS[agent]} найден: ${found}` };
+}
+
+async function installedTerminals(env: IntegrationsEnv): Promise<Terminal[]> {
+  const present = await Promise.all(TERMINALS.map(terminal => exists(env.terminalApps[terminal])));
+  return TERMINALS.filter((_, i) => present[i]);
+}
+
+async function installedEditors(env: IntegrationsEnv): Promise<Editor[]> {
+  const found = await Promise.all(EDITORS.map(editor => env.probes.findBin(EDITOR_BINS[editor])));
+  return EDITORS.filter((_, i) => found[i] !== null);
+}
+
+export async function readIntegrations(env: IntegrationsEnv): Promise<IntegrationsView> {
+  const jira = env.profile?.jira;
+  const [jiraView, transcribe, secondAgent, terminals, editors] = await Promise.all([
+    jira === undefined ? Promise.resolve(null) : jiraLine(jira, env),
+    transcribeCheck(env.transcribe, env.probes).then(lineOf),
+    secondAgentLine(env),
+    installedTerminals(env),
+    installedEditors(env),
+  ]);
+  return {
+    jira: jiraView,
+    transcribe,
+    secondAgent,
+    terminal: { value: env.terminal, installed: terminals },
+    editor: { value: env.editor?.name ?? null, installed: editors },
+  };
+}
+
+/** validates, writes the env file; the caller restarts the server */
+export async function applyIntegrationSetting(env: IntegrationsEnv, setting: IntegrationSetting, value: string): Promise<void> {
+  if (setting === 'terminal') {
+    const terminal = TERMINALS.find(name => name === value);
+    if (terminal === undefined) throw new ValidationError(`Неизвестный терминал: ${value} (${TERMINALS.join(', ')})`);
+    if (!(await exists(env.terminalApps[terminal]))) throw new ValidationError(`Не установлен: ${TERMINAL_OPEN_LABELS[terminal]}`);
+    await setEnvValue(env.envFile, 'WORKLOG_TERMINAL', terminal);
+    return;
+  }
+  if (setting === 'editor') {
+    if (value === NO_EDITOR) {
+      await setEnvValue(env.envFile, 'WORKLOG_EDITOR', NO_EDITOR);
+      await setEnvValue(env.envFile, 'WORKLOG_EDITOR_BIN', '');
+      return;
+    }
+    const editor = EDITORS.find(name => name === value);
+    if (editor === undefined) throw new ValidationError(`Неизвестный редактор: ${value} (${[...EDITORS, NO_EDITOR].join(', ')})`);
+    const bin = await env.probes.findBin(EDITOR_BINS[editor]);
+    if (bin === null) throw new ValidationError(`Не найдена команда ${EDITOR_BINS[editor]}`);
+    await setEnvValue(env.envFile, 'WORKLOG_EDITOR', editor);
+    await setEnvValue(env.envFile, 'WORKLOG_EDITOR_BIN', bin);
+    return;
+  }
+  if (setting === 'jira') {
+    const jira = env.profile?.jira;
+    if (jira === undefined) throw new ValidationError('В профиле нет Jira');
+    if (value === 'off') return setEnvValue(env.envFile, 'WORKLOG_JIRA', 'off');
+    if (value !== 'on') throw new ValidationError(`Jira: on или off, а не ${value}`);
+    const steps = await jiraSteps(jira, env);
+    if (!jiraStepsDone(steps)) {
+      const missing = JIRA_STEP_NAMES.filter(step => steps[step] !== 'done' && steps[step] !== 'skip');
+      throw new ValidationError(`Сначала: ${missing.map(step => STEP_LABELS[step]).join(', ')}`);
+    }
+    return setEnvValue(env.envFile, 'WORKLOG_JIRA', 'on');
+  }
+  if (value === 'on') throw new ValidationError(`Подключает агент: «${INTEGRATION_TASK_PHRASES['second-agent-connect']}»`);
+  if (value !== 'off') throw new ValidationError(`Второй агент: off, а не ${value}`);
+  const agent = AGENTS.find(other => other !== env.agents.main);
+  if (agent !== undefined) await setEnvValue(env.envFile, AGENT_BIN_SETTINGS[agent], '');
+}

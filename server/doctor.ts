@@ -309,13 +309,20 @@ export async function p12Check(jira: ProfileJira | undefined, files: JiraFiles, 
   if ((mode & 0o077) !== 0) return check('p12', 'fail', `сертификат доступен другим (права ${mode.toString(8)})`, `chmod 600 '${files.p12Path}'`);
   const passphrase = await probes.readPassword(files.keychainService);
   if (passphrase === null) return check('p12', 'fail', `нет пароля от сертификата в связке ключей (${files.keychainService})`, fix);
+  const opened = p12Opens(pfx, passphrase);
+  if (opened === 'legacy') return check('p12', 'fail', 'Node не открывает сертификат старого формата (RC2)', `перепакуй: ${fix}`);
+  if (opened === 'wrong-password') return check('p12', 'fail', 'сертификат не открывается этим паролем', fix);
+  return check('p12', 'ok', files.p12Path);
+}
+
+/** whether Node opens the certificate with the password: an old RC2 file needs repacking, not another password */
+export function p12Opens(pfx: Buffer, passphrase: string): 'ok' | 'legacy' | 'wrong-password' {
   try {
     tls.createSecureContext({ pfx, passphrase });
+    return 'ok';
   } catch (error) {
-    const legacy = /unsupported/i.test(errorMessage(error));
-    return check('p12', 'fail', legacy ? 'Node не открывает сертификат старого формата (RC2)' : 'сертификат не открывается этим паролем', legacy ? `перепакуй: ${fix}` : fix);
+    return /unsupported/i.test(errorMessage(error)) ? 'legacy' : 'wrong-password';
   }
-  return check('p12', 'ok', files.p12Path);
 }
 
 export async function tokenCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
