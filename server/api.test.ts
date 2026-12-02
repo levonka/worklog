@@ -1301,3 +1301,14 @@ test('кадр созвона: отдаётся картинкой, чужие �
   assert.equal((await call(base, 'GET', `/api/call-frame?call=${id}&file=abc.jpg`)).status, 404);
 });
 
+test('поиск по расшифровкам: id и фрагмент вокруг слова', async t => {
+  const { base, store, id } = await withCall(t);
+  await store.updateCall(id, { transcript: `[00:00:01] ${'вступление '.repeat(10)}говорили про новогодние Ёлки и гирлянды` });
+  const hits = await json<{ id: string; snippet: string }[]>(await call(base, 'GET', '/api/call-search?q=ёлки'));
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].id, id);
+  assert.match(hits[0].snippet, /^….*Ёлки и гирлянды$/);
+  assert.ok(hits[0].snippet.length <= 90);
+  assert.deepEqual(await json(await call(base, 'GET', '/api/call-search?q=')), []);
+});
+

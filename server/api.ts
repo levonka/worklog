@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import type { Agent, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
-import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
+import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
@@ -62,6 +62,14 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       const call = (await store.read()).calls.find(c => c.id === ctx.params[0]);
       if (call === undefined) throw new NotFoundError(`Созвон не найден: ${ctx.params[0]}`);
       return { status: OK, body: call };
+    }),
+    route('GET', /^\/api\/call-search$/, async ctx => {
+      const query = ctx.query.get('q') ?? '';
+      const hits = (await store.read()).calls.flatMap(call => {
+        const snippet = transcriptSnippet(call.transcript, query);
+        return snippet === null ? [] : [{ id: call.id, snippet }];
+      });
+      return { status: OK, body: hits };
     }),
     route('GET', /^\/api\/profile$/, async () => ({ status: OK, body: { profile: store.profile } })),
 

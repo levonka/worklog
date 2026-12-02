@@ -1,0 +1,64 @@
+<header class="csv__bar">
+  <h1 class="csv__title">Созвоны</h1>
+  @if (count() > 0) {
+    <span class="csv__count">{{ count() }}</span>
+  }
+  <div class="csv__filters" role="tablist">
+    @for (f of filters; track f) {
+      <button type="button" role="tab" class="csv__filter" [class.csv__filter_on]="filter() === f" [attr.aria-selected]="filter() === f" (click)="filter.set(f)">{{ filterLabels[f] }}</button>
+    }
+  </div>
+  <span class="csv__spacer"></span>
+  <input
+    #searchBox
+    class="csv__search"
+    type="search"
+    placeholder="Поиск: тема, человек, слово"
+    aria-label="Поиск по созвонам"
+    autocomplete="off"
+    (input)="query.set(searchBox.value)"
+  />
+  <ng-content />
+</header>
+
+<div class="csv__body">
+  <div class="csv__list" role="listbox" aria-label="Созвоны">
+    @for (group of groups(); track group.title) {
+      <h2 class="csv__group">{{ group.title }}</h2>
+      @for (row of group.rows; track row.call.id) {
+        <button
+          type="button"
+          role="option"
+          class="csv__row"
+          [class.csv__row_on]="selected()?.id === row.call.id"
+          [class.csv__row_unread]="row.unread"
+          [attr.aria-selected]="selected()?.id === row.call.id"
+          (click)="select(row.call.id)"
+        >
+          @if (row.unread) {
+            <span class="csv__dot" aria-label="не прочитано"></span>
+          }
+          <span class="csv__row-main">
+            <span class="csv__name">{{ row.title }}</span>
+            <span class="csv__when">{{ row.when }}@if (!row.call.attended) { · меня не было}</span>
+            @if (row.snippet; as snippet) {
+              <span class="csv__snippet">{{ snippet }}</span>
+            }
+          </span>
+        </button>
+      }
+    } @empty {
+      <p class="csv__empty">
+        {{ query() || filter() !== 'all' ? 'Ничего не нашёл' : 'Созвонов пока нет. Отдайте запись агенту: «разбери созвон ~/Movies/….mov».' }}
+      </p>
+    }
+  </div>
+
+  @if (selected(); as call) {
+    <div class="csv__card">
+      @for (id of [call.id]; track id) {
+        <wl-call-card [call]="call" />
+      }
+    </div>
+  }
+</div>

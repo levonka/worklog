@@ -215,6 +215,10 @@ export class ApiClient {
     return this.http.patch<Call>(`/api/calls/${encodeURIComponent(id)}`, body);
   }
 
+  searchTranscripts(query: string): Observable<{ id: string; snippet: string }[]> {
+    return this.http.get<{ id: string; snippet: string }[]>('/api/call-search', { params: { q: query } });
+  }
+
   setCallRead(id: string, read: boolean): Observable<Call> {
     return this.http.post<Call>(`/api/calls/${encodeURIComponent(id)}/read`, { read });
   }

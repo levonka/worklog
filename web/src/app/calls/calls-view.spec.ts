@@ -1,0 +1,106 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import type { Call, Colleague } from '@worklog/model';
+import { EMPTY_STATE } from '@worklog/model';
+import { CallNav } from '../core/call-nav';
+import { WorklogStore } from '../core/worklog-store';
+import { CallsView } from './calls-view';
+import { testCall } from './call.fixture';
+
+const AT = '2026-11-01T09:00:00.000Z';
+const OLEG: Colleague = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
+
+const OLD = testCall({ id: 'old', title: 'Старая планёрка', startedAt: new Date(2026, 9, 20, 10, 0).toISOString(), guests: ['Пётр'] });
+const NOV = testCall({ id: 'nov', startedAt: new Date(2026, 10, 10, 10, 0).toISOString(), participantIds: ['a2'], topics: [{ title: 'Склад', text: 'остатки' }] });
+const UNREAD = testCall({ id: 'unread', title: 'Платформа', startedAt: new Date(2026, 9, 1, 10, 0).toISOString(), guests: ['Пётр'], attended: false, transcript: '', transcriptChars: 10 });
+const PROMISED = testCall({ id: 'promised', title: 'Обещания', startedAt: new Date(2026, 10, 12, 10, 0).toISOString(), guests: ['Пётр'], promises: [{ id: 'p1', guest: 'Пётр', text: 'макет' }] });
+
+describe('CallsView', () => {
+  let http: HttpTestingController;
+
+  async function render(calls: Call[]): Promise<HTMLElement> {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG], calls });
+    await loading;
+    const fixture = TestBed.createComponent(CallsView);
+    await fixture.whenStable();
+    return fixture.nativeElement;
+  }
+
+  function rows(host: HTMLElement): string[] {
+    return [...host.querySelectorAll('.csv__row .csv__name')].map(n => n.textContent?.trim() ?? '');
+  }
+
+  function groups(host: HTMLElement): string[] {
+    return [...host.querySelectorAll('.csv__group')].map(g => g.textContent?.trim() ?? '');
+  }
+
+  function search(host: HTMLElement, text: string): void {
+    const box = host.querySelector<HTMLInputElement>('.csv__search');
+    if (box === null) throw new Error('no search');
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+    TestBed.tick();
+  }
+
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('непрочитанные сверху, дальше месяцы, новое сверху; без названия — участники', async () => {
+    const host = await render([OLD, NOV, UNREAD, PROMISED]);
+    expect(groups(host)).toEqual(['Не прочитано', 'Ноябрь 2026', 'Октябрь 2026']);
+    expect(rows(host)).toEqual(['Платформа', 'Обещания', 'Олег Смирнов', 'Старая планёрка']);
+    expect(host.querySelector('.csv__row_unread')).not.toBeNull();
+  });
+
+  it('фильтры «Не прочитано» и «Ждём обещанного»', async () => {
+    const host = await render([OLD, NOV, UNREAD, PROMISED]);
+    [...host.querySelectorAll<HTMLButtonElement>('.csv__filter')].find(b => b.textContent?.includes('Не прочитано'))?.click();
+    TestBed.tick();
+    expect(rows(host)).toEqual(['Платформа']);
+    [...host.querySelectorAll<HTMLButtonElement>('.csv__filter')].find(b => b.textContent?.includes('Ждём обещанного'))?.click();
+    TestBed.tick();
+    expect(rows(host)).toEqual(['Обещания']);
+  });
+
+  it('поиск по теме и по расшифровке — с фрагментом', async () => {
+    const withTalk = testCall({ id: 'talk', title: 'Разговор', guests: ['Пётр'], transcriptChars: 50 });
+    const host = await render([NOV, withTalk]);
+    const answer = async (q: string, hits: { id: string; snippet: string }[]): Promise<void> => {
+      http.expectOne(r => r.url === '/api/call-search' && r.params.get('q') === q).flush(hits);
+      await new Promise(resolve => setTimeout(resolve));
+      TestBed.tick();
+    };
+    search(host, 'остатки');
+    await answer('остатки', []);
+    expect(rows(host)).toEqual(['Олег Смирнов']);
+    search(host, 'гирлянды');
+    await answer('гирлянды', [{ id: 'talk', snippet: '…про новогодние ёлки и гирлянды' }]);
+    expect(rows(host)).toEqual(['Разговор']);
+    expect(host.querySelector('.csv__snippet')?.textContent).toContain('гирлянды');
+    search(host, 'нет такого');
+    await answer('нет такого', []);
+    expect(host.querySelector('.csv__empty')?.textContent).toContain('Ничего не нашёл');
+  });
+
+  it('выбор строки показывает её карточку; выбор из CallNav', async () => {
+    const host = await render([OLD, NOV]);
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Олег Смирнов');
+    [...host.querySelectorAll<HTMLButtonElement>('.csv__row')].find(b => b.textContent?.includes('Старая'))?.click();
+    TestBed.tick();
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Старая планёрка');
+    TestBed.inject(CallNav).select('nov');
+    TestBed.tick();
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Олег Смирнов');
+  });
+
+  it('пусто: подсказка, как записать созвон', async () => {
+    const host = await render([]);
+    expect(host.querySelector('.csv__empty')?.textContent).toContain('разбери созвон');
+  });
+});

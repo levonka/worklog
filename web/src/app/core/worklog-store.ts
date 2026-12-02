@@ -174,6 +174,11 @@ export class WorklogStore {
     return this.send(this.api.patchCall(id, change));
   }
 
+  /** the window has no transcripts: the server looks in them */
+  searchTranscripts(query: string): Promise<{ id: string; snippet: string }[]> {
+    return firstValueFrom(this.api.searchTranscripts(query));
+  }
+
   setCallRead(id: string, read: boolean): Promise<void> {
     return this.send(this.api.setCallRead(id, read));
   }

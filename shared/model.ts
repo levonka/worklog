@@ -2380,6 +2380,19 @@ export function promisesOf(calls: readonly Call[], colleagueId: string): Colleag
     .flatMap(call => call.promises.filter(p => p.colleagueId === colleagueId).map(promise => ({ callId: call.id, promise, at: call.startedAt })))
     .sort((a, b) => compareText(a.at, b.at));
 }
+const SNIPPET_AROUND = 40;
+
+/** the place in a transcript where the words are, cut to about 80 characters; null when absent */
+export function transcriptSnippet(transcript: string, query: string): string | null {
+  const needle = query.trim().toLocaleLowerCase('ru');
+  if (needle === '') return null;
+  const at = transcript.toLocaleLowerCase('ru').indexOf(needle);
+  if (at === -1) return null;
+  const start = Math.max(0, at - SNIPPET_AROUND);
+  const end = Math.min(transcript.length, at + needle.length + SNIPPET_AROUND);
+  const text = transcript.slice(start, end).replace(/\s+/g, ' ').trim();
+  return `${start > 0 ? '…' : ''}${text}${end < transcript.length ? '…' : ''}`;
+}
 // end of calls
 
 // integrations
