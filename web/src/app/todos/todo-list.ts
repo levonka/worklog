@@ -12,10 +12,11 @@ import { WorklogStore } from '../core/worklog-store';
 import { dueOf, hostOf, TodoRow } from './todo-row';
 import { inBackground } from '../core/background';
 import { clearUntilFailed } from '../core/clear-until-failed';
+import { MentionPicker } from '../colleagues/mention-picker';
 
 @Component({
   selector: 'wl-todo-list',
-  imports: [CdkDropList, CdkDrag, TodoRow],
+  imports: [CdkDropList, CdkDrag, TodoRow, MentionPicker],
   templateUrl: './todo-list.html',
   styleUrl: './todo-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

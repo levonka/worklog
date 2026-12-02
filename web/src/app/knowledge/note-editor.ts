@@ -4,9 +4,11 @@ import type { Note, NoteFile, NoteUrl } from '@worklog/model';
 import { noteLinkLines, parseNoteLink } from '@worklog/model';
 import { messageOf } from '../core/error-message';
 import { WorklogStore } from '../core/worklog-store';
+import { MentionPicker } from '../colleagues/mention-picker';
 
 /** Creates a note, or edits `note`; ⌘↩ saves, Esc closes without saving */
 @Component({
+  imports: [MentionPicker],
   selector: 'wl-note-editor',
   templateUrl: './note-editor.html',
   styleUrl: './note-editor.scss',

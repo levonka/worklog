@@ -9,6 +9,7 @@ import { WorklogStore } from '../core/worklog-store';
 import { birthdayShown, birthdayTyped, birthdayWhen, initials, toneOf } from './colleague-look';
 import { HISTORY_FILTER_LABELS, HISTORY_ICONS, historyDay } from './history-labels';
 import { MentionText } from './mention-text';
+import { MentionPicker } from './mention-picker';
 
 const TEXT_FIELDS = ['position', 'team', 'contact', 'note'] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
@@ -16,7 +17,7 @@ type TextField = (typeof TEXT_FIELDS)[number];
 /** One colleague: every field is edited in place, the history is gathered from the data */
 @Component({
   selector: 'wl-colleague-card',
-  imports: [MentionText],
+  imports: [MentionText, MentionPicker],
   templateUrl: './colleague-card.html',
   styleUrl: './colleague-card.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -12,6 +12,7 @@ import { inBackground } from '../core/background';
 import { FocusSignal } from '../focus/focus-signal';
 import { FocusStore } from '../focus/focus-store';
 import { MentionText } from '../colleagues/mention-text';
+import { MentionPicker } from '../colleagues/mention-picker';
 
 const MENU_PANELS = ['main', 'direction', 'requester', 'due', 'time', 'link', 'repeat'] as const;
 type MenuPanel = (typeof MENU_PANELS)[number];
@@ -65,7 +66,7 @@ export function hostOf(url: string): string {
 
 @Component({
   selector: 'wl-todo-row',
-  imports: [CdkDragHandle, MentionText],
+  imports: [CdkDragHandle, MentionText, MentionPicker],
   templateUrl: './todo-row.html',
   styleUrl: './todo-row.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

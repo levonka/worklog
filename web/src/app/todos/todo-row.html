@@ -28,6 +28,7 @@
     <input
       #editor
       class="tr__edit"
+      wlMentionPicker
       aria-label="Текст дела"
       autocomplete="off"
       [value]="typedText()"
@@ -82,6 +83,7 @@
   @if (noteEditing()) {
     <textarea
       #noteEditor
+      wlMentionPicker
       class="tr__note-edit"
       aria-label="Заметка"
       rows="3"
@@ -175,6 +177,7 @@
           <input
             #field
             class="tr__input"
+            wlMentionPicker
             placeholder="Ивана или @Полное Имя"
             aria-label="Кто попросил"
             autocomplete="off"

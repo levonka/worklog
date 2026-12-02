@@ -22,11 +22,12 @@ import { EnvLinks } from './env-links';
 import { EventFeed } from './event-feed';
 import { JiraStatus } from './jira-status';
 import { inBackground } from '../core/background';
+import { MentionPicker } from '../colleagues/mention-picker';
 
 /** Projected content goes to the end of the header: the pane puts its own controls there */
 @Component({
   selector: 'wl-direction-view',
-  imports: [BranchLine, DirectionLinks, DirectionMenu, DirectionNotes, EnvLinks, EventFeed, Favicon, JiraStatus, NgTemplateOutlet, TodoList],
+  imports: [BranchLine, DirectionLinks, DirectionMenu, DirectionNotes, EnvLinks, EventFeed, Favicon, JiraStatus, MentionPicker, NgTemplateOutlet, TodoList],
   templateUrl: './direction-view.html',
   styleUrl: './direction-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

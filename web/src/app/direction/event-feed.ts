@@ -4,6 +4,7 @@ import { Clock, daysBetween } from '../core/clock';
 import { WorklogStore } from '../core/worklog-store';
 import { clearUntilFailed } from '../core/clear-until-failed';
 import { MentionText } from '../colleagues/mention-text';
+import { MentionPicker } from '../colleagues/mention-picker';
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 const DATE_FORMAT = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' });
@@ -21,7 +22,7 @@ function timeOf(at: string, today: Date): string {
 /** The «Что произошло?» field over the direction's events, newest first */
 @Component({
   selector: 'wl-event-feed',
-  imports: [MentionText],
+  imports: [MentionText, MentionPicker],
   templateUrl: './event-feed.html',
   styleUrl: './event-feed.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
