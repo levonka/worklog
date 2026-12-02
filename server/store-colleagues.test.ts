@@ -122,3 +122,12 @@ test('старые данные без новых файлов читаются 
   const state = await store.read();
   assert.deepEqual([state.colleagues, state.calls, state.agreements], [[], [], []]);
 });
+
+test('поручение агенту: название запуска с простыми именами', async t => {
+  const { store } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  const todo = await store.addTodo({ text: `спросить ${mentionToken(oleg)} про статус` });
+  const { run } = await store.startRun({ template: 'execute', todoId: todo.id, include: [], extra: '', branch: 'dev' });
+  assert.doesNotMatch(run.title, /@\[/);
+  assert.match(run.title, /Олег Смирнов/);
+});

@@ -13,11 +13,11 @@
         }
         @case ('idle') {
           <span class="fp__time">Помидор {{ v.round }}</span>
-          <span class="fp__title"><wl-mention-text [text]="v.todo.text" /></span>
+          <span class="fp__title">{{ worklog.plain(v.todo.text) }}</span>
         }
         @default {
           <span class="fp__time">{{ v.paused ? '❚❚ ' : '' }}{{ clock() }}</span>
-          <span class="fp__title"><wl-mention-text [text]="v.todo.text" /></span>
+          <span class="fp__title">{{ worklog.plain(v.todo.text) }}</span>
         }
       }
     </button>

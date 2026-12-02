@@ -619,6 +619,32 @@ describe('TodoList', () => {
     await expectPatch('t1', { directionId: null });
   });
 
+  it('«от кого» с упоминанием: склонённое имя оставляет меню с текстом, полное — уходит меткой', async () => {
+    const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
+    await reload({ ...STATE, colleagues: [oleg] });
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Кто попросил');
+    const who = query('.tr__menu input', HTMLInputElement, translate);
+    who.value = '@Олегу';
+    press(who, 'Enter');
+    await fixture.whenStable();
+    http.expectNone({ method: 'PATCH' });
+    expect(query('.tr__menu input', HTMLInputElement, translate).value).toBe('@Олегу');
+    who.value = '@Олег Смирнов';
+    press(who, 'Enter');
+    await expectPatch('t3', { requestedBy: '@[Олег Смирнов](a2)' });
+  });
+
+  it('новое дело «… от @Олег Смирнов» — «от кого» меткой', async () => {
+    const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
+    await reload({ ...STATE, colleagues: [oleg] });
+    const field = query('.tl__new', HTMLInputElement);
+    field.value = 'проверить статус от @Олег Смирнов';
+    press(field, 'Enter');
+    const request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'проверить статус', requestedBy: '@[Олег Смирнов](a2)' });
+  });
+
   it('menu sets who asked and the due date', async () => {
     const translate = row(TRANSLATE);
     await openMenu(translate, 'Кто попросил');

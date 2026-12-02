@@ -83,6 +83,7 @@ import {
   moveInList,
   normalizeTicketKey,
   parseBirthday,
+  renderMentions,
   unlinkMentions,
   parseTime,
   periodDigest,
@@ -1155,7 +1156,8 @@ export class Store {
         ...(context.direction === undefined ? {} : { directionId: context.direction.id }),
         ...(context.todo === undefined ? {} : { todoId: context.todo.id }),
         branch,
-        title: agentRunTitle(context, request.template),
+        // the terminal tab and the «на фоне» bubble show it as it is
+        title: renderMentions(agentRunTitle(context, request.template), s.colleagues, 'plain'),
         startedAt: now.toISOString(),
       };
       s.runs.push(run);

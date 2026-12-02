@@ -58,7 +58,7 @@ describe('MentionText', () => {
       host.querySelector('.wl-mention')?.dispatchEvent(new MouseEvent('mouseenter'));
       vi.advanceTimersByTime(400);
       TestBed.tick();
-      const card = host.querySelector('.mn__card');
+      const card = document.querySelector('.mn__card');
       expect(card?.textContent).toContain('Бэкенд-разработчик');
       expect(card?.textContent).toContain('бэк');
       expect(card?.querySelector('button')?.textContent).toBe('Открыть карточку');

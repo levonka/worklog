@@ -38,6 +38,8 @@
         <wl-colleagues-view>
           <ng-container [ngTemplateOutlet]="paneActions" />
         </wl-colleagues-view>
+      } @error {
+        <p class="pn__error">Не удалось загрузить страницу: Worklog обновился. Нажмите ⌘R.</p>
       }
     }
     @case ('daily') {

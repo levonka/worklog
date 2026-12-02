@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { BIRTHDAY_WHEN, birthdayMark, colleagueHistory } from '@worklog/model';
 import type { ColleagueHistoryEntry } from '@worklog/model';
 import { Clock } from '../core/clock';
@@ -34,8 +35,6 @@ interface CardPlace {
     '(mouseleave)': 'pointerOut()',
     '(click)': 'open($event)',
     '(dblclick)': '$event.stopPropagation()',
-    '(document:keydown.escape)': 'close()',
-    '(document:wheel)': 'close()',
   },
 })
 export class Mention {
@@ -43,6 +42,8 @@ export class Mention {
   private readonly nav = inject(ColleagueNav);
   private readonly clock = inject(Clock);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly cardElement = viewChild<ElementRef<HTMLElement>>('cardElement');
 
   readonly colleagueId = input.required<string>();
   /** the name written in the text: shown when the colleague is gone */
@@ -67,25 +68,49 @@ export class Mention {
   protected readonly day = historyDay;
 
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly closeOnKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') this.close();
+  };
+  private readonly closeNow = (): void => this.close();
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+      this.unlisten();
+      this.cardElement()?.nativeElement.remove();
+    });
+    // under body: a blurred or transformed ancestor would place a fixed card by itself, not by the window
+    afterRenderEffect(() => {
+      const card = this.cardElement()?.nativeElement;
+      if (card !== undefined && card.parentElement !== this.document.body) this.document.body.append(card);
+    });
   }
 
   protected pointerIn(): void {
     clearTimeout(this.timer);
     if (this.colleague() === undefined || this.card() !== null) return;
-    this.timer = setTimeout(() => this.card.set(this.place()), OPEN_DELAY_MS);
+    this.timer = setTimeout(() => {
+      this.card.set(this.place());
+      // only while a card is open: every chip listening all the time would rerun the lists on each scroll
+      this.document.addEventListener('keydown', this.closeOnKey);
+      this.document.addEventListener('scroll', this.closeNow, true);
+    }, OPEN_DELAY_MS);
   }
 
   protected pointerOut(): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.card.set(null), CLOSE_DELAY_MS);
+    this.timer = setTimeout(() => this.close(), CLOSE_DELAY_MS);
   }
 
   protected close(): void {
     clearTimeout(this.timer);
+    this.unlisten();
     this.card.set(null);
+  }
+
+  private unlisten(): void {
+    this.document.removeEventListener('keydown', this.closeOnKey);
+    this.document.removeEventListener('scroll', this.closeNow, true);
   }
 
   protected open(event: Event): void {

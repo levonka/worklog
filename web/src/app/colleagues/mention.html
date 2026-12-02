@@ -2,6 +2,7 @@
 @if (card(); as place) {
   @if (colleague(); as colleague) {
     <span
+      #cardElement
       class="mn__card"
       role="dialog"
       [attr.aria-label]="colleague.name"

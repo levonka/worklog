@@ -56,3 +56,9 @@
   flex-direction: column;
   overflow: auto;
 }
+
+.pn__error {
+  margin: 16px;
+  color: var(--wl-text-2);
+  font-size: 13px;
+}

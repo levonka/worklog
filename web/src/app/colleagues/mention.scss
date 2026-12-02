@@ -24,6 +24,11 @@
 
 .mn__card {
   position: fixed;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.35;
+  text-transform: none;
+  letter-spacing: normal;
   z-index: 50;
   width: 280px;
   display: flex;

@@ -267,11 +267,12 @@ export class TodoRow {
   }
 
   protected setRequester(raw: string): void {
-    this.menu.set(null);
     const trimmed = raw.trim();
-    if (trimmed === this.typedRequester()) return;
     const requestedBy = trimmed === '' ? null : this.store.withMentions(trimmed);
+    // a name nobody has keeps the menu open with the text
     if (requestedBy === null && trimmed !== '') return;
+    this.menu.set(null);
+    if (trimmed === this.typedRequester()) return;
     inBackground(this.store.updateTodo(this.todo().id, { requestedBy }));
   }
 
