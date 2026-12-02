@@ -1,24 +1,16 @@
 import type { Note } from '../shared/model.ts';
 import { isNoteUrl, isStoredNoteFile, isStringArray } from './guards.ts';
 
-// a note file: metadata between `---` lines, one `key: <JSON>` per line, then the body as it is
+// a note or call file: metadata between `---` lines, one `key: <JSON>` per line, then the body as it is
 const FENCE = '---';
 const META_LINE = /^([A-Za-z]+):\s*(.*)$/;
 
-export function serializeNote(note: Note): string {
-  const meta = [
-    `title: ${JSON.stringify(note.title)}`,
-    `directions: ${JSON.stringify(note.directionIds)}`,
-    `files: ${JSON.stringify(note.files)}`,
-    `urls: ${JSON.stringify(note.urls)}`,
-    `createdAt: ${JSON.stringify(note.createdAt)}`,
-    `updatedAt: ${JSON.stringify(note.updatedAt)}`,
-  ];
-  return `${FENCE}\n${meta.join('\n')}\n${FENCE}\n\n${note.body}\n`;
+export function serializeFrontMatter(meta: readonly (readonly [string, unknown])[], body: string): string {
+  return `${FENCE}\n${meta.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n${FENCE}\n\n${body}\n`;
 }
 
-/** null when the text is not a note file */
-export function parseNote(id: string, text: string): Note | null {
+/** null when the text is not such a file */
+export function parseFrontMatter(text: string): { meta: Record<string, unknown>; body: string } | null {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   if (lines[0] !== FENCE) return null;
   const end = lines.indexOf(FENCE, 1);
@@ -40,10 +32,29 @@ export function parseNote(id: string, text: string): Note | null {
     .join('\n')
     .replace(/^\n/, '')
     .replace(/\n+$/, '');
-
-  const { title, directions, files, urls, createdAt, updatedAt } = meta;
-  if (typeof title !== 'string' || typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
-  if (!isStringArray(directions) || !Array.isArray(files) || !files.every(isStoredNoteFile) || !Array.isArray(urls) || !urls.every(isNoteUrl)) return null;
-  return { id, title, body, directionIds: directions, files, urls, createdAt, updatedAt };
+  return { meta, body };
 }
 
+export function serializeNote(note: Note): string {
+  return serializeFrontMatter(
+    [
+      ['title', note.title],
+      ['directions', note.directionIds],
+      ['files', note.files],
+      ['urls', note.urls],
+      ['createdAt', note.createdAt],
+      ['updatedAt', note.updatedAt],
+    ],
+    note.body,
+  );
+}
+
+/** null when the text is not a note file */
+export function parseNote(id: string, text: string): Note | null {
+  const parsed = parseFrontMatter(text);
+  if (parsed === null) return null;
+  const { title, directions, files, urls, createdAt, updatedAt } = parsed.meta;
+  if (typeof title !== 'string' || typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
+  if (!isStringArray(directions) || !Array.isArray(files) || !files.every(isStoredNoteFile) || !Array.isArray(urls) || !urls.every(isNoteUrl)) return null;
+  return { id, title, body: parsed.body, directionIds: directions, files, urls, createdAt, updatedAt };
+}
