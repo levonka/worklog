@@ -8,6 +8,14 @@
   padding: 16px 20px var(--wl-corner-room, 16px);
 }
 
+.cc__head,
+.cc__fields,
+.cc__note,
+.cc__history {
+  // the card scrolls: its parts keep their height instead of shrinking into it
+  flex-shrink: 0;
+}
+
 .cc__head {
   display: flex;
   align-items: center;

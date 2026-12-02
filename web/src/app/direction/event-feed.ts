@@ -12,6 +12,13 @@ import { MentionPicker } from '../colleagues/mention-picker';
 const TIME_FORMAT = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 const DATE_FORMAT = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' });
 
+/** an agreement has a day, not a time: «сегодня», «вчера», «2 нояб» */
+function dayOf(at: string, today: Date): string {
+  const days = daysBetween(new Date(at), today);
+  if (days === 0) return 'сегодня';
+  return days === 1 ? 'вчера' : DATE_FORMAT.format(new Date(at)).replace(/\.$/, '');
+}
+
 /** «сегодня 14:20», «вчера», «2 нояб» */
 function timeOf(at: string, today: Date): string {
   const date = new Date(at);
@@ -52,7 +59,7 @@ export class EventFeed {
       ...state.calls.filter(call => call.directionId === id).map(call => ({ kind: 'call' as const, key: `c:${call.id}`, at: call.startedAt, time: '', call })),
       ...state.agreements
         .filter(agreement => agreement.directionId === id)
-        .map(agreement => ({ kind: 'agreement' as const, key: `a:${agreement.id}`, at: `${agreement.date}T12:00:00`, time: timeOf(`${agreement.date}T12:00:00`, today), agreement })),
+        .map(agreement => ({ kind: 'agreement' as const, key: `a:${agreement.id}`, at: new Date(`${agreement.date}T12:00:00`).toISOString(), time: dayOf(`${agreement.date}T12:00:00`, today), agreement })),
     ];
     return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   });

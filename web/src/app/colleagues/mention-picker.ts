@@ -160,7 +160,11 @@ export class MentionPicker {
     const rect = this.field.getBoundingClientRect();
     const view = this.document.documentElement;
     list.style.left = `${Math.max(EDGE, Math.min(rect.left, view.clientWidth - list.offsetWidth - EDGE))}px`;
-    const below = rect.bottom + GAP + ROOM <= view.clientHeight;
+    // the side with room for the whole list, else the roomier one; the list scrolls within it
+    const roomBelow = view.clientHeight - rect.bottom - GAP - EDGE;
+    const roomAbove = rect.top - GAP - EDGE;
+    const below = roomBelow >= Math.min(list.scrollHeight, ROOM) || roomBelow >= roomAbove;
+    list.style.maxHeight = `${Math.min(ROOM, below ? roomBelow : roomAbove)}px`;
     list.style.top = below ? `${rect.bottom + GAP}px` : '';
     list.style.bottom = below ? '' : `${view.clientHeight - rect.top + GAP}px`;
   }

@@ -10,7 +10,7 @@ import { HISTORY_ICONS, historyDay } from './history-labels';
 const OPEN_DELAY_MS = 350;
 const CLOSE_DELAY_MS = 200;
 const CARD_WIDTH = 280;
-const CARD_ROOM = 230;
+const CARD_ROOM = 190;
 const GAP = 6;
 const EDGE = 4;
 
