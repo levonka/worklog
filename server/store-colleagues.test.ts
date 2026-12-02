@@ -109,11 +109,11 @@ test('удаление направления оставляет созвоны 
   const { store } = await tempStore(t);
   const oleg = await store.createColleague({ name: 'Олег Смирнов' });
   const direction = await store.createDirection({ title: 'Карта' });
-  await store.addCall({ startedAt: '2026-12-01T12:00:00Z', participantIds: [oleg.id], directionId: direction.id });
+  await store.addCall({ startedAt: '2026-12-01T12:00:00Z', participantIds: [oleg.id], directionIds: [direction.id] });
   await store.addAgreement({ text: 'x', participantIds: [oleg.id], directionId: direction.id });
   await store.deleteDirection(direction.id);
   const state = await store.read();
-  assert.equal(state.calls[0].directionId, undefined);
+  assert.deepEqual(state.calls[0].directionIds, []);
   assert.equal(state.agreements[0].directionId, undefined);
 });
 

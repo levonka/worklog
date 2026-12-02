@@ -1,8 +1,19 @@
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Call, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
+import type { Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
+  MAX_CALL_FRAMES,
+  callMatches,
+  formatPromiseLine,
+  formatTimecode,
+  formatTopicLine,
+  isCallUnread,
+  parsePromiseLine,
+  parseTimecode,
+  parseTopicLine,
   BOARD_STATUSES,
   LINK_KINDS,
   STATUS_ALIASES,
@@ -50,7 +61,9 @@ import { resolveColleague } from '../server/resolve-colleague.ts';
 import type { TranscribeConfig, TranscribeRunner } from '../server/transcribe.ts';
 import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcribe.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
+import type { CallPatch, NewCallPromise } from '../server/store.ts';
 import { NotFoundError, Store } from '../server/store.ts';
+import { findFrameCandidates, importFrame } from '../server/call-frames.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
 
 export interface CliResult {
@@ -99,8 +112,8 @@ const USAGES = {
   'link add': 'link add <ref> <url> [--title T] [--kind K] [--desc TEXT]',
   'link desc': 'link desc <ref> <url> <text>',
   'link rm': 'link rm <ref> <url>',
-  'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID]',
-  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background]',
+  'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]',
+  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call]',
   'todo done': 'todo done <id>',
   'todo undo': 'todo undo <id>',
   'todo list': 'todo list [--json]',
@@ -129,8 +142,13 @@ const USAGES = {
   'colleague rm': 'colleague rm <ref>',
   'agreement add': 'agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]',
   'agreement rm': 'agreement rm <id>',
-  'call add': 'call add --with REF... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--dir REF] [--summary T] [--outcome T]... [--transcript FILE]',
+  'call add':
+    'call add [--with REF]... [--guest NAME]... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--title T] [--absent] [--dir REF]... [--summary T] [--for-me T]... [--topic "[мм:сс] Заголовок — текст"]... [--promise "@Имя: что"]... [--outcome T]... [--open T]... [--next T]... [--recording FILE] [--frame "FILE[@мм:сс] подпись"]... [--transcript FILE]',
+  'call edit':
+    'call edit <id> [флаги call add, кроме --transcript] [--attended] [--no-title] [--no-dir] [--no-guest] [--no-for-me] [--no-topic] [--no-promise] [--no-outcome] [--no-open] [--no-next] [--no-recording] [--no-frame] [--read | --unread] [--promise-done N]... [--promise-undo N]...',
   'call show': 'call show <id> [--transcript] [--json]',
+  'call list': 'call list [--search Q] [--unread] [--promises] [--json]',
+  'call frames': 'call frames <video> [--json]',
   'call rm': 'call rm <id>',
   'call transcribe': 'call transcribe <video> [--json]',
   'agent list': 'agent list [--json]',
@@ -170,7 +188,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   agent: { list: agentList, done: agentDone },
   colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
   agreement: { add: agreementAdd, rm: agreementRm },
-  call: { add: callAdd, show: callShow, rm: callRm, transcribe: callTranscribe },
+  call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
   data: { init: dataInit, commit: dataCommit },
 };
@@ -295,6 +313,8 @@ const TODO_EDIT_OPTIONS = {
   'no-note': { type: 'boolean' },
   background: { type: 'boolean' },
   'no-background': { type: 'boolean' },
+  call: { type: 'string' },
+  'no-call': { type: 'boolean' },
 } as const;
 
 /** `--x VALUE` sets, `--no-x` removes, neither leaves it as it is */
@@ -528,7 +548,7 @@ async function linkRm(args: string[], store: Store): Promise<string> {
 async function todoAdd(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({
     args,
-    options: { dir: { type: 'string' }, from: { type: 'string' }, due: { type: 'string' }, time: { type: 'string' }, link: { type: 'string' }, call: { type: 'string' } },
+    options: { dir: { type: 'string' }, from: { type: 'string' }, due: { type: 'string' }, time: { type: 'string' }, link: { type: 'string' }, call: { type: 'string' }, note: { type: 'string' } },
     allowPositionals: true,
     strict: true,
   });
@@ -543,6 +563,7 @@ async function todoAdd(args: string[], store: Store): Promise<string> {
     time: values.time,
     url: values.link,
     callId: values.call,
+    note: withMentions(state, values.note),
   });
   return todo.id;
 }
@@ -550,9 +571,11 @@ async function todoAdd(args: string[], store: Store): Promise<string> {
 async function todoEdit(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: TODO_EDIT_OPTIONS, allowPositionals: true, strict: true });
   const [id] = positionalsOf(positionals, 'todo edit');
+  if (values.call !== undefined && values['no-call']) throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['todo edit']}`);
   const background = backgroundPatch(values);
-  const onlyBackground =
-    background.background !== undefined &&
+  const call = values.call !== undefined ? { callId: values.call } : values['no-call'] ? { callId: null } : {};
+  const onlyMarks =
+    (background.background !== undefined || 'callId' in call) &&
     values.time === undefined &&
     !values['no-time'] &&
     values.link === undefined &&
@@ -560,7 +583,7 @@ async function todoEdit(args: string[], store: Store): Promise<string> {
     values.note === undefined &&
     !values['no-note'];
   const note = withMentions(await store.read(), values.note);
-  const todo = await store.updateTodo(id, onlyBackground ? background : { ...todoEditPatch({ ...values, note }), ...background });
+  const todo = await store.updateTodo(id, onlyMarks ? { ...background, ...call } : { ...todoEditPatch({ ...values, note }), ...background, ...call });
   return `Изменено: ${todoLine(todo, await store.read())}`;
 }
 
@@ -1110,34 +1133,215 @@ function parseStartedAt(raw: string): string {
   return raw;
 }
 
-async function callAdd(args: string[], store: Store): Promise<string> {
-  const { values, positionals } = parseArgs({
-    args,
-    options: {
-      with: { type: 'string', multiple: true },
-      at: { type: 'string' },
-      duration: { type: 'string' },
-      dir: { type: 'string' },
-      summary: { type: 'string' },
-      outcome: { type: 'string', multiple: true },
-      transcript: { type: 'string' },
-    },
-    allowPositionals: true,
-    strict: true,
+const CALL_FIELD_OPTIONS = {
+  with: { type: 'string', multiple: true },
+  guest: { type: 'string', multiple: true },
+  at: { type: 'string' },
+  duration: { type: 'string' },
+  title: { type: 'string' },
+  absent: { type: 'boolean' },
+  dir: { type: 'string', multiple: true },
+  summary: { type: 'string' },
+  'for-me': { type: 'string', multiple: true },
+  topic: { type: 'string', multiple: true },
+  promise: { type: 'string', multiple: true },
+  outcome: { type: 'string', multiple: true },
+  open: { type: 'string', multiple: true },
+  next: { type: 'string', multiple: true },
+  recording: { type: 'string' },
+  frame: { type: 'string', multiple: true },
+} as const;
+
+const CALL_EDIT_OPTIONS = {
+  ...CALL_FIELD_OPTIONS,
+  attended: { type: 'boolean' },
+  read: { type: 'boolean' },
+  unread: { type: 'boolean' },
+  'promise-done': { type: 'string', multiple: true },
+  'promise-undo': { type: 'string', multiple: true },
+  'no-title': { type: 'boolean' },
+  'no-dir': { type: 'boolean' },
+  'no-guest': { type: 'boolean' },
+  'no-for-me': { type: 'boolean' },
+  'no-topic': { type: 'boolean' },
+  'no-promise': { type: 'boolean' },
+  'no-outcome': { type: 'boolean' },
+  'no-open': { type: 'boolean' },
+  'no-next': { type: 'boolean' },
+  'no-recording': { type: 'boolean' },
+  'no-frame': { type: 'boolean' },
+} as const;
+
+const TOPIC_EXAMPLE = 'Тема: "[мм:сс] Заголовок — текст", таймкод и « — текст» необязательны';
+const PROMISE_EXAMPLE = 'Обещание: "@Имя Фамилия: что" для коллеги или "Имя: что" для гостя';
+const FRAME_FLAG = /^(\S+?)(?:@(\d{1,2}(?::\d{2}){1,2}))?(?:\s+(.*))?$/;
+
+interface CallFields {
+  with?: string[];
+  guest?: string[];
+  at?: string;
+  duration?: string;
+  title?: string;
+  absent?: boolean;
+  dir?: string[];
+  summary?: string;
+  'for-me'?: string[];
+  topic?: string[];
+  promise?: string[];
+  outcome?: string[];
+  open?: string[];
+  next?: string[];
+  recording?: string;
+}
+
+interface FrameFlag {
+  file: string;
+  at?: number;
+  caption: string;
+}
+
+function topicsOf(lines: readonly string[]): CallTopic[] {
+  return lines.map(line => {
+    const topic = parseTopicLine(line);
+    if (topic === null) throw new Error(`Не понял тему «${line}». ${TOPIC_EXAMPLE}`);
+    return topic;
   });
+}
+
+function promisesOf(state: WorklogState, lines: readonly string[]): NewCallPromise[] {
+  return lines.map(line => {
+    const promise = parsePromiseLine(withMentions(state, line));
+    if (promise === null) throw new Error(`Не понял обещание «${line}». ${PROMISE_EXAMPLE}`);
+    return promise;
+  });
+}
+
+function frameFlagsOf(lines: readonly string[]): FrameFlag[] {
+  return lines.map(line => {
+    const match = FRAME_FLAG.exec(line.trim());
+    const at = match?.[2] === undefined ? undefined : parseTimecode(match[2]);
+    if (match === null || at === null) throw new Error(`Не понял кадр «${line}». Кадр: "FILE[@мм:сс] подпись"`);
+    return { file: path.resolve(match[1]), ...(at === undefined ? {} : { at }), caption: (match[3] ?? '').trim() };
+  });
+}
+
+function callFieldsPatch(state: WorklogState, values: CallFields): CallPatch {
+  const lines = (items: readonly string[]): string[] => items.map(line => withMentions(state, line));
+  const patch: CallPatch = {};
+  if (values.with !== undefined) patch.participantIds = values.with.map(ref => resolveColleague(state.colleagues, ref).id);
+  if (values.guest !== undefined) patch.guests = values.guest;
+  if (values.at !== undefined) patch.startedAt = parseStartedAt(values.at);
+  if (values.duration !== undefined) patch.durationMin = Number(values.duration);
+  if (values.title !== undefined) patch.title = values.title;
+  if (values.absent) patch.attended = false;
+  if (values.dir !== undefined) patch.directionIds = values.dir.map(ref => resolveDirection(state.directions, ref).id);
+  if (values.summary !== undefined) patch.summary = withMentions(state, values.summary);
+  if (values['for-me'] !== undefined) patch.forMe = lines(values['for-me']);
+  if (values.topic !== undefined) patch.topics = topicsOf(lines(values.topic));
+  if (values.promise !== undefined) patch.promises = promisesOf(state, values.promise);
+  if (values.outcome !== undefined) patch.outcomes = lines(values.outcome);
+  if (values.open !== undefined) patch.open = lines(values.open);
+  if (values.next !== undefined) patch.next = lines(values.next);
+  if (values.recording !== undefined) patch.recording = path.resolve(values.recording);
+  return patch;
+}
+
+async function importFrames(store: Store, callId: string, flags: readonly FrameFlag[], env: Env): Promise<CallFrame[]> {
+  const frames: CallFrame[] = [];
+  for (const flag of flags) {
+    const file = await importFrame(flag.file, store.callFramesDir(callId), { ffmpegBin: env.transcribe?.ffmpegBin ?? 'ffmpeg' }, env.transcribeRun ?? spawnRunner);
+    frames.push({ file, ...(flag.at === undefined ? {} : { at: flag.at }), caption: flag.caption });
+  }
+  return frames;
+}
+
+async function callAdd(args: string[], store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { ...CALL_FIELD_OPTIONS, transcript: { type: 'string' } }, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'call add');
   if (values.at === undefined) throw new Error(`Не указано --at. Использование: worklog ${USAGES['call add']}`);
+  if ((values.with ?? []).length === 0 && (values.guest ?? []).length === 0) {
+    throw new Error(`Нужен хотя бы один участник: --with или --guest. Использование: worklog ${USAGES['call add']}`);
+  }
   const state = await store.read();
+  const fields = callFieldsPatch(state, values);
+  const frames = frameFlagsOf(values.frame ?? []);
+  if (frames.length > MAX_CALL_FRAMES) throw new Error(`Кадров больше ${MAX_CALL_FRAMES}`);
   const call = await store.addCall({
     startedAt: parseStartedAt(values.at),
-    durationMin: values.duration === undefined ? undefined : Number(values.duration),
-    participantIds: participantIds(state, values.with, 'call add'),
-    directionId: values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id,
-    summary: withMentions(state, values.summary),
-    outcomes: values.outcome?.map(outcome => withMentions(state, outcome)),
+    durationMin: fields.durationMin ?? undefined,
+    title: fields.title ?? undefined,
+    participantIds: fields.participantIds ?? [],
+    guests: fields.guests,
+    directionIds: fields.directionIds,
+    attended: fields.attended,
+    summary: fields.summary,
+    forMe: fields.forMe,
+    topics: fields.topics,
+    promises: fields.promises,
+    outcomes: fields.outcomes,
+    open: fields.open,
+    next: fields.next,
+    recording: fields.recording ?? undefined,
     transcript: values.transcript === undefined ? undefined : await readFile(values.transcript, 'utf8'),
   });
+  if (frames.length > 0) await store.updateCall(call.id, { frames: await importFrames(store, call.id, frames, env) });
   return call.id;
+}
+
+const CLEARABLE = [
+  ['no-title', 'title'],
+  ['no-dir', 'dir'],
+  ['no-guest', 'guest'],
+  ['no-for-me', 'for-me'],
+  ['no-topic', 'topic'],
+  ['no-promise', 'promise'],
+  ['no-outcome', 'outcome'],
+  ['no-open', 'open'],
+  ['no-next', 'next'],
+  ['no-recording', 'recording'],
+  ['no-frame', 'frame'],
+] as const;
+
+function promiseIdAt(call: Call, raw: string): string {
+  const index = Number(raw);
+  const promise = Number.isInteger(index) ? call.promises[index - 1] : undefined;
+  if (promise === undefined) throw new Error(`Нет обещания с номером ${raw}: номера — из call show`);
+  return promise.id;
+}
+
+async function callEdit(args: string[], store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: CALL_EDIT_OPTIONS, allowPositionals: true, strict: true });
+  const [id] = positionalsOf(positionals, 'call edit');
+  const conflict = (values.absent && values.attended) || (values.read && values.unread) || CLEARABLE.some(([off, on]) => values[off] && values[on] !== undefined);
+  if (conflict) throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['call edit']}`);
+  const state = await store.read();
+  const call = findCallById(state, id);
+  const patch = callFieldsPatch(state, values);
+  if (values.attended) patch.attended = true;
+  if (values['no-title']) patch.title = null;
+  if (values['no-recording']) patch.recording = null;
+  if (values['no-dir']) patch.directionIds = [];
+  if (values['no-guest']) patch.guests = [];
+  if (values['no-for-me']) patch.forMe = [];
+  if (values['no-topic']) patch.topics = [];
+  if (values['no-promise']) patch.promises = [];
+  if (values['no-outcome']) patch.outcomes = [];
+  if (values['no-open']) patch.open = [];
+  if (values['no-next']) patch.next = [];
+  if (values['no-frame']) patch.frames = [];
+  const flags = frameFlagsOf(values.frame ?? []);
+  if ((values['no-frame'] ? 0 : call.frames.length) + flags.length > MAX_CALL_FRAMES) throw new Error(`Кадров больше ${MAX_CALL_FRAMES}`);
+  const done = (values['promise-done'] ?? []).map(raw => promiseIdAt(call, raw));
+  const undone = (values['promise-undo'] ?? []).map(raw => promiseIdAt(call, raw));
+  const marks = flags.length + done.length + undone.length + (values.read || values.unread ? 1 : 0);
+  if (Object.keys(patch).length + marks === 0) throw new Error(`Нечего менять. Использование: worklog ${USAGES['call edit']}`);
+  if (Object.keys(patch).length > 0) await store.updateCall(id, patch);
+  if (flags.length > 0) await store.updateCall(id, { frames: [...(values['no-frame'] ? [] : call.frames), ...(await importFrames(store, id, flags, env))] });
+  for (const promiseId of done) await store.setCallPromiseDone(id, promiseId, true);
+  for (const promiseId of undone) await store.setCallPromiseDone(id, promiseId, false);
+  if (values.read || values.unread) await store.setCallRead(id, values.read === true);
+  const after = await store.read();
+  return `Изменено: ${callListLine(findCallById(after, id), after)}`;
 }
 
 function findCallById(state: WorklogState, id: string): Call {
@@ -1146,14 +1350,30 @@ function findCallById(state: WorklogState, id: string): Call {
   return call;
 }
 
-function callText(call: Call, state: WorklogState, withTranscript: boolean): string {
+function callPeople(call: Call, state: WorklogState): string {
   const names = call.participantIds.map(id => state.colleagues.find(c => c.id === id)?.name ?? id);
-  const head = [formatAt(call.startedAt), ...(call.durationMin === undefined ? [] : [`${call.durationMin} мин`]), names.join(', ')];
-  const direction = state.directions.find(d => d.id === call.directionId);
-  if (direction) head.push(direction.title);
+  return [...names, ...call.guests.map(guest => `${guest} (гость)`)].join(', ');
+}
+
+function callText(call: Call, state: WorklogState, withTranscript: boolean): string {
+  const head = [...(call.title === undefined ? [] : [call.title]), formatAt(call.startedAt), ...(call.durationMin === undefined ? [] : [`${call.durationMin} мин`]), callPeople(call, state)];
+  const directions = call.directionIds.map(id => state.directions.find(d => d.id === id)?.title).filter(title => title !== undefined);
+  if (directions.length > 0) head.push(directions.join(', '));
+  if (!call.attended) head.push('меня не было');
+  if (isCallUnread(call)) head.push('не прочитано');
   const lines = [`Созвон ${call.id}`, head.join(SEPARATOR)];
-  if (call.summary !== '') lines.push('', call.summary);
-  if (call.outcomes.length > 0) lines.push('', 'Итоги:', ...call.outcomes.map(o => `  • ${o}`));
+  const section = (title: string, items: readonly string[]): void => {
+    if (items.length > 0) lines.push('', title, ...items.map(item => `  ${item}`));
+  };
+  section('О чём говорили:', call.summary === '' ? [] : [call.summary]);
+  section('Касается меня:', call.forMe.map(line => `• ${line}`));
+  section('Темы:', call.topics.map(formatTopicLine));
+  section('Обещали:', call.promises.map((p, i) => `${i + 1}. ${p.doneAt === undefined ? '☐' : '☑'} ${formatPromiseLine(p, state.colleagues)}`));
+  section('Договорились:', call.outcomes.map(line => `• ${line}`));
+  section('Не решили:', call.open.map(line => `• ${line}`));
+  section('На следующий раз:', call.next.map(line => `• ${line}`));
+  if (call.recording !== undefined) lines.push('', `Запись: ${call.recording}`);
+  section('Кадры:', call.frames.map(f => `${f.at === undefined ? '' : `[${formatTimecode(f.at)}] `}${f.file}${f.caption === '' ? '' : ` — ${f.caption}`}`));
   if (withTranscript && call.transcript !== '') lines.push('', 'Расшифровка:', call.transcript);
   else if (call.transcript !== '') lines.push('', `Расшифровка: ${call.transcript.length} знаков (--transcript)`);
   return lines.join('\n');
@@ -1166,6 +1386,47 @@ async function callShow(args: string[], store: Store): Promise<string> {
   const call = findCallById(state, id);
   if (values.json) return json(values.transcript ? call : { ...call, transcript: undefined });
   return callText(call, state, values.transcript === true);
+}
+
+function callListLine(call: Call, state: WorklogState): string {
+  const d = new Date(call.startedAt);
+  const waiting = call.promises.filter(p => p.doneAt === undefined).length;
+  return [
+    call.id,
+    `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    call.title ?? callPeople(call, state),
+    ...(call.durationMin === undefined ? [] : [`${call.durationMin} мин`]),
+    ...(isCallUnread(call) ? ['не прочитано'] : []),
+    ...(waiting > 0 ? [`ждём: ${waiting}`] : []),
+  ].join(SEPARATOR);
+}
+
+async function callList(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { search: { type: 'string' }, unread: { type: 'boolean' }, promises: { type: 'boolean' }, json: { type: 'boolean' } },
+    allowPositionals: true,
+    strict: true,
+  });
+  positionalsOf(positionals, 'call list');
+  const state = await store.read();
+  const calls = state.calls
+    .filter(call => callMatches(call, values.search ?? '', state.colleagues))
+    .filter(call => !values.unread || isCallUnread(call))
+    .filter(call => !values.promises || call.promises.some(p => p.doneAt === undefined))
+    .sort((a, b) => compareText(b.startedAt, a.startedAt));
+  if (values.json) return json(calls.map(call => ({ ...call, transcript: undefined })));
+  return calls.length === 0 ? 'Созвонов нет' : calls.map(call => callListLine(call, state)).join('\n');
+}
+
+async function callFrames(args: string[], _store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const [video] = positionalsOf(positionals, 'call frames');
+  const config = { ffmpegBin: env.transcribe?.ffmpegBin ?? 'ffmpeg', tmpDir: env.transcribe?.tmpDir ?? tmpdir() };
+  const result = await findFrameCandidates(video, config, env.transcribeRun ?? spawnRunner);
+  if (values.json) return json(result);
+  if (result.frames.length === 0) return `Смен картинки не нашёл: ${result.dir}`;
+  return [`Кадры: ${result.dir}`, ...result.frames.map(f => `${formatTimecode(f.at)}  ${f.file}`)].join('\n');
 }
 
 async function callRm(args: string[], store: Store): Promise<string> {

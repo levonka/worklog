@@ -116,7 +116,7 @@ function direction(id: string, fields: Partial<Direction> = {}): Direction {
 
 test('colleagueHistory: всё, где есть человек, новое сверху', () => {
   const m = mentionToken(MARINA);
-  const call: Call = { id: 'k1', startedAt: '2026-11-20T12:00:00.000Z', participantIds: ['a2', 'a3'], directionId: 'd1', summary: `формат статуса с ${mentionToken(OLEG_FULL)}`, outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+  const call: Call = { id: 'k1', startedAt: '2026-11-20T12:00:00.000Z', participantIds: ['a2', 'a3'], guests: [], directionIds: ['d1'], attended: true, summary: `формат статуса с ${mentionToken(OLEG_FULL)}`, forMe: [], topics: [], promises: [], outcomes: [], open: [], next: [], frames: [], transcript: '', createdAt: AT, updatedAt: AT };
   const agreement: Agreement = { id: 'g1', date: '2026-11-18', text: '409 как «повторите позже»', participantIds: ['a3'], createdAt: AT };
   const otherCall: Call = { ...call, id: 'k2', participantIds: ['a2'] };
   const todos: Todo[] = [
