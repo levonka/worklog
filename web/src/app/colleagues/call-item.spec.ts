@@ -72,7 +72,7 @@ describe('CallItem и лента направления', () => {
     fixture.componentRef.setInput('direction', DIRECTION);
     await fixture.whenStable();
     const host: HTMLElement = fixture.nativeElement;
-    const items = [...host.querySelectorAll('.ef__event')].map(li => (li.querySelector('.wl-call-item') ? 'call' : li.textContent?.includes('🤝') ? 'agreement' : 'event'));
+    const items = [...host.querySelectorAll('.ef__event')].map(li => (li.classList.contains('ef__event_block') ? 'call' : li.textContent?.includes('🤝') ? 'agreement' : 'event'));
     expect(items).toEqual(['call', 'event', 'agreement']);
   });
 
