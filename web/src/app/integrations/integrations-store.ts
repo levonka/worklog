@@ -26,6 +26,8 @@ export class IntegrationsStore {
   private readonly busy = signal(false);
   private readonly waitingRestart = signal(false);
   private readonly error = signal<string | null>(null);
+  /** pressed, the run not in the data yet: a second press must not start a second agent */
+  private readonly starting = signal<ReadonlySet<IntegrationTask>>(new Set());
   private watched = false;
 
   readonly view = this.current.asReadonly();
@@ -35,7 +37,7 @@ export class IntegrationsStore {
   readonly failure = this.error.asReadonly();
   /** setup runs the agent has not finished yet */
   readonly running = computed<ReadonlySet<IntegrationTask>>(
-    () => new Set(this.worklog.activeRuns().flatMap(run => (run.integration === undefined ? [] : [run.integration]))),
+    () => new Set([...this.starting(), ...this.worklog.activeRuns().flatMap(run => (run.integration === undefined ? [] : [run.integration]))]),
   );
 
   constructor() {
@@ -68,21 +70,26 @@ export class IntegrationsStore {
     if (this.watched) inBackground(this.load());
   }
 
-  async set(setting: IntegrationSetting, value: string): Promise<void> {
+  /** true once the server took it and restarts */
+  async set(setting: IntegrationSetting, value: string): Promise<boolean> {
     this.error.set(null);
     try {
       await firstValueFrom(this.api.setIntegration(setting, value));
       this.waitingRestart.set(true);
+      return true;
     } catch (error) {
       this.error.set(messageOf(error, 'Не удалось поменять настройку'));
+      return false;
     }
   }
 
   async saveCert(file: File): Promise<boolean> {
     this.error.set(null);
     try {
+      const restarts = this.jiraPolls();
       const jira = await firstValueFrom(this.api.saveJiraCert(base64(new Uint8Array(await file.arrayBuffer()))));
       this.withJira(jira);
+      if (restarts) this.waitingRestart.set(true);
       return true;
     } catch (error) {
       this.error.set(messageOf(error, 'Не удалось сохранить сертификат'));
@@ -93,8 +100,12 @@ export class IntegrationsStore {
   /** true once the keychain has it; the value stays only in the field it was typed into */
   async saveSecret(kind: SecretKind, value: string): Promise<boolean> {
     this.error.set(null);
+    // a running poller holds the old secret: the server restarts and the window waits for it
+    const restarts = this.jiraPolls();
     try {
-      this.withJira(await firstValueFrom(this.api.saveJiraSecret(kind, value)));
+      // copying adds spaces around a token; a password is kept exactly as typed
+      this.withJira(await firstValueFrom(this.api.saveJiraSecret(kind, kind === 'token' ? value.trim() : value)));
+      if (restarts) this.waitingRestart.set(true);
       return true;
     } catch (error) {
       this.error.set(messageOf(error, kind === 'token' ? 'Не удалось сохранить токен' : 'Не удалось сохранить пароль'));
@@ -106,11 +117,20 @@ export class IntegrationsStore {
   async start(task: IntegrationTask): Promise<void> {
     if (this.running().has(task)) return;
     this.error.set(null);
+    this.starting.update(tasks => new Set([...tasks, task]));
     try {
       await this.worklog.startAgent({ template: 'integration', integration: task, include: [], extra: '', branch: baseBranch(this.profiles.profile()) });
     } catch (error) {
       this.error.set(messageOf(error, 'Не удалось запустить агента'));
+    } finally {
+      this.starting.update(tasks => new Set([...tasks].filter(other => other !== task)));
     }
+  }
+
+  /** Jira on, working or not: the server restarts after a new secret or certificate */
+  private jiraPolls(): boolean {
+    const state = this.current()?.jira?.state;
+    return state === 'on' || state === 'error';
   }
 
   private withJira(jira: IntegrationsView['jira']): void {

@@ -108,6 +108,50 @@ describe('IntegrationsStore', () => {
     expect(await saving).toBe(true);
   });
 
+  it('a second press before the answer starts no second agent', async () => {
+    await load();
+    const first = store.start('jira-repack');
+    const second = store.start('jira-repack');
+    expect(store.running().has('jira-repack')).toBe(true);
+    http.expectOne({ method: 'POST', url: '/api/agent/runs' }).flush({ ...run(), integration: 'jira-repack' });
+    await settle();
+    http.expectOne(STATE).flush(worklog([]));
+    await Promise.all([first, second]);
+    expect(store.running().has('jira-repack')).toBe(false);
+  });
+
+  it('a secret saved while Jira is on waits for the restart the server does', async () => {
+    const loading = store.load();
+    http.expectOne(GET).flush({ ...VIEW, jira: { ...JIRA, state: 'on', steps: { cert: 'done', password: 'done', token: 'done' } } });
+    await loading;
+    const saving = store.saveSecret('token', 'tok-123');
+    http.expectOne({ method: 'PUT', url: '/api/integrations/jira/secret' }).flush({ ...JIRA, state: 'on' });
+    await saving;
+    expect(store.restarting()).toBe(true);
+  });
+
+  it('a token is saved without the spaces copying added; a password as typed', async () => {
+    await load();
+    const token = store.saveSecret('token', '  tok-123\t');
+    const request = http.expectOne({ method: 'PUT', url: '/api/integrations/jira/secret' });
+    expect(request.request.body).toEqual({ kind: 'token', value: 'tok-123' });
+    request.flush(JIRA);
+    await token;
+    const password = store.saveSecret('cert-password', ' pass ');
+    const second = http.expectOne({ method: 'PUT', url: '/api/integrations/jira/secret' });
+    expect(second.request.body).toEqual({ kind: 'cert-password', value: ' pass ' });
+    second.flush(JIRA);
+    await password;
+  });
+
+  it('a refused setting answers false', async () => {
+    await load();
+    const setting = store.set('editor', 'vscode');
+    http.expectOne({ method: 'PUT', url: '/api/integrations/editor' }).flush({ error: 'Идёт сборка дейлика из сессий — поменяйте после неё' }, { status: 409, statusText: 'Conflict' });
+    expect(await setting).toBe(false);
+    expect(store.restarting()).toBe(false);
+  });
+
   it('starts the agent once per task and reads the view again when its run ends', async () => {
     await load();
     const starting = store.start('transcribe-connect');

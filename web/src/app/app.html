@@ -4,7 +4,7 @@
 
 <div class="rt__main" [class.rt__main_corner]="cornerShown()" [attr.inert]="covered() ? '' : null">
   @if (problem(); as problem) {
-    <div class="rt__problem" role="alert">
+    <div class="rt__problem" [class.rt__problem_quiet]="problem.quiet" [attr.role]="problem.quiet ? 'status' : 'alert'">
       <svg class="rt__problem-icon" width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
         <path fill="currentColor" fill-rule="evenodd" d="M8 .5 15.5 13.5H.5ZM7.1 4.6h1.8v5H7.1Zm0 6.1h1.8v1.8H7.1Z" />
       </svg>

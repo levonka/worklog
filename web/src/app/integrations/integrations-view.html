@@ -31,6 +31,9 @@
       </div>
       @if (view.transcribe.state === 'error') {
         <p class="iv__detail">{{ view.transcribe.detail }}</p>
+        @if (view.transcribe.fix; as fix) {
+          <p class="iv__fix">Агенту: «{{ fix }}»</p>
+        }
       }
       <div class="iv__actions">
         @if (store.running().has('transcribe-connect') || store.running().has('transcribe-fix') || store.running().has('transcribe-remove')) {
@@ -61,6 +64,9 @@
         </div>
         @if (agent.state === 'error') {
           <p class="iv__detail">{{ agent.detail }}</p>
+          @if (agent.fix; as fix) {
+            <p class="iv__fix">Агенту: «{{ fix }}»</p>
+          }
         }
         <div class="iv__actions">
           @if (store.running().has('second-agent-connect') || store.running().has('second-agent-fix')) {

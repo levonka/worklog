@@ -169,6 +169,12 @@
   overflow-wrap: anywhere;
 }
 
+.iv__fix {
+  margin: 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
 .iv__actions {
   display: flex;
   flex-wrap: wrap;

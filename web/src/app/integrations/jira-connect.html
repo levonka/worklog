@@ -44,7 +44,7 @@
         <span class="jc__step-name">Пароль сертификата</span>
         @if (shows('password', current.steps.password)) {
           <span class="jc__field">
-            <input #password class="jc__input" type="password" autocomplete="off" data-autosave aria-label="Пароль сертификата" (keydown.enter)="saveSecret('cert-password', password)" />
+            <input #password class="jc__input jc__secret" type="text" autocomplete="off" spellcheck="false" aria-label="Пароль сертификата" (keydown.enter)="saveSecret('cert-password', password)" />
             <button type="button" class="jc__button" [disabled]="sending()" (click)="saveSecret('cert-password', password)">Сохранить</button>
           </span>
         } @else {
@@ -61,7 +61,7 @@
           → Create token → имя <b>worklog</b> → Create → Copy, затем вставьте сюда
         </span>
         <span class="jc__field">
-          <input #token class="jc__input" type="password" autocomplete="off" data-autosave aria-label="Токен Jira" (keydown.enter)="saveSecret('token', token)" />
+          <input #token class="jc__input jc__secret" type="text" autocomplete="off" spellcheck="false" aria-label="Токен Jira" (keydown.enter)="saveSecret('token', token)" />
           <button type="button" class="jc__button" [disabled]="sending()" (click)="saveSecret('token', token)">Сохранить</button>
         </span>
       } @else {

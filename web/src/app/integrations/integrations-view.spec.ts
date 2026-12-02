@@ -24,7 +24,7 @@ function fakeIntegrations(view: View | null) {
     running: signal<ReadonlySet<IntegrationTask>>(new Set()),
     load: vi.fn(async () => undefined),
     reloadIfWatched: vi.fn(),
-    set: vi.fn(async () => undefined),
+    set: vi.fn(async (): Promise<boolean> => true),
     start: vi.fn(async () => undefined),
     saveCert: vi.fn(async () => true),
     saveSecret: vi.fn(async () => true),
@@ -111,6 +111,21 @@ describe('IntegrationsView', () => {
     if (terminal !== null) terminal.value = 'warp';
     terminal?.dispatchEvent(new Event('change'));
     expect(store.set).toHaveBeenCalledWith('terminal', 'warp');
+  });
+
+  it('a refused choice puts the list back to the saved value', async () => {
+    render(VIEW);
+    store.set.mockResolvedValueOnce(false);
+    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
+    if (terminal !== null) terminal.value = 'warp';
+    terminal?.dispatchEvent(new Event('change'));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(terminal?.value).toBe('terminal');
+  });
+
+  it('a broken integration shows how to fix it as well', () => {
+    render({ ...VIEW, transcribe: { state: 'error', detail: 'нет модели /opt/model.bin', fix: 'почини расшифровку созвонов в worklog' } });
+    expect(host.textContent).toContain('почини расшифровку созвонов в worklog');
   });
 
   it('keeps a chosen editor that is no longer found in the list', () => {

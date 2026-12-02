@@ -63,9 +63,11 @@ export class IntegrationsView {
   }
 
   /** the same value as now sends nothing: the server would restart for nothing */
-  protected choose(setting: 'terminal' | 'editor', current: string, event: Event): void {
-    if (!(event.target instanceof HTMLSelectElement) || event.target.value === current) return;
-    inBackground(this.store.set(setting, event.target.value));
+  protected async choose(setting: 'terminal' | 'editor', current: string, event: Event): Promise<void> {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement) || select.value === current) return;
+    // a refusal leaves the saved value, and so does the list
+    if (!(await this.store.set(setting, select.value))) select.value = current;
   }
 
   protected dotClass(line: IntegrationLine): string {

@@ -144,6 +144,24 @@ describe('FirstSteps', () => {
     expect(open).toHaveBeenCalledWith('integrations');
   });
 
+  it('without Jira in the profile there is no Jira step, whatever its health says', async () => {
+    localStorage.clear();
+    TestBed.configureTestingModule({ imports: [FirstSteps], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const profiles = TestBed.inject(ProfileStore);
+    const loadingProfile = profiles.load();
+    const { jira: _jira, ...withoutJira } = TEST_PROFILE;
+    http.expectOne({ method: 'GET', url: '/api/profile' }).flush({ profile: withoutJira });
+    await loadingProfile;
+    await load(worklog({ directions: [EXAMPLE] }));
+    fixture = TestBed.createComponent(FirstSteps);
+    host = fixture.nativeElement;
+    document.body.append(host);
+    await fixture.whenStable();
+    await jiraHealth('off');
+    expect(texts('.fs__pill')).toEqual(['Первые шаги 0/4']);
+  });
+
   it('marks «Подключите Jira» done once Jira is on, and the data steps alone still finish the steps', async () => {
     await setup(worklog({ directions: [EXAMPLE, direction('own', { title: 'Тёмная тема', order: 1 })] }));
     await jiraHealth('ok');

@@ -5,6 +5,7 @@ import { AgentSheetView } from './agent/agent-sheet';
 import { AgentSheet } from './core/agent-sheet';
 import { NO_CONNECTION } from './core/error-message';
 import { Hotkeys } from './core/hotkeys';
+import { IntegrationsStore } from './integrations/integrations-store';
 import { LiveUpdates } from './core/live-updates';
 import { ProfileStore } from './core/profile-store';
 import { TabsStore } from './core/tabs-store';
@@ -20,10 +21,14 @@ import { Sidebar } from './sidebar/sidebar';
 import { TabBar } from './tab-bar/tab-bar';
 import { inBackground } from './core/background';
 
+const RESTARTING = 'Worklog перезапускается с новыми настройками…';
+
 interface Problem {
   text: string;
   /** null: the problem lasts until its cause is gone */
   dismiss: (() => void) | null;
+  /** expected and short: no warning colour */
+  quiet?: true;
 }
 
 @Component({
@@ -39,6 +44,7 @@ export class App implements OnInit {
   private readonly profiles = inject(ProfileStore);
   private readonly live = inject(LiveUpdates);
   private readonly updates = inject(UpdateStore);
+  private readonly integrations = inject(IntegrationsStore);
   protected readonly tabs = inject(TabsStore);
   protected readonly hotkeys = inject(Hotkeys);
   protected readonly agentSheet = inject(AgentSheet);
@@ -53,7 +59,8 @@ export class App implements OnInit {
   protected readonly cornerShown = computed(() => !this.touring() && firstStepsShown(this.store.state()));
 
   protected readonly problem = computed<Problem | null>(() => {
-    if (!this.live.connected()) return { text: NO_CONNECTION, dismiss: null };
+    // a restart for a new setting is no lost connection
+    if (!this.live.connected()) return this.integrations.restarting() ? { text: RESTARTING, dismiss: null, quiet: true } : { text: NO_CONNECTION, dismiss: null };
     const loadError = this.store.loadError();
     if (loadError !== null) return { text: loadError, dismiss: null };
     const actionError = this.store.actionError();

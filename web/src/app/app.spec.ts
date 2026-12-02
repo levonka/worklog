@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { EMPTY_STATE } from '@worklog/model';
 import { App } from './app';
+import { IntegrationsStore } from './integrations/integrations-store';
 import { LiveUpdates } from './core/live-updates';
 import { TabsStore } from './core/tabs-store';
 import { WorklogStore } from './core/worklog-store';
@@ -111,6 +112,18 @@ describe('App', () => {
     connected.set(true);
     await fixture.whenStable();
     expect(strip()).toBeNull();
+  });
+
+  it('while the server restarts for a new setting the strip says so, not that the connection is lost', async () => {
+    http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
+    const integrations = TestBed.inject(IntegrationsStore);
+    const setting = integrations.set('editor', 'none');
+    http.expectOne({ method: 'PUT', url: '/api/integrations/editor' }).flush({ restarting: true }, { status: 202, statusText: 'Accepted' });
+    await setting;
+    connected.set(false);
+    await fixture.whenStable();
+    expect(strip()?.textContent?.trim()).toBe('Worklog перезапускается с новыми настройками…');
+    expect(strip()?.classList.contains('rt__problem_quiet')).toBe(true);
   });
 
   it('only a failed change gets ✕, and a lost connection takes precedence over it', async () => {

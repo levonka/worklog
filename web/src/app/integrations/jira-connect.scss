@@ -125,6 +125,11 @@
   border-color: var(--wl-accent);
 }
 
+/* a text field drawn as dots: Chrome offers to keep only real password fields */
+.jc__secret {
+  -webkit-text-security: disc;
+}
+
 .jc__file {
   font-size: 12px;
 }

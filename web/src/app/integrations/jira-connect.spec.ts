@@ -72,7 +72,6 @@ describe('JiraConnect', () => {
   it('Enter saves the token and empties the field only once it is saved', async () => {
     render({ ...JIRA, steps: { cert: 'done', password: 'done', token: 'todo' } });
     const field = host.querySelector<HTMLInputElement>('input[aria-label="Токен Jira"]');
-    expect(field?.type).toBe('password');
     store.saveSecret.mockResolvedValueOnce(false);
     if (field !== null) field.value = 'tok-123';
     field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
@@ -82,6 +81,15 @@ describe('JiraConnect', () => {
     field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
     expect(field?.value).toBe('');
+  });
+
+  it('secret fields are no password fields for Chrome to offer saving, and a typed one holds a reload back', () => {
+    render({ ...JIRA, steps: { cert: 'done', password: 'todo', token: 'todo' } });
+    for (const label of ['Пароль сертификата', 'Токен Jira']) {
+      const field = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+      expect([field?.type, field?.autocomplete, field?.getAttribute('spellcheck'), field?.classList.contains('jc__secret')]).toEqual(['text', 'off', 'false', true]);
+      expect(field?.closest('[data-autosave]')).toBeNull();
+    }
   });
 
   it('an old-format certificate is repacked by the agent', () => {

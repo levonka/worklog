@@ -29,6 +29,12 @@
   font-size: 12px;
 }
 
+.rt__problem_quiet {
+  background: var(--wl-sidebar);
+  border-bottom-color: var(--wl-sep);
+  color: var(--wl-text-2);
+}
+
 .rt__problem-icon {
   flex-shrink: 0;
   color: var(--wl-warn);
