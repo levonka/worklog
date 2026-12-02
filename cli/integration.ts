@@ -8,6 +8,7 @@ import { SETUP_USAGES } from './setup-commands.ts';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const EXIT_USAGE = 2;
+const RESTARTING = 'Worklog перезапускается, окно переподключится само';
 const STATE_LABELS: Record<IntegrationState, string> = { on: 'подключена', none: 'не подключена', off: 'отключена', error: 'ошибка' };
 const EDITOR_LABELS = { jetbrains: 'JetBrains', vscode: 'VS Code', cursor: 'Cursor' } as const;
 
@@ -62,17 +63,45 @@ export async function runIntegration(args: string[]): Promise<CliResult> {
     const { positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true });
     const setting = INTEGRATION_SETTINGS.find(name => name === positionals[0]);
     if (positionals.length !== 2 || setting === undefined) return usage();
-    await applyIntegrationSetting(await integrationsEnv(), setting, positionals[1]);
-    const { PORT } = await import('../server/config.ts');
-    const { worklogHealth } = await import('../server/doctor.ts');
-    if ((await worklogHealth(PORT)) !== 'worklog') return { code: 0, stdout: `${setting}: ${positionals[1]}\n`, stderr: '' };
-    const { launchRestart } = await import('../server/server-process.ts');
-    launchRestart(ROOT_DIR);
-    return { code: 0, stdout: `${setting}: ${positionals[1]}\nWorklog перезапускается, окно переподключится само\n`, stderr: '' };
+    const value = positionals[1];
+    // a running Worklog writes it itself: it refuses while busy and restarts in its own environment, not the agent's
+    const port = await runningPort();
+    if (port === null) {
+      await applyIntegrationSetting(await integrationsEnv(), setting, value);
+      return { code: 0, stdout: `${setting}: ${value}\n`, stderr: '' };
+    }
+    await ask(port, 'PUT', `/api/integrations/${setting}`, { value });
+    return { code: 0, stdout: `${setting}: ${value}\n${RESTARTING}\n`, stderr: '' };
+  }
+  if (sub === 'restart') {
+    if (rest.length > 0) return usage();
+    const port = await runningPort();
+    if (port === null) return { code: 0, stdout: 'Worklog не запущен — новые настройки он возьмёт при запуске\n', stderr: '' };
+    await ask(port, 'POST', '/api/integrations/restart');
+    return { code: 0, stdout: `${RESTARTING}\n`, stderr: '' };
   }
   return usage();
 }
 
+async function runningPort(): Promise<number | null> {
+  const { PORT } = await import('../server/config.ts');
+  const { worklogHealth } = await import('../server/doctor.ts');
+  return (await worklogHealth(PORT)) === 'worklog' ? PORT : null;
+}
+
+/** the server's refusal becomes the command's error */
+async function ask(port: number, method: string, route: string, body?: unknown): Promise<void> {
+  const answer = await fetch(`http://127.0.0.1:${port}${route}`, {
+    method,
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (answer.ok) return;
+  const raw: unknown = await answer.json().catch(() => null);
+  const message = typeof raw === 'object' && raw !== null && 'error' in raw && typeof raw.error === 'string' ? raw.error : `Worklog ответил ${answer.status}`;
+  throw new Error(message);
+}
+
 function usage(): CliResult {
-  return { code: EXIT_USAGE, stdout: '', stderr: `Использование: worklog ${SETUP_USAGES['integration list']}\n       worklog ${SETUP_USAGES['integration set']}\n` };
+  return { code: EXIT_USAGE, stdout: '', stderr: `Использование: worklog ${SETUP_USAGES['integration list']}\n       worklog ${SETUP_USAGES['integration set']}\n       worklog ${SETUP_USAGES['integration restart']}\n` };
 }

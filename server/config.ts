@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Editor, Terminal } from '../shared/model.ts';
+import type { Terminal } from '../shared/model.ts';
 import { EDITORS, TERMINALS } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
@@ -17,7 +17,11 @@ const FILE_SETTINGS = readEnvFile(ENV_FILE);
 
 /** the environment first, then ~/.config/worklog/env; empty is unset */
 export function setting(name: SettingName): string | undefined {
-  const raw = process.env[name] || FILE_SETTINGS[name] || undefined;
+  return settingIn(FILE_SETTINGS, name);
+}
+
+function settingIn(file: Record<string, string>, name: SettingName): string | undefined {
+  const raw = process.env[name] || file[name] || undefined;
   const problem = raw === undefined ? null : settingProblem(name, raw);
   if (problem !== null) throw new Error(`Некорректное значение ${name}: ${raw} (${problem})`);
   return raw;
@@ -33,14 +37,41 @@ export const CLAUDE_PROJECTS_DIR = path.resolve(setting('WORKLOG_CLAUDE_PROJECTS
 const codeRoot = setting('WORKLOG_CODE_ROOT');
 /** the work project; none, opening files, the agent and MR links are off */
 export const CODE_ROOT = codeRoot === undefined ? undefined : path.resolve(codeRoot);
-const editorName = EDITORS.find(name => name === setting('WORKLOG_EDITOR'));
-/** none unless an editor is named: file links of notes then do not open */
-export const EDITOR: EditorCommand | null = editorName === undefined ? null : editorCommand(editorName);
-export const TERMINAL: Terminal = oneOf('WORKLOG_TERMINAL', TERMINALS, 'terminal');
+/** what the «Интеграции» page changes; the server takes it on start, the page reads it anew */
+export interface IntegrationSettings {
+  jiraOn: boolean;
+  transcribe: TranscribeConfig;
+  agents: AgentSetup;
+  terminal: Terminal;
+  editor: EditorCommand | null;
+}
+
+function integrationSettingsIn(file: Record<string, string>): IntegrationSettings {
+  const get = (name: SettingName): string | undefined => settingIn(file, name);
+  const editor = EDITORS.find(name => name === get('WORKLOG_EDITOR'));
+  return {
+    jiraOn: get('WORKLOG_JIRA') !== 'off',
+    transcribe: { whisperBin: get('WORKLOG_WHISPER_BIN'), model: get('WORKLOG_WHISPER_MODEL'), lang: get('WORKLOG_WHISPER_LANG') || 'auto', ffmpegBin: get('WORKLOG_FFMPEG_BIN') || 'ffmpeg', tmpDir: tmpdir() },
+    agents: resolveAgents({ agent: get('WORKLOG_AGENT'), claudeBin: get('WORKLOG_CLAUDE_BIN'), codexBin: get('WORKLOG_CODEX_BIN') }),
+    // setting() has already refused a value outside the list
+    terminal: TERMINALS.find(name => name === get('WORKLOG_TERMINAL')) ?? 'terminal',
+    // none unless an editor is named: file links of notes then do not open
+    editor: editor === undefined ? null : { name: editor, bin: get('WORKLOG_EDITOR_BIN') || EDITOR_BINS[editor] },
+  };
+}
+
+/** the env file as it is now: an agent may have connected something since the start */
+export function integrationSettings(): IntegrationSettings {
+  return integrationSettingsIn(readEnvFile(ENV_FILE));
+}
+
+const START = integrationSettingsIn(FILE_SETTINGS);
+export const EDITOR: EditorCommand | null = START.editor;
+export const TERMINAL: Terminal = START.terminal;
 export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path.join(homedir(), '.warp', 'tab_configs'));
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || '/usr/bin/open';
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
-export const AGENT_SETUP: AgentSetup = resolveAgents({ agent: setting('WORKLOG_AGENT'), claudeBin: setting('WORKLOG_CLAUDE_BIN'), codexBin: setting('WORKLOG_CODEX_BIN') });
+export const AGENT_SETUP: AgentSetup = START.agents;
 export const CODEX_SESSIONS_DIR = path.resolve(setting('WORKLOG_CODEX_SESSIONS_DIR') || path.join(homedir(), '.codex', 'sessions'));
 /** none: Claude takes sonnet, Codex its own default */
 export const SUMMARY_MODEL = setting('WORKLOG_SUMMARY_MODEL');
@@ -57,27 +88,11 @@ export const JIRA_FILES: JiraFiles = {
   tokenService: setting('WORKLOG_JIRA_TOKEN_KEYCHAIN') || 'worklog-jira-token',
 };
 export const JIRA_POLL_MS = intSetting('WORKLOG_JIRA_POLL_MS', 300_000);
-export const JIRA_ON = setting('WORKLOG_JIRA') !== 'off';
+export const JIRA_ON = START.jiraOn;
 export const UPDATE_CHECK_ON = setting('WORKLOG_UPDATE_CHECK') !== 'off';
-export const TRANSCRIBE: TranscribeConfig = {
-  whisperBin: setting('WORKLOG_WHISPER_BIN'),
-  model: setting('WORKLOG_WHISPER_MODEL'),
-  lang: setting('WORKLOG_WHISPER_LANG') || 'auto',
-  ffmpegBin: setting('WORKLOG_FFMPEG_BIN') || 'ffmpeg',
-  tmpDir: tmpdir(),
-};
+export const TRANSCRIBE: TranscribeConfig = START.transcribe;
 /** the last update by the button: written by server/update-main.ts, read by the server after its restart */
 export const UPDATE_RUN_FILE = path.join(ROOT_DIR, 'logs', 'update.json');
-
-function editorCommand(name: Editor): EditorCommand {
-  return { name, bin: setting('WORKLOG_EDITOR_BIN') || EDITOR_BINS[name] };
-}
-
-function oneOf<T extends string>(name: SettingName, values: readonly T[], fallback: T): T {
-  // setting() has already refused a value outside the list
-  const raw = setting(name);
-  return values.find(value => value === raw) ?? fallback;
-}
 
 /** a number setting; setting() has already refused anything but digits within the limit */
 function intSetting(name: SettingName, fallback: number): number {

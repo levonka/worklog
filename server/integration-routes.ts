@@ -1,6 +1,5 @@
-import type { IntegrationsView } from '../shared/model.ts';
 import { HttpError } from './http.ts';
-import type { Route, RouteContext } from './http.ts';
+import type { Route, RouteContext, RouteResult } from './http.ts';
 import { isRecord } from './guards.ts';
 import type { IntegrationsEnv, IntegrationSetting } from './integrations.ts';
 import { applyIntegrationSetting, INTEGRATION_SETTINGS, readIntegrations } from './integrations.ts';
@@ -16,9 +15,10 @@ const UNAVAILABLE = 503;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 export interface IntegrationRoutesOptions {
-  env: IntegrationsEnv;
+  /** the settings as the env file holds them now: an agent may have changed them since the start */
+  env: () => IntegrationsEnv;
   writeSecret: KeychainWrite;
-  /** the server reads settings only on start */
+  /** the server reads settings only on start; called once the answer is ready */
   restart: () => void;
 }
 
@@ -48,65 +48,74 @@ function kindOf(name: string): SecretKind {
 
 /** outside the undo history: settings and secrets are not the user's data */
 export function createIntegrationRoutes(options: IntegrationRoutesOptions | undefined, busy: () => Promise<string | null>): Route[] {
-  const ready = (): IntegrationRoutesOptions => {
+  const ready = (): { opts: IntegrationRoutesOptions; env: IntegrationsEnv } => {
     if (options === undefined) throw new HttpError(UNAVAILABLE, 'Интеграции недоступны');
-    return options;
+    return { opts: options, env: options.env() };
   };
-  const jiraView = async (env: IntegrationsEnv): Promise<IntegrationsView['jira']> => (await readIntegrations(env)).jira;
-  const withJira = (env: IntegrationsEnv): void => {
+  const notBusy = async (): Promise<void> => {
+    const reason = await busy();
+    if (reason !== null) throw new HttpError(CONFLICT, reason);
+  };
+  /** a running poller holds the secrets it started with: it restarts, and nothing is written while it cannot */
+  const jiraChange = async (ctx: RouteContext, write: (env: IntegrationsEnv, raw: Record<string, unknown>, opts: IntegrationRoutesOptions) => Promise<void>): Promise<RouteResult> => {
+    const { opts, env } = ready();
     if (env.profile?.jira === undefined) throw new HttpError(CONFLICT, 'В профиле нет Jira');
-  };
-  // a poller holds the secrets it started with
-  const restartIfJiraOn = (opts: IntegrationRoutesOptions): void => {
-    if (opts.env.jiraOn) opts.restart();
+    const raw = await body(ctx);
+    if (env.jiraOn) await notBusy();
+    await write(env, raw, opts);
+    const view = (await readIntegrations(env)).jira;
+    if (env.jiraOn) opts.restart();
+    return { status: OK, body: view };
   };
   return [
     { method: 'GET', pattern: /^\/api\/integrations$/, handler: async () => ({ status: OK, body: await readIntegrations(ready().env) }) },
     {
-      method: 'PUT',
-      pattern: /^\/api\/integrations\/jira\/cert$/,
-      handler: async ctx => {
-        const opts = ready();
-        withJira(opts.env);
-        const p12 = stringField(await body(ctx), 'p12');
-        if (!BASE64.test(p12)) throw new HttpError(BAD_REQUEST, 'Сертификат должен прийти в base64');
-        await saveP12(opts.env.jiraFiles.p12Path, Buffer.from(p12, 'base64'));
-        restartIfJiraOn(opts);
-        return { status: OK, body: await jiraView(opts.env) };
+      method: 'POST',
+      pattern: /^\/api\/integrations\/restart$/,
+      handler: async () => {
+        const { opts } = ready();
+        await notBusy();
+        opts.restart();
+        return { status: ACCEPTED, body: { restarting: true } };
       },
     },
     {
       method: 'PUT',
+      pattern: /^\/api\/integrations\/jira\/cert$/,
+      handler: ctx =>
+        jiraChange(ctx, async (env, raw) => {
+          const p12 = stringField(raw, 'p12');
+          if (!BASE64.test(p12)) throw new HttpError(BAD_REQUEST, 'Сертификат должен прийти в base64');
+          await saveP12(env.jiraFiles.p12Path, Buffer.from(p12, 'base64'));
+        }),
+    },
+    {
+      method: 'PUT',
       pattern: /^\/api\/integrations\/jira\/secret$/,
-      handler: async ctx => {
-        const opts = ready();
-        withJira(opts.env);
-        const raw = await body(ctx);
-        const kind = kindOf(stringField(raw, 'kind'));
-        const value = stringField(raw, 'value');
-        const problem = secretProblem(value);
-        if (problem !== null) throw new HttpError(BAD_REQUEST, `Не сохранено: ${problem}`);
-        const service = kind === 'token' ? opts.env.jiraFiles.tokenService : opts.env.jiraFiles.keychainService;
-        try {
-          await opts.writeSecret(service, value);
-        } catch {
-          // the writer's own message may be anything: only ours reaches the window
-          throw new HttpError(FAILED, `Связка ключей не приняла значение (${service})`);
-        }
-        restartIfJiraOn(opts);
-        return { status: OK, body: await jiraView(opts.env) };
-      },
+      handler: ctx =>
+        jiraChange(ctx, async (env, raw, opts) => {
+          const kind = kindOf(stringField(raw, 'kind'));
+          const value = stringField(raw, 'value');
+          const problem = secretProblem(value);
+          if (problem !== null) throw new HttpError(BAD_REQUEST, `Не сохранено: ${problem}`);
+          const service = kind === 'token' ? env.jiraFiles.tokenService : env.jiraFiles.keychainService;
+          try {
+            await opts.writeSecret(service, value);
+          } catch {
+            // the writer's own message may be anything: only ours reaches the window
+            throw new HttpError(FAILED, `Связка ключей не приняла значение (${service})`);
+          }
+        }),
     },
     {
       method: 'PUT',
       pattern: /^\/api\/integrations\/([a-z-]+)$/,
       handler: async ctx => {
-        const opts = ready();
+        const { opts, env } = ready();
         const setting = settingOf(ctx.params[0]);
         const value = stringField(await body(ctx), 'value');
-        const reason = await busy();
-        if (reason !== null) throw new HttpError(CONFLICT, reason);
-        await applyIntegrationSetting(opts.env, setting, value);
+        await notBusy();
+        await applyIntegrationSetting(env, setting, value);
         opts.restart();
         return { status: ACCEPTED, body: { restarting: true } };
       },

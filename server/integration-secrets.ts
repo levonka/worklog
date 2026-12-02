@@ -43,7 +43,8 @@ export function keychainWriter(securityBin = '/usr/bin/security'): KeychainWrite
       child.on('error', failed);
       child.on('close', code => (code === 0 && stderr.trim() === '' ? resolve() : failed()));
       child.stdin.on('error', () => undefined);
-      child.stdin.end(`${securityAddCommand(service, userInfo().username, secret)}quit\n`);
+      // security -i stops at the end of its input; `quit` is no command of it and fails the run
+      child.stdin.end(securityAddCommand(service, userInfo().username, secret));
     });
 }
 

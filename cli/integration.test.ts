@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -63,4 +65,55 @@ test('integration list --json answers every integration', async t => {
   assert.ok(view !== null && typeof view === 'object');
   assert.deepEqual(Object.keys(view).sort(), ['editor', 'jira', 'secondAgent', 'terminal', 'transcribe']);
   assert.equal((await runBin(['integration', 'nope'], env)).code, 2);
+});
+
+/** answers /api/health as Worklog does and records the rest */
+async function fakeWorklog(t: TestContext, status: number, answer: unknown): Promise<{ port: string; seen: Array<{ method: string; url: string; body: string }> }> {
+  const seen: Array<{ method: string; url: string; body: string }> = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => (body += chunk));
+    req.on('end', () => {
+      if (req.url === '/api/health') {
+        res.end(JSON.stringify({ ok: true, clients: 1 }));
+        return;
+      }
+      seen.push({ method: req.method ?? '', url: req.url ?? '', body });
+      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+    });
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const address = server.address();
+  assert.ok(address !== null && typeof address === 'object');
+  return { port: String((address satisfies AddressInfo).port), seen };
+}
+
+test('integration set asks a running Worklog, which writes and restarts in its own environment', async t => {
+  const { envFile, env } = await rig(t);
+  const worklog = await fakeWorklog(t, 202, { restarting: true });
+  const set = await runBin(['integration', 'set', 'editor', 'none'], { ...env, WORKLOG_PORT: worklog.port });
+  assert.equal(set.code, 0, set.stderr);
+  assert.match(set.stdout, /Worklog перезапускается/);
+  assert.deepEqual(worklog.seen, [{ method: 'PUT', url: '/api/integrations/editor', body: '{"value":"none"}' }]);
+  await assert.rejects(readFile(envFile, 'utf8'), /ENOENT/);
+});
+
+test('integration set passes on the refusal of a busy Worklog', async t => {
+  const { env } = await rig(t);
+  const worklog = await fakeWorklog(t, 409, { error: 'Идёт сборка дейлика из сессий — поменяйте после неё' });
+  const set = await runBin(['integration', 'set', 'editor', 'none'], { ...env, WORKLOG_PORT: worklog.port });
+  assert.equal(set.code, 1);
+  assert.match(set.stderr, /Идёт сборка дейлика/);
+});
+
+test('integration restart asks a running Worklog and does nothing without one', async t => {
+  const { env } = await rig(t);
+  const idle = await runBin(['integration', 'restart'], env);
+  assert.equal(idle.code, 0, idle.stderr);
+  assert.match(idle.stdout, /Worklog не запущен/);
+  const worklog = await fakeWorklog(t, 202, { restarting: true });
+  const restart = await runBin(['integration', 'restart'], { ...env, WORKLOG_PORT: worklog.port });
+  assert.equal(restart.code, 0, restart.stderr);
+  assert.deepEqual(worklog.seen.map(item => `${item.method} ${item.url}`), ['POST /api/integrations/restart']);
 });

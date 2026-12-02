@@ -77,7 +77,7 @@ What is not part of the install. The window's «Интеграции» page show
 
 - Ask before installing anything or editing a file you did not create, as in the install. Run `doctor` after each change.
 - **Never type a secret.** The Jira certificate password and token are entered on the «Интеграции» page only; when the colleague wants Jira, send them there.
-- A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: it writes the env file and restarts a running Worklog by itself.
+- A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: a running Worklog writes it and restarts by itself (while it builds the daily or updates, it refuses — try again after). After `worklog config set` the running Worklog keeps the old values until `~/.local/bin/worklog integration restart`.
 
 **«подключи расшифровку созвонов в worklog».** Local transcription of call recordings: ffmpeg, whisper.cpp and a model; nothing leaves the machine.
 1. `brew install ffmpeg whisper-cpp`, after the colleague agrees. If brew cannot write as this user (another user owns Homebrew), say so and stop: the colleague installs them and says when it is done.
@@ -89,7 +89,7 @@ What is not part of the install. The window's «Интеграции» page show
 
 **«удали расшифровку созвонов из worklog».** `worklog config set <NAME> ''` for `WORKLOG_WHISPER_BIN`, `WORKLOG_WHISPER_MODEL`, `WORKLOG_WHISPER_LANG`, `WORKLOG_FFMPEG_BIN`; remove the model file after asking; `brew uninstall whisper-cpp` and `ffmpeg` only on a separate yes — other programs may use ffmpeg.
 
-**«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Then the window offers both agents and the daily reads the sessions of both. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
+**«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Finish with `~/.local/bin/worklog integration restart`: then the window offers both agents and the daily reads the sessions of both. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
 
 **«подключи jira в worklog».** Send the colleague to the «Интеграции» page: the certificate file, its password and the token are entered there, and the page turns Jira on when every step passes. Without the page: nothing — the agent never types the secrets.
 
@@ -98,8 +98,9 @@ What is not part of the install. The window's «Интеграции» page show
 OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
 cd ~/.config/worklog && umask 077 && export P12PASS="$(security find-generic-password -s worklog-jira-p12 -w)" && "$OPENSSL" pkcs12 -legacy -in jira.p12 -nodes -passin env:P12PASS -out jira.tmp.pem && "$OPENSSL" pkcs12 -export -in jira.tmp.pem -out jira.new.p12 -passout env:P12PASS && mv jira.new.p12 jira.p12; rm -f jira.tmp.pem jira.new.p12; unset P12PASS
 ```
+Then `~/.local/bin/worklog integration restart` if Jira is on.
 
-**«почини jira в worklog».** Follow the `fix` of `p12`, `token`, `jira` in `doctor`. A network error usually means the VPN is off. If the server certificate is not trusted, ask the colleague for the company's root certificate and save it as `~/.config/worklog/jira-ca.crt`. A new token or password — the «Интеграции» page.
+**«почини jira в worklog».** Follow the `fix` of `p12`, `token`, `jira` in `doctor`. A network error usually means the VPN is off. If the server certificate is not trusted, ask the colleague for the company's root certificate and save it as `~/.config/worklog/jira-ca.crt`, then `~/.local/bin/worklog integration restart`. A new token or password — the «Интеграции» page.
 
 **Terminal, editor, Jira on and off.** `worklog integration set terminal warp|iterm|terminal`, `worklog integration set editor jetbrains|vscode|cursor|none`, `worklog integration set jira on|off` — no questions needed. Jira turns on only when the certificate, password and token are in place; otherwise the command says what is missing.
 

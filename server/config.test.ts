@@ -96,3 +96,19 @@ test('the test run never reads the real env file', () => {
   assert.notEqual(process.env.WORKLOG_ENV_FILE, undefined);
   assert.notEqual(path.resolve(process.env.WORKLOG_ENV_FILE ?? ''), path.join(homedir(), '.config', 'worklog', 'env'));
 });
+
+test('integration settings are read anew from the env file, the start values stay', t => {
+  const env = tempEnvFile('WORKLOG_JIRA=off\n');
+  t.after(env.done);
+  const script = [
+    "const c = await import('./server/config.ts');",
+    "const { writeFileSync } = await import('node:fs');",
+    "writeFileSync(c.ENV_FILE, 'WORKLOG_JIRA=on\\nWORKLOG_CODEX_BIN=/opt/codex\\nWORKLOG_WHISPER_BIN=/opt/whisper\\nWORKLOG_WHISPER_MODEL=/opt/model.bin\\nWORKLOG_EDITOR=vscode\\nWORKLOG_TERMINAL=warp\\n');",
+    'const fresh = c.integrationSettings();',
+    'console.log(JSON.stringify({ startJira: c.JIRA_ON, jiraOn: fresh.jiraOn, codex: fresh.agents.bins.codex, whisper: fresh.transcribe.whisperBin, editor: fresh.editor?.name, terminal: fresh.terminal }));',
+  ].join(' ');
+  const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !CONFIG_KEYS.includes(name) && !name.startsWith('WORKLOG_WHISPER')));
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...base, WORKLOG_ENV_FILE: env.file }, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { startJira: false, jiraOn: true, codex: '/opt/codex', whisper: '/opt/whisper', editor: 'vscode', terminal: 'warp' });
+});

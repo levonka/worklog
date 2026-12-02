@@ -136,3 +136,14 @@ test('applyIntegrationSetting: the second agent is only switched off here', asyn
   await applyIntegrationSetting(env, 'second-agent', 'off');
   assert.equal(await envText(env), 'WORKLOG_CLAUDE_BIN=/bin/sh\n');
 });
+
+test('JetBrains is found by webstorm or by idea', async t => {
+  const { env, bins } = await rig(t);
+  bins.idea = '/usr/local/bin/idea';
+  assert.deepEqual((await readIntegrations(env)).editor.installed, ['jetbrains']);
+  await applyIntegrationSetting(env, 'editor', 'jetbrains');
+  assert.match(await envText(env), /^WORKLOG_EDITOR_BIN=\/usr\/local\/bin\/idea$/m);
+  bins.webstorm = '/usr/local/bin/webstorm';
+  await applyIntegrationSetting(env, 'editor', 'jetbrains');
+  assert.match(await envText(env), /^WORKLOG_EDITOR_BIN=\/usr\/local\/bin\/webstorm$/m);
+});

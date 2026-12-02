@@ -4,6 +4,7 @@ export const SETUP_USAGES = {
   doctor: 'doctor [--json]',
   'integration list': 'integration list [--json]',
   'integration set': 'integration set <terminal|editor|jira|second-agent> <значение>',
+  'integration restart': 'integration restart',
 } as const;
 
 export function isSetupCommand(command: string | undefined): boolean {

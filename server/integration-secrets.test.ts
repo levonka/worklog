@@ -38,7 +38,7 @@ test('keychainWriter hands the secret through stdin, not the arguments', async t
   const argv = await readFile(path.join(dir, 'argv'), 'utf8');
   assert.equal(argv, '-i\n');
   const stdin = await readFile(path.join(dir, 'stdin'), 'utf8');
-  assert.match(stdin, /^add-generic-password -U -s "worklog-jira-token" -a "[^"]+" -w "s3cr3t-value"\nquit\n$/);
+  assert.match(stdin, /^add-generic-password -U -s "worklog-jira-token" -a "[^"]+" -w "s3cr3t-value"\n$/);
 });
 
 test('keychainWriter fails without the secret in its message', async t => {
@@ -62,4 +62,10 @@ test('saveP12 writes with rights 600 in a folder 700 and replaces the old file',
   await assert.rejects(saveP12(file, Buffer.alloc(0)), /Пустой файл/);
   await assert.rejects(saveP12(file, Buffer.alloc(P12_MAX_BYTES + 1)), /больше 64 КБ/);
   assert.equal(await readFile(file, 'utf8'), 'second');
+});
+
+test('keychainWriter sends only the add command: security -i fails on any other line, quit included', async t => {
+  const dir = await tempDir(t);
+  const bin = await script(dir, 'while IFS= read -r line; do case "$line" in add-generic-password*) ;; *) echo "security: unknown command \"$line\"" >&2; exit 1;; esac; done');
+  await keychainWriter(bin)('worklog-jira-token', 's3cr3t-value');
 });

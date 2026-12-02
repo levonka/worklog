@@ -33,6 +33,8 @@ export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent
 export type IntegrationSetting = (typeof INTEGRATION_SETTINGS)[number];
 
 const AGENT_BIN_SETTINGS: Record<Agent, SettingName> = { claude: 'WORKLOG_CLAUDE_BIN', codex: 'WORKLOG_CODEX_BIN' };
+/** JetBrains: WebStorm first, IntelliJ IDEA otherwise */
+const EDITOR_COMMANDS: Record<Editor, readonly string[]> = { jetbrains: [EDITOR_BINS.jetbrains, 'idea'], vscode: [EDITOR_BINS.vscode], cursor: [EDITOR_BINS.cursor] };
 const JIRA_STEP_NAMES = ['cert', 'password', 'token'] as const satisfies readonly (keyof JiraSteps)[];
 const STEP_LABELS: Record<keyof JiraSteps, string> = { cert: 'сертификат', password: 'пароль сертификата', token: 'токен' };
 
@@ -105,8 +107,16 @@ async function installedTerminals(env: IntegrationsEnv): Promise<Terminal[]> {
   return TERMINALS.filter((_, i) => present[i]);
 }
 
+async function editorBin(env: IntegrationsEnv, editor: Editor): Promise<string | null> {
+  for (const command of EDITOR_COMMANDS[editor]) {
+    const found = await env.probes.findBin(command);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 async function installedEditors(env: IntegrationsEnv): Promise<Editor[]> {
-  const found = await Promise.all(EDITORS.map(editor => env.probes.findBin(EDITOR_BINS[editor])));
+  const found = await Promise.all(EDITORS.map(editor => editorBin(env, editor)));
   return EDITORS.filter((_, i) => found[i] !== null);
 }
 
@@ -145,8 +155,8 @@ export async function applyIntegrationSetting(env: IntegrationsEnv, setting: Int
     }
     const editor = EDITORS.find(name => name === value);
     if (editor === undefined) throw new ValidationError(`Неизвестный редактор: ${value} (${[...EDITORS, NO_EDITOR].join(', ')})`);
-    const bin = await env.probes.findBin(EDITOR_BINS[editor]);
-    if (bin === null) throw new ValidationError(`Не найдена команда ${EDITOR_BINS[editor]}`);
+    const bin = await editorBin(env, editor);
+    if (bin === null) throw new ValidationError(`Не найдена команда ${EDITOR_COMMANDS[editor].join(' или ')}`);
     await setEnvValue(env.envFile, 'WORKLOG_EDITOR', editor);
     await setEnvValue(env.envFile, 'WORKLOG_EDITOR_BIN', bin);
     return;

@@ -16,7 +16,8 @@ const SECRET = 's3cr3t-value';
 interface Rig {
   base: string;
   options: IntegrationRoutesOptions;
-  restarts: { count: number };
+  restarts: { count: number; jiraAskedBefore: number[] };
+  live: { jiraOn: boolean; jiraAsked: number };
   written: Array<{ service: string; secret: string }>;
 }
 
@@ -24,13 +25,14 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-integration-routes-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(path.join(dir, 'Terminal.app'), '');
-  const restarts = { count: 0 };
+  const live = { jiraOn, jiraAsked: 0 };
+  const restarts: Rig['restarts'] = { count: 0, jiraAskedBefore: [] };
   const written: Array<{ service: string; secret: string }> = [];
   const options: IntegrationRoutesOptions = {
-    env: {
+    env: () => ({
       profile: TEST_PROFILE,
       envFile: path.join(dir, 'env'),
-      jiraOn,
+      jiraOn: live.jiraOn,
       jiraFiles: { p12Path: path.join(dir, 'config', 'jira.p12'), caPath: path.join(dir, 'jira-ca.crt'), keychainService: 'test-p12', tokenService: 'test-token' },
       transcribe: { whisperBin: undefined, model: undefined, lang: 'auto', ffmpegBin: 'ffmpeg', tmpDir: dir },
       agents: { main: 'claude', bins: { claude: '/bin/sh' } },
@@ -39,23 +41,30 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
       terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
       probes: {
         run: async () => ({ code: 0, stdout: '', stderr: '' }),
-        readPassword: async () => null,
-        jiraRequest: async () => ({ status: 401, body: '' }),
+        readPassword: async () => {
+          live.jiraAsked++;
+          return null;
+        },
+        jiraRequest: async () => {
+          live.jiraAsked++;
+          return { status: 401, body: '' };
+        },
         health: async () => 'free',
         findBin: async () => null,
       },
-    },
+    }),
     writeSecret: async (service, secret) => {
       if (failWrite) throw new Error(`security: could not add ${secret}`);
       written.push({ service, secret });
     },
     restart: () => {
       restarts.count++;
+      restarts.jiraAskedBefore.push(live.jiraAsked);
     },
   };
   const app = await createApp({ dataDir: path.join(dir, 'data'), port: 0, staticDir: path.join(dir, 'missing'), idleMs: IDLE_MS, profile: TEST_PROFILE, integrations: options });
   t.after(() => app.close());
-  return { base: app.url, options, restarts, written };
+  return { base: app.url, options, restarts, written, live };
 }
 
 function put(base: string, route: string, body: unknown): Promise<Response> {
@@ -68,7 +77,7 @@ test('a setting from the window is written and the server restarts once', async 
   assert.equal(answer.status, 202);
   assert.deepEqual(await answer.json(), { restarting: true });
   assert.equal(restarts.count, 1);
-  assert.match(await readFile(options.env.envFile, 'utf8'), /^WORKLOG_EDITOR=none$/m);
+  assert.match(await readFile(options.env().envFile, 'utf8'), /^WORKLOG_EDITOR=none$/m);
   assert.equal((await put(base, '/api/integrations/editor', { value: 'vim' })).status, 400);
   assert.equal((await put(base, '/api/integrations/nope', { value: 'x' })).status, 400);
   assert.equal(restarts.count, 1);
@@ -106,7 +115,7 @@ test('with Jira on, a new secret or certificate restarts the server', async t =>
   assert.equal((await put(base, '/api/integrations/jira/secret', { kind: 'token', value: SECRET })).status, 200);
   assert.equal(restarts.count, 1);
   assert.equal((await put(base, '/api/integrations/jira/cert', { p12: Buffer.from('cert').toString('base64') })).status, 200);
-  assert.equal(await readFile(options.env.jiraFiles.p12Path, 'utf8'), 'cert');
+  assert.equal(await readFile(options.env().jiraFiles.p12Path, 'utf8'), 'cert');
   assert.equal(restarts.count, 2);
   assert.equal((await put(base, '/api/integrations/jira/cert', { p12: 'not base64!' })).status, 400);
 });
@@ -123,5 +132,43 @@ test('while the daily is being built a setting is refused without a write or a r
     return true;
   });
   assert.equal(restarts.count, 0);
-  await assert.rejects(readFile(options.env.envFile, 'utf8'), /ENOENT/);
+  await assert.rejects(readFile(options.env().envFile, 'utf8'), /ENOENT/);
+});
+
+test('with Jira on, the answer is ready before the restart: the old server must not die mid-answer', async t => {
+  const { base, restarts } = await rig(t, { jiraOn: true });
+  assert.equal((await put(base, '/api/integrations/jira/secret', { kind: 'token', value: SECRET })).status, 200);
+  assert.equal(restarts.jiraAskedBefore.length, 1);
+  assert.ok(restarts.jiraAskedBefore[0] > 0, 'the view is read before the restart');
+});
+
+test('with Jira on and the daily being built, a secret is refused before it is written', async t => {
+  const { options, written, restarts } = await rig(t, { jiraOn: true });
+  const routes = createIntegrationRoutes(options, async () => 'Идёт сборка дейлика из сессий — поменяйте после неё');
+  for (const [route, body] of [['/api/integrations/jira/secret', { kind: 'token', value: SECRET }], ['/api/integrations/jira/cert', { p12: 'Y2VydA==' }]] as const) {
+    const match = matchRoute(routes, 'PUT', route);
+    assert.ok(match !== null);
+    await assert.rejects(match.route.handler({ params: match.params, query: new URLSearchParams(), readBody: async () => body }), /сборка дейлика/);
+  }
+  assert.deepEqual(written, []);
+  assert.equal(restarts.count, 0);
+  await assert.rejects(readFile(options.env().jiraFiles.p12Path), /ENOENT/);
+});
+
+test('GET /api/integrations reads the settings anew each time', async t => {
+  const { base, live } = await rig(t);
+  live.jiraOn = true;
+  const view = await (await fetch(`${base}/api/integrations`)).json();
+  assert.equal(view.jira.state, 'error');
+});
+
+test('POST /api/integrations/restart restarts unless busy', async t => {
+  const { base, options, restarts } = await rig(t);
+  const answer = await fetch(`${base}/api/integrations/restart`, { method: 'POST' });
+  assert.equal(answer.status, 202);
+  assert.equal(restarts.count, 1);
+  const match = matchRoute(createIntegrationRoutes(options, async () => 'Идёт обновление Worklog'), 'POST', '/api/integrations/restart');
+  assert.ok(match !== null);
+  await assert.rejects(match.route.handler({ params: [], query: new URLSearchParams(), readBody: async () => undefined }), /Идёт обновление/);
+  assert.equal(restarts.count, 1);
 });
