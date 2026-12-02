@@ -4,7 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { Direction, WorkEvent, WorklogState } from '@worklog/model';
 import { TEST_PROFILE } from '@worklog/test-profile';
+import { JiraHealthStore } from '../core/jira-health';
 import { ProfileStore } from '../core/profile-store';
+import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { FirstSteps } from './first-steps';
 import { Tour } from './tour';
@@ -119,6 +121,34 @@ describe('FirstSteps', () => {
     ]);
     expect(texts('.fs__optional')).toEqual(['необязательно']);
     expect(items.map(item => item.querySelector('.fs__optional') !== null)).toEqual([false, false, false, true]);
+  });
+
+  async function jiraHealth(state: 'off' | 'ok'): Promise<void> {
+    const loading = TestBed.inject(JiraHealthStore).load();
+    http.expectOne({ method: 'GET', url: '/api/jira' }).flush({ state, message: null, checkedAt: null, polling: state !== 'off' });
+    await loading;
+    await fixture.whenStable();
+  }
+
+  it('with Jira in the profile and off, adds «Подключите Jira» that opens the page', async () => {
+    await setup(worklog({ directions: [EXAMPLE, direction('own', { title: 'Тёмная тема', order: 1 })] }));
+    await jiraHealth('off');
+    expect(texts('.fs__pill')).toEqual(['Первые шаги 1/5']);
+    await unfold();
+    expect(texts('.fs__label').at(-1)).toBe('Подключите Jira');
+    const items = Array.from(host.querySelectorAll('.fs__item'));
+    expect(items.map(item => item.querySelector('.fs__optional') !== null)).toEqual([false, false, false, true, true]);
+    expect(items.map(item => item.querySelector('.fs__mark') !== null)).toEqual([false, false, false, true, false]);
+    const open = vi.spyOn(TestBed.inject(TabsStore), 'openTab');
+    showButtons().at(-1)?.click();
+    expect(open).toHaveBeenCalledWith('integrations');
+  });
+
+  it('marks «Подключите Jira» done once Jira is on, and the data steps alone still finish the steps', async () => {
+    await setup(worklog({ directions: [EXAMPLE, direction('own', { title: 'Тёмная тема', order: 1 })] }));
+    await jiraHealth('ok');
+    await unfold();
+    expect(texts('.fs__label_done')).toEqual(['Заведите своё направление', 'Подключите Jira']);
   });
 
   it('keeps the button at 3/4 while only the tabs are left', async () => {

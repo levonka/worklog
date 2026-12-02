@@ -2,14 +2,19 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import type { FirstStep, OnboardingPrompts, WorklogState } from '@worklog/model';
 import { EMPTY_STATE, FIRST_STEPS, firstStepsDone, onboardingPrompts } from '@worklog/model';
 import { inBackground } from '../core/background';
+import { JiraHealthStore } from '../core/jira-health';
+import { TabsStore } from '../core/tabs-store';
 import { ProfileStore } from '../core/profile-store';
 import { WorklogStore } from '../core/worklog-store';
 import { Prompt } from './prompt';
 import { Tour } from './tour';
 import type { TourStepId } from './tour-steps';
 
+/** the steps of the data, and Jira, known only to the window */
+type StepId = FirstStep | 'jira';
+
 interface Item {
-  step: FirstStep;
+  step: StepId;
   label: string;
   optional: boolean;
   done: boolean;
@@ -51,6 +56,8 @@ export class FirstSteps {
   private readonly worklog = inject(WorklogStore);
   private readonly profiles = inject(ProfileStore);
   private readonly tour = inject(Tour);
+  private readonly jira = inject(JiraHealthStore);
+  private readonly tabs = inject(TabsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly shown = computed(() => firstStepsShown(this.worklog.state()));
@@ -59,17 +66,21 @@ export class FirstSteps {
     const state = this.worklog.state();
     const done = firstStepsDone(state);
     const prompts = onboardingPrompts(this.profiles.profile(), state.directions);
-    return FIRST_STEPS.map(step => ({
+    const items: Item[] = FIRST_STEPS.map(step => ({
       step,
       label: ITEMS[step].label,
       optional: ITEMS[step].optional === true,
       done: done[step],
       prompts: ITEMS[step].prompts.map(key => prompts[key]),
     }));
+    // optional and outside «all done»: the steps of the data do not wait for Jira
+    const health = this.jira.health();
+    if (this.profiles.profile()?.jira === undefined || health === null) return items;
+    return [...items, { step: 'jira', label: 'Подключите Jira', optional: true, done: health.state !== 'off', prompts: [] }];
   });
   protected readonly doneCount = computed(() => this.items().filter(item => item.done).length);
-  protected readonly total = FIRST_STEPS.length;
-  protected readonly progress = computed(() => this.doneCount() / this.total);
+  protected readonly total = computed(() => this.items().length);
+  protected readonly progress = computed(() => this.doneCount() / this.total());
   private doneSent = false;
 
   constructor() {
@@ -94,9 +105,10 @@ export class FirstSteps {
     if (this.open() && event.target instanceof Node && !this.host.nativeElement.contains(event.target)) this.fold();
   }
 
-  protected show(step: FirstStep): void {
+  protected show(step: StepId): void {
     this.fold();
-    this.tour.show(ITEMS[step].tourStep);
+    if (step === 'jira') this.tabs.openTab('integrations');
+    else this.tour.show(ITEMS[step].tourStep);
   }
 
   protected markTabs(): void {
