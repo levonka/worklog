@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
 import type { Agent, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import { INTEGRATION_TASK_PHRASES } from '../shared/model.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { AgentSetup } from './agents.ts';
@@ -18,8 +19,9 @@ import type { JiraErrorKind, JiraFiles, JiraRequest, ReadPassword } from './jira
 import { JiraError, httpsRequest, jiraConfig, jiraUser, keychainPassword } from './jira.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
+import type { TranscribeConfig } from './transcribe.ts';
 
-export const CHECK_IDS = ['macos', 'node', 'git', 'chrome', 'agents', 'env', 'code-root', 'profile', 'web', 'p12', 'token', 'jira', 'port', 'skills', 'codex-data', 'cli', 'terminal', 'editor', 'data'] as const;
+export const CHECK_IDS = ['macos', 'node', 'git', 'chrome', 'agents', 'env', 'code-root', 'profile', 'web', 'p12', 'token', 'jira', 'port', 'skills', 'codex-data', 'cli', 'terminal', 'editor', 'transcribe', 'data'] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 export const CHECK_STATUSES = ['ok', 'warn', 'fail', 'skip'] as const;
 export type CheckStatus = (typeof CHECK_STATUSES)[number];
@@ -60,6 +62,7 @@ export interface DoctorConfig {
   /** false: Jira is put off until WORKLOG_JIRA=on */
   jiraOn: boolean;
   jiraFiles: JiraFiles;
+  transcribe: TranscribeConfig;
 }
 
 export type Health = 'free' | 'worklog' | 'other';
@@ -81,6 +84,7 @@ const JIRA_FIXES: Record<JiraErrorKind, string> = {
   network: 'нет связи с Jira: включи VPN и повтори',
   other: 'повтори позже; не проходит — посмотри logs/server.log',
 };
+export const INTEGRATIONS_PAGE = 'страница «Интеграции» в окне Worklog';
 const AUTOMATION_NOTE = 'при первом запуске агента macOS спросит, можно ли управлять терминалом («Автоматизация») — нажать «Разрешить»';
 
 function check(id: CheckId, status: CheckStatus, detail: string, fix?: string): Check {
@@ -185,7 +189,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
   const once: DoctorProbes = { ...probes, readPassword: readOnce };
   const jiraChecks = (async (): Promise<Check[]> => {
     if (profileError !== null) return JIRA_CHECKS.map(id => check(id, 'skip', 'профиль не прочитан — см. строку profile'));
-    if (profile?.jira !== undefined && !config.jiraOn) return JIRA_CHECKS.map(id => check(id, 'skip', 'Jira отложена; вернуть: worklog config set WORKLOG_JIRA on'));
+    if (profile?.jira !== undefined && !config.jiraOn) return JIRA_CHECKS.map(id => check(id, 'skip', `Jira не подключена — ${INTEGRATIONS_PAGE}`));
     const p12 = await p12Check(profile?.jira, config.jiraFiles, once);
     const token = await tokenCheck(profile?.jira, config.jiraFiles, once);
     return [p12, token, await jiraCheck(profile?.jira, config.jiraFiles, once, p12, token)];
@@ -193,7 +197,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
   const web = exists(path.join(machine.rootDir, 'web', 'dist', 'web', 'browser', 'index.html')).then(built =>
     built ? check('web', 'ok', 'фронт собран') : check('web', 'fail', 'фронт не собран', `в ${machine.rootDir}: npm ci && npm ci --prefix web && npm run build`),
   );
-  const [chrome, agents, env, codeRoot, webCheck, jira, port, skills, codexData, cli, terminal, editor, data] = await Promise.all([
+  const [chrome, agents, env, codeRoot, webCheck, jira, port, skills, codexData, cli, terminal, editor, transcribe, data] = await Promise.all([
     chromeCheck(machine, config),
     agentsCheck(config.agents),
     envCheck(machine),
@@ -206,9 +210,10 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     cliCheck(machine),
     terminalCheck(machine, config.terminal),
     editorCheck(config.editor),
+    transcribeCheck(config.transcribe, probes),
     dataCheck(config.dataDir),
   ]);
-  checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, ...jira, port, skills, codexData, cli, terminal, editor, data);
+  checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, ...jira, port, skills, codexData, cli, terminal, editor, transcribe, data);
   return checks;
 }
 
@@ -231,13 +236,13 @@ async function chromeCheck(machine: DoctorMachine, config: DoctorConfig): Promis
 }
 
 /** why the program cannot run, or null */
-async function binProblem(bin: string, name: string): Promise<string | null> {
+export async function binProblem(bin: string, name: string): Promise<string | null> {
   if (await isExecutable(bin)) return null;
   return path.isAbsolute(bin) ? `${bin} не найден или не запускается` : `нужен полный путь к ${name}, а записано «${bin}»`;
 }
 
 async function editorCheck(editor: EditorCommand | null): Promise<Check> {
-  if (editor === null) return check('editor', 'skip', 'редактор не выбран: файлы из заметок не открываются');
+  if (editor === null) return check('editor', 'skip', `редактор не выбран — ${INTEGRATIONS_PAGE}`);
   const name = EDITOR_BINS[editor.name];
   const problem = await binProblem(editor.bin, name);
   return problem === null ? check('editor', 'ok', editor.bin) : check('editor', 'fail', problem, `worklog config set WORKLOG_EDITOR_BIN "$(command -v ${name})"`);
@@ -290,7 +295,7 @@ function profileCheck(config: DoctorConfig, profile: Profile | null, error: stri
   return check('profile', 'ok', `версия ${profile.version}, источник ${config.profileSource}`);
 }
 
-async function p12Check(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
+export async function p12Check(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
   if (jira === undefined) return check('p12', 'skip', 'в профиле нет Jira');
   if (!jira.clientCert) return check('p12', 'skip', 'Jira пускает без сертификата');
   const fix = 'INSTALL.md, раздел про сертификат Jira';
@@ -313,14 +318,14 @@ async function p12Check(jira: ProfileJira | undefined, files: JiraFiles, probes:
   return check('p12', 'ok', files.p12Path);
 }
 
-async function tokenCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
+export async function tokenCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
   if (jira === undefined) return check('token', 'skip', 'в профиле нет Jira');
   const token = (await probes.readPassword(files.tokenService))?.trim() ?? '';
   if (token === '') return check('token', 'fail', `нет токена в связке ключей (${files.tokenService})`, 'INSTALL.md, раздел про токен Jira');
   return check('token', 'ok', `в связке ключей (${files.tokenService})`);
 }
 
-async function jiraCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes, p12: Check, token: Check): Promise<Check> {
+export async function jiraCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes, p12: Check, token: Check): Promise<Check> {
   if (jira === undefined) return check('jira', 'skip', 'в профиле нет Jira');
   if (p12.status === 'fail' || token.status === 'fail') return check('jira', 'skip', 'сначала сертификат и токен');
   try {
@@ -329,6 +334,21 @@ async function jiraCheck(jira: ProfileJira | undefined, files: JiraFiles, probes
     if (error instanceof JiraError) return check('jira', 'fail', `Jira: ${error.message}`, JIRA_FIXES[error.kind]);
     return check('jira', 'fail', `Jira: ${errorMessage(error)}`, JIRA_FIXES.other);
   }
+}
+
+/** off while neither whisper nor its model is set; half set is a failure, not «not connected» */
+export async function transcribeCheck(config: TranscribeConfig, probes: DoctorProbes): Promise<Check> {
+  const fix = INTEGRATION_TASK_PHRASES['transcribe-fix'];
+  if (config.whisperBin === undefined && config.model === undefined) return check('transcribe', 'skip', `расшифровка не подключена — ${INTEGRATIONS_PAGE}`);
+  if (config.whisperBin === undefined || config.model === undefined) {
+    return check('transcribe', 'fail', `расшифровка настроена не до конца: нет ${config.whisperBin === undefined ? 'WORKLOG_WHISPER_BIN' : 'WORKLOG_WHISPER_MODEL'}`, fix);
+  }
+  const whisper = await binProblem(config.whisperBin, 'whisper-cli');
+  if (whisper !== null) return check('transcribe', 'fail', whisper, fix);
+  if (!(await exists(config.model))) return check('transcribe', 'fail', `нет модели ${config.model}`, fix);
+  const ffmpeg = path.isAbsolute(config.ffmpegBin) ? await binProblem(config.ffmpegBin, 'ffmpeg') : (await probes.run(config.ffmpegBin, ['-version'])).code === 0 ? null : `${config.ffmpegBin} не найден`;
+  if (ffmpeg !== null) return check('transcribe', 'fail', ffmpeg, fix);
+  return check('transcribe', 'ok', `whisper, модель ${path.basename(config.model)}`);
 }
 
 async function portCheck(port: number, rootDir: string, probes: DoctorProbes): Promise<Check> {

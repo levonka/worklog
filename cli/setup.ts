@@ -56,6 +56,7 @@ async function doctorConfig(): Promise<DoctorConfig | string> {
       profileSource: config.PROFILE_SOURCE,
       jiraOn: config.JIRA_ON,
       jiraFiles: config.JIRA_FILES,
+      transcribe: config.TRANSCRIBE,
     };
   } catch (error) {
     return errorMessage(error);

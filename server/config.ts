@@ -7,7 +7,7 @@ import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { SettingName } from './env-file.ts';
-import { MAX_SUMMARY_TIMEOUT_MS, NO_EDITOR, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
+import { MAX_SUMMARY_TIMEOUT_MS, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 
@@ -33,7 +33,9 @@ export const CLAUDE_PROJECTS_DIR = path.resolve(setting('WORKLOG_CLAUDE_PROJECTS
 const codeRoot = setting('WORKLOG_CODE_ROOT');
 /** the work project; none, opening files, the agent and MR links are off */
 export const CODE_ROOT = codeRoot === undefined ? undefined : path.resolve(codeRoot);
-export const EDITOR: EditorCommand | null = setting('WORKLOG_EDITOR') === NO_EDITOR ? null : editorCommand(oneOf('WORKLOG_EDITOR', EDITORS, 'jetbrains'));
+const editorName = EDITORS.find(name => name === setting('WORKLOG_EDITOR'));
+/** none unless an editor is named: file links of notes then do not open */
+export const EDITOR: EditorCommand | null = editorName === undefined ? null : editorCommand(editorName);
 export const TERMINAL: Terminal = oneOf('WORKLOG_TERMINAL', TERMINALS, 'terminal');
 export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path.join(homedir(), '.warp', 'tab_configs'));
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || '/usr/bin/open';

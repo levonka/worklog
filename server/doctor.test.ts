@@ -82,6 +82,7 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
       profileSource: 'https://git.example.com/team/docs/-/blob/main/profile.json',
       jiraOn: true,
       jiraFiles: { p12Path: path.join(dir, 'jira.p12'), caPath: path.join(dir, 'jira-ca.crt'), keychainService: 'test-p12', tokenService: 'test-token' },
+      transcribe: { whisperBin: undefined, model: undefined, lang: 'auto', ffmpegBin: 'ffmpeg', tmpDir: dir },
     },
     probes: {
       run: async () => ({ code: 0, stdout: 'git version 2.50.0\n', stderr: '' }),
@@ -117,7 +118,7 @@ test('doctor reports a broken env and still checks the machine', async t => {
   assert.match(byId(checks, 'env').detail, /WORKLOG_TERMINAL: termnal/);
   for (const id of ['macos', 'node', 'git'] as const) assert.equal(byId(checks, id).status, 'ok');
   assert.equal(byId(checks, 'data').status, 'skip');
-  assert.equal(checks.length, 19);
+  assert.equal(checks.length, 20);
 });
 
 test('doctor wants full paths to claude and the editor', async t => {
@@ -132,7 +133,7 @@ test('doctor skips the editor when the colleague has none', async t => {
   const { machine, config, probes } = await rig(t);
   const editor = byId(await runDoctor(machine, { ...config, editor: null }, probes), 'editor');
   assert.equal(editor.status, 'skip');
-  assert.match(editor.detail, /редактор не выбран/);
+  assert.equal(editor.detail, 'редактор не выбран — страница «Интеграции» в окне Worklog');
 });
 
 test('doctor skips Jira that is put off and never asks it', async t => {
@@ -145,7 +146,7 @@ test('doctor skips Jira that is put off and never asks it', async t => {
   const checks = await runDoctor(machine, { ...config, jiraOn: false }, probes);
   for (const id of ['p12', 'token', 'jira'] as const) {
     assert.equal(byId(checks, id).status, 'skip');
-    assert.match(byId(checks, id).detail, /Jira отложена/);
+    assert.equal(byId(checks, id).detail, 'Jira не подключена — страница «Интеграции» в окне Worklog');
   }
   assert.equal(asked, 0);
 });
@@ -368,4 +369,26 @@ test('doctor refuses an agent path that dies with the shell', async t => {
   const agents = byId(await runDoctor(machine, { ...config, agents: { main: 'codex', bins: { codex } } }, probes), 'agents');
   assert.equal(agents.status, 'fail');
   assert.equal(agents.fix, 'worklog config set WORKLOG_CODEX_BIN "$(realpath "$(command -v codex)")"');
+});
+
+test('doctor: transcription is skipped until set, half set or broken fails, complete passes', async t => {
+  const { machine, config, probes } = await rig(t);
+  const off = byId(await runDoctor(machine, config, probes), 'transcribe');
+  assert.deepEqual([off.status, off.detail], ['skip', 'расшифровка не подключена — страница «Интеграции» в окне Worklog']);
+  const dir = path.dirname(config.dataDir);
+  const whisper = await executable(path.join(dir, 'whisper-cli'));
+  const model = path.join(dir, 'ggml-small.bin');
+  const half = byId(await runDoctor(machine, { ...config, transcribe: { ...config.transcribe, whisperBin: whisper } }, probes), 'transcribe');
+  assert.equal(half.status, 'fail');
+  assert.match(half.detail, /не до конца: нет WORKLOG_WHISPER_MODEL/);
+  assert.equal(half.fix, 'почини расшифровку созвонов в worklog');
+  const set = { ...config.transcribe, whisperBin: whisper, model };
+  assert.match(byId(await runDoctor(machine, { ...config, transcribe: set }, probes), 'transcribe').detail, /нет модели/);
+  await writeFile(model, 'model');
+  const notRunning = byId(await runDoctor(machine, { ...config, transcribe: { ...set, whisperBin: path.join(dir, 'nowhere') } }, probes), 'transcribe');
+  assert.equal(notRunning.status, 'fail');
+  const noFfmpeg = { ...probes, run: async (bin: string, args: string[]) => (bin === 'ffmpeg' ? { code: 127, stdout: '', stderr: '' } : probes.run(bin, args)) };
+  assert.match(byId(await runDoctor(machine, { ...config, transcribe: set }, noFfmpeg), 'transcribe').detail, /ffmpeg не найден/);
+  const ok = byId(await runDoctor(machine, { ...config, transcribe: set }, probes), 'transcribe');
+  assert.deepEqual([ok.status, ok.detail], ['ok', 'whisper, модель ggml-small.bin']);
 });

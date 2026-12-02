@@ -60,7 +60,7 @@ test('config leaves the code root unset without env', t => {
   t.after(env.done);
   const result = configIn(env.file);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { codeRoot: null, editor: { name: 'jetbrains', bin: 'webstorm' }, terminal: 'terminal', agents: { main: 'claude', bins: { claude: 'claude' } }, jiraOn: true });
+  assert.deepEqual(JSON.parse(result.stdout), { codeRoot: null, editor: null, terminal: 'terminal', agents: { main: 'claude', bins: { claude: 'claude' } }, jiraOn: true });
 });
 
 test('config takes WORKLOG_EDITOR=none as no editor and WORKLOG_JIRA=off as Jira put off', t => {
