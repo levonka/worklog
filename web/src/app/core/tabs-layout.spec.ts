@@ -128,6 +128,7 @@ describe('tabs layout', () => {
 
   it('isTabId accepts daily and history', () => {
     expect(isTabId('daily')).toBe(true);
+    expect(isTabId('integrations')).toBe(true);
     expect(isTabId('history')).toBe(true);
     expect(isTabId('dailies')).toBe(false);
   });

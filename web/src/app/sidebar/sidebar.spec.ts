@@ -284,7 +284,15 @@ describe('Sidebar', () => {
   });
 
   it('the bottom holds Разобрать вкладки Chrome, then Как пользоваться', () => {
-    expect(texts('.sb__foot button')).toEqual(['Разобрать вкладки Chrome', 'Что нового', 'Как пользоваться']);
+    expect(texts('.sb__foot button')).toEqual(['Разобрать вкладки Chrome', 'Интеграции', 'Что нового', 'Как пользоваться']);
+  });
+
+  it('Интеграции opens its tab', () => {
+    const open = vi.spyOn(TestBed.inject(TabsStore), 'openTab');
+    Array.from(host.querySelectorAll<HTMLButtonElement>('.sb__foot-link'))
+      .find(button => button.textContent?.trim() === 'Интеграции')
+      ?.click();
+    expect(open).toHaveBeenCalledWith('integrations');
   });
 
   it('Что нового opens the window with the releases', () => {
@@ -296,7 +304,7 @@ describe('Sidebar', () => {
   });
 
   it('Проверить обновления checks now and tells the result for two seconds', async () => {
-    expect(texts('.sb__foot-link')).toEqual(['Что нового', 'Как пользоваться']);
+    expect(texts('.sb__foot-link')).toEqual(['Интеграции', 'Что нового', 'Как пользоваться']);
     vi.useFakeTimers();
     const updates = TestBed.inject(UpdateStore);
     const loading = updates.load();
