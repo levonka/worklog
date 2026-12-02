@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { localDate } from '../shared/model.ts';
-import type { AgentRun, Direction, FocusData, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
+import type { AgentRun, Call, Direction, FocusData, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import type { CodeConfig } from './code-files.ts';
 import { createApp } from './app.ts';
@@ -26,10 +26,10 @@ async function tempDir(t: TestContext, prefix: string): Promise<string> {
   return dir;
 }
 
-async function startApp(t: TestContext, opts: { staticDir?: string; code?: CodeConfig; agent?: AgentConfig; dataDir?: string; profile?: Profile | null } = {}): Promise<string> {
+async function startApp(t: TestContext, opts: { staticDir?: string; code?: CodeConfig; agent?: AgentConfig; dataDir?: string; profile?: Profile | null; recordings?: AppOptions['recordings'] } = {}): Promise<string> {
   const dataDir = opts.dataDir ?? (await tempDir(t, 'worklog-api-data-'));
   const staticDir = opts.staticDir ?? path.join(await tempDir(t, 'worklog-api-static-'), 'missing');
-  const app = await createApp({ dataDir, port: 0, staticDir, idleMs: IDLE_MS, code: opts.code, agent: opts.agent, profile: opts.profile === undefined ? TEST_PROFILE : opts.profile });
+  const app = await createApp({ dataDir, port: 0, staticDir, idleMs: IDLE_MS, code: opts.code, agent: opts.agent, recordings: opts.recordings, profile: opts.profile === undefined ? TEST_PROFILE : opts.profile });
   t.after(() => app.close());
   return app.url;
 }
@@ -1227,3 +1227,77 @@ test('состояние отдаёт созвоны без расшифровк
   assert.equal(full.transcript, 'Олег: привет');
   assert.equal((await call(base, 'GET', '/api/calls/nope')).status, 404);
 });
+
+async function withCall(t: TestContext, recordings?: AppOptions['recordings']): Promise<{ base: string; store: Store; dataDir: string; id: string; oleg: string }> {
+  const dataDir = await tempDir(t, 'worklog-api-calls-');
+  const store = new Store(dataDir);
+  const oleg = (await store.createColleague({ name: 'Олег Смирнов' })).id;
+  const { id } = await store.addCall({ startedAt: '2026-12-01T12:00:00Z', participantIds: [oleg], attended: false, promises: [{ colleagueId: oleg, text: 'схема' }] });
+  const base = await startApp(t, { dataDir, recordings });
+  return { base, store, dataDir, id, oleg };
+}
+
+test('созвон: PATCH блоков, название снимается, неверная тема — 400', async t => {
+  const { base, id, oleg } = await withCall(t);
+  const patched = await json<Call>(await call(base, 'PATCH', `/api/calls/${id}`, {
+    title: 'Планёрка', forMe: ['кэш'], topics: [{ title: 'Склад', at: 406, text: 'остатки' }], promises: [{ colleagueId: oleg, text: 'схема' }, { guest: 'Пётр', text: 'макет' }], open: ['кто'], next: ['бюджет'], attended: false,
+  }));
+  assert.equal(patched.title, 'Планёрка');
+  assert.deepEqual(patched.topics, [{ title: 'Склад', at: 406, text: 'остатки' }]);
+  assert.deepEqual(patched.promises.map(p => p.text), ['схема', 'макет']);
+  assert.deepEqual((await json<Call>(await call(base, 'GET', `/api/calls/${id}`))).forMe, ['кэш']);
+  assert.equal((await json<Call>(await call(base, 'PATCH', `/api/calls/${id}`, { title: null }))).title, undefined);
+  assert.equal((await call(base, 'PATCH', `/api/calls/${id}`, { topics: [{ text: 'x' }] })).status, 400);
+  assert.equal((await call(base, 'PATCH', `/api/calls/${id}`, { promises: [{ text: 'x' }] })).status, 400);
+});
+
+test('созвон: прочитано с отменой, обещание выполнено', async t => {
+  const { base, store, id } = await withCall(t);
+  const read = await json<Call>(await call(base, 'POST', `/api/calls/${id}/read`, { read: true }));
+  assert.ok(read.readAt !== undefined);
+  assert.equal((await call(base, 'POST', '/api/undo')).status, 200);
+  assert.equal((await store.read()).calls[0].readAt, undefined);
+  const promiseId = read.promises[0].id;
+  assert.ok((await json<Call>(await call(base, 'POST', `/api/calls/${id}/promises/${promiseId}`, { done: true }))).promises[0].doneAt !== undefined);
+  assert.equal((await call(base, 'POST', `/api/calls/${id}/promises/nope`, { done: true })).status, 404);
+  const attended = await store.addCall({ startedAt: '2026-12-01T12:00:00Z', participantIds: [], guests: ['Пётр'] });
+  assert.equal((await call(base, 'POST', `/api/calls/${attended.id}/read`, { read: true })).status, 400);
+});
+
+test('созвон: запись открывается, переехавшая — 404 с путём, без настройки — 503', async t => {
+  const opened: string[] = [];
+  const { base, store, dataDir, id } = await withCall(t, { open: async file => void opened.push(file) });
+  assert.equal((await call(base, 'POST', `/api/calls/${id}/recording`)).status, 404);
+  const video = path.join(dataDir, 'call.mov');
+  await writeFile(video, '');
+  await store.updateCall(id, { recording: video });
+  assert.equal((await call(base, 'POST', `/api/calls/${id}/recording`)).status, 204);
+  assert.deepEqual(opened, [video]);
+  await store.updateCall(id, { recording: `${video}.moved` });
+  const moved = await call(base, 'POST', `/api/calls/${id}/recording`);
+  assert.equal(moved.status, 404);
+  assert.match((await json<{ error: string }>(moved)).error, /Файл записи не найден: .*call\.mov\.moved/);
+  const off = await withCall(t);
+  await off.store.updateCall(off.id, { recording: video });
+  assert.equal((await call(off.base, 'POST', `/api/calls/${off.id}/recording`)).status, 503);
+});
+
+test('кадр созвона: отдаётся картинкой, чужие имена и пропавший файл — 404', async t => {
+  const { base, store, id } = await withCall(t);
+  const dir = store.callFramesDir(id);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, 'abc.jpg'), 'jpeg-bytes');
+  await writeFile(path.join(dir, 'other.jpg'), 'x');
+  await store.updateCall(id, { frames: [{ file: 'abc.jpg', caption: 'схема' }] });
+  const ok = await call(base, 'GET', `/api/call-frame?call=${id}&file=abc.jpg`);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await ok.text(), 'jpeg-bytes');
+  for (const file of ['..', 'x.png', 'other.jpg', '..%2Fx.jpg']) {
+    assert.equal((await call(base, 'GET', `/api/call-frame?call=${id}&file=${file}`)).status, 404, file);
+  }
+  assert.equal((await call(base, 'GET', `/api/call-frame?call=..&file=abc.jpg`)).status, 404);
+  await rm(path.join(dir, 'abc.jpg'));
+  assert.equal((await call(base, 'GET', `/api/call-frame?call=${id}&file=abc.jpg`)).status, 404);
+});
+

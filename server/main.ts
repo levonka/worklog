@@ -99,6 +99,7 @@ try {
           ...(profile?.gitlab?.mergeRequestsUrl === undefined ? {} : { mergeRequests: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
+    recordings: { open: file => openWithSystem(file) },
     integrations: {
       env: () => ({
         ...integrationSettings(),
@@ -118,4 +119,13 @@ try {
   if (!isErrorCode(error, 'EADDRINUSE')) throw error;
   console.error(`Worklog уже запущен на порту ${PORT}`);
   process.exit(1);
+}
+
+/** the system player for a call's video; the window waits only for the launch */
+function openWithSystem(file: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(OPEN_BIN, [file], { stdio: 'ignore' });
+    child.on('error', error => reject(new Error(`Не открылась запись: ${error.message}`)));
+    child.on('close', code => (code === 0 ? resolve() : reject(new Error(`Не открылась запись: open завершился с кодом ${code}`))));
+  });
 }

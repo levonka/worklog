@@ -2,12 +2,14 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AgentConfig } from './agent-launch.ts';
 import { createApiRoutes } from './api.ts';
+import type { RecordingOpener } from './api.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import type { CodeConfig } from './code-files.ts';
 import type { SummaryConfig } from './daily.ts';
 import { snapshotData } from './data-git.ts';
 import { STATUS_NOT_FOUND, assertLocalHost, assertSameOrigin, matchRoute, readJsonBody, sendError, sendJson, sendText } from './http.ts';
 import type { Route } from './http.ts';
+import { serveCallFrame } from './call-frame-http.ts';
 import { createFavicons, serveFavicon } from './favicons.ts';
 import type { Favicons } from './favicons.ts';
 import { History } from './history.ts';
@@ -29,6 +31,7 @@ const HOST = '127.0.0.1';
 const API_PREFIX = '/api/';
 const LIVE_PATH = '/api/live';
 const FAVICON_PATH = '/api/favicon';
+const CALL_FRAME_PATH = '/api/call-frame';
 const FAVICON_SNAPSHOT_MS = 10 * 60_000;
 // how soon after midnight today's repeating todos appear
 const REPEAT_CHECK_MS = 5 * 60_000;
@@ -65,6 +68,8 @@ export interface AppOptions {
   seedExample?: boolean;
   /** the integrations page; none, it answers 503 */
   integrations?: IntegrationRoutesOptions;
+  /** opens a call's video; none, the button answers 503 */
+  recordings?: RecordingOpener;
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off */
   update?: {
     facts: () => Promise<UpdateFacts | null>;
@@ -135,11 +140,11 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus, integrations: opts.integrations });
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
-    handle(req, res, { routes, live, favicons, staticDir: opts.staticDir, port: () => port }).catch(error => sendError(res, error));
+    handle(req, res, { routes, live, favicons, store, staticDir: opts.staticDir, port: () => port }).catch(error => sendError(res, error));
   });
 
   try {
@@ -217,6 +222,7 @@ interface HandlerContext {
   routes: readonly Route[];
   live: LiveHub;
   favicons: Favicons;
+  store: Store;
   staticDir: string;
   port(): number;
 }
@@ -235,6 +241,11 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: HandlerCon
 
   if (method === 'GET' && url.pathname === FAVICON_PATH) {
     await serveFavicon(req, res, url.searchParams, ctx.favicons);
+    return;
+  }
+
+  if (method === 'GET' && url.pathname === CALL_FRAME_PATH) {
+    await serveCallFrame(req, res, url.searchParams, ctx.store);
     return;
   }
 

@@ -958,6 +958,7 @@ function findGroup(state: WorklogState, title: string) {
 const BIRTHDAY_LABELS = { today: '🎂 сегодня', sat: '🎂 в субботу', sun: '🎂 в воскресенье' } as const;
 const HISTORY_LABELS: Record<ColleagueHistoryEntry['kind'], string> = {
   call: 'созвон',
+  promise: 'обещание',
   agreement: 'договорённость',
   event: 'событие',
   todo: 'дело',

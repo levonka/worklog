@@ -1,5 +1,6 @@
+import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import type { Agent, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
+import type { Agent, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
 import { AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
@@ -13,7 +14,7 @@ import type { History, HistoryResult } from './history.ts';
 import type { JiraPoller } from './jira-poller.ts';
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
-import type { ColleaguePatch, NotePatch, TodoPatch } from './store.ts';
+import type { ColleaguePatch, NewCallPromise, NotePatch, TodoPatch } from './store.ts';
 import { NotFoundError, Store, ValidationError } from './store.ts';
 import type { UpdateOptions } from './update-routes.ts';
 import { createUpdateRoutes, updateRunning } from './update-routes.ts';
@@ -32,7 +33,13 @@ const JIRA_OFF: JiraHealth = { state: 'off', message: 'Jira не настрое�
 
 type Params = Record<string, unknown>;
 
+export interface RecordingOpener {
+  open(file: string): Promise<void>;
+}
+
 export interface ApiOptions {
+  /** opens a call's video in the system player; none, the button answers 503 */
+  recordings?: RecordingOpener;
   summary?: SummaryConfig;
   code?: CodeConfig;
   agent?: AgentConfig;
@@ -47,7 +54,7 @@ export interface ApiOptions {
   integrations?: IntegrationRoutesOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus, integrations }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus, integrations, recordings }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -227,7 +234,41 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
     }),
     route('PATCH', /^\/api\/calls\/([^/]+)$/, async ctx => {
       const body = await readObject(ctx);
-      return { status: OK, body: await store.updateCall(ctx.params[0], { summary: optionalString(body, 'summary'), outcomes: optionalStringArray(body, 'outcomes') }) };
+      return {
+        status: OK,
+        body: await store.updateCall(ctx.params[0], {
+          title: nullableString(body, 'title'),
+          attended: optionalBoolean(body, 'attended'),
+          summary: optionalString(body, 'summary'),
+          forMe: optionalStringArray(body, 'forMe'),
+          topics: optionalTopics(body, 'topics'),
+          promises: optionalPromises(body, 'promises'),
+          outcomes: optionalStringArray(body, 'outcomes'),
+          open: optionalStringArray(body, 'open'),
+          next: optionalStringArray(body, 'next'),
+        }),
+      };
+    }),
+    route('POST', /^\/api\/calls\/([^/]+)\/read$/, async ctx => {
+      const body = await readObject(ctx);
+      return { status: OK, body: await store.setCallRead(ctx.params[0], requiredBoolean(body, 'read')) };
+    }),
+    route('POST', /^\/api\/calls\/([^/]+)\/promises\/([^/]+)$/, async ctx => {
+      const body = await readObject(ctx);
+      return { status: OK, body: await store.setCallPromiseDone(ctx.params[0], ctx.params[1], requiredBoolean(body, 'done')) };
+    }),
+    route('POST', /^\/api\/calls\/([^/]+)\/recording$/, async ctx => {
+      const call = (await store.read()).calls.find(c => c.id === ctx.params[0]);
+      if (call === undefined) throw new NotFoundError(`Созвон не найден: ${ctx.params[0]}`);
+      if (call.recording === undefined) throw new NotFoundError('У созвона нет записи');
+      if (recordings === undefined) throw new HttpError(UNAVAILABLE, 'Открытие записи не настроено');
+      try {
+        await access(call.recording);
+      } catch {
+        throw new NotFoundError(`Файл записи не найден: ${call.recording}`);
+      }
+      await recordings.open(call.recording);
+      return { status: NO_CONTENT };
     }),
     route('DELETE', /^\/api\/calls\/([^/]+)$/, async ctx => {
       await store.deleteCall(ctx.params[0]);
@@ -413,10 +454,37 @@ function optionalInteger(body: Params, key: string): number | undefined {
 }
 
 function optionalBoolean(body: Params, key: string): boolean | undefined {
+  return body[key] === undefined ? undefined : requiredBoolean(body, key);
+}
+
+function requiredBoolean(body: Params, key: string): boolean {
   const value = body[key];
-  if (value === undefined) return undefined;
   if (typeof value !== 'boolean') throw wrongType(key, 'true или false');
   return value;
+}
+
+function optionalTopics(body: Params, key: string): CallTopic[] | undefined {
+  const value = body[key];
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw wrongType(key, 'массив тем');
+  return value.map(item => {
+    if (!isRecord(item) || typeof item.title !== 'string' || typeof item.text !== 'string') throw wrongType(key, 'массив тем { title, at?, text }');
+    if (item.at !== undefined && (typeof item.at !== 'number' || !Number.isInteger(item.at) || item.at < 0)) throw wrongType(key, 'массив тем { title, at?, text }');
+    return { title: item.title, ...(typeof item.at === 'number' ? { at: item.at } : {}), text: item.text };
+  });
+}
+
+function optionalPromises(body: Params, key: string): NewCallPromise[] | undefined {
+  const value = body[key];
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw wrongType(key, 'массив обещаний');
+  return value.map(item => {
+    const shape = 'массив обещаний { colleagueId или guest, text }';
+    if (!isRecord(item) || typeof item.text !== 'string') throw wrongType(key, shape);
+    if (typeof item.colleagueId === 'string') return { colleagueId: item.colleagueId, text: item.text };
+    if (typeof item.guest === 'string') return { guest: item.guest, text: item.text };
+    throw wrongType(key, shape);
+  });
 }
 
 function requiredOneOf<T extends string>(body: Params, key: string, values: readonly T[], noun: string): T {
