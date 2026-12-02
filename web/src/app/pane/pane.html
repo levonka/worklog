@@ -33,9 +33,12 @@
       </wl-knowledge-view>
     }
     @case ('colleagues') {
-      <wl-colleagues-view>
-        <ng-container [ngTemplateOutlet]="paneActions" />
-      </wl-colleagues-view>
+      <!-- loaded when first opened: it keeps the first load within the budget -->
+      @defer {
+        <wl-colleagues-view>
+          <ng-container [ngTemplateOutlet]="paneActions" />
+        </wl-colleagues-view>
+      }
     }
     @case ('daily') {
       <wl-daily-view>
