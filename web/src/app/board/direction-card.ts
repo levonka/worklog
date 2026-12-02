@@ -7,12 +7,14 @@ import { DropHint } from '../core/drop-hint';
 import { LINK_ICONS } from '../core/link-icons';
 import { plural } from '../core/plural';
 import type { TodoStats } from '../core/worklog-store';
+import { WorklogStore } from '../core/worklog-store';
 import { Favicon } from '../favicon/favicon';
 import { Tooltip } from '../tooltip/tooltip';
+import { MentionText } from '../colleagues/mention-text';
 
 @Component({
   selector: 'wl-direction-card',
-  imports: [Favicon, Tooltip],
+  imports: [Favicon, Tooltip, MentionText],
   templateUrl: './direction-card.html',
   styleUrl: './direction-card.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,6 +31,7 @@ import { Tooltip } from '../tooltip/tooltip';
 export class DirectionCard {
   private readonly clock = inject(Clock);
   private readonly dropHint = inject(DropHint);
+  private readonly store = inject(WorklogStore);
 
   readonly direction = input.required<Direction>();
   readonly stats = input<TodoStats>();
@@ -61,6 +64,6 @@ export class DirectionCard {
     const stats = this.stats();
     if (stats === undefined || stats.count === 0) return '';
     const count = `${stats.count} ${plural(stats.count, { one: 'дело', few: 'дела', many: 'дел' })}`;
-    return stats.requesters.length === 0 ? count : `${count} · от ${stats.requesters.join(', ')}`;
+    return stats.requesters.length === 0 ? count : `${count} · от ${stats.requesters.map(who => this.store.plain(who)).join(', ')}`;
   });
 }

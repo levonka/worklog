@@ -81,7 +81,7 @@
           placeholder="бэк, девопсов, аналитика…"
           aria-label="Кого жду"
           autocomplete="off"
-          [value]="direction.waitingFor ?? ''"
+          [value]="store.typed(direction.waitingFor ?? '')"
           (keydown.enter)="waitField.blur()"
           (keydown.escape)="cancelWaitingFor(waitField)"
           (blur)="saveWaitingFor(waitField.value)"

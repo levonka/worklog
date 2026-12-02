@@ -68,6 +68,18 @@ describe('WorklogStore', () => {
     http.expectOne(STATE_REQUEST).flush(state);
   }
 
+  it('упоминания: поле ввода, простые имена и разбор с ошибкой', async () => {
+    const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: CREATED_AT, updatedAt: CREATED_AT };
+    await load(worklog({ colleagues: [oleg] }));
+    const text = 'спросить @[Олег Смирнов](a2)';
+    expect(store.typed(text)).toBe('спросить @Олег Смирнов');
+    expect(store.plain(text)).toBe('спросить Олег Смирнов');
+    expect(store.withMentions('спросить @Олег Смирнов')).toBe(text);
+    expect(store.withMentions('позвонить @Олегу')).toBeNull();
+    expect(store.actionError()).toContain('Олег Смирнов');
+    expect(store.colleagueById('a2')?.name).toBe('Олег Смирнов');
+  });
+
   it('refresh loads state and columns are sorted by order', async () => {
     const state = worklog({
       directions: [

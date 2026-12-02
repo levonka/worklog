@@ -5,7 +5,7 @@
     [class.fp__pill_break]="v.phase === 'break'"
     [class.fp__pill_idle]="v.phase === 'idle'"
   >
-    <button type="button" class="fp__main" aria-haspopup="dialog" [attr.aria-expanded]="open()" [title]="v.todo.text" (click)="toggle()">
+    <button type="button" class="fp__main" aria-haspopup="dialog" [attr.aria-expanded]="open()" [title]="worklog.plain(v.todo.text)" (click)="toggle()">
       @switch (v.phase) {
         @case ('break') {
           <span class="fp__time">☕ {{ clock() }}</span>
@@ -13,11 +13,11 @@
         }
         @case ('idle') {
           <span class="fp__time">Помидор {{ v.round }}</span>
-          <span class="fp__title">{{ v.todo.text }}</span>
+          <span class="fp__title"><wl-mention-text [text]="v.todo.text" /></span>
         }
         @default {
           <span class="fp__time">{{ v.paused ? '❚❚ ' : '' }}{{ clock() }}</span>
-          <span class="fp__title">{{ v.todo.text }}</span>
+          <span class="fp__title"><wl-mention-text [text]="v.todo.text" /></span>
         }
       }
     </button>
@@ -57,14 +57,14 @@
         </svg>
         <div class="fp__head">
           <div class="fp__label">{{ label() }}</div>
-          <div class="fp__todo wl-selectable">{{ v.todo.text }}</div>
+          <div class="fp__todo wl-selectable"><wl-mention-text [text]="v.todo.text" /></div>
           @if (direction() || v.todo.requestedBy) {
             <div class="fp__meta">
               @if (direction(); as d) {
                 <span class="fp__dot" [style.background]="dot()"></span>{{ d.title }}
               }
               @if (v.todo.requestedBy; as who) {
-                <span class="fp__who">от {{ who }}</span>
+                <span class="fp__who">от <wl-mention-text [text]="who" /></span>
               }
             </div>
           }

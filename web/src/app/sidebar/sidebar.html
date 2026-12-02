@@ -3,7 +3,9 @@
     <button type="button" class="sb__item" [class.sb__item_open]="item.open" (click)="tabs.openTab(item.id)">
       <span class="sb__icon">{{ item.icon }}</span>
       <span class="sb__label">{{ item.title }}</span>
-      @if (item.count > 0) {
+      @if (item.birthday; as birthday) {
+        <span class="sb__birthday" [title]="birthday" [attr.aria-label]="birthday">🎂</span>
+      } @else if (item.count > 0) {
         <span class="sb__count">{{ item.count }}</span>
       }
     </button>

@@ -19,7 +19,7 @@
   [class.tr__check_on]="todo().done"
   role="checkbox"
   [attr.aria-checked]="todo().done"
-  [attr.aria-label]="todo().text"
+  [attr.aria-label]="plainText()"
   (click)="toggleDone()"
 ></button>
 
@@ -30,13 +30,13 @@
       class="tr__edit"
       aria-label="Текст дела"
       autocomplete="off"
-      [value]="todo().text"
+      [value]="typedText()"
       (keydown.enter)="save(editor.value)"
       (keydown.escape)="editing.set(false)"
       (blur)="save(editor.value)"
     />
   } @else {
-    <span class="tr__text wl-selectable" (dblclick)="editing.set(true)">{{ todo().text }}</span>
+    <span class="tr__text wl-selectable" (dblclick)="editing.set(true)"><wl-mention-text [text]="todo().text" /></span>
   }
 
   <span class="tr__tags">
@@ -51,7 +51,7 @@
       }
     }
     @if (todo().requestedBy; as requestedBy) {
-      <span class="tr__who">от {{ requestedBy }}</span>
+      <span class="tr__who">от <wl-mention-text [text]="requestedBy" /></span>
     }
     @if (run(); as run) {
       <span class="tr__agent" [title]="'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
@@ -85,13 +85,13 @@
       class="tr__note-edit"
       aria-label="Заметка"
       rows="3"
-      [value]="todo().note ?? ''"
+      [value]="typedNote()"
       (keydown.escape)="cancelNote($event)"
       (keydown.meta.enter)="saveNote(noteEditor.value)"
       (blur)="saveNote(noteEditor.value)"
     ></textarea>
   } @else if (noteOpen() && todo().note) {
-    <p class="tr__note wl-selectable" title="Нажмите, чтобы править" (click)="noteEditing.set(true)">{{ todo().note }}</p>
+    <p class="tr__note wl-selectable" title="Нажмите, чтобы править" (click)="noteEditing.set(true)"><wl-mention-text [text]="todo().note ?? ''" /></p>
   }
 </div>
 
@@ -175,10 +175,10 @@
           <input
             #field
             class="tr__input"
-            placeholder="Ивана"
+            placeholder="Ивана или @Полное Имя"
             aria-label="Кто попросил"
             autocomplete="off"
-            [value]="todo().requestedBy ?? ''"
+            [value]="typedRequester()"
             (keydown.enter)="setRequester(field.value)"
           />
         </label>

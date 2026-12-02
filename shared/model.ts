@@ -700,7 +700,8 @@ const DATE_INPUT = new RegExp(`${WORD_START}${DUE_PREPOSITION}(\\d{1,2})\\.(\\d{
 const TIME_AFTER_V_INPUT = new RegExp(`${WORD_START}в\\s+(\\d{1,2})(?::(\\d{2}))?${NUMBER_END}`, 'giu');
 const TIME_INPUT = new RegExp(`${WORD_START}(\\d{1,2}):(\\d{2})${NUMBER_END}`, 'gu');
 // one or two capitalised words closing the line
-const REQUESTER_INPUT = new RegExp(`${WORD_START}от\\s+(\\p{Lu}[\\p{L}-]*(?:\\s+\\p{Lu}[\\p{L}-]*)?)[\\s.,;!]*$`, 'u');
+// `от @Олег Смирнов` names a colleague
+const REQUESTER_INPUT = new RegExp(`${WORD_START}от\\s+(@?\\p{Lu}[\\p{L}-]*(?:\\s+\\p{Lu}[\\p{L}-]*)?)[\\s.,;!]*$`, 'u');
 const EDGE_PUNCTUATION = /^[\s,.;:—–-]+|[\s,.;:—–-]+$/gu;
 
 function addDays(date: Date, days: number): Date {
@@ -1975,6 +1976,8 @@ function birthdayIn(birthday: string, year: number): string {
   return monthDay === '02-29' && !isLeapYear(year) ? `${year}-02-28` : `${year}-${monthDay}`;
 }
 
+export const BIRTHDAY_WHEN = { today: 'сегодня', sat: 'в субботу', sun: 'в воскресенье' } as const;
+
 /** `today` on the day; on a Friday, `sat`/`sun` for one at the weekend */
 export function birthdayMark(birthday: string | undefined, today: Date): 'today' | 'sat' | 'sun' | null {
   if (birthday === undefined || parseBirthday(birthday) === null) return null;
@@ -2087,6 +2090,22 @@ export function parseMentions(text: string, colleagues: readonly Colleague[]): M
     parts[index] = out;
   }
   return { text: parts.join('') };
+}
+
+export type MentionSegment = { kind: 'text'; text: string } | { kind: 'mention'; id: string; name: string; known: boolean };
+
+/** the text cut into plain pieces and mentions with the current names, for the window */
+export function mentionSegments(text: string, colleagues: readonly Pick<Colleague, 'id' | 'name'>[]): MentionSegment[] {
+  const segments: MentionSegment[] = [];
+  let last = 0;
+  for (const match of text.matchAll(MENTION_PATTERN)) {
+    if (match.index > last) segments.push({ kind: 'text', text: text.slice(last, match.index) });
+    const current = colleagues.find(c => c.id === match[2]);
+    segments.push({ kind: 'mention', id: match[2], name: current?.name ?? match[1], known: current !== undefined });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) });
+  return segments;
 }
 
 /** every token of `colleague` → the plain name */

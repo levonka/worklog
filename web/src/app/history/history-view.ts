@@ -6,6 +6,7 @@ import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import type { HistoryEntry } from './history-feed';
 import { buildHistory, filterHistory } from './history-feed';
+import { MentionText } from '../colleagues/mention-text';
 
 const PAGE_DAYS = 14;
 const DAY_FORMAT = new Intl.DateTimeFormat('ru', { weekday: 'short', day: 'numeric', month: 'long' });
@@ -16,6 +17,7 @@ function pad(n: number): string {
 
 @Component({
   selector: 'wl-history-view',
+  imports: [MentionText],
   templateUrl: './history-view.html',
   styleUrl: './history-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

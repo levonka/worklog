@@ -1,0 +1,97 @@
+@let c = colleague();
+<header class="cc__head">
+  <span class="cc__avatar" [style.background]="'var(--wl-jira-' + tone() + '-bg)'" [style.color]="'var(--wl-jira-' + tone() + '-fg)'">{{ initials() }}</span>
+  <div class="cc__head-main">
+    <input
+      #nameField
+      class="cc__name"
+      aria-label="Имя"
+      autocomplete="off"
+      [value]="c.name"
+      (keydown.enter)="nameField.blur()"
+      (keydown.escape)="revert(nameField, c.name)"
+      (blur)="saveName(nameField)"
+    />
+    @if (birthday(); as when) {
+      <span class="cc__birthday">🎂 День рождения {{ when }}</span>
+    }
+  </div>
+  @if (archived()) {
+    <button type="button" class="cc__archive" (click)="setArchived(false)">Вернуть из архива</button>
+  } @else {
+    <button type="button" class="cc__archive" title="Ушёл из компании: остаётся в списке и упоминаниях с пометкой" (click)="setArchived(true)">В архив</button>
+  }
+</header>
+
+@if (archived()) {
+  <p class="cc__archived">В архиве с {{ day(c.archivedAt ?? '') }}</p>
+}
+
+<dl class="cc__fields">
+  <dt class="cc__label">Должность</dt>
+  <dd class="cc__value">
+    <input #position class="cc__field" placeholder="—" autocomplete="off" [value]="c.position ?? ''" (keydown.enter)="position.blur()" (keydown.escape)="revert(position, c.position ?? '')" (blur)="saveText('position', position.value)" />
+  </dd>
+  <dt class="cc__label">Команда</dt>
+  <dd class="cc__value">
+    <input #team class="cc__field" placeholder="—" autocomplete="off" [value]="c.team ?? ''" (keydown.enter)="team.blur()" (keydown.escape)="revert(team, c.team ?? '')" (blur)="saveText('team', team.value)" />
+  </dd>
+  <dt class="cc__label">Зоны</dt>
+  <dd class="cc__value">
+    <input #areas class="cc__field" placeholder="через запятую: бэк, платежи" autocomplete="off" [value]="c.areas.join(', ')" (keydown.enter)="areas.blur()" (keydown.escape)="revert(areas, c.areas.join(', '))" (blur)="saveAreas(areas.value)" />
+  </dd>
+  <dt class="cc__label">Контакт</dt>
+  <dd class="cc__value">
+    <input #contact class="cc__field" placeholder="—" autocomplete="off" [value]="c.contact ?? ''" (keydown.enter)="contact.blur()" (keydown.escape)="revert(contact, c.contact ?? '')" (blur)="saveText('contact', contact.value)" />
+  </dd>
+  <dt class="cc__label">День рождения</dt>
+  <dd class="cc__value">
+    <input #birthdayField class="cc__field" placeholder="ДД.ММ" autocomplete="off" [value]="birthdayText()" (keydown.enter)="birthdayField.blur()" (keydown.escape)="revert(birthdayField, birthdayText())" (blur)="saveBirthday(birthdayField)" />
+  </dd>
+</dl>
+
+<textarea
+  #noteField
+  class="cc__note"
+  rows="3"
+  placeholder="Заметка: чем помогает, как с ним лучше работать"
+  aria-label="Заметка"
+  [value]="c.note ?? ''"
+  (keydown.escape)="revert(noteField, c.note ?? '')"
+  (blur)="saveText('note', noteField.value)"
+></textarea>
+
+<section class="cc__history" aria-label="История">
+  <div class="cc__filters" role="tablist">
+    @for (f of filters; track f) {
+      <button type="button" role="tab" class="cc__filter" [class.cc__filter_on]="filter() === f" [attr.aria-selected]="filter() === f" (click)="filter.set(f)">{{ filterLabels[f] }}</button>
+    }
+  </div>
+
+  <input
+    #agreementField
+    class="cc__agreement"
+    placeholder="＋ Договорённость: о чём договорились"
+    aria-label="Новая договорённость"
+    autocomplete="off"
+    (keydown.enter)="addAgreement(agreementField)"
+  />
+
+  <ol class="cc__entries">
+    @for (item of entries(); track item.entry.kind + item.entry.id) {
+      <li class="cc__entry" [class.cc__entry_link]="item.direction !== null" (click)="openEntry(item.entry)">
+        <span class="cc__entry-icon" aria-hidden="true">{{ item.entry.kind === 'todo' && item.entry.done ? '✓' : icons[item.entry.kind] }}</span>
+        <span class="cc__entry-day">{{ day(item.entry.at) }}</span>
+        <span class="cc__entry-text wl-selectable"><wl-mention-text [text]="item.entry.text" /></span>
+        @if (item.direction; as title) {
+          <span class="cc__entry-dir">{{ title }}</span>
+        }
+        @if (item.entry.kind === 'agreement') {
+          <button type="button" class="cc__entry-remove" title="Удалить договорённость" aria-label="Удалить договорённость" (click)="removeAgreement($event, item.entry)">✕</button>
+        }
+      </li>
+    } @empty {
+      <li class="cc__entries-empty">Пока ничего. Упомяните коллегу через @ в деле или событии, или запишите договорённость.</li>
+    }
+  </ol>
+</section>

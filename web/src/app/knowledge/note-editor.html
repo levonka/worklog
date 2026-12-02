@@ -4,7 +4,7 @@
   class="ne__field ne__field_body"
   placeholder="3–10 строк. Если факт уже есть в README, коде или Confluence — одна строка и ссылка."
   aria-label="Текст заметки"
-  [value]="note()?.body ?? ''"
+  [value]="store.typed(note()?.body ?? '')"
 ></textarea>
 <textarea
   #linksField

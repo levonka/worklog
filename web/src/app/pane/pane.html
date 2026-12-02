@@ -32,6 +32,11 @@
         <ng-container [ngTemplateOutlet]="paneActions" />
       </wl-knowledge-view>
     }
+    @case ('colleagues') {
+      <wl-colleagues-view>
+        <ng-container [ngTemplateOutlet]="paneActions" />
+      </wl-colleagues-view>
+    }
     @case ('daily') {
       <wl-daily-view>
         <ng-container [ngTemplateOutlet]="paneActions" />

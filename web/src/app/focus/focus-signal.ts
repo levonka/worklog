@@ -58,7 +58,7 @@ export class FocusSignal {
     if (notification === undefined || notification.permission !== 'granted') return;
     const todo = this.worklog.state().todos.find(t => t.id === change.todoId);
     const title = change.kind === 'focus-end' ? `Помидор закончен. Перерыв ${change.longBreak ? 15 : 5} минут` : 'Перерыв закончился';
-    const shown = new notification(title, { body: todo?.text ?? '', tag: 'worklog-focus' });
+    const shown = new notification(title, { body: this.worklog.plain(todo?.text ?? ''), tag: 'worklog-focus' });
     shown.onclick = () => {
       this.window?.focus();
       shown.close();

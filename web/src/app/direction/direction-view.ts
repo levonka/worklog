@@ -33,7 +33,7 @@ import { inBackground } from '../core/background';
   host: { class: 'wl-direction-view', '[attr.data-direction-view]': 'directionId()' },
 })
 export class DirectionView {
-  private readonly store = inject(WorklogStore);
+  protected readonly store = inject(WorklogStore);
   private readonly tabs = inject(TabsStore);
   private readonly clock = inject(Clock);
   private readonly agentSheet = inject(AgentSheet);
@@ -140,13 +140,14 @@ export class DirectionView {
   /** Leaving the field saves it (Enter leaves it too); an empty field clears it */
   protected saveWaitingFor(raw: string): void {
     const trimmed = raw.trim();
-    const waitingFor = trimmed === '' ? null : trimmed;
-    if (waitingFor === (this.direction()?.waitingFor ?? null)) return;
+    if (trimmed === this.store.typed(this.direction()?.waitingFor ?? '')) return;
+    const waitingFor = trimmed === '' ? null : this.store.withMentions(trimmed);
+    if (waitingFor === null && trimmed !== '') return;
     inBackground(this.store.setWaitingFor(this.directionId(), waitingFor));
   }
 
   protected cancelWaitingFor(field: HTMLInputElement): void {
-    field.value = this.direction()?.waitingFor ?? '';
+    field.value = this.store.typed(this.direction()?.waitingFor ?? '');
     field.blur();
   }
 

@@ -1,0 +1,103 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
+import type { Agreement, Colleague, WorklogState } from '@worklog/model';
+import { EMPTY_STATE, localDate } from '@worklog/model';
+import { WorklogStore } from '../core/worklog-store';
+import { ColleaguesView } from './colleagues-view';
+
+const AT = '2026-11-01T09:00:00.000Z';
+const now = new Date();
+const TODAY = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+function colleague(id: string, name: string, fields: Partial<Colleague> = {}): Colleague {
+  return { id, name, areas: [], createdAt: AT, updatedAt: AT, ...fields };
+}
+
+const OLEG = colleague('a2', 'Олег Смирнов', { position: 'Бэкенд-разработчик', areas: ['бэк: платежи'] });
+const MARINA = colleague('a3', 'Марина Соколова', { position: 'QA', birthday: TODAY });
+const IGOR = colleague('a4', 'Игорь Лебедев', { position: 'Тимлид', birthday: TODAY, archivedAt: AT });
+const AGREEMENT: Agreement = { id: 'g1', date: '2026-11-28', text: '409 показываем как «повторите позже»', participantIds: ['a2'], createdAt: AT };
+
+describe('ColleaguesView', () => {
+  let fixture: ComponentFixture<ColleaguesView>;
+  let http: HttpTestingController;
+  let host: HTMLElement;
+
+  async function render(state: Partial<WorklogState> = {}): Promise<void> {
+    TestBed.configureTestingModule({ imports: [ColleaguesView], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG, MARINA, IGOR], agreements: [AGREEMENT], ...state });
+    await loading;
+    fixture = TestBed.createComponent(ColleaguesView);
+    host = fixture.nativeElement;
+    await fixture.whenStable();
+  }
+
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  function names(): string[] {
+    return [...host.querySelectorAll('.cv__name')].map(el => el.textContent?.trim() ?? '');
+  }
+
+  function input(selector: string): HTMLInputElement {
+    const el = host.querySelector(selector);
+    if (!(el instanceof HTMLInputElement)) throw new Error(`${selector} not found`);
+    return el;
+  }
+
+  it('день рождения — первым и с 🎂, архивный — внизу без 🎂', async () => {
+    await render();
+    expect(names()).toEqual(['Марина Соколова 🎂', 'Олег Смирнов', 'Игорь Лебедев']);
+    const rows = host.querySelectorAll('.cv__row');
+    expect(rows[0].classList.contains('cv__row_birthday')).toBe(true);
+    expect(rows[2].classList.contains('cv__row_archived')).toBe(true);
+    expect(rows[2].classList.contains('cv__row_birthday')).toBe(false);
+  });
+
+  it('поиск по зоне оставляет одного', async () => {
+    await render();
+    const search = input('.cv__search');
+    search.value = 'бэк';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(names()).toEqual(['Олег Смирнов']);
+  });
+
+  it('правка должности и архив уходят на сервер', async () => {
+    await render();
+    host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();
+    await fixture.whenStable();
+    const position = host.querySelectorAll<HTMLInputElement>('.cc__field')[0];
+    position.value = 'Ведущий бэкенд-разработчик';
+    position.dispatchEvent(new Event('blur'));
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' });
+    expect(patch.request.body).toEqual({ position: 'Ведущий бэкенд-разработчик' });
+    patch.flush(OLEG);
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG, MARINA, IGOR] });
+    await fixture.whenStable();
+    host.querySelector<HTMLButtonElement>('.cc__archive')?.click();
+    expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ archived: true });
+  });
+
+  it('фильтр «договорённости» и новая договорённость с этим коллегой', async () => {
+    await render({ todos: [{ id: 't1', text: 'спросить @[Олег Смирнов](a2)', done: false, createdAt: AT }] });
+    host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();
+    await fixture.whenStable();
+    expect(host.querySelectorAll('.cc__entry')).toHaveLength(2);
+    const agreements = [...host.querySelectorAll<HTMLButtonElement>('.cc__filter')].find(b => b.textContent === 'договорённости');
+    agreements?.click();
+    await fixture.whenStable();
+    expect(host.querySelectorAll('.cc__entry')).toHaveLength(1);
+    const field = input('.cc__agreement');
+    field.value = 'релиз в четверг';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const post = http.expectOne({ method: 'POST', url: '/api/agreements' });
+    expect(post.request.body).toEqual({ text: 'релиз в четверг', participantIds: ['a2'], date: localDate(new Date()) });
+  });
+});

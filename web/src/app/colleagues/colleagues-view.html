@@ -1,0 +1,79 @@
+<header class="cv__bar">
+  <h1 class="cv__title">Коллеги</h1>
+  @if (count() > 0) {
+    <span class="cv__count">{{ count() }}</span>
+  }
+  <span class="cv__spacer"></span>
+  <input
+    #searchBox
+    class="cv__search"
+    type="search"
+    placeholder="Поиск: имя, роль, зона"
+    aria-label="Поиск по коллегам"
+    autocomplete="off"
+    (input)="query.set(searchBox.value)"
+  />
+  <button type="button" class="cv__add" [disabled]="adding()" (click)="adding.set(true)">＋ Коллега</button>
+  <ng-content />
+</header>
+
+<div class="cv__body">
+  <div class="cv__list" role="listbox" aria-label="Коллеги">
+    @if (adding()) {
+      <input
+        #nameField
+        class="cv__new"
+        placeholder="Имя и фамилия"
+        aria-label="Имя нового коллеги"
+        autocomplete="off"
+        (keydown.enter)="add(nameField)"
+        (keydown.escape)="adding.set(false)"
+      />
+    }
+    @for (row of rows(); track row.colleague.id) {
+      <button
+        type="button"
+        role="option"
+        class="cv__row"
+        [class.cv__row_on]="selected()?.id === row.colleague.id"
+        [class.cv__row_birthday]="row.birthday !== null"
+        [class.cv__row_archived]="row.colleague.archivedAt !== undefined"
+        [attr.aria-selected]="selected()?.id === row.colleague.id"
+        (click)="select(row.colleague.id)"
+      >
+        <span class="cv__avatar" [style.background]="'var(--wl-jira-' + row.tone + '-bg)'" [style.color]="'var(--wl-jira-' + row.tone + '-fg)'">{{ row.initials }}</span>
+        <span class="cv__row-main">
+          <span class="cv__name">{{ row.colleague.name }}@if (row.birthday) { 🎂}</span>
+          <span class="cv__role">
+            @if (row.birthday; as when) {
+              день рождения {{ when }}
+            } @else if (row.colleague.archivedAt !== undefined) {
+              в архиве{{ row.colleague.position ? ' · ' + row.colleague.position : '' }}
+            } @else {
+              {{ row.colleague.position ?? '' }}
+            }
+          </span>
+          @if (row.colleague.areas.length > 0) {
+            <span class="cv__areas">
+              @for (area of row.colleague.areas; track area) {
+                <span class="cv__area">{{ area }}</span>
+              }
+            </span>
+          }
+        </span>
+      </button>
+    } @empty {
+      @if (!adding()) {
+        <p class="cv__empty">
+          {{ query() ? 'Никого не нашёл' : 'Заведите коллегу — «＋ Коллега» или фразой агенту: «запиши в worklog: Олег Смирнов — бэкенд, платежи».' }}
+        </p>
+      }
+    }
+  </div>
+
+  @if (selected(); as colleague) {
+    @for (id of [colleague.id]; track id) {
+      <wl-colleague-card class="cv__card" [colleague]="colleague" />
+    }
+  }
+</div>

@@ -1,0 +1,38 @@
+<span class="mn__name">{{ shownName() }}</span>@if (birthday()) {<span class="mn__cake" aria-hidden="true">🎂</span>}
+@if (card(); as place) {
+  @if (colleague(); as colleague) {
+    <span
+      class="mn__card"
+      role="dialog"
+      [attr.aria-label]="colleague.name"
+      [style.left.px]="place.left"
+      [style.top.px]="place.top"
+      [style.bottom.px]="place.bottom"
+      (mouseenter)="pointerIn()"
+      (mouseleave)="pointerOut()"
+      (click)="$event.stopPropagation()"
+    >
+      <span class="mn__card-name">{{ colleague.name }}@if (birthday()) { 🎂}</span>
+      @if (role()) {
+        <span class="mn__card-role">{{ role() }}</span>
+      }
+      @if (colleague.areas.length > 0) {
+        <span class="mn__card-areas">
+          @for (area of colleague.areas; track area) {
+            <span class="mn__card-area">{{ area }}</span>
+          }
+        </span>
+      }
+      @if (archived()) {
+        <span class="mn__card-note">в архиве</span>
+      }
+      @if (birthday(); as birthday) {
+        <span class="mn__card-birthday">{{ birthday }}</span>
+      }
+      @if (last(); as last) {
+        <span class="mn__card-last">{{ icons[last.kind] }} {{ day(last.at) }} · {{ last.text }}</span>
+      }
+      <button type="button" class="mn__card-open" (click)="open($event)">Открыть карточку</button>
+    </span>
+  }
+}

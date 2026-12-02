@@ -7,6 +7,7 @@ import { DailyView } from '../daily/daily-view';
 import { DoneView } from '../done/done-view';
 import { HistoryView } from '../history/history-view';
 import { KnowledgeView } from '../knowledge/knowledge-view';
+import { ColleaguesView } from '../colleagues/colleagues-view';
 import type { TabId } from '../core/tabs-layout';
 import { directionIdOf } from '../core/tabs-layout';
 import { TabsStore } from '../core/tabs-store';
@@ -17,7 +18,7 @@ import { restoreScroll, takeScroll } from '../update/scroll-keep';
 
 @Component({
   selector: 'wl-pane',
-  imports: [NgTemplateOutlet, Board, TodoList, DirectionView, DailyView, HistoryView, DoneView, KnowledgeView],
+  imports: [NgTemplateOutlet, Board, TodoList, DirectionView, DailyView, HistoryView, DoneView, KnowledgeView, ColleaguesView],
   templateUrl: './pane.html',
   styleUrl: './pane.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,7 +35,7 @@ export class Pane {
   protected readonly view = computed(() => this.tabs.view(this.tabId()));
   protected readonly kind = computed(() => {
     const id = this.tabId();
-    return id === 'board' || id === 'todos' || id === 'daily' || id === 'history' || id === 'done' || id === 'knowledge' ? id : 'direction';
+    return id === 'board' || id === 'todos' || id === 'daily' || id === 'history' || id === 'done' || id === 'knowledge' || id === 'colleagues' ? id : 'direction';
   });
   /** the one direction of a direction tab, as a list to key its view by */
   protected readonly directionIds = computed(() => {

@@ -48,7 +48,7 @@
           @if (entry.source === 'session-summary') {
             <span class="hv__src hv__src_summary">✦</span>
           }
-          <span class="hv__entry-text wl-selectable">{{ entry.text }}</span>
+          <span class="hv__entry-text wl-selectable"><wl-mention-text [text]="entry.text" /></span>
         </div>
       }
     </section>

@@ -1,0 +1,91 @@
+:host {
+  display: inline;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
+  color: var(--wl-accent);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:host(.wl-mention_archived) {
+  opacity: 0.6;
+}
+
+:host(.wl-mention_unknown) {
+  background: color-mix(in srgb, var(--wl-text) 8%, transparent);
+  color: var(--wl-text-2);
+  cursor: default;
+}
+
+.mn__cake {
+  margin-left: 2px;
+}
+
+.mn__card {
+  position: fixed;
+  z-index: 50;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: light-dark(rgba(255, 255, 255, 0.92), rgba(44, 44, 48, 0.92));
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.14)),
+    0 10px 32px rgba(0, 0, 0, 0.2);
+  color: var(--wl-text);
+  font-size: 12px;
+  white-space: normal;
+  cursor: default;
+}
+
+.mn__card-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mn__card-role,
+.mn__card-note,
+.mn__card-last {
+  color: var(--wl-text-2);
+}
+
+.mn__card-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mn__card-area {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
+  color: var(--wl-accent);
+  font-size: 11px;
+}
+
+.mn__card-birthday {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wl-warn) 18%, transparent);
+}
+
+.mn__card-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mn__card-open {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font: inherit;
+  cursor: pointer;
+}

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, Agreement, Colleague, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -55,6 +55,35 @@ export interface TodoPatch {
   note?: string | null;
   done?: boolean;
   background?: boolean;
+}
+
+export interface NewColleague {
+  name: string;
+  position?: string;
+  team?: string;
+  areas?: string[];
+  contact?: string;
+  birthday?: string;
+  note?: string;
+}
+
+export interface ColleagueChange {
+  name?: string;
+  position?: string | null;
+  team?: string | null;
+  areas?: string[];
+  contact?: string | null;
+  birthday?: string | null;
+  note?: string | null;
+  archived?: boolean;
+}
+
+export interface NewAgreement {
+  text: string;
+  participantIds: string[];
+  date?: string;
+  directionId?: string;
+  url?: string;
 }
 
 export interface NewQuickLink {
@@ -156,6 +185,22 @@ export class ApiClient {
 
   deleteNote(id: string): Observable<void> {
     return this.http.delete<void>(`/api/notes/${encodeURIComponent(id)}`);
+  }
+
+  createColleague(body: NewColleague): Observable<Colleague> {
+    return this.http.post<Colleague>('/api/colleagues', body);
+  }
+
+  patchColleague(id: string, body: ColleagueChange): Observable<Colleague> {
+    return this.http.patch<Colleague>(`/api/colleagues/${encodeURIComponent(id)}`, body);
+  }
+
+  addAgreement(body: NewAgreement): Observable<Agreement> {
+    return this.http.post<Agreement>('/api/agreements', body);
+  }
+
+  deleteAgreement(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/agreements/${encodeURIComponent(id)}`);
   }
 
   startAgent(request: AgentRequest): Observable<AgentRun> {

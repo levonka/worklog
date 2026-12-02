@@ -1,9 +1,10 @@
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { BOARD_STATUSES, DAILY_HOUR, DAILY_MINUTE, withScheme } from '@worklog/model';
+import { BIRTHDAY_WHEN, BOARD_STATUSES, DAILY_HOUR, DAILY_MINUTE, birthdayMark, withScheme } from '@worklog/model';
 import type { UpdateCheckResult } from '@worklog/model';
 import type { TabId } from '../core/tabs-layout';
 import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
+import { Clock } from '../core/clock';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { Favicon } from '../favicon/favicon';
@@ -15,7 +16,7 @@ import { inBackground } from '../core/background';
 
 export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706', '#db2777', '#64748b', '#0ea5e9'] as const;
 
-const NAV_TABS = ['todos', 'board', 'daily', 'history', 'done', 'knowledge'] as const;
+const NAV_TABS = ['todos', 'board', 'daily', 'history', 'done', 'knowledge', 'colleagues'] as const;
 type NavTab = (typeof NAV_TABS)[number];
 const DAILY_LABEL = `${DAILY_HOUR}:${String(DAILY_MINUTE).padStart(2, '0')}`;
 const CHECK_RESULTS: Record<UpdateCheckResult, string> = {
@@ -32,6 +33,8 @@ interface NavItem {
   icon: string | null;
   count: number;
   open: boolean;
+  /** the colleagues whose birthday it is, for the 🎂 mark */
+  birthday: string | null;
 }
 
 function iconLetter(title: string): string {
@@ -58,6 +61,7 @@ export class Sidebar {
   private readonly tour = inject(Tour);
   protected readonly whatsNew = inject(WhatsNewStore);
   protected readonly updates = inject(UpdateStore);
+  private readonly clock = inject(Clock);
 
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('linkTitle');
   protected readonly addingTo = signal<string | null>(null);
@@ -79,11 +83,15 @@ export class Sidebar {
       history: 0,
       done: 0,
       knowledge: 0,
+      colleagues: 0,
     };
+    const birthdays = this.worklog.birthdaysToday();
+    const today = this.clock.today();
     return NAV_TABS.map(id => {
       const view = this.tabs.view(id);
       const title = id === 'daily' ? `${view.title} · ${DAILY_LABEL}` : view.title;
-      return { id, ...view, title, count: counts[id], open: open.includes(id) };
+      const birthday = id === 'colleagues' && birthdays.length > 0 ? `День рождения: ${birthdays.map(c => `${c.name} — ${BIRTHDAY_WHEN[birthdayMark(c.birthday, today) ?? 'today']}`).join(', ')}` : null;
+      return { id, ...view, title, count: counts[id], open: open.includes(id), birthday };
     });
   });
 

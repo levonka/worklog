@@ -42,7 +42,7 @@
   </span>
 }
 @if (waitingFor()) {
-  <span class="dc__wait">жду: {{ waitingFor() }}</span>
+  <span class="dc__wait">жду: <wl-mention-text [text]="waitingFor()" /></span>
 }
 @if (stage()) {
   <span class="dc__stage">{{ stage() }}</span>

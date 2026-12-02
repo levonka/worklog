@@ -6,7 +6,7 @@
       @if (event.source === 'jira') {
         <span class="ef__source">Jira</span>
       }
-      <span class="ef__text wl-selectable">{{ event.text }}</span>
+      <span class="ef__text wl-selectable"><wl-mention-text [text]="event.text" /></span>
     </li>
   }
 </ol>

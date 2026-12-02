@@ -14,7 +14,7 @@ import { WorklogStore } from '../core/worklog-store';
   host: { class: 'wl-note-editor', '(keydown.meta.enter)': 'save()', '(keydown.escape)': 'close($event)' },
 })
 export class NoteEditor {
-  private readonly store = inject(WorklogStore);
+  protected readonly store = inject(WorklogStore);
 
   readonly note = input<Note | null>(null);
   /** a new note starts attached to this direction */
@@ -83,7 +83,12 @@ export class NoteEditor {
       this.error.set(`Не понял ссылку: ${unknown.join(', ')}. Нужен путь от корня проекта (src/x.ts:42) или https://…`);
       return;
     }
-    const body = { title, body: this.bodyField().nativeElement.value, directionIds: this.directionIds(), files, urls };
+    const text = this.store.withMentions(this.bodyField().nativeElement.value);
+    if (text === null) {
+      this.error.set(this.store.actionError());
+      return;
+    }
+    const body = { title, body: text, directionIds: this.directionIds(), files, urls };
     const note = this.note();
     this.saving.set(true);
     try {

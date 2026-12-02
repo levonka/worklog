@@ -113,6 +113,6 @@ export class FocusStore {
     const view = this.view();
     if (view === null || view.phase === 'idle') return APP_TITLE;
     const left = focusClock(view.leftMs);
-    return view.phase === 'break' ? `☕ ${left} · Перерыв` : `${left} · ${view.todo.text}`;
+    return view.phase === 'break' ? `☕ ${left} · Перерыв` : `${left} · ${this.worklog.plain(view.todo.text)}`;
   }
 }

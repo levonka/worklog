@@ -11,6 +11,7 @@ import { WorklogStore } from '../core/worklog-store';
 import { inBackground } from '../core/background';
 import { FocusSignal } from '../focus/focus-signal';
 import { FocusStore } from '../focus/focus-store';
+import { MentionText } from '../colleagues/mention-text';
 
 const MENU_PANELS = ['main', 'direction', 'requester', 'due', 'time', 'link', 'repeat'] as const;
 type MenuPanel = (typeof MENU_PANELS)[number];
@@ -64,7 +65,7 @@ export function hostOf(url: string): string {
 
 @Component({
   selector: 'wl-todo-row',
-  imports: [CdkDragHandle],
+  imports: [CdkDragHandle, MentionText],
   templateUrl: './todo-row.html',
   styleUrl: './todo-row.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -92,6 +93,10 @@ export class TodoRow {
   private readonly noteEditor = viewChild<ElementRef<HTMLTextAreaElement>>('noteEditor');
 
   readonly todo = input.required<Todo>();
+  protected readonly plainText = computed(() => this.store.plain(this.todo().text));
+  protected readonly typedText = computed(() => this.store.typed(this.todo().text));
+  protected readonly typedNote = computed(() => this.store.typed(this.todo().note ?? ''));
+  protected readonly typedRequester = computed(() => this.store.typed(this.todo().requestedBy ?? ''));
   /** off inside a direction's own card, where every todo has that direction */
   readonly showDirection = input(true);
 
@@ -197,9 +202,15 @@ export class TodoRow {
   /** Enter and leaving the field save, Escape only closes it */
   protected save(raw: string): void {
     if (!this.editing()) return;
+    const typed = raw.trim();
+    if (typed === '' || typed === this.typedText()) {
+      this.editing.set(false);
+      return;
+    }
+    // a name nobody has keeps the field open with the text, the problem shows above
+    const text = this.store.withMentions(typed);
+    if (text === null) return;
     this.editing.set(false);
-    const text = raw.trim();
-    if (text === '' || text === this.todo().text) return;
     inBackground(this.store.updateTodo(this.todo().id, { text }));
   }
 
@@ -212,9 +223,14 @@ export class TodoRow {
   /** ⌘Enter and leaving the field save, Escape drops the edit; an empty note is removed */
   protected saveNote(raw: string): void {
     if (!this.noteEditing()) return;
+    const typed = raw.trim();
+    if (typed === this.typedNote()) {
+      this.noteEditing.set(false);
+      return;
+    }
+    const note = this.store.withMentions(typed);
+    if (note === null) return;
     this.noteEditing.set(false);
-    const note = raw.trim();
-    if (note === (this.todo().note ?? '')) return;
     inBackground(this.store.updateTodo(this.todo().id, { note: note === '' ? null : note }));
   }
 
@@ -253,8 +269,9 @@ export class TodoRow {
   protected setRequester(raw: string): void {
     this.menu.set(null);
     const trimmed = raw.trim();
-    const requestedBy = trimmed === '' ? null : trimmed;
-    if (requestedBy === (this.todo().requestedBy ?? null)) return;
+    if (trimmed === this.typedRequester()) return;
+    const requestedBy = trimmed === '' ? null : this.store.withMentions(trimmed);
+    if (requestedBy === null && trimmed !== '') return;
     inBackground(this.store.updateTodo(this.todo().id, { requestedBy }));
   }
 

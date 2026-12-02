@@ -12,6 +12,8 @@ import {
   colleagueMatches,
   historyEntriesFor,
   mentionIds,
+  mentionSegments,
+  parseTodoInput,
   mentionToken,
   parseBirthday,
   parseMentions,
@@ -197,4 +199,23 @@ test('parseMentions: похожее имя — ошибка с кандидат�
   }
   const anna = parseMentions('@Анне Козловой', people);
   assert.ok('error' in anna && /a4 Анна Козлова/.test(anna.error));
+});
+
+test('mentionSegments: текст и плашки без пустых кусков', () => {
+  assert.deepEqual(mentionSegments('с @[Олег Смирнов](a2) и @[Ушедший](zz9).', PEOPLE), [
+    { kind: 'text', text: 'с ' },
+    { kind: 'mention', id: 'a2', name: 'Олег Смирнов', known: true },
+    { kind: 'text', text: ' и ' },
+    { kind: 'mention', id: 'zz9', name: 'Ушедший', known: false },
+    { kind: 'text', text: '.' },
+  ]);
+  assert.deepEqual(mentionSegments('просто текст', PEOPLE), [{ kind: 'text', text: 'просто текст' }]);
+  assert.deepEqual(mentionSegments('', PEOPLE), []);
+  assert.deepEqual(mentionSegments('@[Марина Соколова](a3)@[Олег](a1)', PEOPLE).map(s => s.kind), ['mention', 'mention']);
+});
+
+test('строка нового дела: «от @Полное Имя» — это «от кого»', () => {
+  const parsed = parseTodoInput('проверить статус от @Олег Смирнов', new Date(2026, 11, 2));
+  assert.equal(parsed.text, 'проверить статус');
+  assert.equal(parsed.fields.requestedBy, '@Олег Смирнов');
 });

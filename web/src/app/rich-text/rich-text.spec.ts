@@ -26,3 +26,14 @@ describe('RichText', () => {
     expect([link?.getAttribute('href'), link?.target, link?.rel]).toEqual(['https://x.test/', '_blank', 'noopener']);
   });
 });
+
+describe('textParts: упоминания', () => {
+  it('метка — отдельная часть, внутри кода — нет', () => {
+    expect(textParts('спросил @[Олег Смирнов](a2), см. `@[x](y)`')).toEqual([
+      { kind: 'text', value: 'спросил ' },
+      { kind: 'mention', value: 'Олег Смирнов', id: 'a2' },
+      { kind: 'text', value: ', см. ' },
+      { kind: 'code', value: '@[x](y)' },
+    ]);
+  });
+});

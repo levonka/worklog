@@ -31,7 +31,7 @@ export class BackgroundPill {
     const todos = this.store.backgroundTodos().map(todo => ({
       kind: 'todo' as const,
       id: todo.id,
-      title: todo.text,
+      title: this.store.plain(todo.text),
       startedAt: todo.backgroundSince ?? todo.createdAt,
       since: sinceLabel(todo.backgroundSince ?? todo.createdAt, today),
     }));

@@ -96,11 +96,11 @@ export class AgentSheetView {
   protected readonly failure = signal<string | null>(null);
 
   protected readonly context = computed(() => agentContext(this.store.state(), this.target()));
-  protected readonly subject = computed(() => this.context().todo?.text ?? this.context().direction?.title ?? '');
+  protected readonly subject = computed(() => this.store.plain(this.context().todo?.text ?? this.context().direction?.title ?? ''));
   protected readonly gone = computed(() => this.context().todo === undefined && this.context().direction === undefined);
   protected readonly parts = computed<PartRow[]>(() => {
     const context = this.context();
-    return AGENT_CONTEXT_PARTS.filter(part => partCount(part, context) > 0).map(part => ({ part, label: PART_LABELS[part], summary: partSummary(part, context) }));
+    return AGENT_CONTEXT_PARTS.filter(part => partCount(part, context) > 0).map(part => ({ part, label: PART_LABELS[part], summary: this.store.plain(partSummary(part, context)) }));
   });
   private readonly base = computed(() => baseBranch(this.profiles.profile()));
   private readonly launcher = signal<AgentLauncher | null>(null);

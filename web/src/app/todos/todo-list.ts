@@ -42,9 +42,12 @@ export class TodoList {
 
   protected add(field: HTMLInputElement): void {
     if (field.value.trim() === '') return;
-    const { text, fields } = parseTodoInput(field.value, this.clock.today(), this.skipped());
+    const { text: typed, fields } = parseTodoInput(field.value, this.clock.today(), this.skipped());
+    const text = this.store.withMentions(typed);
+    const requestedBy = fields.requestedBy === undefined ? undefined : this.store.withMentions(fields.requestedBy);
+    if (text === null || requestedBy === null) return;
     const directionId = this.directionId();
-    const body: NewTodo = { text, ...fields, ...(directionId === undefined ? {} : { directionId }) };
+    const body: NewTodo = { text, ...fields, ...(requestedBy === undefined ? {} : { requestedBy }), ...(directionId === undefined ? {} : { directionId }) };
     const request = this.store.addTodo(body);
     clearUntilFailed([field], request);
     this.draft.set('');

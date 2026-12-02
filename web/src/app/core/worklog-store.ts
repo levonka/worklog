@@ -1,7 +1,11 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import type { AgentRequest, AgentRun, BoardStatus, DailyDraft, Direction, FocusAction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, RepeatDay, Status, WorklogState } from '@worklog/model';
+import type { AgentRequest, AgentRun, BoardStatus, Colleague, DailyDraft, Direction, FocusAction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, RepeatDay, Status, WorklogState } from '@worklog/model';
 import {
   activeDraft,
+  birthdayMark,
+  parseMentions,
+  renderMentions,
+  sortColleagues,
   activeRuns,
   backgroundTodos,
   isExample,
@@ -20,7 +24,7 @@ import {
 } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
-import type { NewTodo, NoteBody, TodoPatch } from './api';
+import type { ColleagueChange, NewAgreement, NewTodo, NoteBody, TodoPatch } from './api';
 import { ApiClient } from './api';
 import { Clock, startOfDay } from './clock';
 import { messageOf, NO_CONNECTION } from './error-message';
@@ -69,6 +73,8 @@ export class WorklogStore {
   readonly doneDirections = computed(() => this.withStatus('done').filter(direction => !isExample(direction)));
   readonly ownDirections = computed(() => ownDirections(this.byOrder()));
   readonly onboarding = computed<Onboarding>(() => this.state().onboarding ?? {});
+  readonly colleagues = computed(() => sortColleagues(this.state().colleagues, this.clock.today()));
+  readonly birthdaysToday = computed(() => this.colleagues().filter(c => c.archivedAt === undefined && birthdayMark(c.birthday, this.clock.today()) !== null));
 
   readonly openTodos = computed(() => this.state().todos.filter(todo => !todo.done));
   readonly doneToday = computed(() => {
@@ -119,6 +125,51 @@ export class WorklogStore {
 
   notesOf(directionId: string): Note[] {
     return this.notes().filter(note => note.directionIds.includes(directionId));
+  }
+
+  colleagueById(id: string): Colleague | undefined {
+    return this.state().colleagues.find(c => c.id === id);
+  }
+
+  /** mentions as `@Полное Имя`: the form a text field shows and takes back */
+  typed(text: string): string {
+    return renderMentions(text, this.state().colleagues, 'at');
+  }
+
+  /** mentions as names: titles, the window title, notifications */
+  plain(text: string): string {
+    return renderMentions(text, this.state().colleagues, 'plain');
+  }
+
+  /** a problem found in the window before anything is sent, shown like a refused change */
+  reportProblem(message: string): void {
+    this.actionFailure.set(message);
+  }
+
+  /** typed `@Полное Имя` → mentions; a declined or partial name goes to actionError and gives null */
+  withMentions(raw: string): string | null {
+    const parsed = parseMentions(raw, this.state().colleagues);
+    if ('text' in parsed) return parsed.text;
+    this.actionFailure.set(parsed.error);
+    return null;
+  }
+
+  async createColleague(name: string): Promise<string> {
+    let id = '';
+    await this.send(this.api.createColleague({ name }), undefined, colleague => (id = colleague.id));
+    return id;
+  }
+
+  updateColleague(id: string, change: ColleagueChange): Promise<void> {
+    return this.send(this.api.patchColleague(id, change));
+  }
+
+  addAgreement(body: NewAgreement): Promise<void> {
+    return this.send(this.api.addAgreement(body));
+  }
+
+  deleteAgreement(id: string): Promise<void> {
+    return this.send(this.api.deleteAgreement(id));
   }
 
   directionById(id: string): Direction | undefined {

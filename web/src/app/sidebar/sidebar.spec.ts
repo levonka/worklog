@@ -341,3 +341,34 @@ describe('Sidebar', () => {
     http.expectNone({ method: 'PATCH', url: '/api/onboarding' });
   });
 });
+
+describe('Sidebar: коллеги', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function render(colleagues: WorklogState['colleagues']): Promise<HTMLElement> {
+    TestBed.configureTestingModule({ imports: [Sidebar], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, colleagues });
+    await loading;
+    const fixture = TestBed.createComponent(Sidebar);
+    await fixture.whenStable();
+    return fixture.nativeElement;
+  }
+
+  const today = new Date();
+  const monthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const AT = '2026-11-01T09:00:00.000Z';
+
+  it('у пункта «Коллеги» 🎂, когда у кого-то день рождения', async () => {
+    const host = await render([{ id: 'a3', name: 'Марина Соколова', areas: [], birthday: monthDay, createdAt: AT, updatedAt: AT }]);
+    const mark = host.querySelector('.sb__birthday');
+    expect(mark?.textContent).toBe('🎂');
+    expect(mark?.getAttribute('title')).toBe('День рождения: Марина Соколова — сегодня');
+  });
+
+  it('у архивного 🎂 нет', async () => {
+    const host = await render([{ id: 'a3', name: 'Марина Соколова', areas: [], birthday: monthDay, archivedAt: AT, createdAt: AT, updatedAt: AT }]);
+    expect(host.querySelector('.sb__birthday')).toBeNull();
+  });
+});
