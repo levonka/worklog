@@ -25,7 +25,7 @@ const STATE: WorklogState = {
   directions: [direction('by', 'US пуши', 'APP-9508')],
   todos: [],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [],
   draft: null,
   notes: [

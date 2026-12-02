@@ -41,7 +41,7 @@ const seo = direction('seo', 'SEO-текст на страницах товар�
 const done = direction('old', 'Старое', [], { status: 'done' });
 
 test('buildSummaryPrompt starts with the marker and lists sessions, directions, events and today', () => {
-  const state = { directions: [seo, done], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] };
+  const state = { directions: [seo, done], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
   const prompt = buildSummaryPrompt({
     periodStart: at(4, 11, 30),
     periodEnd: at(5, 11),
@@ -66,7 +66,7 @@ test('buildSummaryPrompt marks Jira events and gives their neutral phrase', () =
     status: 'testing',
     events: [{ id: 'j', at: at(4, 15), text: 'Статус: Тестирование', source: 'jira', kind: 'status' } satisfies WorkEvent],
   });
-  const state = { directions: [seo, unify], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] };
+  const state = { directions: [seo, unify], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
   const prompt = buildSummaryPrompt({ periodStart: at(4, 11, 30), periodEnd: at(5, 11), sessions: [], directions: state.directions, digest: periodDigest(state, at(4, 11, 30), null, '2026-11-05') });
   assert.ok(prompt.includes('- «Переезд» · 04.11 15:00 · [Jira] Ушла в тестирование'));
   assert.ok(!prompt.includes('Статус: Тестирование'));
@@ -194,7 +194,7 @@ test('runClaude reads claude’s own error from stdout on a non-zero exit', asyn
 });
 
 test('the prompt forbids AI words in items and candidates too', () => {
-  const state = { directions: [], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] };
+  const state = { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
   const prompt = buildSummaryPrompt({ periodStart: at(4, 11, 30), periodEnd: at(5, 11), sessions: [], directions: [], digest: periodDigest(state, at(4, 11, 30), null, '2026-11-05') });
   assert.ok(prompt.includes('Во всех текстах (items, todoCandidates, prose) — никаких упоминаний помощника, ИИ, Claude, агентов, сессий, переписки, генерации: всё сделал он сам.'));
 });

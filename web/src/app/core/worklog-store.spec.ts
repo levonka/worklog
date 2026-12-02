@@ -16,7 +16,7 @@ function todo(id: string, fields: Partial<Todo> = {}): Todo {
 }
 
 function worklog(fields: Partial<WorklogState>): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
 }
 
 function ids(items: readonly { id: string }[]): string[] {

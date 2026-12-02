@@ -17,7 +17,7 @@ function direction(id: string, status: Status, order: number, fields: Partial<Di
 }
 
 function worklog(fields: Partial<WorklogState>): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
 }
 
 const EXAMPLE = direction('ex', 'in_progress', 5, { title: 'Пример: карта пунктов выдачи', example: true });

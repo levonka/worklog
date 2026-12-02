@@ -24,7 +24,7 @@ const STATE: WorklogState = {
   ],
   todos: [],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [{ id: 'd', heldAt: at(20, 11), periodStart: at(19, 11), text: 'Касаемо задачи по сео', items: [] }],
   draft: null,
   notes: [],

@@ -50,7 +50,7 @@ function state(draftValue: DailyDraft | null): WorklogState {
     ],
     todos: [],
     repeats: [],
-    linkGroups: [],
+    linkGroups: [], colleagues: [], calls: [], agreements: [],
     dailies: [],
     draft: draftValue,
     notes: [],

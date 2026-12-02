@@ -41,7 +41,7 @@ function state(): WorklogState {
       todo('t3', { text: 'Не сделано' }),
     ],
     repeats: [],
-    linkGroups: [],
+    linkGroups: [], colleagues: [], calls: [], agreements: [],
     dailies: [DAILY],
     draft: null,
     notes: [],

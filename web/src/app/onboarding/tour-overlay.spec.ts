@@ -27,7 +27,7 @@ const EXAMPLE: Direction = {
   updatedAt: AT,
 };
 
-const STATE: WorklogState = { directions: [EXAMPLE], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] };
+const STATE: WorklogState = { directions: [EXAMPLE], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
 
 describe('tourBubblePlace', () => {
   const view = { width: 1000, height: 700 };

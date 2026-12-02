@@ -138,6 +138,8 @@ export interface Todo {
   note?: string;
   /** ISO: since when something started for it runs on its own */
   backgroundSince?: string;
+  /** given on this call */
+  callId?: string;
 }
 
 export const REPEAT_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -462,6 +464,47 @@ export interface Note {
   updatedAt: string;
 }
 
+export interface Colleague {
+  id: string;
+  /** full, in the nominative */
+  name: string;
+  position?: string;
+  team?: string;
+  areas: string[];
+  contact?: string;
+  /** MM-DD or YYYY-MM-DD */
+  birthday?: string;
+  note?: string;
+  archivedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Call {
+  id: string;
+  startedAt: string;
+  durationMin?: number;
+  participantIds: string[];
+  directionId?: string;
+  summary: string;
+  outcomes: string[];
+  transcript: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** only to remember: no state of being done */
+export interface Agreement {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  text: string;
+  participantIds: string[];
+  directionId?: string;
+  url?: string;
+  createdAt: string;
+}
+
 export const AGENT_TEMPLATES = ['execute', 'decompose', 'docs', 'question', 'custom', 'tabs'] as const;
 export type AgentTemplate = (typeof AGENT_TEMPLATES)[number];
 
@@ -542,6 +585,9 @@ export interface WorklogState {
   draft: DailyDraft | null;
   notes: Note[];
   runs: AgentRun[];
+  colleagues: Colleague[];
+  calls: Call[];
+  agreements: Agreement[];
   /** none in data written before onboarding: read it as {} */
   onboarding?: Onboarding;
   /** none until the first pomodoro: read it as EMPTY_FOCUS */
@@ -558,6 +604,9 @@ export const EMPTY_STATE: WorklogState = frozen({
   draft: null,
   notes: frozen([]),
   runs: frozen([]),
+  colleagues: frozen([]),
+  calls: frozen([]),
+  agreements: frozen([]),
 });
 
 function frozen<T>(value: T): T {
@@ -1889,3 +1938,184 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
   parts.push(`# Правила\n${rules.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`);
   return `${parts.join('\n\n')}\n`;
 }
+
+// colleagues
+const BIRTHDAY_PATTERN = /^(?:(\d{4})-)?(\d{2})-(\d{2})$/;
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+const FRIDAY = 5;
+
+/** `MM-DD` or `YYYY-MM-DD` as given, null when it is not a day of the year */
+export function parseBirthday(raw: string): string | null {
+  const value = raw.trim();
+  const match = BIRTHDAY_PATTERN.exec(value);
+  if (match === null) return null;
+  const [month, day] = [Number(match[2]), Number(match[3])];
+  if (month < 1 || month > 12 || day < 1 || day > DAYS_IN_MONTH[month - 1]) return null;
+  return value;
+}
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/** the birthday in `year`; 29 February is the 28th in other years */
+function birthdayIn(birthday: string, year: number): string {
+  const monthDay = birthday.slice(-5);
+  return monthDay === '02-29' && !isLeapYear(year) ? `${year}-02-28` : `${year}-${monthDay}`;
+}
+
+/** `today` on the day; on a Friday, `sat`/`sun` for one at the weekend */
+export function birthdayMark(birthday: string | undefined, today: Date): 'today' | 'sat' | 'sun' | null {
+  if (birthday === undefined || parseBirthday(birthday) === null) return null;
+  if (birthdayIn(birthday, today.getFullYear()) === localDate(today)) return 'today';
+  if (today.getDay() !== FRIDAY) return null;
+  for (const [offset, mark] of [[1, 'sat'], [2, 'sun']] as const) {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+    if (birthdayIn(birthday, day.getFullYear()) === localDate(day)) return mark;
+  }
+  return null;
+}
+
+export function colleagueMatches(colleague: Colleague, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle === '') return true;
+  const fields = [colleague.name, colleague.position, colleague.team, colleague.contact, colleague.note, ...colleague.areas];
+  return fields.some(field => field !== undefined && field.toLowerCase().includes(needle));
+}
+
+/** birthdays first, then by name; the archived at the end */
+export function sortColleagues(colleagues: readonly Colleague[], today: Date): Colleague[] {
+  const rank = (c: Colleague): number => (c.archivedAt !== undefined ? 2 : birthdayMark(c.birthday, today) !== null ? 0 : 1);
+  return [...colleagues].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ru'));
+}
+
+/** stored: @[Олег Смирнов](mw3mg6dz9eo1); the name is the one at writing time, shown only when the id is gone */
+export const MENTION_PATTERN = /@\[([^\]\n]+)\]\(([a-z0-9]+)\)/g;
+const MENTION_SPLIT = /(@\[[^\]\n]+\]\([a-z0-9]+\))/;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+const BEFORE_MENTION = /[\p{L}\p{N}._-]/u;
+const LEADING_WORD = /^[\p{L}\p{N}]+/u;
+const LEADING_ID = /^[a-z0-9]+/;
+
+export function mentionToken(colleague: Pick<Colleague, 'id' | 'name'>): string {
+  return `@[${colleague.name}](${colleague.id})`;
+}
+
+export function mentionIds(text: string): string[] {
+  return [...new Set([...text.matchAll(MENTION_PATTERN)].map(match => match[2]))];
+}
+
+export const MENTION_STYLES = ['plain', 'at'] as const;
+export type MentionStyle = (typeof MENTION_STYLES)[number];
+
+/** tokens → the current name: `plain` «Олег Смирнов», `at` «@Олег Смирнов» */
+export function renderMentions(text: string, colleagues: readonly Pick<Colleague, 'id' | 'name'>[], style: MentionStyle): string {
+  return text.replace(MENTION_PATTERN, (_, name: string, id: string) => {
+    const current = colleagues.find(c => c.id === id)?.name ?? name;
+    return style === 'at' ? `@${current}` : current;
+  });
+}
+
+export type MentionParse = { text: string } | { error: string };
+
+function mentionAt(rest: string, colleagues: readonly Colleague[]): { token: string; length: number } | null {
+  const lower = rest.toLowerCase();
+  const byName = [...colleagues]
+    .sort((a, b) => b.name.length - a.name.length)
+    .find(c => lower.startsWith(c.name.toLowerCase()) && !WORD_CHAR.test(rest.charAt(c.name.length)));
+  if (byName !== undefined) return { token: mentionToken(byName), length: byName.name.length };
+  const id = LEADING_ID.exec(rest)?.[0];
+  const byId = id === undefined || WORD_CHAR.test(rest.charAt(id.length)) ? undefined : colleagues.find(c => c.id === id);
+  return byId === undefined || id === undefined ? null : { token: mentionToken(byId), length: id.length };
+}
+
+/** `@Полное Имя` or `@<id>` at a word start → tokens; the longest name wins; tokens already there stay */
+export function parseMentions(text: string, colleagues: readonly Colleague[]): MentionParse {
+  const parts = text.split(MENTION_SPLIT);
+  for (let index = 0; index < parts.length; index += 2) {
+    const part = parts[index];
+    let out = '';
+    let i = 0;
+    while (i < part.length) {
+      const startsMention = part[i] === '@' && (i === 0 || !BEFORE_MENTION.test(part[i - 1])) && WORD_CHAR.test(part.charAt(i + 1));
+      if (!startsMention) {
+        out += part[i];
+        i += 1;
+        continue;
+      }
+      const rest = part.slice(i + 1);
+      const found = mentionAt(rest, colleagues);
+      if (found === null) {
+        const word = LEADING_WORD.exec(rest)?.[0] ?? rest;
+        return { error: `Нет коллеги «@${word}». Заведите его: worklog colleague add "<имя>" — или уберите @` };
+      }
+      out += found.token;
+      i += 1 + found.length;
+    }
+    parts[index] = out;
+  }
+  return { text: parts.join('') };
+}
+
+/** every token of `colleague` → the plain name */
+export function unlinkMentions(text: string, colleague: Pick<Colleague, 'id' | 'name'>): string {
+  return text.replace(MENTION_PATTERN, (token, _name: string, id: string) => (id === colleague.id ? colleague.name : token));
+}
+
+export const HISTORY_KINDS = ['call', 'agreement', 'event', 'todo', 'direction', 'note'] as const;
+export type HistoryKind = (typeof HISTORY_KINDS)[number];
+/** «все · созвоны · договорённости · задачи · знания» */
+export const HISTORY_FILTERS = ['all', 'calls', 'agreements', 'tasks', 'notes'] as const;
+export type HistoryFilter = (typeof HISTORY_FILTERS)[number];
+const HISTORY_FILTER_KINDS: Record<Exclude<HistoryFilter, 'all'>, readonly HistoryKind[]> = {
+  calls: ['call'],
+  agreements: ['agreement'],
+  tasks: ['event', 'todo', 'direction'],
+  notes: ['note'],
+};
+
+export interface ColleagueHistoryEntry {
+  kind: HistoryKind;
+  at: string;
+  id: string;
+  directionId?: string;
+  text: string;
+  done?: boolean;
+}
+
+/** everything about the colleague in the data, newest first; the onboarding example is not there */
+export function colleagueHistory(state: WorklogState, colleagueId: string): ColleagueHistoryEntry[] {
+  const plain = (text: string): string => renderMentions(text, state.colleagues, 'plain');
+  const mentions = (...texts: (string | undefined)[]): boolean => texts.some(text => text !== undefined && mentionIds(text).includes(colleagueId));
+  const withDirection = (directionId: string | undefined): { directionId?: string } => (directionId === undefined ? {} : { directionId });
+  const entries: ColleagueHistoryEntry[] = [];
+  for (const call of state.calls) {
+    if (call.participantIds.includes(colleagueId)) entries.push({ kind: 'call', at: call.startedAt, id: call.id, ...withDirection(call.directionId), text: plain(call.summary || (call.outcomes[0] ?? '')) });
+  }
+  for (const agreement of state.agreements) {
+    if (agreement.participantIds.includes(colleagueId)) entries.push({ kind: 'agreement', at: agreement.date, id: agreement.id, ...withDirection(agreement.directionId), text: plain(agreement.text) });
+  }
+  const own = ownDirections(state.directions);
+  for (const direction of own) {
+    if (mentions(direction.waitingFor)) entries.push({ kind: 'direction', at: direction.updatedAt, id: direction.id, directionId: direction.id, text: direction.title });
+    for (const event of direction.events) {
+      if (mentions(event.text)) entries.push({ kind: 'event', at: event.at, id: event.id, directionId: direction.id, text: plain(event.text) });
+    }
+  }
+  const examples = new Set(state.directions.filter(isExample).map(d => d.id));
+  for (const todo of state.todos) {
+    if (todo.directionId !== undefined && examples.has(todo.directionId)) continue;
+    if (mentions(todo.text, todo.requestedBy)) entries.push({ kind: 'todo', at: todo.createdAt, id: todo.id, ...withDirection(todo.directionId), text: plain(todo.text), done: todo.done });
+  }
+  for (const note of state.notes) {
+    if (mentions(note.body)) entries.push({ kind: 'note', at: note.updatedAt, id: note.id, text: note.title });
+  }
+  return entries.sort((a, b) => compareText(b.at, a.at));
+}
+
+export function historyEntriesFor(entries: readonly ColleagueHistoryEntry[], filter: HistoryFilter): ColleagueHistoryEntry[] {
+  if (filter === 'all') return [...entries];
+  const kinds = HISTORY_FILTER_KINDS[filter];
+  return entries.filter(entry => kinds.includes(entry.kind));
+}
+// end of colleagues

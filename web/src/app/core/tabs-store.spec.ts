@@ -115,7 +115,7 @@ describe('TabsStore', () => {
 
   it('replaceLayout drops tabs of directions deleted since the layout was taken', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
 
     tabs.replaceLayout({ tabs: ['board', 'direction:a', 'direction:gone'], active: 'direction:gone', split: 'direction:a', ratio: 0.5 });
 
@@ -129,7 +129,7 @@ describe('TabsStore', () => {
     TestBed.tick();
     expect(tabs.layout().tabs).toEqual(['board', 'direction:a', 'direction:b']);
 
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
 
     expect(tabs.layout()).toEqual({ tabs: ['board', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.5 });
     expect(saved()).toEqual({ tabs: ['board', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.5, sidebarHidden: false });
@@ -137,7 +137,7 @@ describe('TabsStore', () => {
 
   it('describes tabs by their content', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
 
     expect(tabs.view('board')).toEqual({ title: 'Доска', icon: '▦', status: null });
     expect(tabs.view('todos')).toEqual({ title: 'Дела', icon: '☑︎', status: null });
@@ -146,7 +146,7 @@ describe('TabsStore', () => {
 
   it('closes the focused tab: the one in the pane used last, else the left one', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
     tabs.openTab('direction:a');
 
     tabs.closeFocused();
@@ -166,14 +166,14 @@ describe('TabsStore', () => {
 
   it('reopens closed tabs newest first, skipping open tabs and deleted directions', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a'), direction('b')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a'), direction('b')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
     tabs.openTab('direction:a');
     tabs.openTab('direction:b');
     tabs.closeTab('direction:a');
     tabs.closeTab('board');
     tabs.closeTab('direction:b');
     tabs.openTab('board');
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
 
     tabs.reopenClosed();
     expect(tabs.layout()).toMatchObject({ tabs: ['todos', 'board', 'direction:a'], active: 'direction:a' });
@@ -184,7 +184,7 @@ describe('TabsStore', () => {
 
   it('selects a tab by its number, the last one for 9', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a'), direction('b')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a'), direction('b')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
     tabs.openTab('direction:a');
     tabs.openTab('direction:b');
 
@@ -202,7 +202,7 @@ describe('TabsStore', () => {
 
   it('steps to the next and previous tab from the focused one, wrapping around', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
     tabs.openTab('direction:a');
     tabs.unsplit();
 
@@ -216,7 +216,7 @@ describe('TabsStore', () => {
 
   it('steps into the right pane and on from there', async () => {
     const tabs = TestBed.inject(TabsStore);
-    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+    await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
     tabs.openTab('direction:a');
     tabs.selectTab(0);
 

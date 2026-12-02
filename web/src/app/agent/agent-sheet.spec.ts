@@ -32,7 +32,7 @@ const STATE: WorklogState = {
   ],
   todos: [todo('t1', 'Разобрать обёртки', { directionId: 'd1' }), todo('t2', 'Без направления')],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [],
   draft: null,
   notes: [],

@@ -13,7 +13,7 @@ function direction(id: string, title: string): Direction {
   return { id, title, status: 'in_progress', tickets: [], links: [], events: [], order: 0, createdAt: AT, updatedAt: AT };
 }
 
-const STATE: WorklogState = { directions: [direction('seo', 'SEO-текст'), direction('unify', 'Переезд сервисов')], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] };
+const STATE: WorklogState = { directions: [direction('seo', 'SEO-текст'), direction('unify', 'Переезд сервисов')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
 
 describe('Pane', () => {
   let fixture: ComponentFixture<Pane>;

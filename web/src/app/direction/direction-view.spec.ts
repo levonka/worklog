@@ -59,7 +59,7 @@ const STATE: WorklogState = {
     todo('t3', 'Добавить перевод в админку', { directionId: 'seo' }),
   ],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [],
   draft: null,
   notes: [],

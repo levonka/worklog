@@ -29,7 +29,7 @@ const STATE: WorklogState = {
   directions: [EXAMPLE],
   todos: [{ id: 't1', text: 'Уточнить текст ошибки', done: false, createdAt: AT }],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [],
   draft: null,
   notes: [],

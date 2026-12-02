@@ -48,7 +48,7 @@ const STATE: WorklogState = {
     todo('t4', SEO_ADMIN, { directionId: 'seo', requestedBy: 'Олега', due: '2026-11-09' }),
   ],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [],
   draft: null,
   notes: [],

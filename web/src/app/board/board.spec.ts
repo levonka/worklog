@@ -44,7 +44,7 @@ const STATE: WorklogState = {
     todo('t4', { directionId: 'unify' }),
   ],
   repeats: [],
-  linkGroups: [],
+  linkGroups: [], colleagues: [], calls: [], agreements: [],
   dailies: [],
   draft: null,
   notes: [],

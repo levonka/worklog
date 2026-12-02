@@ -20,7 +20,7 @@ function state(draft: DailyDraft | null, extraEvent = false): WorklogState {
     directions: [{ id: 'a', title: 'Фильтры', status: 'waiting', tickets: [], links: [], events, order: 0, createdAt: at(8), updatedAt: at(8) }],
     todos: [],
     repeats: [],
-    linkGroups: [],
+    linkGroups: [], colleagues: [], calls: [], agreements: [],
     dailies: [],
     draft,
     notes: [],

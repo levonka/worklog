@@ -78,7 +78,7 @@ test('EMPTY_STATE cannot be changed by a consumer', () => {
   assert.throws(() => {
     EMPTY_STATE.todos = [];
   }, TypeError);
-  assert.deepEqual(EMPTY_STATE, { directions: [], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] });
+  assert.deepEqual(EMPTY_STATE, { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
 });
 
 test('moveInList with an index outside the list returns an unchanged copy', () => {
@@ -174,7 +174,7 @@ function todo(id: string, patch: Partial<Todo> = {}): Todo {
 }
 
 function state(patch: Partial<WorklogState> = {}): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [], ...patch };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...patch };
 }
 
 test('EMPTY_STATE has no dailies and no draft', () => {

@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Agreement, Call, Colleague, Direction, Note, Todo, WorklogState } from './model.ts';
+import {
+  EMPTY_STATE,
+  birthdayMark,
+  colleagueHistory,
+  colleagueMatches,
+  historyEntriesFor,
+  mentionIds,
+  mentionToken,
+  parseBirthday,
+  parseMentions,
+  renderMentions,
+  sortColleagues,
+  unlinkMentions,
+} from './model.ts';
+
+const AT = '2026-11-01T10:00:00.000Z';
+
+function colleague(id: string, name: string, fields: Partial<Colleague> = {}): Colleague {
+  return { id, name, areas: [], createdAt: AT, updatedAt: AT, ...fields };
+}
+
+const OLEG = colleague('a1', 'Олег');
+const OLEG_FULL = colleague('a2', 'Олег Смирнов', { position: 'Бэкенд-разработчик', areas: ['бэк: платежи'] });
+const MARINA = colleague('a3', 'Марина Соколова', { position: 'QA', team: 'Платежи', contact: 'marina.s', note: 'лучше после обеда' });
+const PEOPLE = [OLEG, OLEG_FULL, MARINA];
+
+test('parseBirthday: день и месяц, с годом или без', () => {
+  assert.equal(parseBirthday('03-14'), '03-14');
+  assert.equal(parseBirthday('1990-03-14'), '1990-03-14');
+  assert.equal(parseBirthday('02-29'), '02-29');
+  for (const bad of ['13-01', '02-30', '14.03', '3-14', '']) assert.equal(parseBirthday(bad), null, bad);
+});
+
+test('birthdayMark: в сам день, выходные — в пятницу', () => {
+  assert.equal(birthdayMark('12-04', new Date(2026, 11, 4)), 'today');
+  assert.equal(birthdayMark('1990-12-04', new Date(2026, 11, 4, 18)), 'today');
+  assert.equal(birthdayMark('12-05', new Date(2026, 11, 4)), 'sat');
+  assert.equal(birthdayMark('12-06', new Date(2026, 11, 4)), 'sun');
+  assert.equal(birthdayMark('12-05', new Date(2026, 11, 5)), 'today');
+  assert.equal(birthdayMark('12-05', new Date(2026, 11, 3)), null);
+  assert.equal(birthdayMark('12-07', new Date(2026, 11, 4)), null);
+  assert.equal(birthdayMark('02-29', new Date(2027, 1, 26)), 'sun');
+  assert.equal(birthdayMark('02-29', new Date(2028, 1, 29)), 'today');
+  assert.equal(birthdayMark('02-29', new Date(2028, 1, 28)), null);
+  assert.equal(birthdayMark(undefined, new Date(2026, 11, 4)), null);
+});
+
+test('colleagueMatches: подстрока в любом поле без учёта регистра', () => {
+  assert.ok(colleagueMatches(OLEG_FULL, 'БЭК'));
+  assert.ok(colleagueMatches(OLEG_FULL, 'бэкенд'));
+  assert.ok(colleagueMatches(MARINA, 'платеж'));
+  assert.ok(colleagueMatches(MARINA, 'marina'));
+  assert.ok(colleagueMatches(MARINA, 'обед'));
+  assert.ok(colleagueMatches(MARINA, '  '));
+  assert.ok(!colleagueMatches(MARINA, 'дизайн'));
+});
+
+test('sortColleagues: дни рождения, потом по имени, архивные в конце', () => {
+  const today = new Date(2026, 11, 4);
+  const birthday = colleague('b', 'Яна', { birthday: '12-04' });
+  const archived = colleague('c', 'Андрей', { archivedAt: AT, birthday: '12-04' });
+  const sorted = sortColleagues([MARINA, archived, OLEG_FULL, birthday], today);
+  assert.deepEqual(sorted.map(c => c.name), ['Яна', 'Марина Соколова', 'Олег Смирнов', 'Андрей']);
+});
+
+test('parseMentions: полное имя, самое длинное совпадение, id', () => {
+  assert.deepEqual(parseMentions('спросил @Олег Смирнов про 409', PEOPLE), { text: 'спросил @[Олег Смирнов](a2) про 409' });
+  assert.deepEqual(parseMentions('@олег смирнов', PEOPLE), { text: '@[Олег Смирнов](a2)' });
+  assert.deepEqual(parseMentions('@Олег, привет', PEOPLE), { text: '@[Олег](a1), привет' });
+  assert.deepEqual(parseMentions('@a3 ок', PEOPLE), { text: '@[Марина Соколова](a3) ок' });
+  assert.deepEqual(parseMentions('(@Марина Соколова)', PEOPLE), { text: '(@[Марина Соколова](a3))' });
+});
+
+test('parseMentions: адреса и одиночный @ остаются текстом', () => {
+  for (const text of ['почта oleg@example.com', 'итог: @', 'email@[x]', 'a @ b']) assert.deepEqual(parseMentions(text, PEOPLE), { text });
+});
+
+test('parseMentions: неизвестное имя — ошибка с подсказкой', () => {
+  const result = parseMentions('@Волков подтвердил', PEOPLE);
+  assert.ok('error' in result);
+  assert.match(result.error, /@Волков/);
+  assert.match(result.error, /worklog colleague add/);
+  assert.ok('error' in parseMentions('@Олегу сказал', PEOPLE));
+});
+
+test('parseMentions: сохранённые метки проходят как есть', () => {
+  const stored = 'с @[Олег Смирнов](a2) и @[Ушедший](zz9)';
+  assert.deepEqual(parseMentions(stored, PEOPLE), { text: stored });
+  const typed = 'с @[Олег Смирнов](a2) и @Марина Соколова';
+  const parsed = parseMentions(typed, PEOPLE);
+  assert.ok('text' in parsed);
+  assert.deepEqual(parseMentions(renderMentions(parsed.text, PEOPLE, 'at'), PEOPLE), parsed);
+});
+
+test('renderMentions: текущее имя, а у пропавшего — имя из метки', () => {
+  const renamed = [OLEG, { ...OLEG_FULL, name: 'Олег Смирнов-Волков' }, MARINA];
+  const text = 'обсудил с @[Олег Смирнов](a2) и @[Ушедший](zz9)';
+  assert.equal(renderMentions(text, renamed, 'plain'), 'обсудил с Олег Смирнов-Волков и Ушедший');
+  assert.equal(renderMentions(text, renamed, 'at'), 'обсудил с @Олег Смирнов-Волков и @Ушедший');
+});
+
+test('mentionIds и unlinkMentions', () => {
+  const text = `${mentionToken(OLEG_FULL)} и ${mentionToken(MARINA)}, снова ${mentionToken(OLEG_FULL)}`;
+  assert.deepEqual(mentionIds(text), ['a2', 'a3']);
+  assert.equal(unlinkMentions(text, OLEG_FULL), `Олег Смирнов и ${mentionToken(MARINA)}, снова Олег Смирнов`);
+});
+
+function direction(id: string, fields: Partial<Direction> = {}): Direction {
+  return { id, title: `Направление ${id}`, status: 'in_progress', tickets: [], links: [], events: [], order: 0, createdAt: AT, updatedAt: AT, ...fields };
+}
+
+test('colleagueHistory: всё, где есть человек, новое сверху', () => {
+  const m = mentionToken(MARINA);
+  const call: Call = { id: 'k1', startedAt: '2026-11-20T12:00:00.000Z', participantIds: ['a2', 'a3'], directionId: 'd1', summary: `формат статуса с ${mentionToken(OLEG_FULL)}`, outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+  const agreement: Agreement = { id: 'g1', date: '2026-11-18', text: '409 как «повторите позже»', participantIds: ['a3'], createdAt: AT };
+  const otherCall: Call = { ...call, id: 'k2', participantIds: ['a2'] };
+  const todos: Todo[] = [
+    { id: 't1', text: `проверить с ${m}`, done: false, createdAt: '2026-11-15T09:00:00.000Z' },
+    { id: 't2', text: 'прислать макет', requestedBy: m, directionId: 'd1', done: true, createdAt: '2026-11-14T09:00:00.000Z' },
+    { id: 't3', text: `пример с ${m}`, directionId: 'ex', done: false, createdAt: '2026-11-25T09:00:00.000Z' },
+  ];
+  const note: Note = { id: 'n1', title: 'Кто тестирует оплату', body: `${m} — оплата`, directionIds: [], files: [], urls: [], createdAt: AT, updatedAt: '2026-11-10T09:00:00.000Z' };
+  const state: WorklogState = {
+    ...EMPTY_STATE,
+    colleagues: PEOPLE,
+    calls: [call, otherCall],
+    agreements: [agreement],
+    todos,
+    notes: [note],
+    directions: [
+      direction('d1', { events: [{ id: 'e1', at: '2026-11-16T09:00:00.000Z', text: `${m} подтвердила баг`, source: 'manual', kind: 'note' }] }),
+      direction('d2', { status: 'waiting', waitingFor: m, updatedAt: '2026-11-12T09:00:00.000Z' }),
+      direction('ex', { example: true, waitingFor: m, updatedAt: '2026-11-30T09:00:00.000Z' }),
+    ],
+  };
+  const history = colleagueHistory(state, 'a3');
+  assert.deepEqual(
+    history.map(e => [e.kind, e.id]),
+    [['call', 'k1'], ['agreement', 'g1'], ['event', 'e1'], ['todo', 't1'], ['todo', 't2'], ['direction', 'd2'], ['note', 'n1']],
+  );
+  assert.equal(history[0].text, 'формат статуса с Олег Смирнов');
+  assert.equal(history[0].directionId, 'd1');
+  assert.equal(history[2].text, 'Марина Соколова подтвердила баг');
+  assert.equal(history[4].done, true);
+  assert.deepEqual(historyEntriesFor(history, 'tasks').map(e => e.kind), ['event', 'todo', 'todo', 'direction']);
+  assert.deepEqual(historyEntriesFor(history, 'calls').map(e => e.id), ['k1']);
+  assert.deepEqual(historyEntriesFor(history, 'agreements').map(e => e.id), ['g1']);
+  assert.deepEqual(historyEntriesFor(history, 'notes').map(e => e.id), ['n1']);
+  assert.equal(historyEntriesFor(history, 'all').length, history.length);
+});

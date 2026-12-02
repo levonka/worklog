@@ -20,7 +20,7 @@ const tickets = (...keys: string[]) => keys.map(key => ticketFromKey(key, TEST_P
 const PROMO_TICKETS = Array.from({ length: 20 }, (_, i) => `APP-${7000 + i}`);
 
 function state(directions: Direction[]): WorklogState {
-  return { directions, todos: [], repeats: [], linkGroups: [], dailies: [], draft: null, notes: [], runs: [] };
+  return { directions, todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
 }
 
 const DIRECTIONS: Direction[] = [
