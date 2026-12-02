@@ -1,6 +1,8 @@
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { testCall } from '../calls/call.fixture';
+import { CallNav } from '../core/call-nav';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -8,7 +10,6 @@ import type { Direction, Status, Todo, WorklogState } from '@worklog/model';
 import { AgentSheet } from '../core/agent-sheet';
 import { DragCancel } from '../core/drag-cancel';
 import { DropHint } from '../core/drop-hint';
-import { ColleagueNav } from '../core/colleague-nav';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { FocusSignal } from '../focus/focus-signal';
@@ -647,22 +648,13 @@ describe('TodoList', () => {
     expect(request.request.body).toStrictEqual({ text: 'проверить статус', requestedBy: '@[Олег Смирнов](a2)' });
   });
 
-  it('дело из созвона: метка с датой открывает направление созвона', async () => {
-    const call = { id: 'k1', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: [], guests: [], directionIds: ['seo'], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
-    await reload({ ...STATE, calls: [call], todos: [todo('t3', TRANSLATE, { callId: 'k1' })] });
+  it('дело из созвона: метка с датой открывает созвон во вкладке «Созвоны»', async () => {
+    await reload({ ...STATE, calls: [testCall({ id: 'k1', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), directionIds: ['seo'] })], todos: [todo('t3', TRANSLATE, { callId: 'k1' })] });
     const mark = query('.tr__call', HTMLButtonElement, row(TRANSLATE));
     expect(mark.textContent).toBe('📞 созвон 1 дек');
     mark.click();
-    expect(TestBed.inject(TabsStore).layout().active).toBe('direction:seo');
-  });
-
-  it('дело из созвона без направления: метка открывает участника во вкладке «Коллеги»', async () => {
-    const call = { id: 'k2', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: ['a2'], guests: [], directionIds: [], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
-    const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
-    await reload({ ...STATE, colleagues: [oleg], calls: [call], todos: [todo('t3', TRANSLATE, { callId: 'k2' })] });
-    query('.tr__call', HTMLButtonElement, row(TRANSLATE)).click();
-    expect(TestBed.inject(ColleagueNav).selected()).toBe('a2');
-    expect(TestBed.inject(TabsStore).layout().active).toBe('colleagues');
+    expect(TestBed.inject(CallNav).selected()).toBe('k1');
+    expect(TestBed.inject(TabsStore).layout().active).toBe('calls');
   });
 
   it('menu sets who asked and the due date', async () => {

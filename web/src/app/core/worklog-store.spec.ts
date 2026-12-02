@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { testCall } from '../calls/call.fixture';
 import type { DailyDraft, Direction, Status, Todo, WorkEvent, WorklogState } from '@worklog/model';
 import { WorklogStore } from './worklog-store';
 
@@ -484,4 +485,32 @@ describe('WorklogStore', () => {
       await starting;
     });
   });
+
+  it('созвон: PATCH блоков, прочитано, обещание и счётчик непрочитанных', async () => {
+    await load(worklog({ calls: [testCall({ id: 'k1', attended: false }), testCall({ id: 'k2', attended: false, readAt: CREATED_AT }), testCall({ id: 'k3' })] }));
+    expect(store.unreadCalls()).toBe(1);
+    const saving = store.updateCall('k1', { title: 'Планёрка', topics: [{ title: 'Склад', text: '' }] });
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/calls/k1' });
+    expect(patch.request.body).toStrictEqual({ title: 'Планёрка', topics: [{ title: 'Склад', text: '' }] });
+    patch.flush({});
+    await settle();
+    http.expectOne(STATE_REQUEST).flush(worklog({}));
+    await saving;
+    const reading = store.setCallRead('k1', true);
+    const read = http.expectOne({ method: 'POST', url: '/api/calls/k1/read' });
+    expect(read.request.body).toStrictEqual({ read: true });
+    read.flush({});
+    await settle();
+    http.expectOne(STATE_REQUEST).flush(worklog({}));
+    await reading;
+    const marking = store.setCallPromiseDone('k1', 'p1', false);
+    const done = http.expectOne({ method: 'POST', url: '/api/calls/k1/promises/p1' });
+    expect(done.request.body).toStrictEqual({ done: false });
+    done.flush({});
+    await settle();
+    http.expectOne(STATE_REQUEST).flush(worklog({}));
+    await marking;
+    expect(store.frameUrl('k1', 'abc.jpg')).toBe('/api/call-frame?call=k1&file=abc.jpg');
+  });
 });
+

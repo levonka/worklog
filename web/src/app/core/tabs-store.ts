@@ -135,6 +135,7 @@ export class TabsStore {
     if (id === 'done') return { title: 'Сделано', icon: '✓︎', status: null };
     if (id === 'knowledge') return { title: 'Знания', icon: '📖︎', status: null };
     if (id === 'colleagues') return { title: 'Коллеги', icon: '👥︎', status: null };
+    if (id === 'calls') return { title: 'Созвоны', icon: '📞︎', status: null };
     if (id === 'integrations') return { title: 'Интеграции', icon: '🧩︎', status: null };
     const directionId = directionIdOf(id);
     const direction = directionId === null ? undefined : this.worklog.directionById(directionId);

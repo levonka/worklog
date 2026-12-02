@@ -3,6 +3,7 @@ import type { AgentRequest, AgentRun, BoardStatus, Colleague, DailyDraft, Direct
 import {
   activeDraft,
   birthdayMark,
+  isCallUnread,
   parseMentions,
   renderMentions,
   sortColleagues,
@@ -24,7 +25,7 @@ import {
 } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
-import type { ColleagueChange, NewAgreement, NewTodo, NoteBody, TodoPatch } from './api';
+import type { CallChange, ColleagueChange, NewAgreement, NewTodo, NoteBody, TodoPatch } from './api';
 import { ApiClient } from './api';
 import { Clock, startOfDay } from './clock';
 import { messageOf, NO_CONNECTION } from './error-message';
@@ -74,6 +75,7 @@ export class WorklogStore {
   readonly ownDirections = computed(() => ownDirections(this.byOrder()));
   readonly onboarding = computed<Onboarding>(() => this.state().onboarding ?? {});
   readonly colleagues = computed(() => sortColleagues(this.state().colleagues, this.clock.today()));
+  readonly unreadCalls = computed(() => this.state().calls.filter(isCallUnread).length);
   readonly birthdaysToday = computed(() => this.colleagues().filter(c => c.archivedAt === undefined && birthdayMark(c.birthday, this.clock.today()) !== null));
 
   readonly openTodos = computed(() => this.state().todos.filter(todo => !todo.done));
@@ -168,8 +170,27 @@ export class WorklogStore {
     return this.send(this.api.addAgreement(body));
   }
 
-  updateCall(id: string, change: { summary?: string; outcomes?: string[] }): Promise<void> {
+  updateCall(id: string, change: CallChange): Promise<void> {
     return this.send(this.api.patchCall(id, change));
+  }
+
+  setCallRead(id: string, read: boolean): Promise<void> {
+    return this.send(this.api.setCallRead(id, read));
+  }
+
+  setCallPromiseDone(callId: string, promiseId: string, done: boolean): Promise<void> {
+    return this.send(this.api.setCallPromiseDone(callId, promiseId, done));
+  }
+
+  /** the server checks the file is still there; its error is thrown with the server's words */
+  openRecording(id: string): Promise<void> {
+    return firstValueFrom(this.api.openRecording(id)).catch((error: unknown) => {
+      throw new Error(messageOf(error, 'Не удалось открыть запись'));
+    });
+  }
+
+  frameUrl(callId: string, file: string): string {
+    return `/api/call-frame?call=${encodeURIComponent(callId)}&file=${encodeURIComponent(file)}`;
   }
 
   deleteCall(id: string): Promise<void> {

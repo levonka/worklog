@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { testCall } from '../calls/call.fixture';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { WorklogState } from '@worklog/model';
@@ -97,6 +98,7 @@ describe('Sidebar', () => {
       ['✓︎Сделано', false],
       ['📖︎Знания', false],
       ['👥︎Коллеги', false],
+      ['📞︎Созвоны', false],
     ]);
 
     query('.sb__item:nth-child(2)', HTMLButtonElement).click();
@@ -379,5 +381,30 @@ describe('Sidebar: коллеги', () => {
   it('у архивного 🎂 нет', async () => {
     const host = await render([{ id: 'a3', name: 'Марина Соколова', areas: [], birthday: monthDay, archivedAt: AT, createdAt: AT, updatedAt: AT }]);
     expect(host.querySelector('.sb__birthday')).toBeNull();
+  });
+});
+
+describe('Sidebar: созвоны', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function countOf(calls: WorklogState['calls']): Promise<string | null> {
+    TestBed.configureTestingModule({ imports: [Sidebar], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, calls });
+    await loading;
+    const fixture = TestBed.createComponent(Sidebar);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const item = Array.from(host.querySelectorAll<HTMLElement>('.sb__item')).find(el => el.textContent?.includes('Созвоны'));
+    return item?.querySelector('.sb__count')?.textContent ?? null;
+  }
+
+  it('у пункта «Созвоны» — число непрочитанных', async () => {
+    expect(await countOf([testCall({ attended: false })])).toBe('1');
+  });
+
+  it('без непрочитанных счётчика нет', async () => {
+    expect(await countOf([testCall()])).toBeNull();
   });
 });

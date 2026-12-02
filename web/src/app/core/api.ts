@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, Agreement, Call, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, Agreement, Call, CallTopic, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -115,6 +115,18 @@ function todoUrl(id: string): string {
   return `/api/todos/${encodeURIComponent(id)}`;
 }
 
+export interface CallChange {
+  title?: string | null;
+  attended?: boolean;
+  summary?: string;
+  forMe?: string[];
+  topics?: CallTopic[];
+  promises?: { colleagueId?: string; guest?: string; text: string }[];
+  outcomes?: string[];
+  open?: string[];
+  next?: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private readonly http = inject(HttpClient);
@@ -199,8 +211,20 @@ export class ApiClient {
     return this.http.get<Call>(`/api/calls/${encodeURIComponent(id)}`);
   }
 
-  patchCall(id: string, body: { summary?: string; outcomes?: string[] }): Observable<Call> {
+  patchCall(id: string, body: CallChange): Observable<Call> {
     return this.http.patch<Call>(`/api/calls/${encodeURIComponent(id)}`, body);
+  }
+
+  setCallRead(id: string, read: boolean): Observable<Call> {
+    return this.http.post<Call>(`/api/calls/${encodeURIComponent(id)}/read`, { read });
+  }
+
+  setCallPromiseDone(callId: string, promiseId: string, done: boolean): Observable<Call> {
+    return this.http.post<Call>(`/api/calls/${encodeURIComponent(callId)}/promises/${encodeURIComponent(promiseId)}`, { done });
+  }
+
+  openRecording(id: string): Observable<void> {
+    return this.http.post<void>(`/api/calls/${encodeURIComponent(id)}/recording`, {});
   }
 
   deleteCall(id: string): Observable<void> {

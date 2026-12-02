@@ -16,7 +16,7 @@ import { inBackground } from '../core/background';
 
 export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706', '#db2777', '#64748b', '#0ea5e9'] as const;
 
-const NAV_TABS = ['todos', 'board', 'daily', 'history', 'done', 'knowledge', 'colleagues'] as const;
+const NAV_TABS = ['todos', 'board', 'daily', 'history', 'done', 'knowledge', 'colleagues', 'calls'] as const;
 type NavTab = (typeof NAV_TABS)[number];
 const DAILY_LABEL = `${DAILY_HOUR}:${String(DAILY_MINUTE).padStart(2, '0')}`;
 const CHECK_RESULTS: Record<UpdateCheckResult, string> = {
@@ -84,6 +84,7 @@ export class Sidebar {
       done: 0,
       knowledge: 0,
       colleagues: 0,
+      calls: this.worklog.unreadCalls(),
     };
     const birthdays = this.worklog.birthdaysToday();
     const today = this.clock.today();

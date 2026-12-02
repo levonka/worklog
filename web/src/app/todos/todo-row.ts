@@ -14,7 +14,7 @@ import { FocusStore } from '../focus/focus-store';
 import { MentionText } from '../colleagues/mention-text';
 import { MentionPicker } from '../colleagues/mention-picker';
 import { TabsStore } from '../core/tabs-store';
-import { ColleagueNav } from '../core/colleague-nav';
+import { CallNav } from '../core/call-nav';
 import { historyDay } from '../colleagues/history-labels';
 
 const MENU_PANELS = ['main', 'direction', 'requester', 'due', 'time', 'link', 'repeat'] as const;
@@ -92,7 +92,7 @@ export class TodoRow {
   private readonly focus = inject(FocusStore);
   private readonly focusSignal = inject(FocusSignal);
   private readonly tabs = inject(TabsStore);
-  private readonly colleagueNav = inject(ColleagueNav);
+  private readonly callNav = inject(CallNav);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -278,11 +278,8 @@ export class TodoRow {
     inBackground(this.store.updateTodo(this.todo().id, { directionId }));
   }
 
-  /** a call of a direction is in its feed; one without, in the history of its first participant */
   protected openCall(call: Call): void {
-    const directionId = call.directionIds.find(id => this.store.directionById(id) !== undefined);
-    if (directionId !== undefined) this.tabs.openTab(`direction:${directionId}`);
-    else if (call.participantIds[0] !== undefined) this.colleagueNav.open(call.participantIds[0]);
+    this.callNav.open(call.id);
   }
 
   protected setRequester(raw: string): void {
