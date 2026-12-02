@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 import type { Colleague } from '@worklog/model';
-import { colleagueMatches } from '@worklog/model';
+import { colleagueMatches, parseMentions } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { WorklogStore } from '../core/worklog-store';
 
@@ -12,7 +12,9 @@ const ROOM = 280;
 const EDGE = 4;
 const BLUR_CLOSE_MS = 150;
 // what may stand right before the `@` of a mention: not a letter, so `a@b.com` opens nothing
-const BEFORE_AT = /[\s("«„'`]/;
+const BEFORE_AT = /[\s("«„']/;
+const WORD_TAIL = /^[\p{L}\p{N}-]*/u;
+const CARET_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 const QUERY = /^[\p{L}\p{N}-]*(?: [\p{L}\p{N}-]+)*$/u;
 
 /** the `@слово` right before the caret at a word start, up to three words; null when there is none */
@@ -30,7 +32,7 @@ type Option = { kind: 'colleague'; colleague: Colleague } | { kind: 'new'; name:
 /** `@` in the field opens a list of colleagues; the choice goes in as `@Полное Имя `, which the field saves as a mention */
 @Directive({
   selector: 'input[wlMentionPicker], textarea[wlMentionPicker]',
-  host: { '(input)': 'update()', '(click)': 'update()', '(blur)': 'closeSoon()' },
+  host: { '(input)': 'update()', '(click)': 'update()', '(keyup)': 'caretMoved($event)', '(blur)': 'closeSoon()' },
 })
 export class MentionPicker {
   private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;
@@ -64,17 +66,29 @@ export class MentionPicker {
       return;
     }
     const query = this.found.query.trim();
-    const matching = this.store.colleagues().filter(colleague => colleagueMatches(colleague, query));
+    const lower = query.toLowerCase();
+    const colleagues = this.store.colleagues();
+    // more than one word only while it is the start of someone's name: «@Олег Смирнов завтра» is text again
+    if (query.includes(' ') && !colleagues.some(c => c.name.toLowerCase().startsWith(lower))) {
+      this.close();
+      return;
+    }
+    // a name or surname starting with the query comes before a match inside a word or in the role
+    const starts = (c: Colleague): number => (c.name.toLowerCase().split(' ').some(word => word.startsWith(lower)) ? 0 : 1);
+    const matching = colleagues.filter(colleague => colleagueMatches(colleague, query)).sort((a, b) => starts(a) - starts(b));
     const active = matching.filter(c => c.archivedAt === undefined);
     const archived = matching.filter(c => c.archivedAt !== undefined);
     this.options = [...active, ...archived].slice(0, MAX_ROWS).map(colleague => ({ kind: 'colleague', colleague }));
-    const exact = this.store.colleagues().some(c => c.name.toLowerCase() === query.toLowerCase());
-    if (query !== '' && !exact) this.options.push({ kind: 'new', name: query });
+    // a declined or partial name of someone («@Олегу») is no new colleague: saving it says whom it may be
+    const parsed = parseMentions(`@${query}`, colleagues);
+    const someone = 'error' in parsed || parsed.text !== `@${query}`;
+    if (query !== '' && !someone) this.options.push({ kind: 'new', name: query });
     if (this.options.length === 0) {
       this.close();
       return;
     }
-    this.active = 0;
+    // «＋ Новый коллега» alone is offered, not chosen: Enter then belongs to the field
+    this.active = this.options[0].kind === 'colleague' ? 0 : -1;
     this.render();
   }
 
@@ -83,13 +97,21 @@ export class MentionPicker {
     this.blurTimer = setTimeout(() => this.close(), BLUR_CLOSE_MS);
   }
 
+  protected caretMoved(event: Event): void {
+    if (event instanceof KeyboardEvent && CARET_KEYS.includes(event.key)) this.update();
+  }
+
   private key(event: KeyboardEvent): void {
-    if (this.list === null) return;
+    if (this.list === null || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (step !== 0) {
-      this.active = (this.active + step + this.options.length) % this.options.length;
+      this.active = this.active < 0 ? (step > 0 ? 0 : this.options.length - 1) : (this.active + step + this.options.length) % this.options.length;
       this.render();
     } else if (event.key === 'Enter' || event.key === 'Tab') {
+      if (this.active < 0) {
+        this.close();
+        return;
+      }
       this.choose(this.options[this.active]);
     } else if (event.key === 'Escape') {
       this.close();
@@ -114,12 +136,14 @@ export class MentionPicker {
     const found = this.found;
     if (found === null) return;
     const value = this.field.value;
-    const end = found.start + 1 + found.query.length;
+    const caret = found.start + 1 + found.query.length;
+    // the caret inside a word: the rest of it goes too
+    const end = caret + (WORD_TAIL.exec(value.slice(caret))?.[0].length ?? 0);
     const typed = `@${name} `;
     this.field.value = value.slice(0, found.start) + typed + value.slice(end);
-    const caret = found.start + typed.length;
+    const after = found.start + typed.length;
     this.field.focus();
-    this.field.setSelectionRange(caret, caret);
+    this.field.setSelectionRange(after, after);
     this.close();
     // fields that keep a draft read it from their input event
     this.field.dispatchEvent(new Event('input', { bubbles: true }));

@@ -86,6 +86,18 @@ describe('ColleaguesView', () => {
     expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ archived: true });
   });
 
+  it('созвон без направления — в истории участника, раскрывается там же', async () => {
+    const call = { id: 'k1', startedAt: '2026-12-01T12:00:00.000Z', participantIds: ['a2'], summary: 'один на один', outcomes: ['созвон по пятницам'], transcript: '', createdAt: AT, updatedAt: AT };
+    await render({ calls: [call] });
+    host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();
+    await fixture.whenStable();
+    const item = host.querySelector('.cc__entry_call .wl-call-item');
+    expect(item?.textContent).toContain('один на один');
+    item?.querySelector<HTMLElement>('.ci__head')?.click();
+    await fixture.whenStable();
+    expect(item?.querySelector('.ci__outcomes')?.textContent).toContain('созвон по пятницам');
+  });
+
   it('фильтр «договорённости» и новая договорённость с этим коллегой', async () => {
     await render({ todos: [{ id: 't1', text: 'спросить @[Олег Смирнов](a2)', done: false, createdAt: AT }] });
     host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();

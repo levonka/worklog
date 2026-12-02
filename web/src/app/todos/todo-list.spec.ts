@@ -8,6 +8,7 @@ import type { Direction, Status, Todo, WorklogState } from '@worklog/model';
 import { AgentSheet } from '../core/agent-sheet';
 import { DragCancel } from '../core/drag-cancel';
 import { DropHint } from '../core/drop-hint';
+import { ColleagueNav } from '../core/colleague-nav';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { FocusSignal } from '../focus/focus-signal';
@@ -653,6 +654,15 @@ describe('TodoList', () => {
     expect(mark.textContent).toBe('📞 созвон 1 дек');
     mark.click();
     expect(TestBed.inject(TabsStore).layout().active).toBe('direction:seo');
+  });
+
+  it('дело из созвона без направления: метка открывает участника во вкладке «Коллеги»', async () => {
+    const call = { id: 'k2', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: ['a2'], summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+    const oleg = { id: 'a2', name: 'Олег Смирнов', areas: [], createdAt: AT, updatedAt: AT };
+    await reload({ ...STATE, colleagues: [oleg], calls: [call], todos: [todo('t3', TRANSLATE, { callId: 'k2' })] });
+    query('.tr__call', HTMLButtonElement, row(TRANSLATE)).click();
+    expect(TestBed.inject(ColleagueNav).selected()).toBe('a2');
+    expect(TestBed.inject(TabsStore).layout().active).toBe('colleagues');
   });
 
   it('menu sets who asked and the due date', async () => {

@@ -52,6 +52,10 @@ describe('MentionPicker', () => {
     return { field, host: fixture.componentInstance };
   }
 
+  function http(): HttpTestingController {
+    return TestBed.inject(HttpTestingController);
+  }
+
   function type(field: HTMLInputElement, value: string): void {
     field.value = value;
     field.setSelectionRange(value.length, value.length);
@@ -69,7 +73,7 @@ describe('MentionPicker', () => {
   it('«@мар» показывает Марину; Enter вставляет её, а не сохраняет поле', async () => {
     const { field, host } = await render();
     type(field, 'спросить @мар');
-    expect(rows()).toEqual(['Марина Соколова', '＋ Новый коллега «мар»']);
+    expect(rows()).toEqual(['Марина Соколова']);
     press(field, 'Enter');
     expect(field.value).toBe('спросить @Марина Соколова ');
     expect(host.saved()).toBeNull();
@@ -97,6 +101,47 @@ describe('MentionPicker', () => {
     press(field, 'Enter');
     expect(field.value).toBe('@Олег Смирнов @Марина Соколова ');
     expect(TestBed.inject(WorklogStore).withMentions(field.value.trim())).toBe('@[Олег Смирнов](a2) @[Марина Соколова](a3)');
+  });
+
+  it('после вставленного имени набор продолжается, Enter сохраняет поле', async () => {
+    const { field, host } = await render();
+    type(field, 'позвонить @Олег');
+    press(field, 'Enter');
+    type(field, `${field.value}завтра`);
+    expect(document.querySelector('.wl-picker')).toBeNull();
+    press(field, 'Enter');
+    expect(host.saved()).toBe('позвонить @Олег Смирнов завтра');
+    http().expectNone({ method: 'POST', url: '/api/colleagues' });
+  });
+
+  it('склонённое имя не предлагает завести коллегу, Enter уходит полю', async () => {
+    const { field, host } = await render();
+    type(field, 'спросить @Олегу');
+    expect(document.querySelector('.wl-picker')).toBeNull();
+    press(field, 'Enter');
+    expect(host.saved()).toBe('спросить @Олегу');
+  });
+
+  it('незнакомое имя: «＋ Новый коллега» есть, но не выбран — Enter уходит полю', async () => {
+    const { field, host } = await render();
+    type(field, '@general');
+    expect(rows()).toEqual(['＋ Новый коллега «general»']);
+    expect(document.querySelector('.wl-picker__row_on')).toBeNull();
+    press(field, 'Enter');
+    expect(host.saved()).toBe('@general');
+  });
+
+  it('⌘Enter при открытом списке уходит полю, курсор внутри слова заменяет слово целиком', async () => {
+    const { field, host } = await render();
+    type(field, '@мар');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }));
+    expect(field.value).toBe('@мар');
+    expect(host.saved()).toBeNull();
+    field.value = '@Олег и всё';
+    field.setSelectionRange(3, 3);
+    field.dispatchEvent(new Event('input'));
+    press(field, 'Enter');
+    expect(field.value).toBe('@Олег Смирнов  и всё');
   });
 
   it('в адресе выбор не открывается', async () => {
