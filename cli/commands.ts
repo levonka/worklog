@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import type { Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
+import type { Call, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
   BOARD_STATUSES,
@@ -32,6 +32,12 @@ import {
   focusClock,
   focusLeftMs,
   focusTodo,
+  birthdayMark,
+  colleagueHistory,
+  colleagueMatches,
+  parseMentions,
+  renderMentions,
+  sortColleagues,
 } from '../shared/model.ts';
 import { missingFiles } from '../server/code-files.ts';
 import { commitData, initDataRepo } from '../server/data-git.ts';
@@ -40,6 +46,7 @@ import { profileFromText } from '../server/profile.ts';
 import type { MatchedTab } from '../server/chrome-tabs.ts';
 import { matchTabs, readChromeTabs } from '../server/chrome-tabs.ts';
 import { resolveDirection } from '../server/resolve.ts';
+import { resolveColleague } from '../server/resolve-colleague.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import { NotFoundError, Store } from '../server/store.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
@@ -87,7 +94,7 @@ const USAGES = {
   'link add': 'link add <ref> <url> [--title T] [--kind K] [--desc TEXT]',
   'link desc': 'link desc <ref> <url> <text>',
   'link rm': 'link rm <ref> <url>',
-  'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL]',
+  'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID]',
   'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background]',
   'todo done': 'todo done <id>',
   'todo undo': 'todo undo <id>',
@@ -109,6 +116,17 @@ const USAGES = {
   'note list': 'note list [--dir REF] [--search Q] [--json]',
   'note rm': 'note rm <note>',
   'note check': 'note check',
+  'colleague add': 'colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM-DD|YYYY-MM-DD] [--note T]',
+  'colleague edit':
+    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--no-note] [--archive|--unarchive]',
+  'colleague show': 'colleague show <ref> [--json]',
+  'colleague list': 'colleague list [--search Q] [--json]',
+  'colleague rm': 'colleague rm <ref>',
+  'agreement add': 'agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]',
+  'agreement rm': 'agreement rm <id>',
+  'call add': 'call add --with REF... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--dir REF] [--summary T] [--outcome T]... [--transcript FILE]',
+  'call show': 'call show <id> [--transcript] [--json]',
+  'call rm': 'call rm <id>',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -144,6 +162,9 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   daily: { show: dailyShow },
   tabs: tabsCommand,
   agent: { list: agentList, done: agentDone },
+  colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
+  agreement: { add: agreementAdd, rm: agreementRm },
+  call: { add: callAdd, show: callShow, rm: callRm },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
   data: { init: dataInit, commit: dataCommit },
 };
@@ -167,7 +188,10 @@ export async function runCli(argv: string[], env: Env): Promise<CliResult> {
       args = subRest;
     }
 
-    const stdout = await handler(args, new Store(env.dataDir, { profile: env.profile ?? null }), env);
+    const store = new Store(env.dataDir, { profile: env.profile ?? null });
+    const raw = await handler(args, store, env);
+    // mentions come out as `@Полное Имя`, the form every command takes back
+    const stdout = raw.includes('@[') ? renderMentions(raw, (await store.read()).colleagues, 'at') : raw;
     return { code: 0, stdout: stdout === '' ? '' : `${stdout}\n`, stderr: '' };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -187,6 +211,16 @@ function positionalsOf(positionals: string[], command: CommandName): string[] {
 
 async function directionFor(store: Store, ref: string): Promise<Direction> {
   return resolveDirection((await store.read()).directions, ref);
+}
+
+/** `@Полное Имя` in the text → a mention; a name no colleague has is an error */
+function withMentions(state: WorklogState, text: string): string;
+function withMentions(state: WorklogState, text: string | undefined): string | undefined;
+function withMentions(state: WorklogState, text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  const parsed = parseMentions(text, state.colleagues);
+  if ('error' in parsed) throw new Error(parsed.error);
+  return parsed.text;
 }
 
 function parseStatus(raw: string): Status {
@@ -338,7 +372,8 @@ async function dirAdd(args: string[], store: Store): Promise<string> {
   });
   const [title] = positionalsOf(positionals, 'dir add');
   const status = values.status === undefined ? undefined : parseStatus(values.status);
-  const direction = await store.createDirection({ title, status, ticketKeys: values.ticket, waitingFor: values.waiting });
+  const waitingFor = withMentions(await store.read(), values.waiting);
+  const direction = await store.createDirection({ title, status, ticketKeys: values.ticket, waitingFor });
   return direction.id;
 }
 
@@ -374,7 +409,8 @@ async function dirStatus(args: string[], store: Store): Promise<string> {
   const [ref, rawStatus] = positionalsOf(positionals, 'dir status');
   const status = parseStatus(rawStatus);
   const direction = await directionFor(store, ref);
-  const updated = await store.setStatus(direction.id, status, values.waiting === undefined ? {} : { waitingFor: values.waiting });
+  const waitingFor = withMentions(await store.read(), values.waiting);
+  const updated = await store.setStatus(direction.id, status, waitingFor === undefined ? {} : { waitingFor });
   return `${updated.title}: ${STATUS_LABELS[updated.status]}`;
 }
 
@@ -426,7 +462,7 @@ async function eventCommand(args: string[], store: Store): Promise<string> {
   const source = CLI_SOURCES.find(s => s === (values.source ?? 'claude'));
   if (!source) throw new Error(`Источник должен быть один из: ${CLI_SOURCES.join(', ')}`);
   const direction = await directionFor(store, ref);
-  await store.addEvent(direction.id, text, source);
+  await store.addEvent(direction.id, withMentions(await store.read(), text), source);
   return `Событие записано: ${direction.title}`;
 }
 
@@ -486,13 +522,22 @@ async function linkRm(args: string[], store: Store): Promise<string> {
 async function todoAdd(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({
     args,
-    options: { dir: { type: 'string' }, from: { type: 'string' }, due: { type: 'string' }, time: { type: 'string' }, link: { type: 'string' } },
+    options: { dir: { type: 'string' }, from: { type: 'string' }, due: { type: 'string' }, time: { type: 'string' }, link: { type: 'string' }, call: { type: 'string' } },
     allowPositionals: true,
     strict: true,
   });
   const [text] = positionalsOf(positionals, 'todo add');
-  const directionId = values.dir === undefined ? undefined : (await directionFor(store, values.dir)).id;
-  const todo = await store.addTodo({ text, directionId, requestedBy: values.from, due: values.due, time: values.time, url: values.link });
+  const state = await store.read();
+  const directionId = values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id;
+  const todo = await store.addTodo({
+    text: withMentions(state, text),
+    directionId,
+    requestedBy: withMentions(state, values.from),
+    due: values.due,
+    time: values.time,
+    url: values.link,
+    callId: values.call,
+  });
   return todo.id;
 }
 
@@ -508,7 +553,8 @@ async function todoEdit(args: string[], store: Store): Promise<string> {
     !values['no-link'] &&
     values.note === undefined &&
     !values['no-note'];
-  const todo = await store.updateTodo(id, onlyBackground ? background : { ...todoEditPatch(values), ...background });
+  const note = withMentions(await store.read(), values.note);
+  const todo = await store.updateTodo(id, onlyBackground ? background : { ...todoEditPatch({ ...values, note }), ...background });
   return `Изменено: ${todoLine(todo, await store.read())}`;
 }
 
@@ -546,8 +592,9 @@ async function repeatAdd(args: string[], store: Store): Promise<string> {
   if (values.every === undefined) throw new Error(`Не указано --every. Использование: worklog ${USAGES['repeat add']}`);
   const days = parseRepeatDays(values.every);
   if (days === null) throw new Error(`Не понял дни: ${values.every}. Допустимо: day, weekdays или дни через запятую: mon,tue,wed,thu,fri,sat,sun`);
-  const directionId = values.dir === undefined ? undefined : (await directionFor(store, values.dir)).id;
-  const rule = await store.addRepeat({ text, days, directionId, requestedBy: values.from, time: values.time, url: values.link });
+  const state = await store.read();
+  const directionId = values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id;
+  const rule = await store.addRepeat({ text: withMentions(state, text), days, directionId, requestedBy: withMentions(state, values.from), time: values.time, url: values.link });
   const made = (await store.applyRepeats()) > 0;
   return `${rule.id}  ${rule.text} · ${repeatLabel(rule.days)}${made ? ' · дело на сегодня добавлено' : ''}`;
 }
@@ -813,7 +860,7 @@ async function noteAdd(args: string[], store: Store): Promise<string> {
   const [title] = positionalsOf(positionals, 'note add');
   const state = await store.read();
   const directionIds = (values.dir ?? []).map(ref => resolveDirection(state.directions, ref).id);
-  const note = await store.createNote({ title, body: values.body, directionIds, ...noteLinks(values.link ?? []) });
+  const note = await store.createNote({ title, body: withMentions(state, values.body), directionIds, ...noteLinks(values.link ?? []) });
   return note.id;
 }
 
@@ -824,7 +871,7 @@ async function noteEdit(args: string[], store: Store): Promise<string> {
   const note = resolveNote(state.notes, ref);
   const directionIds = values['no-dirs'] ? [] : values.dir?.map(r => resolveDirection(state.directions, r).id);
   const links = values['no-links'] ? { files: [], urls: [] } : values.link === undefined ? {} : noteLinks(values.link);
-  const updated = await store.updateNote(note.id, { title: values.title, body: values.body, directionIds, ...links });
+  const updated = await store.updateNote(note.id, { title: values.title, body: withMentions(state, values.body), directionIds, ...links });
   return `Заметка: ${updated.title}`;
 }
 
@@ -877,4 +924,247 @@ async function noteCheck(args: string[], store: Store, env: Env): Promise<string
 function findGroup(state: WorklogState, title: string) {
   const needle = title.trim().toLowerCase();
   return state.linkGroups.find(g => g.title.toLowerCase() === needle);
+}
+
+const BIRTHDAY_LABELS = { today: '🎂 сегодня', sat: '🎂 в субботу', sun: '🎂 в воскресенье' } as const;
+const HISTORY_LABELS: Record<ColleagueHistoryEntry['kind'], string> = {
+  call: 'созвон',
+  agreement: 'договорённость',
+  event: 'событие',
+  todo: 'дело',
+  direction: 'жду',
+  note: 'заметка',
+};
+const COLLEAGUE_HISTORY_LINES = 10;
+const LOCAL_MINUTE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/;
+
+function birthdayLabel(colleague: Colleague, today: Date): string | null {
+  if (colleague.archivedAt !== undefined) return null;
+  const mark = birthdayMark(colleague.birthday, today);
+  return mark === null ? null : BIRTHDAY_LABELS[mark];
+}
+
+function colleagueLine(colleague: Colleague, today: Date): string {
+  const parts = [colleague.name];
+  if (colleague.position) parts.push(colleague.position);
+  if (colleague.areas.length > 0) parts.push(colleague.areas.join(', '));
+  if (colleague.archivedAt !== undefined) parts.push('в архиве');
+  const birthday = birthdayLabel(colleague, today);
+  if (birthday !== null) parts.push(birthday);
+  return `${colleague.id}  ${parts.join(SEPARATOR)}`;
+}
+
+function historyLine(entry: ColleagueHistoryEntry, state: WorklogState): string {
+  const at = entry.at.length === 10 ? entry.at : formatAt(entry.at);
+  const direction = entry.kind === 'direction' ? undefined : state.directions.find(d => d.id === entry.directionId);
+  const parts = [at, HISTORY_LABELS[entry.kind], `${entry.text}${entry.done === true ? ' ✓' : ''}`];
+  if (direction) parts.push(direction.title);
+  return `  ${parts.join(SEPARATOR)}`;
+}
+
+function colleagueText(colleague: Colleague, state: WorklogState, today: Date): string {
+  const lines = [colleague.name, `id: ${colleague.id}`];
+  if (colleague.position) lines.push(`Должность: ${colleague.position}`);
+  if (colleague.team) lines.push(`Команда: ${colleague.team}`);
+  if (colleague.areas.length > 0) lines.push(`Зоны: ${colleague.areas.join(', ')}`);
+  if (colleague.contact) lines.push(`Контакт: ${colleague.contact}`);
+  if (colleague.birthday) {
+    const birthday = birthdayLabel(colleague, today);
+    lines.push(`День рождения: ${colleague.birthday}${birthday === null ? '' : ` (${birthday})`}`);
+  }
+  if (colleague.archivedAt !== undefined) lines.push(`В архиве с ${colleague.archivedAt.slice(0, 10)}`);
+  if (colleague.note) lines.push('', colleague.note);
+  const history = colleagueHistory(state, colleague.id);
+  if (history.length > 0) {
+    lines.push('', `История (${Math.min(history.length, COLLEAGUE_HISTORY_LINES)} из ${history.length}):`, ...history.slice(0, COLLEAGUE_HISTORY_LINES).map(e => historyLine(e, state)));
+  }
+  return lines.join('\n');
+}
+
+const COLLEAGUE_OPTIONS = {
+  name: { type: 'string' },
+  position: { type: 'string' },
+  'no-position': { type: 'boolean' },
+  team: { type: 'string' },
+  'no-team': { type: 'boolean' },
+  area: { type: 'string', multiple: true },
+  'no-areas': { type: 'boolean' },
+  contact: { type: 'string' },
+  'no-contact': { type: 'boolean' },
+  birthday: { type: 'string' },
+  'no-birthday': { type: 'boolean' },
+  note: { type: 'string' },
+  'no-note': { type: 'boolean' },
+  archive: { type: 'boolean' },
+  unarchive: { type: 'boolean' },
+} as const;
+
+/** `--x VALUE` sets, `--no-x` removes */
+function setOrClear(value: string | undefined, clear: boolean | undefined, name: string): string | null | undefined {
+  if (value !== undefined && clear) throw new Error(`Нельзя одновременно задать и убрать --${name}. Использование: worklog ${USAGES['colleague edit']}`);
+  return clear ? null : value;
+}
+
+async function colleagueAdd(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { position: { type: 'string' }, team: { type: 'string' }, area: { type: 'string', multiple: true }, contact: { type: 'string' }, birthday: { type: 'string' }, note: { type: 'string' } },
+    allowPositionals: true,
+    strict: true,
+  });
+  const [name] = positionalsOf(positionals, 'colleague add');
+  const colleague = await store.createColleague({ name, position: values.position, team: values.team, areas: values.area, contact: values.contact, birthday: values.birthday, note: values.note });
+  return colleague.id;
+}
+
+async function colleagueEdit(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: COLLEAGUE_OPTIONS, allowPositionals: true, strict: true });
+  const [ref] = positionalsOf(positionals, 'colleague edit');
+  if (values.archive && values.unarchive) throw new Error('Нельзя одновременно --archive и --unarchive');
+  if (values.area !== undefined && values['no-areas']) throw new Error('Нельзя одновременно --area и --no-areas');
+  const colleague = resolveColleague((await store.read()).colleagues, ref);
+  const updated = await store.updateColleague(colleague.id, {
+    name: values.name,
+    position: setOrClear(values.position, values['no-position'], 'position'),
+    team: setOrClear(values.team, values['no-team'], 'team'),
+    areas: values['no-areas'] ? [] : values.area,
+    contact: setOrClear(values.contact, values['no-contact'], 'contact'),
+    birthday: setOrClear(values.birthday, values['no-birthday'], 'birthday'),
+    note: setOrClear(values.note, values['no-note'], 'note'),
+    archived: values.archive ? true : values.unarchive ? false : undefined,
+  });
+  return `Изменено: ${colleagueLine(updated, new Date())}`;
+}
+
+async function colleagueShow(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const [ref] = positionalsOf(positionals, 'colleague show');
+  const state = await store.read();
+  const colleague = resolveColleague(state.colleagues, ref);
+  if (values.json) return json({ colleague, history: colleagueHistory(state, colleague.id) });
+  return colleagueText(colleague, state, new Date());
+}
+
+async function colleagueList(args: string[], store: Store): Promise<string> {
+  const { values } = parseArgs({ args, options: { search: { type: 'string' }, json: { type: 'boolean' } }, strict: true });
+  const today = new Date();
+  const colleagues = sortColleagues((await store.read()).colleagues, today).filter(c => colleagueMatches(c, values.search ?? ''));
+  if (values.json) return json(colleagues);
+  if (colleagues.length === 0) return values.search === undefined ? 'Коллег нет' : `Никого не нашёл по «${values.search}»`;
+  return colleagues.map(c => colleagueLine(c, today)).join('\n');
+}
+
+async function colleagueRm(args: string[], store: Store): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [ref] = positionalsOf(positionals, 'colleague rm');
+  const colleague = resolveColleague((await store.read()).colleagues, ref);
+  await store.deleteColleague(colleague.id);
+  return `Удалён: ${colleague.name}`;
+}
+
+function participantIds(state: WorklogState, refs: readonly string[] | undefined, command: CommandName): string[] {
+  if (refs === undefined || refs.length === 0) throw new Error(`Не указано --with. Использование: worklog ${USAGES[command]}`);
+  return refs.map(ref => resolveColleague(state.colleagues, ref).id);
+}
+
+async function agreementAdd(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { with: { type: 'string', multiple: true }, date: { type: 'string' }, dir: { type: 'string' }, link: { type: 'string' } },
+    allowPositionals: true,
+    strict: true,
+  });
+  const [text] = positionalsOf(positionals, 'agreement add');
+  const state = await store.read();
+  const agreement = await store.addAgreement({
+    text: withMentions(state, text),
+    participantIds: participantIds(state, values.with, 'agreement add'),
+    date: values.date,
+    directionId: values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id,
+    url: values.link,
+  });
+  return agreement.id;
+}
+
+async function agreementRm(args: string[], store: Store): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [id] = positionalsOf(positionals, 'agreement rm');
+  await store.deleteAgreement(id);
+  return 'Договорённость удалена';
+}
+
+/** `YYYY-MM-DD HH:MM` in local time, or ISO */
+function parseStartedAt(raw: string): string {
+  const match = LOCAL_MINUTE.exec(raw.trim());
+  if (match !== null) {
+    const [year, month, day, hours, minutes] = match.slice(1).map(Number);
+    return new Date(year, month - 1, day, hours, minutes).toISOString();
+  }
+  if (Number.isNaN(Date.parse(raw))) throw new Error(`Не понял время: ${raw}. Нужно "YYYY-MM-DD HH:MM"`);
+  return raw;
+}
+
+async function callAdd(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: {
+      with: { type: 'string', multiple: true },
+      at: { type: 'string' },
+      duration: { type: 'string' },
+      dir: { type: 'string' },
+      summary: { type: 'string' },
+      outcome: { type: 'string', multiple: true },
+      transcript: { type: 'string' },
+    },
+    allowPositionals: true,
+    strict: true,
+  });
+  positionalsOf(positionals, 'call add');
+  if (values.at === undefined) throw new Error(`Не указано --at. Использование: worklog ${USAGES['call add']}`);
+  const state = await store.read();
+  const call = await store.addCall({
+    startedAt: parseStartedAt(values.at),
+    durationMin: values.duration === undefined ? undefined : Number(values.duration),
+    participantIds: participantIds(state, values.with, 'call add'),
+    directionId: values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id,
+    summary: withMentions(state, values.summary),
+    outcomes: values.outcome?.map(outcome => withMentions(state, outcome)),
+    transcript: values.transcript === undefined ? undefined : await readFile(values.transcript, 'utf8'),
+  });
+  return call.id;
+}
+
+function findCallById(state: WorklogState, id: string): Call {
+  const call = state.calls.find(c => c.id === id);
+  if (call === undefined) throw new NotFoundError(`Созвон не найден: ${id}`);
+  return call;
+}
+
+function callText(call: Call, state: WorklogState, withTranscript: boolean): string {
+  const names = call.participantIds.map(id => state.colleagues.find(c => c.id === id)?.name ?? id);
+  const head = [formatAt(call.startedAt), ...(call.durationMin === undefined ? [] : [`${call.durationMin} мин`]), names.join(', ')];
+  const direction = state.directions.find(d => d.id === call.directionId);
+  if (direction) head.push(direction.title);
+  const lines = [`Созвон ${call.id}`, head.join(SEPARATOR)];
+  if (call.summary !== '') lines.push('', call.summary);
+  if (call.outcomes.length > 0) lines.push('', 'Итоги:', ...call.outcomes.map(o => `  • ${o}`));
+  if (withTranscript && call.transcript !== '') lines.push('', 'Расшифровка:', call.transcript);
+  else if (call.transcript !== '') lines.push('', `Расшифровка: ${call.transcript.length} знаков (--transcript)`);
+  return lines.join('\n');
+}
+
+async function callShow(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { transcript: { type: 'boolean' }, json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const [id] = positionalsOf(positionals, 'call show');
+  const state = await store.read();
+  const call = findCallById(state, id);
+  if (values.json) return json(values.transcript ? call : { ...call, transcript: undefined });
+  return callText(call, state, values.transcript === true);
+}
+
+async function callRm(args: string[], store: Store): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [id] = positionalsOf(positionals, 'call rm');
+  await store.deleteCall(id);
+  return 'Созвон удалён';
 }

@@ -125,7 +125,7 @@ const AGREEMENTS_FILE = 'agreements.json';
 const CALLS_DIR = 'calls';
 const COLLEAGUE_TEXT_FIELDS = ['position', 'team', 'contact', 'note'] as const;
 type ColleagueTextField = (typeof COLLEAGUE_TEXT_FIELDS)[number];
-const NAME_FORBIDDEN = /[[\]\n]/;
+const NAME_FORBIDDEN = /[[\]\n"\\]/;
 
 export class NotFoundError extends Error {}
 
@@ -1366,7 +1366,7 @@ function findCall(state: WorklogState, id: string): Call {
 
 function requireColleagueName(value: string): string {
   const name = requireText(value, 'Имя').replace(/\s+/g, ' ');
-  if (NAME_FORBIDDEN.test(name)) throw new ValidationError('Имя: без квадратных скобок');
+  if (NAME_FORBIDDEN.test(name)) throw new ValidationError('Имя: без квадратных скобок, кавычек и обратной косой черты');
   return name;
 }
 

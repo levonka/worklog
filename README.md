@@ -79,7 +79,7 @@ worklog ticket add|rm <ref> <KEY>
 worklog link add <ref> <url> [--title T] [--kind K] [--desc TEXT]
 worklog link desc <ref> <url> <text>
 worklog link rm <ref> <url>
-worklog todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL]
+worklog todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID]
 worklog todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background]
 worklog todo done|undo <id>
 worklog todo list [--json]
@@ -100,6 +100,17 @@ worklog note show <note> [--json]
 worklog note list [--dir REF] [--search Q] [--json]
 worklog note rm <note>
 worklog note check
+worklog colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM-DD|YYYY-MM-DD] [--note T]
+worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area A]... [--no-areas] [--archive|--unarchive]
+worklog colleague show <ref> [--json]
+worklog colleague list [--search Q] [--json]
+worklog colleague rm <ref>
+worklog agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]
+worklog agreement rm <id>
+worklog call add --with REF... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--dir REF] [--summary T] [--outcome T]... [--transcript FILE]
+worklog call show <id> [--transcript] [--json]
+worklog call rm <id>
+worklog call transcribe <video> [--json]
 worklog agent list [--json]
 worklog agent done <id>
 worklog profile fetch <source> [--from FILE]

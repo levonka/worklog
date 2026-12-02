@@ -1,0 +1,120 @@
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Call, Colleague, ColleagueHistoryEntry, Direction, WorklogState } from '../shared/model.ts';
+import { localDate } from '../shared/model.ts';
+import { Store } from '../server/store.ts';
+import { runCli } from './commands.ts';
+
+async function tempDir(t: TestContext): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'worklog-cli-colleagues-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function ok(dataDir: string, ...args: string[]): Promise<string> {
+  const result = await runCli(args, { dataDir });
+  assert.equal(result.code, 0, `${args.join(' ')}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function parsed<T>(text: string): T {
+  return JSON.parse(text);
+}
+
+async function withPeople(t: TestContext): Promise<{ dataDir: string; oleg: string; marina: string; direction: string }> {
+  const dataDir = await tempDir(t);
+  const oleg = await ok(dataDir, 'colleague', 'add', 'Олег Смирнов', '--position', 'Бэкенд-разработчик', '--area', 'бэк: платежи', '--birthday', '03-14');
+  const marina = await ok(dataDir, 'colleague', 'add', 'Марина Соколова', '--position', 'QA', '--area', 'тестирование');
+  const direction = await ok(dataDir, 'dir', 'add', 'Карта пунктов');
+  return { dataDir, oleg, marina, direction };
+}
+
+test('colleague add/list: поиск, архив, день рождения', async t => {
+  const { dataDir, oleg, marina } = await withPeople(t);
+  assert.match(oleg, /^[0-9a-z]+$/);
+  assert.equal(await ok(dataDir, 'colleague', 'list', '--search', 'бэк'), `${oleg}  Олег Смирнов · Бэкенд-разработчик · бэк: платежи`);
+  const today = localDate(new Date()).slice(5);
+  await ok(dataDir, 'colleague', 'edit', 'Марина', '--birthday', today);
+  assert.match(await ok(dataDir, 'colleague', 'list', '--search', 'QA'), /· 🎂 сегодня$/);
+  await ok(dataDir, 'colleague', 'edit', marina, '--archive');
+  assert.equal(await ok(dataDir, 'colleague', 'list', '--search', 'тест'), `${marina}  Марина Соколова · QA · тестирование · в архиве`);
+  assert.equal(parsed<Colleague[]>(await ok(dataDir, 'colleague', 'list', '--json')).at(-1)?.id, marina);
+  assert.equal(await ok(dataDir, 'colleague', 'list', '--search', 'дизайн'), 'Никого не нашёл по «дизайн»');
+});
+
+test('упоминания: сохраняются меткой, выводятся как @Имя', async t => {
+  const { dataDir, direction } = await withPeople(t);
+  await ok(dataDir, 'event', direction, 'Обсудил с @Олег Смирнов формат');
+  const shown = parsed<{ direction: Direction }>(await ok(dataDir, 'dir', 'show', direction, '--json')).direction;
+  assert.equal(shown.events.at(-1)?.text, 'Обсудил с @Олег Смирнов формат');
+  const stored = (await new Store(dataDir).read()).directions[0].events.at(-1)?.text ?? '';
+  assert.match(stored, /^Обсудил с @\[Олег Смирнов\]\([0-9a-z]+\) формат$/);
+  const failed = await runCli(['event', direction, '@Волков ок'], { dataDir });
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, /colleague add/);
+});
+
+test('--from и --waiting: с @ — коллега, без @ — строка', async t => {
+  const { dataDir, direction, marina } = await withPeople(t);
+  await ok(dataDir, 'todo', 'add', 'проверить статус', '--from', '@Олег Смирнов');
+  await ok(dataDir, 'todo', 'add', 'позвонить', '--from', 'Олега');
+  await ok(dataDir, 'dir', 'status', direction, 'wait', '--waiting', '@Марина Соколова');
+  const state = await new Store(dataDir).read();
+  assert.match(state.todos.find(t => t.text === 'проверить статус')?.requestedBy ?? '', /^@\[Олег Смирнов\]/);
+  assert.equal(state.todos.find(t => t.text === 'позвонить')?.requestedBy, 'Олега');
+  assert.equal(state.directions[0].waitingFor, `@[Марина Соколова](${marina})`);
+  assert.match(await ok(dataDir, 'state'), /жду: @Марина Соколова/);
+  await ok(dataDir, 'dir', 'status', direction, 'wait', '--waiting', 'девопсы');
+  assert.equal((await new Store(dataDir).read()).directions[0].waitingFor, 'девопсы');
+});
+
+test('заметки: упоминание в теле', async t => {
+  const { dataDir } = await withPeople(t);
+  const note = await ok(dataDir, 'note', 'add', 'Кто тестирует оплату', '--body', '@Марина Соколова — оплата');
+  assert.match(await ok(dataDir, 'note', 'show', note), /@Марина Соколова — оплата/);
+  assert.match((await new Store(dataDir).read()).notes[0].body, /^@\[Марина Соколова\]/);
+});
+
+test('созвон: запись с расшифровкой, показ, дело со ссылкой', async t => {
+  const { dataDir, oleg, marina, direction } = await withPeople(t);
+  const file = path.join(dataDir, 'transcript.txt');
+  await writeFile(file, 'Олег: привет\nМарина: ок\n');
+  const id = await ok(dataDir, 'call', 'add', '--with', 'Олег Смирнов', '--with', marina, '--at', '2026-12-01 15:00', '--duration', '34', '--dir', direction, '--summary', 'формат статуса', '--outcome', '@Олег Смирнов отдаёт status', '--transcript', file);
+  const call = parsed<Call>(await ok(dataDir, 'call', 'show', id, '--transcript', '--json'));
+  assert.deepEqual(call.participantIds, [oleg, marina]);
+  assert.equal(call.startedAt, new Date(2026, 11, 1, 15, 0).toISOString());
+  assert.equal(call.durationMin, 34);
+  assert.equal(call.transcript, 'Олег: привет\nМарина: ок');
+  assert.deepEqual(call.outcomes, ['@Олег Смирнов отдаёт status']);
+  const short = await ok(dataDir, 'call', 'show', id);
+  assert.doesNotMatch(short, /Марина: ок/);
+  assert.match(short, /Расшифровка: \d+ знаков/);
+  assert.match(await ok(dataDir, 'call', 'show', id, '--transcript'), /Марина: ок/);
+  const todo = await ok(dataDir, 'todo', 'add', 'сделать экран ошибки', '--from', '@Олег Смирнов', '--call', id);
+  assert.equal((await new Store(dataDir).read()).todos.find(t => t.id === todo)?.callId, id);
+  const removed = await runCli(['colleague', 'rm', 'Олег Смирнов'], { dataDir });
+  assert.equal(removed.code, 1);
+  assert.match(removed.stderr, /в архив/);
+  await ok(dataDir, 'call', 'rm', id);
+  assert.deepEqual((await new Store(dataDir).read()).calls, []);
+});
+
+test('договорённость и карточка коллеги с историей', async t => {
+  const { dataDir, oleg } = await withPeople(t);
+  const id = await ok(dataDir, 'agreement', 'add', '409 показываем как «повторите позже»', '--with', 'Олег Смирнов', '--date', '2026-11-28', '--link', 'chat.example.com/m/1');
+  const card = await ok(dataDir, 'colleague', 'show', 'олег');
+  assert.match(card, /^Олег Смирнов\nid: /);
+  assert.match(card, /Зоны: бэк: платежи/);
+  assert.match(card, /2026-11-28 · договорённость · 409 показываем/);
+  const { colleague, history } = parsed<{ colleague: Colleague; history: ColleagueHistoryEntry[] }>(await ok(dataDir, 'colleague', 'show', oleg, '--json'));
+  assert.equal(colleague.id, oleg);
+  assert.deepEqual(history.map(e => e.id), [id]);
+  await ok(dataDir, 'agreement', 'rm', id);
+  assert.deepEqual(parsed<WorklogState>(await ok(dataDir, 'state', '--json')).agreements, []);
+  const missing = await runCli(['agreement', 'add', 'x'], { dataDir });
+  assert.match(missing.stderr, /--with/);
+});
