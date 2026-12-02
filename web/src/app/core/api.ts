@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, Agreement, Colleague, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, Agreement, Call, Colleague, AgentRequest, AgentRun, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -193,6 +193,18 @@ export class ApiClient {
 
   patchColleague(id: string, body: ColleagueChange): Observable<Colleague> {
     return this.http.patch<Colleague>(`/api/colleagues/${encodeURIComponent(id)}`, body);
+  }
+
+  getCall(id: string): Observable<Call> {
+    return this.http.get<Call>(`/api/calls/${encodeURIComponent(id)}`);
+  }
+
+  patchCall(id: string, body: { summary?: string; outcomes?: string[] }): Observable<Call> {
+    return this.http.patch<Call>(`/api/calls/${encodeURIComponent(id)}`, body);
+  }
+
+  deleteCall(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/calls/${encodeURIComponent(id)}`);
   }
 
   addAgreement(body: NewAgreement): Observable<Agreement> {

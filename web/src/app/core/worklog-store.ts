@@ -168,6 +168,19 @@ export class WorklogStore {
     return this.send(this.api.addAgreement(body));
   }
 
+  updateCall(id: string, change: { summary?: string; outcomes?: string[] }): Promise<void> {
+    return this.send(this.api.patchCall(id, change));
+  }
+
+  deleteCall(id: string): Promise<void> {
+    return this.send(this.api.deleteCall(id));
+  }
+
+  /** the state leaves transcripts out: the call view asks for one when it is opened */
+  async transcript(id: string): Promise<string> {
+    return (await firstValueFrom(this.api.getCall(id))).transcript;
+  }
+
   deleteAgreement(id: string): Promise<void> {
     return this.send(this.api.deleteAgreement(id));
   }

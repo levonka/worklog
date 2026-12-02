@@ -1,0 +1,52 @@
+@let c = call();
+<div class="ci__head" role="button" tabindex="0" [attr.aria-expanded]="open()" (click)="toggle()" (keydown.enter)="toggle()">
+  <span class="ci__icon" aria-hidden="true">📞</span>
+  <span class="ci__when">{{ stamp() }}@if (c.durationMin) { · {{ c.durationMin }} мин}</span>
+  <span class="ci__people">
+    @for (person of people(); track person.id) {
+      <wl-mention [colleagueId]="person.id" [name]="person.name" />
+    }
+  </span>
+</div>
+@if (!open()) {
+  @if (c.summary) {
+    <p class="ci__summary ci__summary_short"><wl-mention-text [text]="c.summary" /></p>
+  }
+  @if (c.outcomes.length > 0) {
+    <p class="ci__count">Итоги: {{ c.outcomes.length }}</p>
+  }
+} @else if (editing()) {
+  <span class="ci__label">О чём говорили</span>
+  <textarea #summaryField class="ci__field" aria-label="О чём говорили" rows="3" wlMentionPicker [value]="typedSummary()" (keydown.meta.enter)="save(summaryField, outcomesField)" (keydown.escape)="editing.set(false)"></textarea>
+  <span class="ci__label">Итоги, по строке</span>
+  <textarea #outcomesField class="ci__field" aria-label="Итоги" rows="4" wlMentionPicker [value]="typedOutcomes()" (keydown.meta.enter)="save(summaryField, outcomesField)" (keydown.escape)="editing.set(false)"></textarea>
+  <div class="ci__actions">
+    <button type="button" class="ci__btn ci__btn_main" (click)="save(summaryField, outcomesField)">Сохранить</button>
+    <button type="button" class="ci__btn" (click)="editing.set(false)">Отмена</button>
+  </div>
+} @else {
+  @if (c.summary) {
+    <p class="ci__summary wl-selectable"><wl-mention-text [text]="c.summary" /></p>
+  }
+  @if (c.outcomes.length > 0) {
+    <ul class="ci__outcomes">
+      @for (outcome of c.outcomes; track $index) {
+        <li class="wl-selectable"><wl-mention-text [text]="outcome" /></li>
+      }
+    </ul>
+  }
+  @if (transcript(); as text) {
+    <pre class="ci__transcript wl-selectable">{{ text }}</pre>
+  }
+  @if (transcriptError(); as error) {
+    <p class="ci__error">{{ error }}</p>
+  }
+  <div class="ci__actions">
+    <button type="button" class="ci__btn" (click)="editing.set(true)">✎ Править</button>
+    @if (hasTranscript() && transcript() === null) {
+      <button type="button" class="ci__btn" [disabled]="loading()" (click)="loadTranscript()">{{ loading() ? 'Загружаю…' : 'Расшифровка' }}</button>
+    }
+    <span class="ci__spacer"></span>
+    <button type="button" class="ci__btn ci__btn_danger" (click)="remove()">Удалить созвон</button>
+  </div>
+}

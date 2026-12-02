@@ -54,6 +54,9 @@
     @if (todo().requestedBy; as requestedBy) {
       <span class="tr__who">от <wl-mention-text [text]="requestedBy" /></span>
     }
+    @if (call(); as given) {
+      <button type="button" class="tr__call" title="Дело дали на созвоне" (click)="openCall(given.call)">📞 созвон {{ given.day }}</button>
+    }
     @if (run(); as run) {
       <span class="tr__agent" [title]="'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
     }

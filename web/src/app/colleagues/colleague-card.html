@@ -80,6 +80,14 @@
 
   <ol class="cc__entries">
     @for (item of entries(); track item.entry.kind + item.entry.id) {
+      @if (item.call; as call) {
+        <li class="cc__entry cc__entry_call">
+          <wl-call-item class="cc__call" [call]="call" />
+          @if (item.direction; as title) {
+            <span class="cc__entry-dir">{{ title }}</span>
+          }
+        </li>
+      } @else {
       <li class="cc__entry" [class.cc__entry_link]="item.direction !== null" (click)="openEntry(item.entry)">
         <span class="cc__entry-icon" aria-hidden="true">{{ item.entry.kind === 'todo' && item.entry.done ? '✓' : icons[item.entry.kind] }}</span>
         <span class="cc__entry-day">{{ day(item.entry.at) }}</span>
@@ -91,6 +99,7 @@
           <button type="button" class="cc__entry-remove" title="Удалить договорённость" aria-label="Удалить договорённость" (click)="removeAgreement($event, item.entry)">✕</button>
         }
       </li>
+      }
     } @empty {
       <li class="cc__entries-empty">Пока ничего. Упомяните коллегу через @ в деле или событии, или запишите договорённость.</li>
     }

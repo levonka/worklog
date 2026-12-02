@@ -1,9 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import type { Direction } from '@worklog/model';
+import type { Agreement, Call, Direction, WorkEvent } from '@worklog/model';
 import { Clock, daysBetween } from '../core/clock';
 import { WorklogStore } from '../core/worklog-store';
 import { clearUntilFailed } from '../core/clear-until-failed';
 import { MentionText } from '../colleagues/mention-text';
+import { CallItem } from '../colleagues/call-item';
+import { Mention } from '../colleagues/mention';
+import { inBackground } from '../core/background';
 import { MentionPicker } from '../colleagues/mention-picker';
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
@@ -19,10 +22,15 @@ function timeOf(at: string, today: Date): string {
   return DATE_FORMAT.format(date).replace(/\.$/, '');
 }
 
-/** The «Что произошло?» field over the direction's events, newest first */
+type FeedItem =
+  | { kind: 'event'; key: string; at: string; time: string; event: WorkEvent }
+  | { kind: 'call'; key: string; at: string; time: string; call: Call }
+  | { kind: 'agreement'; key: string; at: string; time: string; agreement: Agreement };
+
+/** The «Что произошло?» field over the direction's events, calls and agreements, newest first */
 @Component({
   selector: 'wl-event-feed',
-  imports: [MentionText, MentionPicker],
+  imports: [MentionText, MentionPicker, CallItem, Mention],
   templateUrl: './event-feed.html',
   styleUrl: './event-feed.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,11 +42,28 @@ export class EventFeed {
 
   readonly direction = input.required<Direction>();
 
-  // events are stored oldest first
-  protected readonly events = computed(() => {
+  /** events, calls and agreements of the direction, newest first */
+  protected readonly items = computed<FeedItem[]>(() => {
     const today = this.clock.today();
-    return [...this.direction().events].reverse().map(event => ({ ...event, time: timeOf(event.at, today) }));
+    const id = this.direction().id;
+    const state = this.store.state();
+    const items: FeedItem[] = [
+      ...this.direction().events.map(event => ({ kind: 'event' as const, key: `e:${event.id}`, at: event.at, time: timeOf(event.at, today), event })),
+      ...state.calls.filter(call => call.directionId === id).map(call => ({ kind: 'call' as const, key: `c:${call.id}`, at: call.startedAt, time: '', call })),
+      ...state.agreements
+        .filter(agreement => agreement.directionId === id)
+        .map(agreement => ({ kind: 'agreement' as const, key: `a:${agreement.id}`, at: `${agreement.date}T12:00:00`, time: timeOf(`${agreement.date}T12:00:00`, today), agreement })),
+    ];
+    return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   });
+
+  protected nameOf(id: string): string {
+    return this.store.colleagueById(id)?.name ?? 'коллега удалён';
+  }
+
+  protected removeAgreement(id: string): void {
+    inBackground(this.store.deleteAgreement(id));
+  }
 
   protected add(field: HTMLInputElement): void {
     const typed = field.value.trim();

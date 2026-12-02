@@ -1,12 +1,44 @@
 <input #field class="ef__input" wlMentionPicker data-tour="event-input" placeholder="Что произошло?" aria-label="Что произошло?" autocomplete="off" (keydown.enter)="add(field)" />
 <ol class="ef__events">
-  @for (event of events(); track event.id) {
-    <li class="ef__event" [class.ef__event_status]="event.kind === 'status'">
-      <span class="ef__time">{{ event.time }}</span>
-      @if (event.source === 'jira') {
-        <span class="ef__source">Jira</span>
+  @for (item of items(); track item.key) {
+    @switch (item.kind) {
+      @case ('event') {
+        @if (item.kind === 'event') {
+          <li class="ef__event" [class.ef__event_status]="item.event.kind === 'status'">
+            <span class="ef__time">{{ item.time }}</span>
+            @if (item.event.source === 'jira') {
+              <span class="ef__source">Jira</span>
+            }
+            <span class="ef__text wl-selectable"><wl-mention-text [text]="item.event.text" /></span>
+          </li>
+        }
       }
-      <span class="ef__text wl-selectable"><wl-mention-text [text]="event.text" /></span>
-    </li>
+      @case ('call') {
+        @if (item.kind === 'call') {
+          <li class="ef__event ef__event_block">
+            <wl-call-item class="ef__call" [call]="item.call" />
+          </li>
+        }
+      }
+      @default {
+        @if (item.kind === 'agreement') {
+          <li class="ef__event">
+            <span class="ef__time">{{ item.time }}</span>
+            <span class="ef__text wl-selectable">
+              🤝 <wl-mention-text [text]="item.agreement.text" />
+              <span class="ef__with">
+                @for (id of item.agreement.participantIds; track id) {
+                  <wl-mention [colleagueId]="id" [name]="nameOf(id)" />
+                }
+              </span>
+              @if (item.agreement.url; as url) {
+                <a class="ef__link" [href]="url" target="_blank" rel="noopener" title="Открыть сообщение">↗</a>
+              }
+            </span>
+            <button type="button" class="ef__remove" title="Удалить договорённость" aria-label="Удалить договорённость" (click)="removeAgreement(item.agreement.id)">✕</button>
+          </li>
+        }
+      }
+    }
   }
 </ol>

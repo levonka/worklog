@@ -424,3 +424,16 @@
     0 8px 24px rgba(0, 0, 0, 0.16);
   rotate: -0.6deg;
 }
+
+.tr__call {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tr__call:hover {
+  color: var(--wl-accent);
+}

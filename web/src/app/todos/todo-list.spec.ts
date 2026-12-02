@@ -8,6 +8,7 @@ import type { Direction, Status, Todo, WorklogState } from '@worklog/model';
 import { AgentSheet } from '../core/agent-sheet';
 import { DragCancel } from '../core/drag-cancel';
 import { DropHint } from '../core/drop-hint';
+import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { FocusSignal } from '../focus/focus-signal';
 import { canReloadNow } from '../update/update-store';
@@ -643,6 +644,15 @@ describe('TodoList', () => {
     press(field, 'Enter');
     const request = http.expectOne({ method: 'POST', url: '/api/todos' });
     expect(request.request.body).toStrictEqual({ text: 'проверить статус', requestedBy: '@[Олег Смирнов](a2)' });
+  });
+
+  it('дело из созвона: метка с датой открывает направление созвона', async () => {
+    const call = { id: 'k1', startedAt: new Date(2026, 11, 1, 15, 0).toISOString(), participantIds: [], directionId: 'seo', summary: '', outcomes: [], transcript: '', createdAt: AT, updatedAt: AT };
+    await reload({ ...STATE, calls: [call], todos: [todo('t3', TRANSLATE, { callId: 'k1' })] });
+    const mark = query('.tr__call', HTMLButtonElement, row(TRANSLATE));
+    expect(mark.textContent).toBe('📞 созвон 1 дек');
+    mark.click();
+    expect(TestBed.inject(TabsStore).layout().active).toBe('direction:seo');
   });
 
   it('menu sets who asked and the due date', async () => {

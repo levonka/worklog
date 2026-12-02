@@ -9,6 +9,7 @@ import { WorklogStore } from '../core/worklog-store';
 import { birthdayShown, birthdayTyped, birthdayWhen, initials, toneOf } from './colleague-look';
 import { HISTORY_FILTER_LABELS, HISTORY_ICONS, historyDay } from './history-labels';
 import { MentionText } from './mention-text';
+import { CallItem } from './call-item';
 import { MentionPicker } from './mention-picker';
 
 const TEXT_FIELDS = ['position', 'team', 'contact', 'note'] as const;
@@ -17,7 +18,7 @@ type TextField = (typeof TEXT_FIELDS)[number];
 /** One colleague: every field is edited in place, the history is gathered from the data */
 @Component({
   selector: 'wl-colleague-card',
-  imports: [MentionText, MentionPicker],
+  imports: [MentionText, MentionPicker, CallItem],
   templateUrl: './colleague-card.html',
   styleUrl: './colleague-card.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,7 +44,11 @@ export class ColleagueCard {
   protected readonly archived = computed(() => this.colleague().archivedAt !== undefined);
   private readonly history = computed(() => colleagueHistory(this.store.state(), this.colleague().id));
   protected readonly entries = computed(() =>
-    historyEntriesFor(this.history(), this.filter()).map(entry => ({ entry, direction: entry.directionId === undefined ? null : (this.store.directionById(entry.directionId)?.title ?? null) })),
+    historyEntriesFor(this.history(), this.filter()).map(entry => ({
+      entry,
+      direction: entry.directionId === undefined ? null : (this.store.directionById(entry.directionId)?.title ?? null),
+      call: entry.kind === 'call' ? (this.store.state().calls.find(call => call.id === entry.id) ?? null) : null,
+    })),
   );
 
   protected saveName(field: HTMLInputElement): void {
@@ -111,6 +116,7 @@ export class ColleagueCard {
   }
 
   protected openEntry(entry: ColleagueHistoryEntry): void {
+    if (entry.kind === 'call') return;
     if (entry.directionId !== undefined && this.store.directionById(entry.directionId) !== undefined) this.tabs.openTab(`direction:${entry.directionId}`);
   }
 

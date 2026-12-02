@@ -63,3 +63,28 @@
   background: var(--wl-jira-blue-bg);
   color: var(--wl-jira-blue-fg);
 }
+
+.ef__event_block {
+  display: block;
+}
+
+.ef__with {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.ef__link {
+  margin-left: 6px;
+  color: var(--wl-accent);
+  text-decoration: none;
+}
+
+.ef__remove {
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--wl-text-3);
+  cursor: pointer;
+}

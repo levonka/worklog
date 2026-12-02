@@ -1,6 +1,6 @@
 import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import type { Direction, RepeatDay, Todo } from '@worklog/model';
+import type { Direction, RepeatDay, Todo, Call } from '@worklog/model';
 import { BOARD_STATUSES, localDate, nextWorkday, parseRepeatDays, REPEAT_DAYS, repeatDayShort, repeatLabel } from '@worklog/model';
 import { runSince, sinceLabel } from '../agent/run-since';
 import { AgentSheet } from '../core/agent-sheet';
@@ -13,6 +13,9 @@ import { FocusSignal } from '../focus/focus-signal';
 import { FocusStore } from '../focus/focus-store';
 import { MentionText } from '../colleagues/mention-text';
 import { MentionPicker } from '../colleagues/mention-picker';
+import { TabsStore } from '../core/tabs-store';
+import { ColleagueNav } from '../core/colleague-nav';
+import { historyDay } from '../colleagues/history-labels';
 
 const MENU_PANELS = ['main', 'direction', 'requester', 'due', 'time', 'link', 'repeat'] as const;
 type MenuPanel = (typeof MENU_PANELS)[number];
@@ -88,6 +91,8 @@ export class TodoRow {
   private readonly dropHint = inject(DropHint);
   private readonly focus = inject(FocusStore);
   private readonly focusSignal = inject(FocusSignal);
+  private readonly tabs = inject(TabsStore);
+  private readonly colleagueNav = inject(ColleagueNav);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly editor = viewChild<ElementRef<HTMLInputElement>>('editor');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -95,6 +100,12 @@ export class TodoRow {
 
   readonly todo = input.required<Todo>();
   protected readonly plainText = computed(() => this.store.plain(this.todo().text));
+  /** the call the todo was given on */
+  protected readonly call = computed(() => {
+    const id = this.todo().callId;
+    const call = id === undefined ? undefined : this.store.state().calls.find(c => c.id === id);
+    return call === undefined ? null : { call, day: historyDay(call.startedAt) };
+  });
   protected readonly typedText = computed(() => this.store.typed(this.todo().text));
   protected readonly typedNote = computed(() => this.store.typed(this.todo().note ?? ''));
   protected readonly typedRequester = computed(() => this.store.typed(this.todo().requestedBy ?? ''));
@@ -265,6 +276,12 @@ export class TodoRow {
     this.menu.set(null);
     if (directionId === (this.todo().directionId ?? null)) return;
     inBackground(this.store.updateTodo(this.todo().id, { directionId }));
+  }
+
+  /** a call of a direction is in its feed; one without, in the history of its first participant */
+  protected openCall(call: Call): void {
+    if (call.directionId !== undefined && this.store.directionById(call.directionId) !== undefined) this.tabs.openTab(`direction:${call.directionId}`);
+    else if (call.participantIds[0] !== undefined) this.colleagueNav.open(call.participantIds[0]);
   }
 
   protected setRequester(raw: string): void {
