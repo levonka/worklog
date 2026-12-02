@@ -480,14 +480,49 @@ export interface Colleague {
   updatedAt: string;
 }
 
+export interface CallTopic {
+  title: string;
+  /** seconds from the start */
+  at?: number;
+  text: string;
+}
+
+export interface CallPromise {
+  id: string;
+  colleagueId?: string;
+  guest?: string;
+  text: string;
+  doneAt?: string;
+}
+
+export interface CallFrame {
+  /** file name inside data/calls/<call id>/ */
+  file: string;
+  at?: number;
+  caption: string;
+}
+
 export interface Call {
   id: string;
+  title?: string;
   startedAt: string;
   durationMin?: number;
   participantIds: string[];
-  directionId?: string;
+  guests: string[];
+  directionIds: string[];
+  /** false: the user was not there and reads it later */
+  attended: boolean;
+  readAt?: string;
   summary: string;
+  forMe: string[];
+  topics: CallTopic[];
+  promises: CallPromise[];
   outcomes: string[];
+  open: string[];
+  next: string[];
+  /** a video on this machine, not copied */
+  recording?: string;
+  frames: CallFrame[];
   /** empty in the window's state: GET /api/calls/:id gives it */
   transcript: string;
   /** only in the window's state: the length of the transcript left out */
@@ -2156,7 +2191,7 @@ export function colleagueHistory(state: WorklogState, colleagueId: string): Coll
   const withDirection = (directionId: string | undefined): { directionId?: string } => (directionId === undefined ? {} : { directionId });
   const entries: ColleagueHistoryEntry[] = [];
   for (const call of state.calls) {
-    if (call.participantIds.includes(colleagueId)) entries.push({ kind: 'call', at: call.startedAt, id: call.id, ...withDirection(call.directionId), text: plain(call.summary || (call.outcomes[0] ?? '')) });
+    if (call.participantIds.includes(colleagueId)) entries.push({ kind: 'call', at: call.startedAt, id: call.id, ...withDirection(call.directionIds[0]), text: plain(call.summary || (call.outcomes[0] ?? '')) });
   }
   for (const agreement of state.agreements) {
     if (agreement.participantIds.includes(colleagueId)) entries.push({ kind: 'agreement', at: agreement.date, id: agreement.id, ...withDirection(agreement.directionId), text: plain(agreement.text) });
@@ -2185,6 +2220,107 @@ export function historyEntriesFor(entries: readonly ColleagueHistoryEntry[], fil
   return entries.filter(entry => kinds.includes(entry.kind));
 }
 // end of colleagues
+
+// calls
+export const MAX_CALL_FRAMES = 8;
+
+const TIMECODE = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/;
+const TOPIC_LINE = /^(?:\[([^\]]*)\]\s*)?(.*?)(?:\s+—\s+(.*))?$/;
+const PROMISE_MENTION = /^@\[[^\]\n]+\]\(([a-z0-9]+)\)\s*:\s*(.*)$/;
+
+export function parseTimecode(raw: string): number | null {
+  const match = TIMECODE.exec(raw.trim());
+  if (match === null) return null;
+  const [hours, minutes, seconds] = [Number(match[1] ?? 0), Number(match[2]), Number(match[3])];
+  if (seconds >= 60 || (match[1] !== undefined && minutes >= 60)) return null;
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+export function formatTimecode(seconds: number): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/** `[мм:сс] Заголовок — текст`; the timecode and the text are optional */
+export function parseTopicLine(line: string): CallTopic | null {
+  const match = TOPIC_LINE.exec(line.trim());
+  if (match === null) return null;
+  const title = match[2].trim();
+  if (title === '') return null;
+  const at = match[1] === undefined ? undefined : parseTimecode(match[1]);
+  if (at === null) return null;
+  return { title, ...(at === undefined ? {} : { at }), text: (match[3] ?? '').trim() };
+}
+
+export function formatTopicLine(topic: CallTopic): string {
+  const head = topic.at === undefined ? topic.title : `[${formatTimecode(topic.at)}] ${topic.title}`;
+  return topic.text === '' ? head : `${head} — ${topic.text}`;
+}
+
+/** a line after the mentions are tokens: `@[Имя](id): что` is a colleague, `Имя: что` a guest */
+export function parsePromiseLine(line: string): Omit<CallPromise, 'id' | 'doneAt'> | null {
+  const trimmed = line.trim();
+  const mention = PROMISE_MENTION.exec(trimmed);
+  if (mention !== null) {
+    const text = mention[2].trim();
+    return text === '' ? null : { colleagueId: mention[1], text };
+  }
+  const colon = trimmed.indexOf(':');
+  if (colon <= 0) return null;
+  const guest = trimmed.slice(0, colon).trim();
+  const text = trimmed.slice(colon + 1).trim();
+  return guest === '' || text === '' ? null : { guest, text };
+}
+
+export function formatPromiseLine(promise: CallPromise, colleagues: readonly Pick<Colleague, 'id' | 'name'>[]): string {
+  const colleague = colleagues.find(c => c.id === promise.colleagueId);
+  const who = colleague !== undefined ? mentionToken(colleague) : (promise.guest ?? promise.colleagueId ?? '');
+  return `${who}: ${promise.text}`;
+}
+
+/** keeps the id and the done mark of a promise with the same person and text */
+export function mergePromises(old: readonly CallPromise[], next: readonly Omit<CallPromise, 'id' | 'doneAt'>[], newId: () => string): CallPromise[] {
+  const left = [...old];
+  return next.map(promise => {
+    const index = left.findIndex(o => o.colleagueId === promise.colleagueId && o.guest === promise.guest && o.text === promise.text);
+    if (index === -1) return { id: newId(), ...promise };
+    const [same] = left.splice(index, 1);
+    return same;
+  });
+}
+
+export function isCallUnread(call: Pick<Call, 'attended' | 'readAt'>): boolean {
+  return !call.attended && call.readAt === undefined;
+}
+
+/** calls with the same title are one series */
+export function callSeriesKey(title: string | undefined): string | null {
+  const key = (title ?? '').trim().toLocaleLowerCase('ru');
+  return key === '' ? null : key;
+}
+
+export function callMatches(call: Call, query: string, colleagues: readonly Colleague[]): boolean {
+  const needle = query.trim().toLocaleLowerCase('ru');
+  if (needle === '') return true;
+  const names = call.participantIds.map(id => colleagues.find(c => c.id === id)?.name ?? '');
+  const texts = [
+    call.title ?? '',
+    ...names,
+    ...call.guests,
+    call.summary,
+    ...call.forMe,
+    ...call.topics.flatMap(t => [t.title, t.text]),
+    ...call.promises.map(p => p.text),
+    ...call.outcomes,
+    ...call.open,
+    ...call.next,
+    ...call.frames.map(f => f.caption),
+    call.transcript,
+  ];
+  return texts.some(text => renderMentions(text, colleagues, 'plain').toLocaleLowerCase('ru').includes(needle));
+}
+// end of calls
 
 // integrations
 export const INTEGRATION_TASKS = ['transcribe-connect', 'transcribe-fix', 'transcribe-remove', 'second-agent-connect', 'second-agent-fix', 'jira-repack', 'jira-fix'] as const;

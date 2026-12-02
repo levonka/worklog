@@ -56,7 +56,7 @@ export class EventFeed {
     const state = this.store.state();
     const items: FeedItem[] = [
       ...this.direction().events.map(event => ({ kind: 'event' as const, key: `e:${event.id}`, at: event.at, time: timeOf(event.at, today), event })),
-      ...state.calls.filter(call => call.directionId === id).map(call => ({ kind: 'call' as const, key: `c:${call.id}`, at: call.startedAt, time: '', call })),
+      ...state.calls.filter(call => call.directionIds.includes(id)).map(call => ({ kind: 'call' as const, key: `c:${call.id}`, at: call.startedAt, time: '', call })),
       ...state.agreements
         .filter(agreement => agreement.directionId === id)
         .map(agreement => ({ kind: 'agreement' as const, key: `a:${agreement.id}`, at: new Date(`${agreement.date}T12:00:00`).toISOString(), time: dayOf(`${agreement.date}T12:00:00`, today), agreement })),

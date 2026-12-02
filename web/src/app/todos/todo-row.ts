@@ -280,7 +280,8 @@ export class TodoRow {
 
   /** a call of a direction is in its feed; one without, in the history of its first participant */
   protected openCall(call: Call): void {
-    if (call.directionId !== undefined && this.store.directionById(call.directionId) !== undefined) this.tabs.openTab(`direction:${call.directionId}`);
+    const directionId = call.directionIds.find(id => this.store.directionById(id) !== undefined);
+    if (directionId !== undefined) this.tabs.openTab(`direction:${directionId}`);
     else if (call.participantIds[0] !== undefined) this.colleagueNav.open(call.participantIds[0]);
   }
 
