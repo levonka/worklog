@@ -162,7 +162,7 @@ test('fetchChatHistory: токен не принят — понятный тек
     const refused = fakeChat(() => ({ status, body: { success: false } }));
     const error = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, refused.fetch).catch((e: unknown) => e);
     assert.ok(error instanceof Error);
-    assert.match(error.message, /Чат не принял токен: создайте новый \(аватар → Учётная запись → Токены для личного доступа\) и сохраните его на странице «Интеграции»/);
+    assert.match(error.message, /Чат не принял токен: создайте новый \(аватар → Учетная запись → Токены для личного доступа\) и сохраните его на странице «Интеграции»/);
     assert.ok(!error.message.includes(SPACE.token));
   }
   const missing = fakeChat(() => ({ status: 400, body: { success: false, error: 'error-room-not-found' } }));

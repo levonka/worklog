@@ -76,7 +76,7 @@ The window runs the same steps by itself from its «Обновить Worklog» b
 What is not part of the install. The window's «Интеграции» page shows each one, switches the settings itself and, for what needs programs installed, starts you with one of the phrases below; the colleague may also say the phrase in any session. `~/.local/bin/worklog integration list` shows the same state as the page.
 
 - Ask before installing anything or editing a file you did not create, as in the install. Run `doctor` after each change.
-- **Never type a secret.** The Jira certificate password and token are entered on the «Интеграции» page only; when the colleague wants Jira, send them there. The same for the Talk key and the Rocket.Chat token (avatar → «Учётная запись» → «Токены для личного доступа» → «Добавить»; the user id is shown with the token): the colleague types them on the page, never to you.
+- **Never type a secret.** The Jira certificate password and token are entered on the «Интеграции» page only; when the colleague wants Jira, send them there. The same for the Talk key and the Rocket.Chat token (avatar → «Учетная запись» → «Токены для личного доступа» → «Добавить»; the user id is shown with the token): the colleague types them on the page, never to you.
 - A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: a running Worklog writes it and restarts by itself (while it builds the daily or updates, it refuses — try again after). After `worklog config set` the running Worklog keeps the old values until `~/.local/bin/worklog integration restart`.
 
 **«подключи расшифровку созвонов в worklog».** Local transcription of call recordings: ffmpeg, whisper.cpp and a model; nothing leaves the machine.

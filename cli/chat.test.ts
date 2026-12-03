@@ -67,7 +67,7 @@ test('chat history: не подключено — подсказка на каж
   for (const off of [{ chatOrigin: null }, { chatUser: null }, { chatUser: '' }, { chatToken: async () => null }, { chatToken: async () => '' }]) {
     const result = await runCli(['chat', 'history', LINK], { ...env, ...off });
     assert.equal(result.code, 1);
-    assert.match(result.stderr, /Чат не подключён: на странице «Интеграции» в Worklog укажите адрес чата, свой user id и персональный токен \(аватар → Учётная запись → Токены для личного доступа\)/);
+    assert.match(result.stderr, /Чат не подключён: на странице «Интеграции» в Worklog укажите адрес чата, свой user id и персональный токен \(аватар → Учетная запись → Токены для личного доступа\)/);
   }
 });
 

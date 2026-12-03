@@ -187,8 +187,8 @@ async function chatLine(env: IntegrationsEnv): Promise<IntegrationsView['chat']>
 export async function saveChat(env: IntegrationsEnv, url: string, userId: string, token: string, writeSecret: KeychainWrite): Promise<void> {
   const origin = chatOrigin(url);
   if (origin === null) throw new ValidationError('Адрес чата — https-ссылка, например https://chat.example.com');
-  if (!CHAT_USER_ID.test(userId)) throw new ValidationError('User id — из Учётная запись → Токены для личного доступа, показывается вместе с токеном');
-  if (token === '' && ((await env.probes.readPassword(CHAT_TOKEN_SERVICE)) ?? '').trim() === '') throw new ValidationError('Нужен персональный токен: аватар → Учётная запись → Токены для личного доступа');
+  if (!CHAT_USER_ID.test(userId)) throw new ValidationError('User id — из Учетная запись → Токены для личного доступа, показывается вместе с токеном');
+  if (token === '' && ((await env.probes.readPassword(CHAT_TOKEN_SERVICE)) ?? '').trim() === '') throw new ValidationError('Нужен персональный токен: аватар → Учетная запись → Токены для личного доступа');
   if (token !== '') {
     const problem = secretProblem(token);
     if (problem !== null) throw new ValidationError(`Токен не сохранён: ${problem}`);

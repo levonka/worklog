@@ -1,6 +1,6 @@
 import { isRecord, isString, oneOf } from './guards.ts';
 
-/** the personal token from Учётная запись → Токены для личного доступа, kept in the keychain under this name */
+/** the personal token from Учетная запись → Токены для личного доступа, kept in the keychain under this name */
 export const CHAT_TOKEN_SERVICE = 'worklog-chat-token';
 const PAGE_SIZE = 100;
 const STATUS_OK = 200;
@@ -15,7 +15,7 @@ const QUOTE_LINK = /^(?:\s*\[ \]\([^)]*\))+/;
 const POSITION_KEYS = ['title', 'jobtitle', 'position', 'должность'];
 const TEAM_KEYS = ['department', 'team', 'отдел'];
 const ENDPOINT_OF_ROOM_TYPE: Record<string, string> = { d: 'im', c: 'channels', p: 'groups' };
-const TOKEN_REFUSED = 'Чат не принял токен: создайте новый (аватар → Учётная запись → Токены для личного доступа) и сохраните его на странице «Интеграции»';
+const TOKEN_REFUSED = 'Чат не принял токен: создайте новый (аватар → Учетная запись → Токены для личного доступа) и сохраните его на странице «Интеграции»';
 
 export type ChatFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; text(): Promise<string> }>;
 

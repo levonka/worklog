@@ -224,9 +224,9 @@ test('saveChat: ошибки не называют токен', async t => {
     throw new Error('security: could not add chat-secret-token');
   };
   await assert.rejects(saveChat(env, 'http://chat.example.com', 'abc123', 'chat-secret-token', write), /Адрес чата — https-ссылка, например https:\/\/chat\.example\.com/);
-  await assert.rejects(saveChat(env, 'https://chat.example.com', 'ab c', 'chat-secret-token', write), /User id — из Учётная запись → Токены для личного доступа/);
+  await assert.rejects(saveChat(env, 'https://chat.example.com', 'ab c', 'chat-secret-token', write), /User id — из Учетная запись → Токены для личного доступа/);
   await assert.rejects(saveChat(env, 'https://chat.example.com', '', 'chat-secret-token', write), /User id/);
-  await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', '', write), /Нужен персональный токен: аватар → Учётная запись → Токены для личного доступа/);
+  await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', '', write), /Нужен персональный токен: аватар → Учетная запись → Токены для личного доступа/);
   await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', 'line\nbreak', write), /Токен не сохранён/);
   await assert.rejects(
     saveChat(env, 'https://chat.example.com', 'abc123', 'chat-secret-token', write),

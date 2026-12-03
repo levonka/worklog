@@ -1587,7 +1587,7 @@ async function callTalk(args: string[], _store: Store, env: Env): Promise<string
   ].join('\n');
 }
 
-const NO_CHAT = 'Чат не подключён: на странице «Интеграции» в Worklog укажите адрес чата, свой user id и персональный токен (аватар → Учётная запись → Токены для личного доступа)';
+const NO_CHAT = 'Чат не подключён: на странице «Интеграции» в Worklog укажите адрес чата, свой user id и персональный токен (аватар → Учетная запись → Токены для личного доступа)';
 
 const defaultChatFetch: ChatFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
 
