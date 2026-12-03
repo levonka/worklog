@@ -27,6 +27,7 @@ async function rig(t: TestContext): Promise<{ envFile: string; env: Record<strin
       WORKLOG_JIRA_KEYCHAIN: 'worklog-test-missing-p12',
       WORKLOG_JIRA_TOKEN_KEYCHAIN: 'worklog-test-missing-token',
       WORKLOG_TALK_KEYCHAIN: 'worklog-test-missing-talk',
+      WORKLOG_CHAT_KEYCHAIN: 'worklog-test-missing-chat',
       WORKLOG_DATA_DIR: path.join(dir, 'data'),
       WORKLOG_BIN_PATH: dir,
     },
@@ -71,7 +72,7 @@ test('integration list --json answers every integration', async t => {
   assert.deepEqual(view.editor, { value: null, installed: [] });
   const text = await runBin(['integration', 'list'], { ...env, WORKLOG_JIRA: 'off', WORKLOG_TERMINAL: 'terminal' });
   assert.match(text.stdout, /^Терминал: Терминал \(/m);
-  assert.match(text.stdout, /^Rocket\.Chat: не подключена — нет адреса, нет user id/m);
+  assert.match(text.stdout, /^Rocket\.Chat: не подключена — нет адреса, нет user id, нет токена$/m);
   assert.equal((await runBin(['integration', 'nope'], env)).code, 2);
 });
 

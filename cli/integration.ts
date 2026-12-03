@@ -33,6 +33,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     talkService: config.TALK_SERVICE,
     chatOrigin: config.CHAT_ORIGIN,
     chatUser: config.CHAT_USER,
+    chatService: config.CHAT_SERVICE,
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals,
     probes: { ...defaultProbes, findBin },
   };

@@ -107,6 +107,7 @@ export interface Env {
   chatToken?: () => Promise<string | null>;
   chatOrigin?: string | null;
   chatUser?: string | null;
+  chatService?: string;
   /** the wait for the chat's rate limit and what is said while waiting; tests give a recorder, the default says it on stderr */
   chatSleep?: (ms: number) => Promise<void>;
   chatProgress?: (text: string) => void;
@@ -1601,7 +1602,7 @@ async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFet
   const origin = env.chatOrigin ?? null;
   const userId = env.chatUser?.trim() ?? '';
   if (origin === null || userId === '') throw new Error(NO_CHAT);
-  const token = await (env.chatToken ?? (() => keychainPassword(CHAT_TOKEN_SERVICE)))();
+  const token = await (env.chatToken ?? (() => keychainPassword(env.chatService ?? CHAT_TOKEN_SERVICE)))();
   if (token === null || token === '') throw new Error(NO_CHAT);
   return { space: { origin, userId, token }, fetch: env.chatFetch ?? defaultChatFetch };
 }

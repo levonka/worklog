@@ -45,6 +45,7 @@ export const SETTINGS = [
   'WORKLOG_TALK_KEYCHAIN',
   'WORKLOG_CHAT_URL',
   'WORKLOG_CHAT_USER',
+  'WORKLOG_CHAT_KEYCHAIN',
 ] as const;
 export type SettingName = (typeof SETTINGS)[number];
 

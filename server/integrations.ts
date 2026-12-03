@@ -17,7 +17,7 @@ import type { TranscribeConfig } from './transcribe.ts';
 import type { KeychainWrite } from './integration-secrets.ts';
 import { secretProblem } from './integration-secrets.ts';
 import { talkOrigin } from './talk.ts';
-import { CHAT_TOKEN_SERVICE, chatOrigin } from './chat.ts';
+import { chatOrigin } from './chat.ts';
 
 const run = promisify(execFile);
 
@@ -34,6 +34,7 @@ export interface IntegrationsEnv {
   talkService: string;
   chatOrigin: string | null;
   chatUser: string | null;
+  chatService: string;
   terminalApps: Record<Terminal, string>;
   probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
 }
@@ -176,7 +177,7 @@ export async function saveTalk(env: IntegrationsEnv, url: string, key: string, w
 const CHAT_USER_ID = /^[A-Za-z0-9]+$/;
 
 async function chatLine(env: IntegrationsEnv): Promise<IntegrationsView['chat']> {
-  const token = ((await env.probes.readPassword(CHAT_TOKEN_SERVICE)) ?? '').trim() !== '';
+  const token = ((await env.probes.readPassword(env.chatService)) ?? '').trim() !== '';
   const { chatOrigin: url, chatUser: userId } = env;
   if (url !== null && userId !== null && token) return { state: 'on', detail: 'токен в связке ключей', url, userId };
   const missing = [url === null ? 'нет адреса' : null, userId === null ? 'нет user id' : null, token ? null : 'нет токена'].filter(item => item !== null);
@@ -188,14 +189,14 @@ export async function saveChat(env: IntegrationsEnv, url: string, userId: string
   const origin = chatOrigin(url);
   if (origin === null) throw new ValidationError('Адрес чата — https-ссылка, например https://chat.example.com');
   if (!CHAT_USER_ID.test(userId)) throw new ValidationError('User id — из Учетная запись → Токены для личного доступа, показывается вместе с токеном');
-  if (token === '' && ((await env.probes.readPassword(CHAT_TOKEN_SERVICE)) ?? '').trim() === '') throw new ValidationError('Нужен персональный токен: аватар → Учетная запись → Токены для личного доступа');
+  if (token === '' && ((await env.probes.readPassword(env.chatService)) ?? '').trim() === '') throw new ValidationError('Нужен персональный токен: аватар → Учетная запись → Токены для личного доступа');
   if (token !== '') {
     const problem = secretProblem(token);
     if (problem !== null) throw new ValidationError(`Токен не сохранён: ${problem}`);
     try {
-      await writeSecret(CHAT_TOKEN_SERVICE, token);
+      await writeSecret(env.chatService, token);
     } catch {
-      throw new Error(`Связка ключей не приняла значение (${CHAT_TOKEN_SERVICE})`);
+      throw new Error(`Связка ключей не приняла значение (${env.chatService})`);
     }
   }
   await setEnvValue(env.envFile, 'WORKLOG_CHAT_URL', origin);
