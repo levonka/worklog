@@ -38,6 +38,8 @@
               [class.csv__row_on]="selected()?.id === row.call.id"
               [class.csv__row_unread]="row.unread"
               [attr.aria-selected]="selected()?.id === row.call.id"
+              [attr.aria-disabled]="editing() && selected()?.id !== row.call.id"
+              [title]="editing() && selected()?.id !== row.call.id ? 'Сначала сохраните или отмените правку' : ''"
               (click)="select(row.call.id)"
             >
               @if (row.unread) {
@@ -65,7 +67,7 @@
   @if (selected(); as call) {
     <div class="csv__card">
       @for (id of [call.id]; track id) {
-        <wl-call-card [call]="call" />
+        <wl-call-card [call]="call" (editingChange)="editing.set($event)" />
       }
     </div>
   }

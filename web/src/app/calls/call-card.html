@@ -100,7 +100,7 @@
     </div>
   </div>
 } @else {
-<div class="ccd__panel" role="tabpanel" [id]="uid + '-panel'" [attr.aria-labelledby]="cardTabs().length > 0 ? uid + '-tab-' + tab() : null">
+<div class="ccd__panel" [attr.role]="cardTabs().length > 0 ? 'tabpanel' : null" [id]="uid + '-panel'" [attr.aria-labelledby]="cardTabs().length > 0 ? uid + '-tab-' + tab() : null">
 @switch (tab()) {
   @case ('summary') {
     <div class="ccd__blocks">

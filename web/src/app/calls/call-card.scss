@@ -325,3 +325,9 @@
   color: var(--wl-danger);
   font-size: 12px;
 }
+
+.ccd__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

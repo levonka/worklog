@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CallFrame } from '../shared/model.ts';
@@ -90,12 +90,16 @@ test('папки кадров: удаление созвона их не тро�
   }
   await store.updateCall(kept.id, { frames: [{ file: 'f.jpg', caption: '' }] });
   await writeFile(path.join(store.callFramesDir(kept.id), 'old.jpg'), 'x');
+  await writeFile(path.join(store.callFramesDir(kept.id), 'new.jpg'), 'x');
+  const hoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  await utimes(path.join(store.callFramesDir(kept.id), 'old.jpg'), hoursAgo, hoursAgo);
   await store.deleteCall(gone.id);
   await access(path.join(store.callFramesDir(gone.id), 'f.jpg'));
   await store.pruneCallFolders();
   await assert.rejects(access(store.callFramesDir(gone.id)), /ENOENT/);
   await access(path.join(store.callFramesDir(kept.id), 'f.jpg'));
   await assert.rejects(access(path.join(store.callFramesDir(kept.id), 'old.jpg')), /ENOENT/);
+  await access(path.join(store.callFramesDir(kept.id), 'new.jpg'));
   assert.equal((await store.read()).calls.length, 1);
 });
 

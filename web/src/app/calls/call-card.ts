@@ -222,6 +222,8 @@ export class CallCard {
         await this.store.updateCall(this.call().id, change);
       } catch (error) {
         this.problem.set(messageOf(error, 'Не удалось сохранить созвон'));
+        // the form says it already: the strip at the top of the window would repeat it
+        this.store.dismissProblem();
         return;
       } finally {
         this.saving.set(false);

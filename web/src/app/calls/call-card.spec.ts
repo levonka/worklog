@@ -247,6 +247,7 @@ describe('CallCard', () => {
     TestBed.tick();
     expect(field(host, 'Название', HTMLInputElement).value).toBe('Новое имя');
     expect(host.querySelector('.ccd__edit-error')?.textContent).toContain('Название слишком длинное');
+    expect(TestBed.inject(WorklogStore).actionError()).toBeNull();
     expect(button(host, 'Сохранить').disabled).toBe(false);
     button(host, 'Сохранить').click();
     http.expectOne({ method: 'PATCH', url: '/api/calls/k1' }).flush({ ...FULL, title: 'Новое имя' });
@@ -284,5 +285,9 @@ describe('CallCard', () => {
     expect([...host.querySelectorAll('.ccd__line-speaker')].map(s => s.textContent?.trim())).toEqual(['Олег Смирнов', 'Пётр Волков']);
     expect(host.querySelector('.ccd__line-text')?.textContent).toBe('Начнём.');
   });
-});
 
+  it('без вкладок нет и tabpanel', async () => {
+    const host = await render(testCall({ id: 'k2', guests: ['Пётр'], summary: 'коротко' }));
+    expect(host.querySelector('[role="tabpanel"]')).toBeNull();
+  });
+});

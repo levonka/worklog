@@ -133,6 +133,7 @@ describe('CallsView', () => {
     search(host, 'ск');
     search(host, 'скл');
     expect(host.querySelector('.csv__snippet')).toBeNull();
+    expect(rows(host)).toContain('Разговор');
     await pause();
     http.expectNone(r => r.url === '/api/call-search' && r.params.get('q') !== 'скл');
     http.expectOne(r => r.url === '/api/call-search' && r.params.get('q') === 'скл').flush({ error: 'нет связи' }, { status: 500, statusText: 'Server Error' });
@@ -140,6 +141,45 @@ describe('CallsView', () => {
     TestBed.tick();
     expect(host.querySelector('.csv__search-error')?.textContent).toContain('Не удалось поискать в расшифровках');
     expect(rows(host)).toEqual(['Олег Смирнов']);
+  });
+
+  it('без выбранного созвона карточка не перескакивает, пока список меняется', async () => {
+    const host = await render([OLD, NOV]);
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Олег Смирнов');
+    search(host, 'старая');
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Олег Смирнов');
+  });
+
+  it('посреди правки другой созвон не открывается', async () => {
+    const host = await render([OLD, NOV]);
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Править'))?.click();
+    TestBed.tick();
+    [...host.querySelectorAll<HTMLButtonElement>('.csv__row')].find(b => b.textContent?.includes('Старая'))?.click();
+    TestBed.tick();
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Олег Смирнов');
+    expect(host.querySelector('[aria-label="Название"]')).not.toBeNull();
+    expect(host.querySelector('.csv__row[aria-disabled="true"]')).not.toBeNull();
+  });
+
+  it('карточку в правке сменили снаружи — строки снова выбираются', async () => {
+    const host = await render([OLD, NOV]);
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Править'))?.click();
+    TestBed.tick();
+    TestBed.inject(CallNav).select('old');
+    TestBed.tick();
+    expect(host.querySelector('.ccd__title')?.textContent).toBe('Старая планёрка');
+    expect(host.querySelector('.csv__row[aria-disabled="true"]')).toBeNull();
+  });
+
+  it('обновление того же созвона во время правки не снимает блокировку строк', async () => {
+    const host = await render([OLD, NOV]);
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Править'))?.click();
+    TestBed.tick();
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG], calls: [OLD, { ...NOV, summary: 'свежее' }] });
+    await loading;
+    TestBed.tick();
+    expect(host.querySelector('.csv__row[aria-disabled="true"]')).not.toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-import { access, readdir, readFile, rm } from 'node:fs/promises';
+import { access, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import type {
@@ -131,6 +131,7 @@ const RUNS_DIR = 'runs';
 const COLLEAGUES_FILE = 'colleagues.json';
 const AGREEMENTS_FILE = 'agreements.json';
 const CALLS_DIR = 'calls';
+const STRAY_FRAME_AGE_MS = 60 * 60 * 1000;
 const COLLEAGUE_TEXT_FIELDS = ['position', 'team', 'contact', 'note'] as const;
 type ColleagueTextField = (typeof COLLEAGUE_TEXT_FIELDS)[number];
 const NAME_FORBIDDEN = /[[\]\n"\\]/;
@@ -825,7 +826,7 @@ export class Store {
     return path.join(this.dataDir, CALLS_DIR, callId);
   }
 
-  /** on start, when undo has nothing left to bring back: folders of deleted calls and frames no call lists */
+  /** on start, when undo has nothing left to bring back: folders of deleted calls and frames no call lists; a fresh file may be a frame the CLI is adding right now */
   async pruneCallFolders(): Promise<void> {
     const calls = new Map((await this.read()).calls.map(c => [c.id, new Set(c.frames.map(f => f.file))]));
     const entries = await readdir(path.join(this.dataDir, CALLS_DIR), { withFileTypes: true }).catch(() => []);
@@ -837,7 +838,11 @@ export class Store {
         await rm(dir, { recursive: true, force: true });
         continue;
       }
-      for (const file of await readdir(dir).catch(() => [])) if (!listed.has(file)) await rm(path.join(dir, file), { recursive: true, force: true });
+      for (const file of await readdir(dir).catch(() => [])) {
+        if (listed.has(file)) continue;
+        const info = await stat(path.join(dir, file)).catch(() => null);
+        if (info !== null && Date.now() - info.mtimeMs > STRAY_FRAME_AGE_MS) await rm(path.join(dir, file), { recursive: true, force: true });
+      }
     }
   }
 

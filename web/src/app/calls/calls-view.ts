@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import type { Call } from '@worklog/model';
 import { callMatches, callTitle, compareText, isCallUnread } from '@worklog/model';
@@ -48,6 +48,12 @@ export class CallsView {
   /** calls whose transcript has the words, found by the server: the window has no transcripts */
   private readonly transcriptHits = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly searchError = signal(false);
+  /** the server has not answered the current words yet: the rows found before stay, their snippets wait */
+  private readonly searching = signal(false);
+  /** the card's form is open: another row would drop what was typed */
+  protected readonly editing = signal(false);
+  /** the call on the right when none is chosen: it stays while the list changes under the search */
+  private readonly shown = signal<string | null>(null);
 
   protected readonly count = computed(() => this.store.state().calls.length);
   protected readonly rows = computed<Row[]>(() => {
@@ -59,8 +65,8 @@ export class CallsView {
       .filter(call => this.filter() !== 'promises' || call.promises.some(p => p.doneAt === undefined))
       .map(call => {
         const found = callMatches({ ...call, transcript: '' }, query, colleagues);
-        const snippet = !found && query !== '' ? (hits.get(call.id) ?? null) : null;
-        return found || snippet !== null ? { call, title: callTitle(call, colleagues), when: callWhen(call), unread: isCallUnread(call), snippet } : null;
+        const hit = !found && query !== '' ? (hits.get(call.id) ?? null) : null;
+        return found || hit !== null ? { call, title: callTitle(call, colleagues), when: callWhen(call), unread: isCallUnread(call), snippet: this.searching() ? null : hit } : null;
       })
       .filter(row => row !== null)
       .sort((a, b) => Number(b.unread) - Number(a.unread) || compareText(b.call.startedAt, a.call.startedAt));
@@ -77,25 +83,47 @@ export class CallsView {
   });
   // a call opened from elsewhere, or one that just left the filter, stays on screen
   protected readonly selected = computed(() => {
-    const id = this.nav.selected();
-    return this.store.state().calls.find(call => call.id === id) ?? this.rows().at(0)?.call ?? null;
+    const { calls } = this.store.state();
+    const chosen = this.nav.selected();
+    const shown = this.shown();
+    return calls.find(call => call.id === chosen) ?? calls.find(call => call.id === shown) ?? this.rows().at(0)?.call ?? null;
   });
 
+  /** changes only with another call, not with a fresher copy of the same one */
+  private readonly selectedId = computed(() => this.selected()?.id ?? null);
+
   constructor() {
+    effect(() => {
+      const id = this.selectedId();
+      untracked(() => {
+        this.shown.set(id);
+        // another call on the right is a new card, its form closed
+        this.editing.set(false);
+      });
+    });
     effect(onCleanup => {
       const query = this.query().trim();
       let current = true;
-      this.transcriptHits.set(new Map());
       this.searchError.set(false);
-      if (query === '') return;
+      if (query === '') {
+        this.transcriptHits.set(new Map());
+        this.searching.set(false);
+        return;
+      }
+      this.searching.set(true);
       const timer = setTimeout(() => {
         this.store
           .searchTranscripts(query)
           .then(hits => {
-            if (current) this.transcriptHits.set(new Map(hits.map(hit => [hit.id, hit.snippet])));
+            if (!current) return;
+            this.transcriptHits.set(new Map(hits.map(hit => [hit.id, hit.snippet])));
+            this.searching.set(false);
           })
           .catch(() => {
-            if (current) this.searchError.set(true);
+            if (!current) return;
+            this.transcriptHits.set(new Map());
+            this.searching.set(false);
+            this.searchError.set(true);
           });
       }, SEARCH_DELAY_MS);
       onCleanup(() => {
@@ -106,6 +134,7 @@ export class CallsView {
   }
 
   protected select(id: string): void {
+    if (this.editing()) return;
     this.nav.select(id);
   }
 
