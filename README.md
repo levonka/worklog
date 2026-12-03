@@ -111,7 +111,7 @@ worklog colleague rm <ref>
 worklog agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]
 worklog agreement rm <id>
 worklog call add [--with REF]... [--guest NAME]... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--title T] [--absent] [--dir REF]... [--summary T] [--for-me T]... [--topic "[мм:сс] Заголовок — текст"]... [--promise "@Имя: что"]... [--outcome T]... [--open T]... [--next T]... [--recording FILE] [--frame "FILE[@мм:сс] подпись"]... [--transcript FILE]
-worklog call edit <id> [флаги call add, кроме --transcript] [--attended] [--no-title] [--no-dir] [--no-guest] [--no-for-me] [--no-topic] [--no-promise] [--no-outcome] [--no-open] [--no-next] [--no-recording] [--no-frame] [--read | --unread] [--promise-done N]... [--promise-undo N]...
+worklog call edit <id> [флаги call add] [--attended] [--no-title] [--no-dir] [--no-guest] [--no-for-me] [--no-topic] [--no-promise] [--no-outcome] [--no-open] [--no-next] [--no-recording] [--no-frame] [--read | --unread] [--promise-done N]... [--promise-undo N]...
 worklog call show <id> [--transcript] [--json]
 worklog call list [--search Q] [--unread] [--promises] [--json]
 worklog call rm <id>

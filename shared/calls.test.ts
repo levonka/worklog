@@ -8,6 +8,8 @@ import {
   promisesOf,
   transcriptLineAt,
   transcriptParagraphs,
+  talkTranscript,
+  formatTranscript,
   transcriptSnippet,
   transcriptLines,
   callSeriesKey,
@@ -191,6 +193,34 @@ describe('созвоны', () => {
     const said = 'с'.repeat(150);
     assert.deepEqual(transcriptParagraphs([{ at: 0, text: said }, { at: 19, text: 'продолжение' }]).map(p => p.at), [0]);
     assert.deepEqual(transcriptParagraphs([{ text: 'просто' }, { text: 'текст' }]), [{ text: 'просто' }, { text: 'текст' }]);
+  });
+
+  test('транскрипция Толка: реплики с именами в формат Worklog, другое — null', () => {
+    const talk = ['Транскрипция записи "Планёрка" 1 декабря 2026 г', '00:00:02\tОлег Смирнов\tНачнём со схемы.', '01:02:03\tМарина Соколова\tТесты: перепишу.', ''].join('\n');
+    assert.equal(talkTranscript(talk), '[00:00:02] Олег Смирнов: Начнём со схемы.\n[01:02:03] Марина Соколова: Тесты: перепишу.');
+    assert.equal(talkTranscript('[00:00:01] привет'), null);
+    assert.equal(talkTranscript('просто текст'), null);
+  });
+
+  test('строки расшифровки: имя говорящего из двух-трёх слов с большой буквы', () => {
+    assert.deepEqual(transcriptLines('[00:00:02] Олег Смирнов: Начнём.\n[00:00:05] Вот: так\n[00:00:07] Олег: статус'), [
+      { at: 2, speaker: 'Олег Смирнов', text: 'Начнём.' },
+      { at: 5, text: 'Вот: так' },
+      { at: 7, text: 'Олег: статус' },
+    ]);
+    assert.equal(formatTranscript([{ at: 2, speaker: 'Олег Смирнов', text: 'Начнём.' }]), '[00:00:02] Олег Смирнов: Начнём.');
+  });
+
+  test('абзацы: у каждого говорящего свои', () => {
+    const lines = [
+      { at: 1, speaker: 'Олег Смирнов', text: 'Начнём' },
+      { at: 2, speaker: 'Олег Смирнов', text: 'со схемы' },
+      { at: 3, speaker: 'Марина Соколова', text: 'Да' },
+    ];
+    assert.deepEqual(transcriptParagraphs(lines), [
+      { at: 1, speaker: 'Олег Смирнов', text: 'Начнём со схемы' },
+      { at: 3, speaker: 'Марина Соколова', text: 'Да' },
+    ]);
   });
 });
 

@@ -2345,15 +2345,31 @@ export function callSeries(calls: readonly Call[], call: Call): { prev: Call | n
 
 export interface TranscriptLine {
   at?: number;
+  /** who speaks, when the source knows it (a meeting service's own transcript) */
+  speaker?: string;
   text: string;
 }
 
 const TRANSCRIPT_LINE = /^\[(\d{1,2}:\d{2}:\d{2})\]\s*(.*)$/;
+/** «Имя Фамилия: текст»: two or three capitalised words, so «Вот: так» stays text */
+const SPEAKER_LINE = /^(\p{Lu}[\p{L}-]*(?: \p{Lu}[\p{L}-]*){1,2}): (.*)$/u;
+const TALK_LINE = /^(\d{1,2}:\d{2}:\d{2})\t([^\t]+)\t(.*)$/;
 
 /** the transcript as stored: `[чч:мм:сс] текст` lines, a line without a time as it is */
 export function formatTranscript(lines: readonly TranscriptLine[]): string {
   const clock = (seconds: number): string => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
-  return lines.map(line => (line.at === undefined ? line.text : `[${clock(line.at)}] ${line.text}`)).join('\n');
+  return lines.map(line => (line.at === undefined ? line.text : `[${clock(line.at)}] ${line.speaker === undefined ? '' : `${line.speaker}: `}${line.text}`)).join('\n');
+}
+
+/** a transcript downloaded from Kontur Talk («время<TAB>имя<TAB>текст» after a title line) in Worklog's form; null for anything else */
+export function talkTranscript(text: string): string | null {
+  const lines: TranscriptLine[] = [];
+  for (const row of text.replace(/\r\n/g, '\n').split('\n')) {
+    const match = TALK_LINE.exec(row.trim());
+    const at = match === null ? null : parseTimecode(match[1]);
+    if (match !== null && at !== null && match[3].trim() !== '') lines.push({ at, speaker: match[2].trim(), text: match[3].trim() });
+  }
+  return lines.length === 0 ? null : formatTranscript(lines);
 }
 
 const PARAGRAPH_PAUSE_SECONDS = 10;
@@ -2372,7 +2388,7 @@ export function transcriptParagraphs(lines: readonly TranscriptLine[]): Transcri
     const silence = previous?.at === undefined || line.at === undefined ? 0 : line.at - previous.at - previous.text.length / SPOKEN_CHARS_PER_SECOND;
     const paused = silence >= PARAGRAPH_PAUSE_SECONDS;
     const full = last !== undefined && (last.text.length >= PARAGRAPH_MAX_CHARS || (last.text.length >= PARAGRAPH_MIN_CHARS && SENTENCE_END.test(last.text)));
-    if (last === undefined || last.at === undefined || line.at === undefined || paused || full) paragraphs.push({ ...line });
+    if (last === undefined || last.at === undefined || line.at === undefined || paused || full || last.speaker !== line.speaker) paragraphs.push({ ...line });
     else last.text = `${last.text} ${line.text}`;
     previous = line;
   }
@@ -2387,7 +2403,9 @@ export function transcriptLines(transcript: string): TranscriptLine[] {
     .map(line => {
       const match = TRANSCRIPT_LINE.exec(line);
       const at = match === null ? null : parseTimecode(match[1]);
-      return match === null || at === null ? { text: line } : { at, text: match[2] };
+      if (match === null || at === null) return { text: line };
+      const said = SPEAKER_LINE.exec(match[2]);
+      return said === null ? { at, text: match[2] } : { at, speaker: said[1], text: said[2] };
     });
 }
 

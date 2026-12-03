@@ -11,6 +11,7 @@ import {
   formatPromiseLine,
   formatTimecode,
   formatTranscript,
+  talkTranscript,
   transcriptLines,
   transcriptParagraphs,
   formatTopicLine,
@@ -149,7 +150,7 @@ const USAGES = {
   'call add':
     'call add [--with REF]... [--guest NAME]... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--title T] [--absent] [--dir REF]... [--summary T] [--for-me T]... [--topic "[мм:сс] Заголовок — текст"]... [--promise "@Имя: что"]... [--outcome T]... [--open T]... [--next T]... [--recording FILE] [--frame "FILE[@мм:сс] подпись"]... [--transcript FILE]',
   'call edit':
-    'call edit <id> [флаги call add, кроме --transcript] [--attended] [--no-title] [--no-dir] [--no-guest] [--no-for-me] [--no-topic] [--no-promise] [--no-outcome] [--no-open] [--no-next] [--no-recording] [--no-frame] [--read | --unread] [--promise-done N]... [--promise-undo N]...',
+    'call edit <id> [флаги call add] [--attended] [--no-title] [--no-dir] [--no-guest] [--no-for-me] [--no-topic] [--no-promise] [--no-outcome] [--no-open] [--no-next] [--no-recording] [--no-frame] [--read | --unread] [--promise-done N]... [--promise-undo N]...',
   'call show': 'call show <id> [--transcript] [--json]',
   'call list': 'call list [--search Q] [--unread] [--promises] [--json]',
   'call frames': 'call frames <video> [--json]',
@@ -1159,6 +1160,7 @@ const CALL_FIELD_OPTIONS = {
 
 const CALL_EDIT_OPTIONS = {
   ...CALL_FIELD_OPTIONS,
+  transcript: { type: 'string' },
   attended: { type: 'boolean' },
   read: { type: 'boolean' },
   unread: { type: 'boolean' },
@@ -1276,6 +1278,12 @@ function callFieldsPatch(state: WorklogState, values: CallFields): CallPatch {
   return patch;
 }
 
+/** a transcript file as Worklog keeps it: Kontur Talk's own one becomes lines with the speakers' names */
+async function transcriptFile(file: string): Promise<string> {
+  const text = await readFile(file, 'utf8');
+  return talkTranscript(text) ?? text;
+}
+
 async function importFrames(store: Store, callId: string, flags: readonly FrameFlag[], env: Env): Promise<CallFrame[]> {
   const frames: CallFrame[] = [];
   for (const flag of flags) {
@@ -1313,7 +1321,7 @@ async function callAdd(args: string[], store: Store, env: Env): Promise<string> 
     open: fields.open,
     next: fields.next,
     recording: fields.recording ?? undefined,
-    transcript: values.transcript === undefined ? undefined : await readFile(values.transcript, 'utf8'),
+    transcript: values.transcript === undefined ? undefined : await transcriptFile(values.transcript),
   });
   if (frames.length > 0) {
     try {
@@ -1370,6 +1378,7 @@ async function callEdit(args: string[], store: Store, env: Env): Promise<string>
   const attendedAfter = values.absent ? false : values.attended ? true : call.attended;
   if ((values.read || values.unread) && attendedAfter) throw new Error('Созвон, где я был, всегда прочитан: --read и --unread только вместе с --absent или для созвона без меня');
   const patch = callFieldsPatch(state, values);
+  if (values.transcript !== undefined) patch.transcript = await transcriptFile(values.transcript);
   if (values.attended) patch.attended = true;
   if (values['no-title']) patch.title = null;
   if (values['no-recording']) patch.recording = null;

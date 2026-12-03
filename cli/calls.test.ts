@@ -194,3 +194,14 @@ test('call show --transcript: обрывки расшифровки — абза
   const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--transcript', transcript);
   assert.match(await ok(dataDir, 'call', 'show', id, '--transcript'), /\[00:01:00\] Ну, то есть, есть понимание\.$/);
 });
+
+test('call add и call edit: транскрипция Толка — реплики с именами', async t => {
+  const { dataDir } = await setup(t);
+  const talk = path.join(dataDir, 'talk.txt');
+  await writeFile(talk, 'Транскрипция записи "Планёрка" 1 декабря 2026 г\n00:00:02\tОлег Смирнов\tНачнём со схемы.\n00:00:09\tПётр\tДа.\n');
+  const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--transcript', talk);
+  assert.equal(parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json', '--transcript')).transcript, '[00:00:02] Олег Смирнов: Начнём со схемы.\n[00:00:09] Пётр: Да.');
+  const other = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-02 15:00');
+  await ok(dataDir, 'call', 'edit', other, '--transcript', talk);
+  assert.match(parsed<Call>(await ok(dataDir, 'call', 'show', other, '--json', '--transcript')).transcript, /^\[00:00:02\] Олег Смирнов: /);
+});

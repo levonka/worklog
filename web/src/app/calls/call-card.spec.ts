@@ -274,5 +274,15 @@ describe('CallCard', () => {
     expect([...host.querySelectorAll('.ccd__line-text')].map(l => l.textContent)).toEqual(['Про склад, то есть остатки.', 'Дальше']);
     expect(host.querySelector('.ccd__line_on')?.textContent).toContain('то есть остатки');
   });
+
+  it('реплики с именем говорящего', async () => {
+    const host = await render(FULL);
+    button(host, 'Расшифровка').click();
+    http.expectOne({ method: 'GET', url: '/api/calls/k1' }).flush({ ...FULL, transcript: '[00:00:02] Олег Смирнов: Начнём.\n[00:00:09] Пётр Волков: Да.' });
+    await settle();
+    TestBed.tick();
+    expect([...host.querySelectorAll('.ccd__line-speaker')].map(s => s.textContent?.trim())).toEqual(['Олег Смирнов', 'Пётр Волков']);
+    expect(host.querySelector('.ccd__line-text')?.textContent).toBe('Начнём.');
+  });
 });
 

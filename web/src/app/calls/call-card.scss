@@ -229,6 +229,17 @@
   background: var(--wl-jira-blue-bg);
 }
 
+.ccd__line-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ccd__line-speaker {
+  font-weight: 600;
+}
+
 .ccd__line-time {
   flex: none;
   color: var(--wl-text-3);

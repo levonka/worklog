@@ -182,7 +182,12 @@
           @if (line.at !== undefined) {
             <span class="ccd__line-time">{{ timecode(line.at) }}</span>
           }
-          <span class="ccd__line-text">{{ line.text }}</span>
+          <span class="ccd__line-body">
+            @if (line.speaker) {
+              <span class="ccd__line-speaker">{{ line.speaker }}</span>
+            }
+            <span class="ccd__line-text">{{ line.text }}</span>
+          </span>
         </li>
       }
     </ol>
