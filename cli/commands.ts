@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { access, readFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -65,6 +65,9 @@ import { resolveDirection } from '../server/resolve.ts';
 import { resolveColleague } from '../server/resolve-colleague.ts';
 import type { TranscribeConfig, TranscribeRunner } from '../server/transcribe.ts';
 import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcribe.ts';
+import type { TalkFetch } from '../server/talk.ts';
+import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
+import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
 import { NotFoundError, Store } from '../server/store.ts';
@@ -90,6 +93,10 @@ interface Env {
   transcribe?: TranscribeConfig;
   /** runs ffmpeg and whisper; tests give a recorder */
   transcribeRun?: TranscribeRunner;
+  /** Kontur Talk over the network and the personal key from the keychain; tests give fakes */
+  talkFetch?: TalkFetch;
+  talkToken?: () => Promise<string | null>;
+  talkOrigin?: string | null;
 }
 
 type Handler = (args: string[], store: Store, env: Env) => Promise<string>;
@@ -156,6 +163,7 @@ const USAGES = {
   'call frames': 'call frames <video> [--json]',
   'call rm': 'call rm <id>',
   'call transcribe': 'call transcribe <video> [--json]',
+  'call talk': 'call talk <ссылка на запись Толка> [--json]',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -193,7 +201,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   agent: { list: agentList, done: agentDone },
   colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
   agreement: { add: agreementAdd, rm: agreementRm },
-  call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe },
+  call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe, talk: callTalk },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
   data: { init: dataInit, commit: dataCommit },
 };
@@ -1273,7 +1281,8 @@ function callFieldsPatch(state: WorklogState, values: CallFields): CallPatch {
   if (values.next !== undefined) patch.next = lines(values.next);
   if (values.recording !== undefined) {
     if (values.recording.trim() === '') throw new Error('Пустой путь записи: --recording FILE, убрать запись — --no-recording');
-    patch.recording = path.resolve(values.recording);
+    // a link (a recording in Kontur Talk) opens in the browser; a file is kept by its full path
+    patch.recording = /^https:\/\//.test(values.recording) ? values.recording : path.resolve(values.recording);
   }
   return patch;
 }
@@ -1497,6 +1506,40 @@ async function callRm(args: string[], store: Store): Promise<string> {
   const [id] = positionalsOf(positionals, 'call rm');
   await store.deleteCall(id);
   return 'Созвон удалён';
+}
+
+const NO_TALK = 'Толк не подключён: на странице «Интеграции» в Worklog укажите адрес своего пространства Толка и персональный ключ (Толк → аватар → Настройки → API ключи)';
+
+const defaultTalkFetch: TalkFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+
+/** a call's draft from its Kontur Talk recording: the agent writes it with call add after the user confirms */
+async function callTalk(args: string[], _store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const [link] = positionalsOf(positionals, 'call talk');
+  const origin = env.talkOrigin ?? null;
+  if (origin === null) throw new Error(NO_TALK);
+  talkRecordingRef(link, origin);
+  const token = await (env.talkToken ?? (() => keychainPassword(TALK_TOKEN_SERVICE)))();
+  if (token === null || token === '') throw new Error(NO_TALK);
+  const recording = await fetchTalkRecording(link, { origin, token }, env.talkFetch ?? defaultTalkFetch);
+  let transcriptFile: string | null = null;
+  if (recording.transcript !== '') {
+    const dir = await mkdtemp(path.join(env.transcribe?.tmpDir ?? tmpdir(), 'worklog-talk-'));
+    transcriptFile = path.join(dir, 'transcript.txt');
+    await writeFile(transcriptFile, recording.transcript);
+  }
+  if (values.json) return json({ ...recording, transcript: undefined, transcriptFile });
+  const d = new Date(recording.startedAt);
+  const replicas = recording.transcript === '' ? 0 : recording.transcript.split('\n').length;
+  return [
+    `Название: ${recording.title}`,
+    `Начало: ${localDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    `Длительность: ${recording.durationMin} мин`,
+    `Участники: ${recording.participants.join(', ')}`,
+    ...(recording.topics.length === 0 ? [] : ['Темы:', ...recording.topics.map(topic => `  ${formatTopicLine(topic)}`)]),
+    transcriptFile === null ? 'Расшифровка: Толк ещё не готов, повторите позже' : `Расшифровка: ${transcriptFile} (${replicas} реплик)`,
+    `Запись: ${recording.url}`,
+  ].join('\n');
 }
 
 async function callTranscribe(args: string[], _store: Store, env: Env): Promise<string> {

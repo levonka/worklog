@@ -10,6 +10,7 @@ import type { SettingName } from './env-file.ts';
 import { MAX_SUMMARY_TIMEOUT_MS, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
 import type { TranscribeConfig } from './transcribe.ts';
+import { talkOrigin } from './talk.ts';
 
 const CONFIG_DIR = path.join(homedir(), '.config', 'worklog');
 export const ENV_FILE = envFilePath();
@@ -44,6 +45,8 @@ export interface IntegrationSettings {
   agents: AgentSetup;
   terminal: Terminal;
   editor: EditorCommand | null;
+  /** the https origin of the user's Kontur Talk space; the personal key is sent nowhere else */
+  talkOrigin: string | null;
 }
 
 function integrationSettingsIn(file: Record<string, string>): IntegrationSettings {
@@ -57,6 +60,7 @@ function integrationSettingsIn(file: Record<string, string>): IntegrationSetting
     terminal: TERMINALS.find(name => name === get('WORKLOG_TERMINAL')) ?? 'terminal',
     // none unless an editor is named: file links of notes then do not open
     editor: editor === undefined ? null : { name: editor, bin: get('WORKLOG_EDITOR_BIN') || EDITOR_BINS[editor] },
+    talkOrigin: talkOrigin(get('WORKLOG_TALK_URL') ?? ''),
   };
 }
 
@@ -68,6 +72,7 @@ export function integrationSettings(): IntegrationSettings {
 const START = integrationSettingsIn(FILE_SETTINGS);
 export const EDITOR: EditorCommand | null = START.editor;
 export const TERMINAL: Terminal = START.terminal;
+export const TALK_ORIGIN: string | null = START.talkOrigin;
 export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path.join(homedir(), '.warp', 'tab_configs'));
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || '/usr/bin/open';
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';

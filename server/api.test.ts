@@ -1289,6 +1289,9 @@ test('созвон: запись открывается, переехавшая 
   const moved = await call(base, 'POST', `/api/calls/${id}/recording`);
   assert.equal(moved.status, 404);
   assert.match((await json<{ error: string }>(moved)).error, /Файл записи не найден: .*call\.mov\.moved/);
+  await store.updateCall(id, { recording: 'https://talk.example.com/recordings/AbC123xyz' });
+  assert.equal((await call(base, 'POST', `/api/calls/${id}/recording`)).status, 204);
+  assert.equal(opened.at(-1), 'https://talk.example.com/recordings/AbC123xyz');
   const off = await withCall(t);
   await off.store.updateCall(off.id, { recording: video });
   assert.equal((await call(off.base, 'POST', `/api/calls/${off.id}/recording`)).status, 503);

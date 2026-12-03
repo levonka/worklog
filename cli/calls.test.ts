@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Call } from '../shared/model.ts';
@@ -204,4 +204,43 @@ test('call add и call edit: транскрипция Толка — репли�
   const other = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-02 15:00');
   await ok(dataDir, 'call', 'edit', other, '--transcript', talk);
   assert.match(parsed<Call>(await ok(dataDir, 'call', 'show', other, '--json', '--transcript')).transcript, /^\[00:00:02\] Олег Смирнов: /);
+});
+
+test('call talk: черновик из Толка и файл расшифровки, без ключа — подсказка', async t => {
+  const { dataDir } = await setup(t);
+  const link = 'https://talk.example.com/recordings/AbC123xyz';
+  const answers: Record<string, string> = {
+    '/api/recordings/AbC123xyz': JSON.stringify({ title: 'Планёрка', createdDate: new Date(2026, 11, 1, 12, 0).toISOString(), duration: 1800, participants: [{ userInfo: { firstname: 'Олег', surname: 'Смирнов' } }], transcription: { status: 'complete' } }),
+    '/api/recordings/v2/AbC123xyz/summary': JSON.stringify({ shortSummaryV2: { status: 'success', chunks: [{ type: 'briefSummaryWithHighlights', timestamp: 65, text: JSON.stringify({ headline: 'Склад', summary: 'остатки' }) }] } }),
+    '/api/recordings/AbC123xyz/transcript/file?type=Text': 'Транскрипция\n00:01:05\tОлег Смирнов\tНачнём.\n',
+  };
+  const talkFetch = async (url: string): Promise<{ status: number; text(): Promise<string> }> => {
+    const body = answers[url.replace('https://talk.example.com', '')];
+    return { status: body === undefined ? 404 : 200, text: async () => body ?? '' };
+  };
+  const env = { dataDir, transcribe: { ...TRANSCRIBE, tmpDir: dataDir }, talkFetch, talkToken: async () => 'talkusr.secret', talkOrigin: 'https://talk.example.com' };
+  const result = await runCli(['call', 'talk', link], env);
+  assert.equal(result.code, 0, result.stderr);
+  const out = result.stdout;
+  assert.match(out, /^Название: Планёрка$/m);
+  assert.match(out, /^Начало: 2026-12-01 12:00$/m);
+  assert.match(out, /^Длительность: 30 мин$/m);
+  assert.match(out, /^Участники: Олег Смирнов$/m);
+  assert.match(out, /^ {2}\[01:05\] Склад — остатки$/m);
+  const file = /^Расшифровка: (\S+) /m.exec(out)?.[1];
+  assert.ok(file !== undefined, out);
+  assert.equal(await readFile(file, 'utf8'), '[00:01:05] Олег Смирнов: Начнём.');
+  const noKey = await runCli(['call', 'talk', link], { ...env, talkToken: async () => null });
+  assert.equal(noKey.code, 1);
+  assert.match(noKey.stderr, /Толк не подключён/);
+  const noSpace = await runCli(['call', 'talk', link], { ...env, talkOrigin: null });
+  assert.match(noSpace.stderr, /Толк не подключён/);
+  const otherSpace = await runCli(['call', 'talk', 'https://other.example.com/recordings/AbC123xyz'], env);
+  assert.match(otherSpace.stderr, /ссылка на запись Толка: https:\/\/talk\.example\.com/);
+});
+
+test('call add: запись — ссылкой на Толк остаётся ссылкой', async t => {
+  const { dataDir } = await setup(t);
+  const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--recording', 'https://talk.example.com/recordings/AbC123xyz');
+  assert.equal(parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json')).recording, 'https://talk.example.com/recordings/AbC123xyz');
 });

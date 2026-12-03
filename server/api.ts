@@ -272,10 +272,12 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       if (call === undefined) throw new NotFoundError(`Созвон не найден: ${ctx.params[0]}`);
       if (call.recording === undefined) throw new NotFoundError('У созвона нет записи');
       if (recordings === undefined) throw new HttpError(UNAVAILABLE, 'Открытие записи не настроено');
-      try {
-        await access(call.recording);
-      } catch {
-        throw new NotFoundError(`Файл записи не найден: ${call.recording}`);
+      if (!/^https:\/\//.test(call.recording)) {
+        try {
+          await access(call.recording);
+        } catch {
+          throw new NotFoundError(`Файл записи не найден: ${call.recording}`);
+        }
       }
       await recordings.open(call.recording);
       return { status: NO_CONTENT };
