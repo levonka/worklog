@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { Call } from '../shared/model.ts';
 import { parseProfile } from '../shared/model.ts';
 import { seedDemo } from './demo-data.ts';
 
@@ -26,11 +27,25 @@ test('seedDemo fills every column and links only to invented hosts', async t => 
   parseProfile(JSON.parse(await readFile(profilePath, 'utf8')));
   const env = { ...process.env, WORKLOG_DATA_DIR: dataDir, WORKLOG_PROFILE: profilePath, WORKLOG_ENV_FILE: '/nonexistent', WORKLOG_JIRA: 'off' };
   const json = execFileSync(path.join(ROOT_DIR, 'bin', 'worklog'), ['state', '--json'], { env, encoding: 'utf8' });
-  const state: { directions: { status: string; events: { text: string }[] }[]; todos: unknown[]; notes?: unknown[]; colleagues: unknown[]; calls: unknown[]; agreements: unknown[] } = JSON.parse(json);
+  const state: { directions: { status: string; events: { text: string }[] }[]; todos: unknown[]; notes?: unknown[]; colleagues: unknown[]; calls: Call[]; agreements: unknown[] } = JSON.parse(json);
   assert.deepEqual(new Set(state.directions.map(direction => direction.status)), new Set(['in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release', 'parked', 'done']));
   assert.ok(state.todos.length >= 4);
   assert.equal(state.colleagues.length, 4);
-  assert.equal(state.calls.length, 1);
+  assert.equal(state.calls.length, 3);
+  const series = state.calls.filter(call => call.title === 'Планёрка платежей').sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  assert.equal(series.length, 2);
+  const [earlier, planning] = series;
+  assert.ok(earlier.next.length > 0);
+  assert.equal(planning.attended, false);
+  assert.equal(planning.readAt, undefined);
+  assert.deepEqual(planning.guests, ['Пётр Волков']);
+  assert.deepEqual(planning.promises.map(p => p.doneAt !== undefined), [true, false]);
+  for (const block of [planning.forMe, planning.topics, planning.outcomes, planning.open, planning.next]) assert.ok(block.length > 0);
+  assert.ok(planning.topics.every(topic => topic.at !== undefined));
+  assert.ok(planning.recording !== undefined);
+  const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+  assert.equal(planning.frames.length, ffmpeg ? 1 : 0);
+  if (ffmpeg) await access(path.join(dataDir, 'calls', planning.id, planning.frames[0].file));
   assert.equal(state.agreements.length, 1);
   assert.ok(state.directions.some(direction => direction.events.some(event => event.text.startsWith('@Марина Соколова'))));
 

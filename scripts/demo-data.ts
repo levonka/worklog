@@ -1,5 +1,5 @@
-// fills a data folder with invented directions, todos, links, a note, colleagues and a call for screenshots and manual checks: node scripts/demo-data.ts <data dir> <profile file>
-import { execFileSync } from 'node:child_process';
+// fills a data folder with invented directions, todos, links, a note, colleagues and calls for screenshots and manual checks: node scripts/demo-data.ts <data dir> <profile file>
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,23 @@ import { localDate } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** a shared-screen picture for a call frame: boxes of a diagram drawn by ffmpeg; null without ffmpeg */
+function drawFrame(file: string): string | null {
+  const boxes = [
+    'drawbox=x=0:y=0:w=1280:h=56:color=0xe8e8ed:t=fill',
+    'drawbox=x=90:y=200:w=260:h=140:color=0x0a84ff:t=fill',
+    'drawbox=x=510:y=200:w=260:h=140:color=0x30d158:t=fill',
+    'drawbox=x=930:y=200:w=260:h=140:color=0xff9f0a:t=fill',
+    'drawbox=x=350:y=262:w=160:h=16:color=0x8e8e93:t=fill',
+    'drawbox=x=770:y=262:w=160:h=16:color=0x8e8e93:t=fill',
+    'drawbox=x=510:y=460:w=260:h=140:color=0xbf5af2:t=fill',
+    'drawbox=x=632:y=340:w=16:h=120:color=0x8e8e93:t=fill',
+  ].join(',');
+  const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=white:s=1280x720,${boxes}`, '-frames:v', '1', file, '-y']);
+  return result.status === 0 ? file : null;
+}
 
 export async function seedDemo(dataDir: string, profilePath: string): Promise<void> {
   await mkdir(dataDir, { recursive: true });
@@ -32,7 +49,7 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
 
   worklog('dir', 'add', 'Push-уведомления', '--ticket', 'APP-130', '--ticket', 'WEB-131', '--status', 'test');
   worklog('dir', 'add', 'Удаление старых тоглов', '--ticket', 'WEB-140', '--status', 'release');
-  worklog('dir', 'add', 'Платёжный виджет', '--ticket', 'APP-150', '--status', 'parked');
+  const widget = worklog('dir', 'add', 'Платёжный виджет', '--ticket', 'APP-150', '--status', 'parked');
   worklog('dir', 'add', 'SEO-тексты', '--ticket', 'WEB-160', '--status', 'done');
 
   worklog('todo', 'add', 'Ответить в треде про релиз', '--due', localDate(new Date()));
@@ -67,6 +84,45 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   );
   await rm(transcriptDir, { recursive: true, force: true });
   worklog('todo', 'add', 'Переписать разбор статуса на поле status', '--dir', map, '--from', '@Олег Смирнов', '--call', call);
+
+  const at = (daysAgo: number, time: string): string => `${localDate(new Date(today.getTime() - daysAgo * DAY_MS))} ${time}`;
+  worklog(
+    'call', 'add', '--title', 'Планёрка платежей', '--with', 'Олег Смирнов', '--with', 'Марина Соколова', '--at', at(9, '11:00'), '--duration', '45', '--dir', map,
+    '--summary', 'Разобрали ошибки оплаты на карте и порядок релиза',
+    '--outcome', 'Релиз карты — после фикса 409',
+    '--next', 'Схема повторов оплаты', '--next', 'Кто пишет тексты ошибок',
+  );
+  const longDir = await mkdtemp(path.join(tmpdir(), 'worklog-demo-long-'));
+  const longTranscript = path.join(longDir, 'call.txt');
+  await writeFile(
+    longTranscript,
+    [
+      '[00:00:05] Олег: начнём с повторов оплаты, я нарисовал схему.',
+      '[00:04:30] Олег: после 409 клиент ждёт и повторяет не больше трёх раз.',
+      '[00:12:10] Марина: тексты ошибок пока никто не согласовал.',
+      '[00:18:40] Пётр: дизайн ошибок пришлю до пятницы.',
+      '[00:25:00] Олег: кэш точек на карте сбрасываем раз в час.',
+      '',
+    ].join('\n'),
+  );
+  const frame = drawFrame(path.join(longDir, 'scheme.png'));
+  worklog(
+    'call', 'add', '--title', 'Планёрка платежей', '--absent', '--with', 'Олег Смирнов', '--with', 'Марина Соколова', '--guest', 'Пётр Волков',
+    '--at', at(2, '11:00'), '--duration', '52', '--dir', map, '--dir', widget,
+    '--summary', 'Схема повторов оплаты, тексты ошибок и кэш точек на карте',
+    '--for-me', 'Карта: кэш точек сбрасывается раз в час — поправить запрос', '--for-me', 'Состояние ошибки ждёт дизайна до пятницы',
+    '--promise', '@Олег Смирнов: прислать схему повторов', '--promise', 'Пётр Волков: дизайн ошибок до пятницы',
+    '--topic', '[00:05] Повторы оплаты — после 409 не больше трёх повторов', '--topic', '[12:10] Тексты ошибок — пока не согласованы',
+    '--topic', '[25:00] Кэш точек — сброс раз в час',
+    '--outcome', 'Повторяем оплату не больше трёх раз', '--open', 'Кто согласует тексты ошибок',
+    '--next', 'Проверить схему на стенде',
+    '--recording', path.join(longDir, 'planning.mov'),
+    ...(frame === null ? [] : ['--frame', `${frame}@04:30 схема повторов оплаты`]),
+    '--transcript', longTranscript,
+  );
+  await rm(longDir, { recursive: true, force: true });
+  const planning = JSON.parse(worklog('call', 'list', '--unread', '--json'))[0].id;
+  worklog('call', 'edit', planning, '--promise-done', '1');
 
   worklog('note', 'add', 'Ключ карты на стендах', '--dir', map, '--body', 'На стендах ключ API карты берётся из конфига стенда, на проде — из переменной окружения.', '--link', 'https://wiki.example.com/pages/viewpage.action?pageId=102 Настройки карты');
 }
