@@ -20,11 +20,13 @@ export class CallItem {
   readonly call = input.required<Call>();
 
   protected readonly open = signal(false);
+  protected readonly editing = signal(false);
   protected readonly title = computed(() => callTitle(this.call(), this.store.state().colleagues));
   protected readonly when = computed(() => callWhen(this.call()));
   protected readonly unread = computed(() => isCallUnread(this.call()));
 
   protected toggle(): void {
+    if (this.editing()) return;
     this.open.update(open => !open);
   }
 }

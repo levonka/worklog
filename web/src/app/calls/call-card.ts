@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
 import type { Call, CallFrame } from '@worklog/model';
 import { callSeries, callTitle, formatPromiseLine, formatTimecode, formatTopicLine, isCallUnread, parsePromiseLine, parseTopicLine, transcriptLineAt, transcriptLines } from '@worklog/model';
 import type { CallChange } from '../core/api';
@@ -75,6 +75,8 @@ export class CallCard {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly call = input.required<Call>();
+  /** a folded row must not close the card while the form holds typed text */
+  readonly editingChange = output<boolean>();
 
   protected readonly tab = signal<CardTab>('summary');
   protected readonly transcript = signal<string | null>(null);
@@ -84,6 +86,8 @@ export class CallCard {
   protected readonly viewing = signal<CallFrame | null>(null);
   protected readonly editing = signal(false);
   protected readonly problem = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  private transcriptLoad: Promise<void> | null = null;
 
   protected readonly timecode = formatTimecode;
   protected readonly title = computed(() => callTitle(this.call(), this.store.state().colleagues));
@@ -162,16 +166,27 @@ export class CallCard {
   protected startEdit(): void {
     this.problem.set(null);
     this.tab.set('summary');
-    this.editing.set(true);
+    this.setEditing(true);
   }
 
   protected cancelEdit(): void {
+    if (this.saving()) return;
     this.problem.set(null);
-    this.editing.set(false);
+    this.setEditing(false);
   }
 
-  /** only the fields that changed go in one request; a line that cannot be read keeps the form open */
-  protected save(form: CallDraft): void {
+  private setEditing(editing: boolean): void {
+    this.editing.set(editing);
+    this.editingChange.emit(editing);
+  }
+
+  protected submit(): void {
+    inBackground(this.save(this.read()));
+  }
+
+  /** only the fields that changed go in one request; a line that cannot be read or a refused save keeps the form open */
+  protected async save(form: CallDraft): Promise<void> {
+    if (this.saving()) return;
     const before = this.draft();
     const change: CallChange = {};
     if (form.title.trim() !== before.title.trim()) change.title = form.title.trim() === '' ? null : form.title.trim();
@@ -198,8 +213,18 @@ export class CallCard {
       change.promises = promises;
     }
     this.problem.set(null);
-    this.editing.set(false);
-    if (Object.keys(change).length > 0) inBackground(this.store.updateCall(this.call().id, change));
+    if (Object.keys(change).length > 0) {
+      this.saving.set(true);
+      try {
+        await this.store.updateCall(this.call().id, change);
+      } catch (error) {
+        this.problem.set(messageOf(error, 'Не удалось сохранить созвон'));
+        return;
+      } finally {
+        this.saving.set(false);
+      }
+    }
+    this.setEditing(false);
   }
 
   private mentioned(items: readonly string[]): string[] | null {
@@ -281,8 +306,14 @@ export class CallCard {
     afterNextRender(() => this.host.nativeElement.querySelector('.ccd__line_on')?.scrollIntoView?.({ block: 'center' }), { injector: this.injector });
   }
 
-  private async loadTranscript(): Promise<void> {
-    if (this.transcript() !== null || this.loading()) return;
+  /** a second call while loading waits for the same answer */
+  private loadTranscript(): Promise<void> {
+    if (this.transcript() !== null) return Promise.resolve();
+    this.transcriptLoad ??= this.fetchTranscript().finally(() => (this.transcriptLoad = null));
+    return this.transcriptLoad;
+  }
+
+  private async fetchTranscript(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
     try {

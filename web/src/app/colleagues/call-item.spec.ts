@@ -112,4 +112,23 @@ describe('CallItem и лента направления', () => {
       expect(fixture.nativeElement.querySelector('.ef__event_block')).not.toBeNull();
     }
   });
+
+  it('карточка в правке не сворачивается по клику на шапку', async () => {
+    const host = await callItem();
+    const head = host.querySelector<HTMLElement>('.ci__head');
+    head?.click();
+    TestBed.tick();
+    button(host, 'Править').click();
+    TestBed.tick();
+    head?.click();
+    TestBed.tick();
+    expect(host.querySelector('[aria-label="Название"]')).not.toBeNull();
+    expect(head?.getAttribute('aria-disabled')).toBe('true');
+    button(host, 'Отмена').click();
+    TestBed.tick();
+    head?.click();
+    TestBed.tick();
+    expect(host.querySelector('.wl-call-card')).toBeNull();
+  });
 });
+

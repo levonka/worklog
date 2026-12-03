@@ -1,5 +1,5 @@
 @let c = call();
-<div class="ci__head" role="button" tabindex="0" [attr.aria-expanded]="open()" (click)="toggle()" (keydown.enter)="toggle()">
+<div class="ci__head" role="button" tabindex="0" [attr.aria-expanded]="open()" [attr.aria-disabled]="editing()" [title]="editing() ? 'Сначала сохраните или отмените правку' : ''" (click)="toggle()" (keydown.enter)="toggle()">
   <span class="ci__icon" aria-hidden="true">📞</span>
   <span class="ci__title">{{ title() }}</span>
   <span class="ci__when">{{ when() }}</span>
@@ -8,7 +8,7 @@
   }
 </div>
 @if (open()) {
-  <wl-call-card class="ci__card" [call]="c" />
+  <wl-call-card class="ci__card" [call]="c" (editingChange)="editing.set($event)" />
 } @else if (c.summary) {
   <p class="ci__summary"><wl-mention-text [text]="c.summary" /></p>
 }

@@ -212,5 +212,46 @@ describe('CallCard', () => {
     http.expectNone({ method: 'POST', url: '/api/calls/k1/promises/p1' });
     expect(host.querySelector('.ccd__promise input')?.getAttribute('aria-label')).toBe('Выполнено: схема');
   });
+
+  it('таймкод, нажатый во время загрузки расшифровки, подсвечивает строку после ответа', async () => {
+    const host = await render(FULL);
+    button(host, 'Расшифровка').click();
+    TestBed.tick();
+    button(host, 'Конспект').click();
+    TestBed.tick();
+    button(host, '06:46').click();
+    http.expectOne({ method: 'GET', url: '/api/calls/k1' }).flush({ ...FULL, transcript: '[00:00:01] привет\n[00:06:40] про склад' });
+    await settle();
+    TestBed.tick();
+    expect(host.querySelector('.ccd__line_on')?.textContent).toContain('про склад');
+  });
+
+  it('при правке вкладок нет', async () => {
+    const host = await editing(FULL);
+    expect(host.querySelector('.ccd__tabs')).toBeNull();
+  });
+
+  it('правка: ответ 400 оставляет форму с набранным и текстом ошибки', async () => {
+    const host = await editing(FULL);
+    field(host, 'Название', HTMLInputElement).value = 'Новое имя';
+    button(host, 'Сохранить').click();
+    TestBed.tick();
+    expect(button(host, 'Сохранить').disabled).toBe(true);
+    http.expectOne({ method: 'PATCH', url: '/api/calls/k1' }).flush({ error: 'Название слишком длинное' }, { status: 400, statusText: 'Bad Request' });
+    await settle();
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG], calls: [FULL] });
+    await settle();
+    TestBed.tick();
+    expect(field(host, 'Название', HTMLInputElement).value).toBe('Новое имя');
+    expect(host.querySelector('.ccd__edit-error')?.textContent).toContain('Название слишком длинное');
+    expect(button(host, 'Сохранить').disabled).toBe(false);
+    button(host, 'Сохранить').click();
+    http.expectOne({ method: 'PATCH', url: '/api/calls/k1' }).flush({ ...FULL, title: 'Новое имя' });
+    await settle();
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG], calls: [{ ...FULL, title: 'Новое имя' }] });
+    await settle();
+    TestBed.tick();
+    expect(host.querySelector('[aria-label="Название"]')).toBeNull();
+  });
 });
 

@@ -52,7 +52,7 @@
   <p class="ccd__error">{{ message }}</p>
 }
 
-@if (cardTabs().length > 0) {
+@if (cardTabs().length > 0 && !editing()) {
   <div class="ccd__tabs" role="tablist">
     @for (t of cardTabs(); track t) {
       <button type="button" role="tab" class="ccd__tab" [class.ccd__tab_on]="tab() === t" [attr.aria-selected]="tab() === t" (click)="showTab(t)">{{ tabLabel(t) }}</button>
@@ -62,7 +62,7 @@
 
 @if (editing()) {
   @let d = draft();
-  <div class="ccd__form" (keydown.escape)="cancelEdit()" (keydown.meta.enter)="save(read())">
+  <div class="ccd__form" (keydown.escape)="cancelEdit()" (keydown.meta.enter)="submit()">
     <label class="ccd__field-row">
       <span class="ccd__block-title">Название</span>
       <input class="ccd__field" aria-label="Название" autocomplete="off" [value]="d.title" />
@@ -84,8 +84,8 @@
       <p class="ccd__edit-error">{{ message }}</p>
     }
     <div class="ccd__actions">
-      <button type="button" class="ccd__btn ccd__btn_main" (click)="save(read())">Сохранить</button>
-      <button type="button" class="ccd__btn" (click)="cancelEdit()">Отмена</button>
+      <button type="button" class="ccd__btn ccd__btn_main" [disabled]="saving()" (click)="submit()">Сохранить</button>
+      <button type="button" class="ccd__btn" [disabled]="saving()" (click)="cancelEdit()">Отмена</button>
     </div>
   </div>
 } @else {
