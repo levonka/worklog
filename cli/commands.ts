@@ -84,7 +84,7 @@ export interface CliResult {
   stderr: string;
 }
 
-interface Env {
+export interface Env {
   dataDir: string;
   chromeDir?: string;
   /** the repository note file paths are relative to */
@@ -107,6 +107,9 @@ interface Env {
   chatToken?: () => Promise<string | null>;
   chatOrigin?: string | null;
   chatUser?: string | null;
+  /** the wait for the chat's rate limit and what is said while waiting; tests give a recorder, the default says it on stderr */
+  chatSleep?: (ms: number) => Promise<void>;
+  chatProgress?: (text: string) => void;
 }
 
 type Handler = (args: string[], store: Store, env: Env) => Promise<string>;
@@ -996,7 +999,7 @@ const LOCAL_MINUTE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/;
 function birthdayLabel(colleague: Colleague, today: Date): string | null {
   if (colleague.archivedAt !== undefined) return null;
   const month = colleague.birthday === undefined ? null : birthdayMonth(colleague.birthday);
-  if (month !== null) return BIRTHDAY_MONTHS_IN[month - 1];
+  if (month !== null) return `ДР ${BIRTHDAY_MONTHS_IN[month - 1]}`;
   const mark = birthdayMark(colleague.birthday, today);
   return mark === null ? null : BIRTHDAY_LABELS[mark];
 }
@@ -1026,9 +1029,9 @@ function colleagueText(colleague: Colleague, state: WorklogState, today: Date): 
   if (colleague.areas.length > 0) lines.push(`Зоны: ${colleague.areas.join(', ')}`);
   if (colleague.contact) lines.push(`Контакт: ${colleague.contact}`);
   if (colleague.birthday) {
+    const month = birthdayMonth(colleague.birthday);
     const birthday = birthdayLabel(colleague, today);
-    const month = birthdayMonth(colleague.birthday) !== null;
-    lines.push(`День рождения: ${month ? (birthday ?? colleague.birthday) : `${colleague.birthday}${birthday === null ? '' : ` (${birthday})`}`}`);
+    lines.push(`День рождения: ${month === null ? `${colleague.birthday}${birthday === null ? '' : ` (${birthday})`}` : BIRTHDAY_MONTHS_IN[month - 1]}`);
   }
   if (colleague.chat) lines.push(`Переписка: ${colleague.chat}${colleague.chatReadAt === undefined ? '' : ` (прочитано до ${formatAt(colleague.chatReadAt)})`}`);
   if (colleague.archivedAt !== undefined) lines.push(`В архиве с ${colleague.archivedAt.slice(0, 10)}`);
@@ -1589,6 +1592,8 @@ async function callTalk(args: string[], _store: Store, env: Env): Promise<string
 
 const NO_CHAT = 'Чат не подключён: на странице «Интеграции» в Worklog укажите адрес чата, свой user id и персональный токен (аватар → Учетная запись → Токены для личного доступа)';
 
+const chatProgressOf = (env: Env): ((text: string) => void) => env.chatProgress ?? (text => void process.stderr.write(`${text}\n`));
+
 const defaultChatFetch: ChatFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
 
 /** the chat's address, the user id and the personal token: all three or the chat is not connected */
@@ -1604,7 +1609,7 @@ async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFet
 /** the chat profile of a login and the link to talk to them */
 async function chatPersonOf(login: string, env: Env): Promise<{ name: string; position?: string; team?: string; link: string }> {
   const { space, fetch } = await chatSpaceOf(env);
-  const person = await fetchChatPerson(login, space, fetch);
+  const person = await fetchChatPerson(login, space, fetch, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
   return { ...person, link: `${space.origin}/direct/${login}` };
 }
 
@@ -1615,7 +1620,7 @@ function sinceDate(value: string): string {
   return value.trim();
 }
 
-/** a conversation to a file for the agent, which writes what it found with colleague edit and then --mark-read */
+/** a conversation to a file for the agent; with --mark-read the same call moves the colleague's «прочитано до» mark */
 async function chatHistory(args: string[], store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: { since: { type: 'string' }, 'mark-read': { type: 'boolean' }, json: { type: 'boolean' } }, allowPositionals: true, strict: true });
   const [target] = positionalsOf(positionals, 'chat history');
@@ -1626,7 +1631,7 @@ async function chatHistory(args: string[], store: Store, env: Env): Promise<stri
   const colleague = isLink ? null : resolveColleague((await store.read()).colleagues, target);
   const link = colleague === null ? target : colleague.chat;
   if (colleague !== null && !link) throw new Error(`У ${colleague.name} нет ссылки на переписку: colleague edit <ref> --chat <ссылка> или --from-chat <логин>`);
-  const messages = await fetchChatHistory(chatRoomRef(link ?? target, space.origin), space, fetch, since ?? colleague?.chatReadAt);
+  const messages = await fetchChatHistory(chatRoomRef(link ?? target, space.origin), space, fetch, since ?? colleague?.chatReadAt, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
   const first = messages.at(0);
   const last = messages.at(-1);
   if (first === undefined || last === undefined) return values.json ? json({ count: 0, file: null }) : 'Новых сообщений нет';

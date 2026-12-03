@@ -151,6 +151,10 @@ test('colleague edit: день рождения месяцем, ссылка н�
   const { dataDir, marina } = await withPeople(t);
   await ok(dataDir, 'colleague', 'edit', marina, '--birthday', '10');
   assert.match(await ok(dataDir, 'colleague', 'show', marina), /^День рождения: в октябре$/m);
+  assert.match(await ok(dataDir, 'colleague', 'list', '--search', 'QA'), /· ДР в октябре$/);
+  await ok(dataDir, 'colleague', 'edit', marina, '--archive');
+  assert.match(await ok(dataDir, 'colleague', 'show', marina), /^День рождения: в октябре$/m);
+  await ok(dataDir, 'colleague', 'edit', marina, '--unarchive');
   await ok(dataDir, 'colleague', 'edit', marina, '--birthday', '3');
   assert.equal((await new Store(dataDir).read()).colleagues.find(c => c.id === marina)?.birthday, '03');
   assert.match(await ok(dataDir, 'colleague', 'show', marina), /^День рождения: в марте$/m);

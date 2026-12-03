@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { Colleague } from '../shared/model.ts';
 import type { ChatFetch } from '../server/chat.ts';
 import { runCli } from './commands.ts';
+import type { Env } from './commands.ts';
 
 const ORIGIN = 'https://chat.example.com';
 const ROOM_ID = 'AbCdEfGhIjKlMnOpQ';
@@ -46,11 +47,11 @@ async function tempDir(t: TestContext): Promise<string> {
   return dir;
 }
 
-function envOf(dataDir: string, chatFetch: ChatFetch) {
-  return { dataDir, transcribe: { whisperBin: undefined, model: undefined, lang: 'ru', ffmpegBin: 'ffmpeg', tmpDir: dataDir }, chatFetch, chatToken: async () => 'chatusr.secret' as string | null, chatOrigin: ORIGIN as string | null, chatUser: 'uid1' as string | null };
+function envOf(dataDir: string, chatFetch: ChatFetch): Env {
+  return { dataDir, transcribe: { whisperBin: undefined, model: undefined, lang: 'ru', ffmpegBin: 'ffmpeg', tmpDir: dataDir }, chatFetch, chatToken: async () => 'chatusr.secret', chatOrigin: ORIGIN, chatUser: 'uid1' };
 }
 
-async function ok(env: ReturnType<typeof envOf>, ...args: string[]): Promise<string> {
+async function ok(env: Env, ...args: string[]): Promise<string> {
   const result = await runCli(args, env);
   assert.equal(result.code, 0, `${args.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
@@ -88,6 +89,25 @@ test('chat history: ссылка — файл со строками и выво�
   assert.doesNotMatch(out, /Прочитано до/);
   assert.equal(fake.seen[0].headers['X-Auth-Token'], 'chatusr.secret');
   assert.equal(fake.seen[0].headers['X-User-Id'], 'uid1');
+});
+
+test('chat history: на 429 ждёт и повторяет; ожидание и прогресс — в chatProgress, вывод тот же', async t => {
+  const base = fakeChat(ALL, 2);
+  let limited = true;
+  const fetch: ChatFetch = async (url, init) => {
+    if (limited && url.includes('im.messages') && url.includes('offset=2')) {
+      limited = false;
+      return { status: 429, headers: { get: () => null }, text: async () => JSON.stringify({ success: false, error: 'You must wait 3 seconds' }) };
+    }
+    return base.fetch(url, init);
+  };
+  const waits: number[] = [];
+  const progress: string[] = [];
+  const env: Env = { ...envOf(await tempDir(t), fetch), chatSleep: async ms => void waits.push(ms), chatProgress: text => progress.push(text) };
+  const out = await ok(env, 'chat', 'history', LINK);
+  assert.match(out, /^Сообщений: 3, с 2026-12-01 по 2026-12-03$/m);
+  assert.deepEqual(waits, [3000]);
+  assert.deepEqual(progress, ['Чат просит подождать 3 с…', 'Прочитано сообщений: 3']);
 });
 
 test('chat history --json: file, count, from, to, messageLink', async t => {

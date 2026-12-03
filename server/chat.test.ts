@@ -35,7 +35,7 @@ test('chatMessageLink: ссылка без query плюс msg', () => {
   assert.equal(chatMessageLink(`${ORIGIN}/channel/general`, 'm1'), `${ORIGIN}/channel/general?msg=m1`);
 });
 
-type Answer = { status: number; body: unknown };
+type Answer = { status: number; body: unknown; headers?: Record<string, string> };
 
 function fakeChat(handler: (path: string, params: URLSearchParams) => Answer | undefined): {
   fetch: ChatFetch;
@@ -46,7 +46,8 @@ function fakeChat(handler: (path: string, params: URLSearchParams) => Answer | u
     seen.push({ url, headers: init.headers });
     const parsed = new URL(url);
     const answer = handler(parsed.pathname, parsed.searchParams) ?? { status: 404, body: { success: false } };
-    return { status: answer.status, text: async () => (typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body)) };
+    const headers = answer.headers ?? {};
+    return { status: answer.status, headers: { get: (name: string) => headers[name.toLowerCase()] ?? null }, text: async () => (typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body)) };
   };
   return { fetch, seen };
 }
@@ -157,14 +158,116 @@ test('fetchChatHistory: since отрезает старое и останавл�
   assert.deepEqual(await after(new Date(2026, 11, 3, 12, 0).toISOString()), ['m4', 'm5']);
 });
 
+const NO_PROGRESS = (): void => {};
+
+function sleeper(): { sleep: (ms: number) => Promise<void>; waits: number[] } {
+  const waits: number[] = [];
+  return { sleep: async ms => void waits.push(ms), waits };
+}
+
+test('fetchChatHistory: 429 — ждёт X-RateLimit-Reset и повторяет тот же запрос, пишет в onProgress', async () => {
+  const now = Date.now();
+  let limited = true;
+  const { fetch, seen } = fakeChat((path, params) => {
+    if (path !== '/api/v1/im.messages') return undefined;
+    if (limited) {
+      limited = false;
+      return { status: 429, body: { success: false, error: 'Error, too many requests. Please slow down. You must wait 30 seconds before trying this endpoint again.' }, headers: { 'x-ratelimit-reset': String(now + 20_000) } };
+    }
+    return pagesOf(THREE, 100)(params);
+  });
+  const { sleep, waits } = sleeper();
+  const progress: string[] = [];
+  const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, undefined, { sleep, onProgress: text => progress.push(text) });
+  assert.equal(history.length, 3);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0]!.url, seen[1]!.url);
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0]! > 15_000 && waits[0]! <= 21_000, String(waits[0]));
+  assert.ok(progress.some(text => /^Чат просит подождать \d+ с/.test(text)), progress.join('|'));
+});
+
+test('fetchChatHistory: 429 без заголовка — секунды из текста ошибки, иначе минута; одно ожидание не длиннее 70 с', async () => {
+  const waitFor = async (answer: Answer): Promise<number> => {
+    let limited = true;
+    const { fetch } = fakeChat((path, params) => {
+      if (limited) {
+        limited = false;
+        return answer;
+      }
+      return path === '/api/v1/im.messages' ? pagesOf(THREE, 100)(params) : undefined;
+    });
+    const { sleep, waits } = sleeper();
+    await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, undefined, { sleep, onProgress: NO_PROGRESS });
+    return waits[0]!;
+  };
+  assert.equal(await waitFor({ status: 429, body: { success: false, error: 'You must wait 7 seconds before trying again' } }), 7000);
+  assert.equal(await waitFor({ status: 429, body: 'slow down' }), 60_000);
+  assert.equal(await waitFor({ status: 429, body: {}, headers: { 'x-ratelimit-reset': String(Date.now() + 600_000) } }), 70_000);
+  assert.equal(await waitFor({ status: 429, body: { error: 'wait 900 seconds' } }), 70_000);
+});
+
+test('fetchChatHistory: пять 429 подряд — ошибка «подождать», запросов ровно пять', async () => {
+  const { fetch, seen } = fakeChat(() => ({ status: 429, body: { success: false, error: 'wait 1 seconds' } }));
+  const { sleep, waits } = sleeper();
+  await assert.rejects(
+    fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, undefined, { sleep, onProgress: NO_PROGRESS }),
+    /Чат просит подождать: слишком много запросов подряд, повторите через минуту/,
+  );
+  assert.equal(seen.length, 5);
+  assert.equal(waits.length, 4);
+});
+
+test('fetchChatHistory: счётчик 429 сбрасывается после успешного ответа', async () => {
+  let pageCalls = 0;
+  const { fetch } = fakeChat((path, params) => {
+    if (path !== '/api/v1/im.messages') return undefined;
+    pageCalls += 1;
+    if (pageCalls % 3 !== 0) return { status: 429, body: { error: 'wait 1 seconds' } };
+    return pagesOf(THREE, 1)(params);
+  });
+  const { sleep } = sleeper();
+  const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, undefined, { sleep, onProgress: NO_PROGRESS });
+  assert.equal(history.length, 3);
+});
+
+test('fetchChatHistory: сообщение, пришедшее на двух страницах, учтено один раз; onProgress — после каждой страницы со второй', async () => {
+  const pages: Record<string, unknown>[][] = [[THREE[0]!, THREE[1]!], [THREE[1]!, THREE[2]!]];
+  const { fetch } = fakeChat((path, params) => {
+    if (path !== '/api/v1/im.messages') return undefined;
+    const offset = Number(params.get('offset'));
+    return { status: 200, body: { success: true, messages: pages[offset / 2] ?? [], total: 4 } };
+  });
+  const progress: string[] = [];
+  const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, undefined, { sleep: async () => {}, onProgress: text => progress.push(text) });
+  assert.deepEqual(history.map(m => m.id), ['m1', 'm2', 'm3']);
+  assert.deepEqual(progress, ['Прочитано сообщений: 3']);
+});
+
+test('fetchChatHistory: страница с success:false не 429 — «Чат ответил непонятно», не «не найдено»', async () => {
+  const { fetch } = fakeChat(() => ({ status: 400, body: { success: false, error: 'error-invalid-params' } }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch), /Чат ответил непонятно \(400\)/);
+});
+
+test('fetchChatHistory: 403 — нет доступа к переписке, а не плохой токен; 401 — токен', async () => {
+  const room = fakeChat(() => ({ status: 403, body: { success: false } }));
+  const error = await fetchChatHistory({ path: 'channel', name: 'secret' }, SPACE, room.fetch).catch((e: unknown) => e);
+  assert.ok(error instanceof Error);
+  assert.equal(error.message, 'Нет доступа к этой переписке в чате: secret');
+  const page = fakeChat(() => ({ status: 403, body: { success: false } }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, page.fetch), /^Error: Нет доступа к этой переписке в чате: anna$/);
+  const person = fakeChat(() => ({ status: 403, body: { success: false } }));
+  await assert.rejects(fetchChatPerson('olegs', SPACE, person.fetch), /^Error: Нет доступа к профилю в чате: olegs$/);
+  const bad = fakeChat(() => ({ status: 401, body: { success: false } }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, bad.fetch), /Чат не принял токен/);
+});
+
 test('fetchChatHistory: токен не принят — понятный текст без токена; нет комнаты — не найдено', async () => {
-  for (const status of [401, 403]) {
-    const refused = fakeChat(() => ({ status, body: { success: false } }));
-    const error = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, refused.fetch).catch((e: unknown) => e);
-    assert.ok(error instanceof Error);
-    assert.match(error.message, /Чат не принял токен: создайте новый \(аватар → Учетная запись → Токены для личного доступа\) и сохраните его на странице «Интеграции»/);
-    assert.ok(!error.message.includes(SPACE.token));
-  }
+  const refused = fakeChat(() => ({ status: 401, body: { success: false } }));
+  const error = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, refused.fetch).catch((e: unknown) => e);
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /Чат не принял токен: создайте новый \(аватар → Учетная запись → Токены для личного доступа\) и сохраните его на странице «Интеграции»/);
+  assert.ok(!error.message.includes(SPACE.token));
   const missing = fakeChat(() => ({ status: 400, body: { success: false, error: 'error-room-not-found' } }));
   await assert.rejects(fetchChatHistory({ path: 'channel', name: 'nowhere' }, SPACE, missing.fetch), /В чате не найдено: nowhere/);
   const odd = fakeChat(() => ({ status: 500, body: 'oops' }));

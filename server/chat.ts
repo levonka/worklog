@@ -4,9 +4,15 @@ import { isRecord, isString, oneOf } from './guards.ts';
 export const CHAT_TOKEN_SERVICE = 'worklog-chat-token';
 const PAGE_SIZE = 100;
 const STATUS_OK = 200;
+const STATUS_UNAUTHORIZED = 401;
+const STATUS_FORBIDDEN = 403;
 const STATUS_NOT_FOUND = 404;
+const STATUS_TOO_MANY = 429;
 const STATUS_SERVER_ERROR = 500;
-const REFUSED = [401, 403];
+const MS_IN_SECOND = 1000;
+const DEFAULT_WAIT_MS = 60_000;
+const MAX_WAIT_MS = 70_000;
+const MAX_TOO_MANY = 5;
 const ROOM_PATHS = ['direct', 'channel', 'group'] as const;
 const isRoomPath = oneOf(ROOM_PATHS);
 const ROOM_ID = /^[A-Za-z0-9]{17,}$/;
@@ -17,7 +23,23 @@ const TEAM_KEYS = ['department', 'team', 'отдел'];
 const ENDPOINT_OF_ROOM_TYPE: Record<string, string> = { d: 'im', c: 'channels', p: 'groups' };
 const TOKEN_REFUSED = 'Чат не принял токен: создайте новый (аватар → Учетная запись → Токены для личного доступа) и сохраните его на странице «Интеграции»';
 
-export type ChatFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; text(): Promise<string> }>;
+export type ChatFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>;
+
+export interface ChatOptions {
+  /** the wait for the rate limit; tests give a recorder */
+  sleep?: (ms: number) => Promise<void>;
+  /** what is happening on a long read: a wait, the count of messages read */
+  onProgress?: (text: string) => void;
+}
+
+/** `room` and `person` are lookups of one thing, `page` is a list of messages: «не найдено» only for the lookups */
+type Target = 'room' | 'person' | 'page';
+
+interface Session {
+  space: ChatSpace;
+  fetch: ChatFetch;
+  options: ChatOptions;
+}
 
 export interface ChatSpace {
   origin: string;
@@ -78,28 +100,49 @@ export function chatMessageLink(link: string, id: string): string {
   return `${link.split(/[?#]/)[0]}?msg=${id}`;
 }
 
-async function get(space: ChatSpace, fetch: ChatFetch, path: string, label: string): Promise<Record<string, unknown>> {
-  const answer = await fetch(`${space.origin}/api/v1/${path}`, { headers: { 'X-Auth-Token': space.token, 'X-User-Id': space.userId, Accept: 'application/json' } });
-  if (REFUSED.includes(answer.status)) throw new Error(TOKEN_REFUSED);
-  let body: unknown = null;
-  try {
-    body = JSON.parse(await answer.text());
-  } catch {
-    // an answer that is not JSON is reported by status below
+const sleepFor = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+
+/** the chat's own «wait until» (epoch ms), else the seconds in its text, else a minute; never longer than one window */
+function waitMs(headerReset: string | null | undefined, body: unknown): number {
+  const reset = Number(headerReset);
+  if (headerReset !== null && headerReset !== undefined && Number.isFinite(reset)) return Math.min(Math.max(reset - Date.now(), 0), MAX_WAIT_MS);
+  const seconds = isRecord(body) && isString(body.error) ? /(\d+)\s*seconds?/.exec(body.error)?.[1] : undefined;
+  return Math.min(seconds === undefined ? DEFAULT_WAIT_MS : Number(seconds) * MS_IN_SECOND, MAX_WAIT_MS);
+}
+
+async function get(session: Session, path: string, label: string, target: Target): Promise<Record<string, unknown>> {
+  const { space, fetch, options } = session;
+  for (let tooMany = 1; ; tooMany += 1) {
+    const answer = await fetch(`${space.origin}/api/v1/${path}`, { headers: { 'X-Auth-Token': space.token, 'X-User-Id': space.userId, Accept: 'application/json' } });
+    if (answer.status === STATUS_UNAUTHORIZED) throw new Error(TOKEN_REFUSED);
+    if (answer.status === STATUS_FORBIDDEN) throw new Error(target === 'person' ? `Нет доступа к профилю в чате: ${label}` : `Нет доступа к этой переписке в чате: ${label}`);
+    let body: unknown = null;
+    try {
+      body = JSON.parse(await answer.text());
+    } catch {
+      // an answer that is not JSON is reported by status below
+    }
+    if (answer.status === STATUS_TOO_MANY) {
+      if (tooMany >= MAX_TOO_MANY) throw new Error('Чат просит подождать: слишком много запросов подряд, повторите через минуту');
+      const ms = waitMs(answer.headers?.get('X-RateLimit-Reset'), body);
+      options.onProgress?.(`Чат просит подождать ${Math.ceil(ms / MS_IN_SECOND)} с…`);
+      await (options.sleep ?? sleepFor)(ms);
+      continue;
+    }
+    const failed = answer.status === STATUS_NOT_FOUND || (isRecord(body) && body.success === false && answer.status < STATUS_SERVER_ERROR);
+    if (failed && target !== 'page') throw new Error(`В чате не найдено: ${label}`);
+    if (answer.status !== STATUS_OK || !isRecord(body) || body.success === false) throw new Error(`Чат ответил непонятно (${answer.status})`);
+    return body;
   }
-  const failed = answer.status === STATUS_NOT_FOUND || (isRecord(body) && body.success === false && answer.status < STATUS_SERVER_ERROR);
-  if (failed) throw new Error(`В чате не найдено: ${label}`);
-  if (answer.status !== STATUS_OK || !isRecord(body)) throw new Error(`Чат ответил непонятно (${answer.status})`);
-  return body;
 }
 
 const query = (params: Record<string, string>): string => new URLSearchParams(params).toString();
 
 /** the endpoint family and the query that name the conversation */
-async function resolveRoom(ref: ChatRoomRef, space: ChatSpace, fetch: ChatFetch): Promise<{ endpoint: string; target: Record<string, string> }> {
+async function resolveRoom(ref: ChatRoomRef, session: Session): Promise<{ endpoint: string; target: Record<string, string> }> {
   if (ref.path === 'direct' && !ROOM_ID.test(ref.name)) return { endpoint: 'im', target: { username: ref.name } };
   const lookup: Record<string, string> = ref.path === 'direct' ? { roomId: ref.name } : { roomName: ref.name };
-  const info = await get(space, fetch, `rooms.info?${query(lookup)}`, ref.name);
+  const info = await get(session, `rooms.info?${query(lookup)}`, ref.name, 'room');
   const room = isRecord(info.room) ? info.room : null;
   const endpoint = room !== null && isString(room.t) ? ENDPOINT_OF_ROOM_TYPE[room.t] : undefined;
   if (room === null || !isString(room._id) || endpoint === undefined) throw new Error('Чат ответил непонятно (200)');
@@ -158,20 +201,26 @@ function toMessage(raw: Record<string, unknown>): ChatMessage | null {
 }
 
 /** a conversation back to `since` (a date from its local midnight, a timestamp strictly after it), the oldest first */
-export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch: ChatFetch, since?: string): Promise<ChatMessage[]> {
+export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch: ChatFetch, since?: string, options: ChatOptions = {}): Promise<ChatMessage[]> {
   const cutoff = since === undefined ? null : cutoffOf(since);
-  const { endpoint, target } = await resolveRoom(ref, space, fetch);
+  const session = { space, fetch, options };
+  const { endpoint, target } = await resolveRoom(ref, session);
   const found: ChatMessage[] = [];
+  const seen = new Set<string>();
   let offset = 0;
-  for (;;) {
+  for (let pages = 1; ; pages += 1) {
     const params = { ...target, count: String(PAGE_SIZE), offset: String(offset), sort: '{"ts":-1}' };
-    const page = await get(space, fetch, `${endpoint}.messages?${query(params)}`, ref.name);
+    const page = await get(session, `${endpoint}.messages?${query(params)}`, ref.name, 'page');
     if (!Array.isArray(page.messages) || typeof page.total !== 'number') throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
     const raws = page.messages.filter(isRecord);
     for (const raw of raws) {
       const message = toMessage(raw);
-      if (message !== null && isSince(message.at, cutoff)) found.push(message);
+      // new messages during a wait shift the offsets: a message can come twice
+      if (message === null || seen.has(message.id)) continue;
+      seen.add(message.id);
+      if (isSince(message.at, cutoff)) found.push(message);
     }
+    if (pages > 1) options.onProgress?.(`Прочитано сообщений: ${found.length}`);
     offset += page.messages.length;
     const oldest = raws.at(-1)?.ts;
     const reachedCutoff = isString(oldest) && !isSince(oldest, cutoff);
@@ -208,8 +257,8 @@ function customField(fields: Record<string, unknown>, keys: string[]): string | 
 }
 
 /** the name, position and team from the user's profile in the chat */
-export async function fetchChatPerson(username: string, space: ChatSpace, fetch: ChatFetch): Promise<ChatPerson> {
-  const answer = await get(space, fetch, `users.info?${query({ username })}`, username);
+export async function fetchChatPerson(username: string, space: ChatSpace, fetch: ChatFetch, options: ChatOptions = {}): Promise<ChatPerson> {
+  const answer = await get({ space, fetch, options }, `users.info?${query({ username })}`, username, 'person');
   const user = isRecord(answer.user) ? answer.user : null;
   if (user === null) throw new Error(`В чате не найдено: ${username}`);
   const fields = isRecord(user.customFields) ? user.customFields : {};
