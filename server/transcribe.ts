@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { TranscriptLine } from '../shared/model.ts';
+import { formatTranscript, transcriptParagraphs } from '../shared/model.ts';
 
 export interface TranscribeConfig {
   whisperBin: string | undefined;
@@ -25,7 +27,7 @@ const SRT_TIME = /^(\d{2}):(\d{2}):(\d{2})[,.]\d{3}\s+-->/;
 
 /** `[чч:мм:сс] текст` lines from whisper's srt */
 export function srtToTranscript(srt: string): string {
-  const lines: string[] = [];
+  const lines: TranscriptLine[] = [];
   for (const block of srt.replace(/\r\n/g, '\n').split(/\n\s*\n/)) {
     const rows = block.split('\n').map(row => row.trim());
     const timeRow = rows.findIndex(row => SRT_TIME.test(row));
@@ -35,9 +37,9 @@ export function srtToTranscript(srt: string): string {
     if (time === null || text === '') continue;
     const lower = text.toLocaleLowerCase('ru');
     if (SILENCE_PHRASES.some(phrase => lower.startsWith(phrase))) continue;
-    lines.push(`[${time[1]}:${time[2]}:${time[3]}] ${text}`);
+    lines.push({ at: Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]), text });
   }
-  return lines.join('\n');
+  return formatTranscript(transcriptParagraphs(lines));
 }
 
 /** the sound of the video to text with whisper on this machine; nothing leaves it */

@@ -30,6 +30,8 @@ const SRT = [
 test('srt в строки с таймкодами, без фраз на тишине', () => {
   assert.equal(srtToTranscript(SRT), '[00:00:01] привет всем\n[00:41:59] обсудили субтитры к видео');
   assert.equal(srtToTranscript(SRT.replace(/\n/g, '\r\n')), '[00:00:01] привет всем\n[00:41:59] обсудили субтитры к видео');
+  const fragments = ['1\n00:00:01,000 --> 00:00:02,000\nНу, то есть,', '2\n00:00:02,000 --> 00:00:03,000\nесть понимание.', '3\n01:02:03,000 --> 01:02:04,000\nПосле паузы'].join('\n\n');
+  assert.equal(srtToTranscript(fragments), '[00:00:01] Ну, то есть, есть понимание.\n[01:02:03] После паузы');
 });
 
 async function setup(t: TestContext): Promise<{ video: string; config: TranscribeConfig }> {

@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
 import type { Call, CallFrame } from '@worklog/model';
-import { callSeries, callTitle, formatPromiseLine, formatTimecode, formatTopicLine, isCallUnread, parsePromiseLine, parseTopicLine, transcriptLineAt, transcriptLines } from '@worklog/model';
+import { callSeries, callTitle, formatPromiseLine, formatTimecode, formatTopicLine, isCallUnread, parsePromiseLine, parseTopicLine, transcriptLineAt, transcriptLines, transcriptParagraphs } from '@worklog/model';
 import type { CallChange } from '../core/api';
 import { inBackground } from '../core/background';
 import { CallNav } from '../core/call-nav';
@@ -109,7 +109,7 @@ export class CallCard {
     const shown = CARD_TABS.filter(tab => tab === 'summary' || (tab === 'transcript' ? this.hasTranscript() : this.call().frames.length > 0));
     return shown.length > 1 ? shown : [];
   });
-  protected readonly lines = computed(() => transcriptLines(this.transcript() ?? ''));
+  protected readonly lines = computed(() => transcriptParagraphs(transcriptLines(this.transcript() ?? '')));
   protected readonly promises = computed(() =>
     this.call().promises.map(promise => ({
       promise,

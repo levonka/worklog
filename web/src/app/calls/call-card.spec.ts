@@ -264,5 +264,15 @@ describe('CallCard', () => {
     expect(on?.getAttribute('aria-controls')).toBe(panel?.id);
     expect(panel?.getAttribute('aria-labelledby')).toBe(on?.id);
   });
+
+  it('расшифровка из обрывков показывается абзацами, таймкод подсвечивает абзац', async () => {
+    const host = await render(FULL);
+    button(host, '06:46').click();
+    http.expectOne({ method: 'GET', url: '/api/calls/k1' }).flush({ ...FULL, transcript: '[00:06:40] Про склад,\n[00:06:45] то есть остатки.\n[00:07:30] Дальше' });
+    await settle();
+    TestBed.tick();
+    expect([...host.querySelectorAll('.ccd__line-text')].map(l => l.textContent)).toEqual(['Про склад, то есть остатки.', 'Дальше']);
+    expect(host.querySelector('.ccd__line_on')?.textContent).toContain('то есть остатки');
+  });
 });
 

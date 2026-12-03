@@ -186,3 +186,11 @@ test('call add: пустой путь записи — ошибка', async t =>
   assert.equal(empty.code, 1);
   assert.match(empty.stderr, /Пустой путь записи/);
 });
+
+test('call show --transcript: обрывки расшифровки — абзацами', async t => {
+  const { dataDir } = await setup(t);
+  const transcript = path.join(dataDir, 't.txt');
+  await writeFile(transcript, '[00:01:00] Ну, то есть,\n[00:01:01] есть понимание.\n');
+  const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--transcript', transcript);
+  assert.match(await ok(dataDir, 'call', 'show', id, '--transcript'), /\[00:01:00\] Ну, то есть, есть понимание\.$/);
+});

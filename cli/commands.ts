@@ -10,6 +10,9 @@ import {
   callMatches,
   formatPromiseLine,
   formatTimecode,
+  formatTranscript,
+  transcriptLines,
+  transcriptParagraphs,
   formatTopicLine,
   isCallUnread,
   parsePromiseLine,
@@ -1425,7 +1428,7 @@ function callText(call: Call, state: WorklogState, withTranscript: boolean): str
   section('На следующий раз:', call.next.map(line => `• ${line}`));
   if (call.recording !== undefined) lines.push('', `Запись: ${call.recording}`);
   section('Кадры:', call.frames.map(f => `${f.at === undefined ? '' : `[${formatTimecode(f.at)}] `}${f.file}${f.caption === '' ? '' : ` — ${f.caption}`}`));
-  if (withTranscript && call.transcript !== '') lines.push('', 'Расшифровка:', call.transcript);
+  if (withTranscript && call.transcript !== '') lines.push('', 'Расшифровка:', formatTranscript(transcriptParagraphs(transcriptLines(call.transcript))));
   else if (call.transcript !== '') lines.push('', `Расшифровка: ${call.transcript.length} знаков (--transcript)`);
   return lines.join('\n');
 }

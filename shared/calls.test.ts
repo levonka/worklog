@@ -7,6 +7,7 @@ import {
   callTitle,
   promisesOf,
   transcriptLineAt,
+  transcriptParagraphs,
   transcriptSnippet,
   transcriptLines,
   callSeriesKey,
@@ -177,4 +178,19 @@ describe('созвоны', () => {
     assert.equal(transcriptSnippet(transcript, 'ёлки и'), 'про ёлки и склад');
     assert.equal(transcriptSnippet(transcript, '00:01'), null);
   });
+
+  test('абзацы расшифровки: обрывки склеиваются до конца предложения, пауза и длина начинают новый', () => {
+    assert.deepEqual(transcriptParagraphs([{ at: 1, text: 'Ну, то есть,' }, { at: 2, text: 'есть понимание.' }, { at: 3, text: 'Дальше' }]), [{ at: 1, text: 'Ну, то есть, есть понимание. Дальше' }]);
+    const long = 'а'.repeat(260);
+    assert.deepEqual(transcriptParagraphs([{ at: 1, text: `${long}.` }, { at: 2, text: 'Новая мысль' }]).map(p => p.at), [1, 2]);
+    assert.deepEqual(transcriptParagraphs([{ at: 1, text: long }, { at: 2, text: 'и дальше' }]).map(p => p.at), [1]);
+    const words = Array.from({ length: 30 }, (_, i) => ({ at: i, text: 'слово '.repeat(5).trim() }));
+    assert.ok(transcriptParagraphs(words).length > 1);
+    assert.ok(transcriptParagraphs(words).every(p => p.text.length <= 600 + 30));
+    assert.deepEqual(transcriptParagraphs([{ at: 1, text: 'до паузы' }, { at: 12, text: 'после' }]).map(p => p.at), [1, 12]);
+    const said = 'с'.repeat(150);
+    assert.deepEqual(transcriptParagraphs([{ at: 0, text: said }, { at: 19, text: 'продолжение' }]).map(p => p.at), [0]);
+    assert.deepEqual(transcriptParagraphs([{ text: 'просто' }, { text: 'текст' }]), [{ text: 'просто' }, { text: 'текст' }]);
+  });
 });
+

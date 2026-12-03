@@ -2350,6 +2350,35 @@ export interface TranscriptLine {
 
 const TRANSCRIPT_LINE = /^\[(\d{1,2}:\d{2}:\d{2})\]\s*(.*)$/;
 
+/** the transcript as stored: `[чч:мм:сс] текст` lines, a line without a time as it is */
+export function formatTranscript(lines: readonly TranscriptLine[]): string {
+  const clock = (seconds: number): string => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+  return lines.map(line => (line.at === undefined ? line.text : `[${clock(line.at)}] ${line.text}`)).join('\n');
+}
+
+const PARAGRAPH_PAUSE_SECONDS = 10;
+/** only the start of a piece is known: the time it took to say is guessed from its length */
+const SPOKEN_CHARS_PER_SECOND = 15;
+const PARAGRAPH_MIN_CHARS = 250;
+const PARAGRAPH_MAX_CHARS = 600;
+const SENTENCE_END = /[.?!…]["»)]?$/;
+
+/** whisper cuts speech into pieces of a few words: readable paragraphs ending at a sentence, each with the time it starts */
+export function transcriptParagraphs(lines: readonly TranscriptLine[]): TranscriptLine[] {
+  const paragraphs: TranscriptLine[] = [];
+  let previous: TranscriptLine | undefined;
+  for (const line of lines) {
+    const last = paragraphs.at(-1);
+    const silence = previous?.at === undefined || line.at === undefined ? 0 : line.at - previous.at - previous.text.length / SPOKEN_CHARS_PER_SECOND;
+    const paused = silence >= PARAGRAPH_PAUSE_SECONDS;
+    const full = last !== undefined && (last.text.length >= PARAGRAPH_MAX_CHARS || (last.text.length >= PARAGRAPH_MIN_CHARS && SENTENCE_END.test(last.text)));
+    if (last === undefined || last.at === undefined || line.at === undefined || paused || full) paragraphs.push({ ...line });
+    else last.text = `${last.text} ${line.text}`;
+    previous = line;
+  }
+  return paragraphs;
+}
+
 export function transcriptLines(transcript: string): TranscriptLine[] {
   return transcript
     .split('\n')
