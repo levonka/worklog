@@ -472,9 +472,13 @@ export interface Colleague {
   team?: string;
   areas: string[];
   contact?: string;
-  /** MM-DD or YYYY-MM-DD */
+  /** MM, MM-DD or YYYY-MM-DD */
   birthday?: string;
   note?: string;
+  /** https link to the direct conversation */
+  chat?: string;
+  /** the moment up to which the conversation was read */
+  chatReadAt?: string;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -2003,17 +2007,41 @@ function resultsRule(dirFlag: string): string {
 
 // colleagues
 const BIRTHDAY_PATTERN = /^(?:(\d{4})-)?(\d{2})-(\d{2})$/;
+const BIRTHDAY_MONTH_PATTERN = /^\d{2}$/;
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 const FRIDAY = 5;
 
-/** `MM-DD` or `YYYY-MM-DD` as given, null when it is not a day of the year */
+export const BIRTHDAY_MONTHS_IN = [
+  'в январе',
+  'в феврале',
+  'в марте',
+  'в апреле',
+  'в мае',
+  'в июне',
+  'в июле',
+  'в августе',
+  'в сентябре',
+  'в октябре',
+  'в ноябре',
+  'в декабре',
+] as const;
+
+/** `MM`, `MM-DD` or `YYYY-MM-DD` as given, null when it is not a month or a day of the year */
 export function parseBirthday(raw: string): string | null {
   const value = raw.trim();
+  if (BIRTHDAY_MONTH_PATTERN.test(value)) return birthdayMonth(value) === null ? null : value;
   const match = BIRTHDAY_PATTERN.exec(value);
   if (match === null) return null;
   const [month, day] = [Number(match[2]), Number(match[3])];
   if (month < 1 || month > 12 || day < 1 || day > DAYS_IN_MONTH[month - 1]) return null;
   return value;
+}
+
+/** 1-12 for a birthday given as a month only */
+export function birthdayMonth(birthday: string): number | null {
+  if (!BIRTHDAY_MONTH_PATTERN.test(birthday)) return null;
+  const month = Number(birthday);
+  return month >= 1 && month <= 12 ? month : null;
 }
 
 function isLeapYear(year: number): boolean {
@@ -2030,7 +2058,7 @@ export const BIRTHDAY_WHEN = { today: 'сегодня', sat: 'в субботу'
 
 /** `today` on the day; on a Friday, `sat`/`sun` for one at the weekend */
 export function birthdayMark(birthday: string | undefined, today: Date): 'today' | 'sat' | 'sun' | null {
-  if (birthday === undefined || parseBirthday(birthday) === null) return null;
+  if (birthday === undefined || parseBirthday(birthday) === null || birthdayMonth(birthday) !== null) return null;
   if (birthdayIn(birthday, today.getFullYear()) === localDate(today)) return 'today';
   if (today.getDay() !== FRIDAY) return null;
   for (const [offset, mark] of [[1, 'sat'], [2, 'sun']] as const) {

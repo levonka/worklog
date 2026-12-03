@@ -48,7 +48,9 @@ import {
   focusClock,
   focusLeftMs,
   focusTodo,
+  BIRTHDAY_MONTHS_IN,
   birthdayMark,
+  birthdayMonth,
   colleagueHistory,
   colleagueMatches,
   parseMentions,
@@ -147,9 +149,9 @@ const USAGES = {
   'note list': 'note list [--dir REF] [--search Q] [--json]',
   'note rm': 'note rm <note>',
   'note check': 'note check',
-  'colleague add': 'colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM-DD|YYYY-MM-DD] [--note T]',
+  'colleague add': 'colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL]',
   'colleague edit':
-    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--no-note] [--archive|--unarchive]',
+    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--archive|--unarchive]',
   'colleague show': 'colleague show <ref> [--json]',
   'colleague list': 'colleague list [--search Q] [--json]',
   'colleague rm': 'colleague rm <ref>',
@@ -984,6 +986,8 @@ const LOCAL_MINUTE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})$/;
 
 function birthdayLabel(colleague: Colleague, today: Date): string | null {
   if (colleague.archivedAt !== undefined) return null;
+  const month = colleague.birthday === undefined ? null : birthdayMonth(colleague.birthday);
+  if (month !== null) return BIRTHDAY_MONTHS_IN[month - 1];
   const mark = birthdayMark(colleague.birthday, today);
   return mark === null ? null : BIRTHDAY_LABELS[mark];
 }
@@ -1014,8 +1018,10 @@ function colleagueText(colleague: Colleague, state: WorklogState, today: Date): 
   if (colleague.contact) lines.push(`Контакт: ${colleague.contact}`);
   if (colleague.birthday) {
     const birthday = birthdayLabel(colleague, today);
-    lines.push(`День рождения: ${colleague.birthday}${birthday === null ? '' : ` (${birthday})`}`);
+    const month = birthdayMonth(colleague.birthday) !== null;
+    lines.push(`День рождения: ${month ? (birthday ?? colleague.birthday) : `${colleague.birthday}${birthday === null ? '' : ` (${birthday})`}`}`);
   }
+  if (colleague.chat) lines.push(`Переписка: ${colleague.chat}${colleague.chatReadAt === undefined ? '' : ` (прочитано до ${formatAt(colleague.chatReadAt)})`}`);
   if (colleague.archivedAt !== undefined) lines.push(`В архиве с ${colleague.archivedAt.slice(0, 10)}`);
   if (colleague.note) lines.push('', colleague.note);
   const history = colleagueHistory(state, colleague.id);
@@ -1038,10 +1044,19 @@ const COLLEAGUE_OPTIONS = {
   birthday: { type: 'string' },
   'no-birthday': { type: 'boolean' },
   note: { type: 'string' },
+  'note-append': { type: 'string' },
   'no-note': { type: 'boolean' },
+  chat: { type: 'string' },
+  'no-chat': { type: 'boolean' },
   archive: { type: 'boolean' },
   unarchive: { type: 'boolean' },
 } as const;
+
+/** `--birthday 3` is the month `03` */
+function monthBirthday(value: string | null | undefined): string | null | undefined {
+  const text = value?.trim();
+  return text !== undefined && /^\d$/.test(text) ? `0${text}` : value;
+}
 
 /** `--x VALUE` sets, `--no-x` removes */
 function setOrClear(value: string | undefined, clear: boolean | undefined, name: string): string | null | undefined {
@@ -1052,12 +1067,12 @@ function setOrClear(value: string | undefined, clear: boolean | undefined, name:
 async function colleagueAdd(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({
     args,
-    options: { position: { type: 'string' }, team: { type: 'string' }, area: { type: 'string', multiple: true }, contact: { type: 'string' }, birthday: { type: 'string' }, note: { type: 'string' } },
+    options: { position: { type: 'string' }, team: { type: 'string' }, area: { type: 'string', multiple: true }, contact: { type: 'string' }, birthday: { type: 'string' }, note: { type: 'string' }, chat: { type: 'string' } },
     allowPositionals: true,
     strict: true,
   });
   const [name] = positionalsOf(positionals, 'colleague add');
-  const colleague = await store.createColleague({ name, position: values.position, team: values.team, areas: values.area, contact: values.contact, birthday: values.birthday, note: values.note });
+  const colleague = await store.createColleague({ name, position: values.position, team: values.team, areas: values.area, contact: values.contact, birthday: monthBirthday(values.birthday) ?? undefined, note: values.note, chat: values.chat });
   return colleague.id;
 }
 
@@ -1066,15 +1081,18 @@ async function colleagueEdit(args: string[], store: Store): Promise<string> {
   const [ref] = positionalsOf(positionals, 'colleague edit');
   if (values.archive && values.unarchive) throw new Error('Нельзя одновременно --archive и --unarchive');
   if (values.area !== undefined && values['no-areas']) throw new Error('Нельзя одновременно --area и --no-areas');
+  if (values['note-append'] !== undefined && (values.note !== undefined || values['no-note'])) throw new Error('Нельзя одновременно --note-append и --note/--no-note');
   const colleague = resolveColleague((await store.read()).colleagues, ref);
+  const note = values['note-append'] === undefined ? setOrClear(values.note, values['no-note'], 'note') : [colleague.note, values['note-append']].filter(Boolean).join('\n');
   const updated = await store.updateColleague(colleague.id, {
     name: values.name,
     position: setOrClear(values.position, values['no-position'], 'position'),
     team: setOrClear(values.team, values['no-team'], 'team'),
     areas: values['no-areas'] ? [] : values.area,
     contact: setOrClear(values.contact, values['no-contact'], 'contact'),
-    birthday: setOrClear(values.birthday, values['no-birthday'], 'birthday'),
-    note: setOrClear(values.note, values['no-note'], 'note'),
+    birthday: monthBirthday(setOrClear(values.birthday, values['no-birthday'], 'birthday')),
+    note,
+    chat: setOrClear(values.chat, values['no-chat'], 'chat'),
     archived: values.archive ? true : values.unarchive ? false : undefined,
   });
   return `Изменено: ${colleagueLine(updated, new Date())}`;

@@ -238,6 +238,7 @@ export interface ColleagueInput {
   contact?: string;
   birthday?: string;
   note?: string;
+  chat?: string;
 }
 
 export interface ColleaguePatch {
@@ -248,6 +249,8 @@ export interface ColleaguePatch {
   contact?: string | null;
   birthday?: string | null;
   note?: string | null;
+  chat?: string | null;
+  chatReadAt?: string | null;
   archived?: boolean;
 }
 
@@ -625,12 +628,14 @@ export class Store {
   async createColleague(input: ColleagueInput): Promise<Colleague> {
     const name = requireColleagueName(input.name);
     const birthday = input.birthday === undefined ? undefined : requireBirthday(input.birthday);
+    const chat = input.chat === undefined ? undefined : requireChatUrl(input.chat);
     return this.mutate(s => {
       requireUniqueName(s, name, null);
       const at = nowIso();
       const colleague: Colleague = { id: newId(), name, areas: checkedAreas(input.areas ?? []), createdAt: at, updatedAt: at };
       for (const field of COLLEAGUE_TEXT_FIELDS) setColleagueText(colleague, field, optionalText(input[field]) ?? null);
       if (birthday !== undefined) colleague.birthday = birthday;
+      if (chat !== undefined && chat !== null) colleague.chat = chat;
       s.colleagues.push(colleague);
       return colleague;
     });
@@ -639,6 +644,8 @@ export class Store {
   async updateColleague(id: string, patch: ColleaguePatch): Promise<Colleague> {
     const name = patch.name === undefined ? undefined : requireColleagueName(patch.name);
     const birthday = patch.birthday === undefined || patch.birthday === null ? patch.birthday : requireBirthday(patch.birthday);
+    const chat = patch.chat === undefined || patch.chat === null ? patch.chat : requireChatUrl(patch.chat);
+    const chatReadAt = patch.chatReadAt === undefined || patch.chatReadAt === null ? patch.chatReadAt : requireMoment(patch.chatReadAt);
     return this.mutate(s => {
       const colleague = findColleague(s, id);
       const before = JSON.stringify(colleague);
@@ -653,6 +660,10 @@ export class Store {
       if (patch.areas !== undefined) colleague.areas = checkedAreas(patch.areas);
       if (birthday === null) delete colleague.birthday;
       else if (birthday !== undefined) colleague.birthday = birthday;
+      if (chat === null) delete colleague.chat;
+      else if (chat !== undefined) colleague.chat = chat;
+      if (chatReadAt === null) delete colleague.chatReadAt;
+      else if (chatReadAt !== undefined) colleague.chatReadAt = chatReadAt;
       if (patch.archived === true && colleague.archivedAt === undefined) colleague.archivedAt = nowIso();
       if (patch.archived === false) delete colleague.archivedAt;
       if (JSON.stringify(colleague) !== before) colleague.updatedAt = nowIso();
@@ -1531,8 +1542,21 @@ function requireUniqueName(state: WorklogState, name: string, selfId: string | n
 
 function requireBirthday(value: string): string {
   const birthday = parseBirthday(value);
-  if (birthday === null) throw new ValidationError(`День рождения: нужно ММ-ДД или ГГГГ-ММ-ДД, а не «${value}»`);
+  if (birthday === null) throw new ValidationError(`День рождения: нужно ММ, ММ-ДД или ГГГГ-ММ-ДД, а не «${value}»`);
   return birthday;
+}
+
+function requireChatUrl(value: string): string | null {
+  const text = trimOrNull(value);
+  if (text === null) return null;
+  const valid = URL.canParse(text) && new URL(text).protocol === 'https:';
+  if (!valid) throw new ValidationError('Ссылка на переписку — https-ссылка');
+  return text;
+}
+
+function requireMoment(value: string): string {
+  if (Number.isNaN(Date.parse(value))) throw new ValidationError(`Время: нужна дата в формате ISO, а не «${value}»`);
+  return value;
 }
 
 function setColleagueText(colleague: Colleague, field: ColleagueTextField, value: string | null): void {
@@ -1979,6 +2003,8 @@ function isColleague(v: unknown): v is Colleague {
     isOptionalString(v.contact) &&
     isOptionalString(v.birthday) &&
     isOptionalString(v.note) &&
+    isOptionalString(v.chat) &&
+    isOptionalString(v.chatReadAt) &&
     isOptionalString(v.archivedAt) &&
     isString(v.createdAt) &&
     isString(v.updatedAt)

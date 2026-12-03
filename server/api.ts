@@ -221,6 +221,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
         contact: optionalString(body, 'contact'),
         birthday: optionalString(body, 'birthday'),
         note: optionalString(body, 'note'),
+        chat: optionalString(body, 'chat'),
       });
       return { status: CREATED, body: colleague };
     }),
@@ -537,6 +538,7 @@ function colleaguePatch(body: Params): ColleaguePatch {
     contact: nullableString(body, 'contact'),
     birthday: nullableString(body, 'birthday'),
     note: nullableString(body, 'note'),
+    chat: nullableString(body, 'chat'),
     archived: optionalBoolean(body, 'archived'),
   };
 }

@@ -104,8 +104,8 @@ worklog note show <note> [--json]
 worklog note list [--dir REF] [--search Q] [--json]
 worklog note rm <note>
 worklog note check
-worklog colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM-DD|YYYY-MM-DD] [--note T]
-worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area A]... [--no-areas] [--archive|--unarchive]
+worklog colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL]
+worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area A]... [--no-areas] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--archive|--unarchive]
 worklog colleague show <ref> [--json]
 worklog colleague list [--search Q] [--json]
 worklog colleague rm <ref>

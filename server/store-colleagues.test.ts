@@ -131,3 +131,34 @@ test('поручение агенту: название запуска с про
   assert.doesNotMatch(run.title, /@\[/);
   assert.match(run.title, /Олег Смирнов/);
 });
+
+test('updateColleague: ссылка на переписку — https, снимается null', async t => {
+  const { store } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  const linked = await store.updateColleague(oleg.id, { chat: ' https://chat.example.com/direct/olegs ' });
+  assert.equal(linked.chat, 'https://chat.example.com/direct/olegs');
+  assert.equal((await store.updateColleague(oleg.id, { chat: null })).chat, undefined);
+  for (const bad of ['http://chat.example.com/direct/olegs', 'chat.example.com', 'ftp://chat.example.com']) {
+    await assert.rejects(store.updateColleague(oleg.id, { chat: bad }), /Ссылка на переписку — https-ссылка/, bad);
+  }
+  await assert.rejects(store.createColleague({ name: 'Марина', chat: 'http://chat.example.com/x' }), ValidationError);
+  assert.equal((await store.createColleague({ name: 'Яна', chat: 'https://chat.example.com/direct/yana' })).chat, 'https://chat.example.com/direct/yana');
+});
+
+test('updateColleague: chatReadAt пишется и снимается, не-дата отклоняется', async t => {
+  const { store } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  const at = '2026-12-03T10:05:00.000Z';
+  assert.equal((await store.updateColleague(oleg.id, { chatReadAt: at })).chatReadAt, at);
+  assert.equal((await store.read()).colleagues[0].chatReadAt, at);
+  assert.equal((await store.updateColleague(oleg.id, { chatReadAt: null })).chatReadAt, undefined);
+  await assert.rejects(store.updateColleague(oleg.id, { chatReadAt: 'вчера' }), ValidationError);
+});
+
+test('день рождения месяцем: хранится как ММ', async t => {
+  const { store } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов', birthday: '10' });
+  assert.equal(oleg.birthday, '10');
+  await assert.rejects(store.updateColleague(oleg.id, { birthday: '3' }), ValidationError);
+  await assert.rejects(store.updateColleague(oleg.id, { birthday: '13' }), ValidationError);
+});

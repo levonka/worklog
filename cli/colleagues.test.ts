@@ -146,3 +146,43 @@ test('colleague rm только по id или полному имени', async
   assert.match(partial.stderr, /полное имя или id/);
   await ok(dataDir, 'colleague', 'rm', 'марина соколова');
 });
+
+test('colleague edit: день рождения месяцем, ссылка на переписку, прочитано до', async t => {
+  const { dataDir, marina } = await withPeople(t);
+  await ok(dataDir, 'colleague', 'edit', marina, '--birthday', '10');
+  assert.match(await ok(dataDir, 'colleague', 'show', marina), /^День рождения: в октябре$/m);
+  await ok(dataDir, 'colleague', 'edit', marina, '--birthday', '3');
+  assert.equal((await new Store(dataDir).read()).colleagues.find(c => c.id === marina)?.birthday, '03');
+  assert.match(await ok(dataDir, 'colleague', 'show', marina), /^День рождения: в марте$/m);
+  assert.equal(parsed<Colleague[]>(await ok(dataDir, 'colleague', 'list', '--json')).find(c => c.id === marina)?.birthday, '03');
+  const bad = await runCli(['colleague', 'edit', marina, '--birthday', '13'], { dataDir });
+  assert.equal(bad.code, 1);
+  const added = await ok(dataDir, 'colleague', 'add', 'Яна Орлова', '--birthday', '7');
+  assert.equal((await new Store(dataDir).read()).colleagues.find(c => c.id === added)?.birthday, '07');
+
+  await ok(dataDir, 'colleague', 'edit', marina, '--chat', 'https://chat.example.com/direct/olegs');
+  assert.match(await ok(dataDir, 'colleague', 'show', marina), /^Переписка: https:\/\/chat\.example\.com\/direct\/olegs$/m);
+  const readAt = new Date(2026, 11, 3, 10, 5);
+  await new Store(dataDir).updateColleague(marina, { chatReadAt: readAt.toISOString() });
+  assert.match(await ok(dataDir, 'colleague', 'show', marina), /^Переписка: https:\/\/chat\.example\.com\/direct\/olegs \(прочитано до 2026-12-03 10:05\)$/m);
+  const http = await runCli(['colleague', 'edit', marina, '--chat', 'http://chat.example.com/x'], { dataDir });
+  assert.equal(http.code, 1);
+  assert.match(http.stderr, /https-ссылка/);
+  await ok(dataDir, 'colleague', 'edit', marina, '--no-chat');
+  assert.doesNotMatch(await ok(dataDir, 'colleague', 'show', marina), /Переписка/);
+  const both = await runCli(['colleague', 'edit', marina, '--chat', 'https://chat.example.com/x', '--no-chat'], { dataDir });
+  assert.equal(both.code, 1);
+});
+
+test('colleague edit --note-append: дописывает строкой', async t => {
+  const { dataDir, marina } = await withPeople(t);
+  await ok(dataDir, 'colleague', 'edit', marina, '--note-append', 'первая');
+  assert.equal((await new Store(dataDir).read()).colleagues.find(c => c.id === marina)?.note, 'первая');
+  await ok(dataDir, 'colleague', 'edit', marina, '--note-append', 'вторая');
+  assert.equal((await new Store(dataDir).read()).colleagues.find(c => c.id === marina)?.note, 'первая\nвторая');
+  for (const other of [['--note', 'x'], ['--no-note']]) {
+    const failed = await runCli(['colleague', 'edit', marina, '--note-append', 'третья', ...other], { dataDir });
+    assert.equal(failed.code, 1);
+    assert.match(failed.stderr, /Нельзя одновременно --note-append и --note\/--no-note/);
+  }
+});

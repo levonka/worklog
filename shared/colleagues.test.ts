@@ -7,7 +7,9 @@ import {
   agentPrompt,
   periodDigest,
   templateText,
+  BIRTHDAY_MONTHS_IN,
   birthdayMark,
+  birthdayMonth,
   colleagueHistory,
   colleagueMatches,
   historyEntriesFor,
@@ -38,6 +40,26 @@ test('parseBirthday: день и месяц, с годом или без', () =>
   assert.equal(parseBirthday('1990-03-14'), '1990-03-14');
   assert.equal(parseBirthday('02-29'), '02-29');
   for (const bad of ['13-01', '02-30', '14.03', '3-14', '']) assert.equal(parseBirthday(bad), null, bad);
+});
+
+test('parseBirthday: только месяц — ровно две цифры', () => {
+  assert.equal(parseBirthday('03'), '03');
+  assert.equal(parseBirthday('10'), '10');
+  for (const bad of ['13', '00', '3', '100']) assert.equal(parseBirthday(bad), null, bad);
+});
+
+test('birthdayMonth: номер месяца только для ММ', () => {
+  assert.equal(birthdayMonth('10'), 10);
+  assert.equal(birthdayMonth('01'), 1);
+  for (const other of ['03-14', '1990-03-14', '13', '']) assert.equal(birthdayMonth(other), null, other);
+  assert.equal(BIRTHDAY_MONTHS_IN.length, 12);
+  assert.equal(BIRTHDAY_MONTHS_IN[0], 'в январе');
+  assert.equal(BIRTHDAY_MONTHS_IN[11], 'в декабре');
+});
+
+test('birthdayMark: месяц без дня не отмечается', () => {
+  assert.equal(birthdayMark('12', new Date(2026, 11, 4)), null);
+  assert.equal(birthdayMark('10', new Date(2026, 9, 1)), null);
 });
 
 test('birthdayMark: в сам день, выходные — в пятницу', () => {
