@@ -65,12 +65,13 @@ test('integration list --json answers every integration', async t => {
   assert.equal(list.code, 0, list.stderr);
   const view: unknown = JSON.parse(list.stdout);
   assert.ok(view !== null && typeof view === 'object');
-  assert.deepEqual(Object.keys(view).sort(), ['editor', 'jira', 'secondAgent', 'talk', 'terminal', 'transcribe']);
+  assert.deepEqual(Object.keys(view).sort(), ['chat', 'editor', 'jira', 'secondAgent', 'talk', 'terminal', 'transcribe']);
   assert.ok('secondAgent' in view && 'editor' in view);
   assert.equal(view.secondAgent, null);
   assert.deepEqual(view.editor, { value: null, installed: [] });
   const text = await runBin(['integration', 'list'], { ...env, WORKLOG_JIRA: 'off', WORKLOG_TERMINAL: 'terminal' });
   assert.match(text.stdout, /^Терминал: Терминал \(/m);
+  assert.match(text.stdout, /^Rocket\.Chat: не подключена — нет адреса, нет user id/m);
   assert.equal((await runBin(['integration', 'nope'], env)).code, 2);
 });
 

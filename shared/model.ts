@@ -2526,6 +2526,8 @@ export interface IntegrationsView {
   editor: { value: Editor | null; installed: Editor[] };
   /** Kontur Talk: the space's address and the personal key; calls are taken from its recordings */
   talk: IntegrationLine & { url: string | null };
+  /** Rocket.Chat: the server's address, the user id and the personal token; conversations are read for the agent */
+  chat: IntegrationLine & { url: string | null; userId: string | null };
 }
 
 export function jiraStepsDone(steps: JiraSteps): boolean {

@@ -17,6 +17,7 @@ import type { TranscribeConfig } from './transcribe.ts';
 import type { KeychainWrite } from './integration-secrets.ts';
 import { secretProblem } from './integration-secrets.ts';
 import { talkOrigin } from './talk.ts';
+import { CHAT_TOKEN_SERVICE, chatOrigin } from './chat.ts';
 
 const run = promisify(execFile);
 
@@ -31,6 +32,8 @@ export interface IntegrationsEnv {
   editor: EditorCommand | null;
   talkOrigin: string | null;
   talkService: string;
+  chatOrigin: string | null;
+  chatUser: string | null;
   terminalApps: Record<Terminal, string>;
   probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
 }
@@ -170,15 +173,45 @@ export async function saveTalk(env: IntegrationsEnv, url: string, key: string, w
   await setEnvValue(env.envFile, 'WORKLOG_TALK_URL', origin);
 }
 
+const CHAT_USER_ID = /^[A-Za-z0-9]+$/;
+
+async function chatLine(env: IntegrationsEnv): Promise<IntegrationsView['chat']> {
+  const token = ((await env.probes.readPassword(CHAT_TOKEN_SERVICE)) ?? '').trim() !== '';
+  const { chatOrigin: url, chatUser: userId } = env;
+  if (url !== null && userId !== null && token) return { state: 'on', detail: 'токен в связке ключей', url, userId };
+  const missing = [url === null ? 'нет адреса' : null, userId === null ? 'нет user id' : null, token ? null : 'нет токена'].filter(item => item !== null);
+  return { state: 'none', detail: missing.join(', '), url, userId };
+}
+
+/** saves the address and the user id in the env file and the token, when given, in the keychain; a token is needed once */
+export async function saveChat(env: IntegrationsEnv, url: string, userId: string, token: string, writeSecret: KeychainWrite): Promise<void> {
+  const origin = chatOrigin(url);
+  if (origin === null) throw new ValidationError('Адрес чата — https-ссылка, например https://chat.example.com');
+  if (!CHAT_USER_ID.test(userId)) throw new ValidationError('User id — из Учётная запись → Токены для личного доступа, показывается вместе с токеном');
+  if (token === '' && ((await env.probes.readPassword(CHAT_TOKEN_SERVICE)) ?? '').trim() === '') throw new ValidationError('Нужен персональный токен: аватар → Учётная запись → Токены для личного доступа');
+  if (token !== '') {
+    const problem = secretProblem(token);
+    if (problem !== null) throw new ValidationError(`Токен не сохранён: ${problem}`);
+    try {
+      await writeSecret(CHAT_TOKEN_SERVICE, token);
+    } catch {
+      throw new Error(`Связка ключей не приняла значение (${CHAT_TOKEN_SERVICE})`);
+    }
+  }
+  await setEnvValue(env.envFile, 'WORKLOG_CHAT_URL', origin);
+  await setEnvValue(env.envFile, 'WORKLOG_CHAT_USER', userId);
+}
+
 export async function readIntegrations(env: IntegrationsEnv): Promise<IntegrationsView> {
   const jira = env.profile?.jira;
-  const [jiraView, transcribe, secondAgent, terminals, editors, talk] = await Promise.all([
+  const [jiraView, transcribe, secondAgent, terminals, editors, talk, chat] = await Promise.all([
     jira === undefined ? Promise.resolve(null) : jiraLine(jira, env),
     transcribeCheck(env.transcribe, env.probes).then(lineOf),
     secondAgentLine(env),
     installedTerminals(env),
     installedEditors(env),
     talkLine(env),
+    chatLine(env),
   ]);
   return {
     jira: jiraView,
@@ -187,6 +220,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     terminal: { value: env.terminal, installed: terminals },
     editor: { value: env.editor?.name ?? null, installed: editors },
     talk,
+    chat,
   };
 }
 

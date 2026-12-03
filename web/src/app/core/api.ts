@@ -264,6 +264,10 @@ export class ApiClient {
     return this.http.put<IntegrationsView['talk']>('/api/integrations/talk', key === '' ? { url } : { url, key });
   }
 
+  saveChat(url: string, userId: string, token: string): Observable<IntegrationsView['chat']> {
+    return this.http.put<IntegrationsView['chat']>('/api/integrations/chat', token === '' ? { url, userId } : { url, userId, token });
+  }
+
   startAgent(request: AgentRequest): Observable<AgentRun> {
     return this.http.post<AgentRun>('/api/agent/runs', request);
   }

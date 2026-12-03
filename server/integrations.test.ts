@@ -7,7 +7,8 @@ import path from 'node:path';
 import type { Profile } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 import type { IntegrationsEnv } from './integrations.ts';
-import { applyIntegrationSetting, readIntegrations } from './integrations.ts';
+import { applyIntegrationSetting, readIntegrations, saveChat } from './integrations.ts';
+import type { KeychainWrite } from './integration-secrets.ts';
 
 const NO_CERT: Profile = { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: false, stages: {} } };
 
@@ -29,6 +30,8 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
     editor: null,
     talkOrigin: null,
     talkService: 'worklog-talk-token',
+    chatOrigin: null,
+    chatUser: null,
     terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
     probes: {
       run: async () => ({ code: 0, stdout: '', stderr: '' }),
@@ -179,4 +182,55 @@ test('readIntegrations: Толк подключён, когда есть и ад
   assert.deepEqual(on, { state: 'on', detail: 'ключ в связке ключей', url: 'https://talk.example.com' });
   delete keychain['worklog-talk-token'];
   assert.equal((await readIntegrations({ ...env, talkOrigin: 'https://talk.example.com' })).talk.detail, 'нет ключа');
+});
+
+test('readIntegrations: Rocket.Chat подключён, когда есть адрес, user id и токен', async t => {
+  const { env, keychain } = await rig(t);
+  assert.deepEqual((await readIntegrations(env)).chat, { state: 'none', detail: 'нет адреса, нет user id, нет токена', url: null, userId: null });
+  keychain['worklog-chat-token'] = 'chat-secret-token';
+  assert.equal((await readIntegrations(env)).chat.detail, 'нет адреса, нет user id');
+  const noToken = { ...env, chatOrigin: 'https://chat.example.com', chatUser: 'abc123' };
+  delete keychain['worklog-chat-token'];
+  assert.equal((await readIntegrations(noToken)).chat.detail, 'нет токена');
+  keychain['worklog-chat-token'] = 'chat-secret-token';
+  const on = (await readIntegrations(noToken)).chat;
+  assert.deepEqual(on, { state: 'on', detail: 'токен в связке ключей', url: 'https://chat.example.com', userId: 'abc123' });
+  assert.doesNotMatch(JSON.stringify(on), /chat-secret-token/);
+  assert.equal((await readIntegrations({ ...noToken, chatUser: null })).chat.detail, 'нет user id');
+});
+
+test('saveChat: адрес и user id в настройки, токен в связку ключей', async t => {
+  const { env, keychain } = await rig(t);
+  const written: Array<[string, string]> = [];
+  const write: KeychainWrite = async (service, secret) => {
+    written.push([service, secret]);
+  };
+  await saveChat(env, 'https://chat.example.com/direct/x', 'abc123', 'chat-secret-token', write);
+  assert.deepEqual(written, [['worklog-chat-token', 'chat-secret-token']]);
+  const text = await envText(env);
+  assert.match(text, /^WORKLOG_CHAT_URL=https:\/\/chat\.example\.com$/m);
+  assert.match(text, /^WORKLOG_CHAT_USER=abc123$/m);
+  assert.doesNotMatch(text, /chat-secret-token/);
+  keychain['worklog-chat-token'] = 'chat-secret-token';
+  written.length = 0;
+  await saveChat(env, 'https://chat.example.com', 'def456', '', write);
+  assert.deepEqual(written, []);
+  assert.match(await envText(env), /^WORKLOG_CHAT_USER=def456$/m);
+});
+
+test('saveChat: ошибки не называют токен', async t => {
+  const { env } = await rig(t);
+  const write: KeychainWrite = async () => {
+    throw new Error('security: could not add chat-secret-token');
+  };
+  await assert.rejects(saveChat(env, 'http://chat.example.com', 'abc123', 'chat-secret-token', write), /Адрес чата — https-ссылка, например https:\/\/chat\.example\.com/);
+  await assert.rejects(saveChat(env, 'https://chat.example.com', 'ab c', 'chat-secret-token', write), /User id — из Учётная запись → Токены для личного доступа/);
+  await assert.rejects(saveChat(env, 'https://chat.example.com', '', 'chat-secret-token', write), /User id/);
+  await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', '', write), /Нужен персональный токен: аватар → Учётная запись → Токены для личного доступа/);
+  await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', 'line\nbreak', write), /Токен не сохранён/);
+  await assert.rejects(
+    saveChat(env, 'https://chat.example.com', 'abc123', 'chat-secret-token', write),
+    (error: unknown) => error instanceof Error && !error.message.includes('chat-secret-token') && /worklog-chat-token/.test(error.message),
+  );
+  assert.equal(await envText(env), '');
 });

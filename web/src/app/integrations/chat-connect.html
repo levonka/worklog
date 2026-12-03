@@ -1,0 +1,37 @@
+@let current = chat();
+<div class="chc__row">
+  <div class="chc__main">
+    <h2 class="chc__name">Rocket.Chat</h2>
+    <p class="chc__sub">Переписка с коллегами для агента: история и профиль по персональному токену</p>
+  </div>
+  <span [class]="'chc__dot chc__dot_' + current.state">{{ current.state === 'on' ? 'Подключено' : 'Не подключено' }}</span>
+</div>
+
+@if (current.state === 'on' && !changing()) {
+  <p class="chc__note">{{ current.url }} · {{ current.detail }}</p>
+  <div class="chc__actions">
+    <button type="button" class="chc__button" (click)="changing.set(true)">Сменить токен или адрес</button>
+  </div>
+} @else {
+  <ol class="chc__steps">
+    <li class="chc__step">
+      <span class="chc__step-name">Адрес чата <span class="chc__step-sub">откройте любую переписку в чате и скопируйте ссылку</span></span>
+      <input #url class="chc__input" type="text" autocomplete="off" spellcheck="false" placeholder="https://…" aria-label="Адрес чата" [value]="current.url ?? ''" />
+    </li>
+    <li class="chc__step">
+      <span class="chc__step-name">User id <span class="chc__step-sub">показывается вместе с токеном: аватар → Учётная запись → Токены для личного доступа</span></span>
+      <input #userId class="chc__input" type="text" autocomplete="off" spellcheck="false" aria-label="User id" [value]="current.userId ?? ''" />
+    </li>
+    <li class="chc__step">
+      <span class="chc__step-name">Токен <span class="chc__step-sub">там же: «Добавить»; токен показывается один раз</span></span>
+      <input #token class="chc__input chc__secret" type="text" autocomplete="off" spellcheck="false" aria-label="Токен" (keydown.enter)="save(url, userId, token)" />
+    </li>
+  </ol>
+  <div class="chc__actions">
+    <button type="button" class="chc__button chc__button_primary" [disabled]="sending()" (click)="save(url, userId, token)">Сохранить</button>
+    @if (changing()) {
+      <button type="button" class="chc__button" (click)="changing.set(false)">Отмена</button>
+    }
+    <span class="chc__note">Токен уходит только в связку ключей и только на этот адрес</span>
+  </div>
+}

@@ -18,6 +18,7 @@ const VIEW: IntegrationsView = {
   terminal: { value: 'terminal', installed: ['warp', 'terminal'] },
   editor: { value: null, installed: ['vscode'] },
   talk: { state: 'none', detail: 'нет адреса пространства и ключа', url: null },
+  chat: { state: 'none', detail: 'нет адреса, нет user id, нет токена', url: null, userId: null },
 };
 
 function worklog(runs: AgentRun[]): WorklogState {
@@ -97,6 +98,23 @@ describe('IntegrationsStore', () => {
     expect(await saved).toBe(true);
     expect(store.view()?.jira).toEqual(jira);
     expect(store.failure()).toBeNull();
+  });
+
+  it('Rocket.Chat: пустой токен не уходит на сервер, ответ заменяет строку, отказ даёт сообщение', async () => {
+    await load();
+    const refused = store.saveChat('https://chat.example.com', 'abc123', '');
+    const first = http.expectOne({ method: 'PUT', url: '/api/integrations/chat' });
+    expect(first.request.body).toEqual({ url: 'https://chat.example.com', userId: 'abc123' });
+    first.flush({ error: 'Нужен персональный токен' }, { status: 400, statusText: 'Bad Request' });
+    expect(await refused).toBe(false);
+    expect(store.failure()).toBe('Нужен персональный токен');
+    const saved = store.saveChat('https://chat.example.com', 'abc123', 'chat-token');
+    const request = http.expectOne({ method: 'PUT', url: '/api/integrations/chat' });
+    expect(request.request.body).toEqual({ url: 'https://chat.example.com', userId: 'abc123', token: 'chat-token' });
+    const chat: IntegrationsView['chat'] = { state: 'on', detail: 'токен в связке ключей', url: 'https://chat.example.com', userId: 'abc123' };
+    request.flush(chat);
+    expect(await saved).toBe(true);
+    expect(store.view()?.chat).toEqual(chat);
   });
 
   it('sends the certificate in base64', async () => {

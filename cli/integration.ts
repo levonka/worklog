@@ -31,6 +31,8 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     editor: config.EDITOR,
     talkOrigin: config.TALK_ORIGIN,
     talkService: config.TALK_SERVICE,
+    chatOrigin: config.CHAT_ORIGIN,
+    chatUser: config.CHAT_USER,
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals,
     probes: { ...defaultProbes, findBin },
   };
@@ -46,6 +48,7 @@ export function formatIntegrations(view: IntegrationsView): string {
     ...(view.jira === null ? [] : lineText('Jira', view.jira)),
     ...lineText('Расшифровка созвонов', view.transcribe),
     ...lineText('Толк', view.talk),
+    ...lineText('Rocket.Chat', view.chat),
     ...(view.secondAgent === null ? [] : lineText(`Второй агент (${AGENT_LABELS[view.secondAgent.agent]})`, view.secondAgent)),
     `Терминал: ${TERMINAL_LABELS[view.terminal.value]} (установлены: ${view.terminal.installed.map(name => TERMINAL_LABELS[name]).join(', ') || 'нет'})`,
     `Редактор: ${view.editor.value === null ? 'нет' : EDITOR_LABELS[view.editor.value]} (установлены: ${view.editor.installed.map(name => EDITOR_LABELS[name]).join(', ') || 'нет'})`,

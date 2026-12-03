@@ -127,6 +127,20 @@ export class IntegrationsStore {
     }
   }
 
+  /** the chat's address, the user id and, when typed, the personal token; true once saved */
+  async saveChat(url: string, userId: string, token: string): Promise<boolean> {
+    this.error.set(null);
+    try {
+      const chat = await firstValueFrom(this.api.saveChat(url, userId, token));
+      const view = this.current();
+      if (view !== null) this.current.set({ ...view, chat });
+      return true;
+    } catch (error) {
+      this.error.set(messageOf(error, 'Не удалось сохранить Rocket.Chat'));
+      return false;
+    }
+  }
+
   /** the agent in a terminal tab with the setup phrase; a second press while it works starts nothing */
   async start(task: IntegrationTask): Promise<void> {
     if (this.running().has(task)) return;

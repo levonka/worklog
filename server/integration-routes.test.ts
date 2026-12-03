@@ -40,6 +40,8 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
       editor: null,
       talkOrigin: null,
       talkService: 'worklog-talk-token',
+      chatOrigin: null,
+      chatUser: null,
       terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
       probes: {
         run: async () => ({ code: 0, stdout: '', stderr: '' }),
@@ -187,4 +189,29 @@ test('Толк: адрес пространства в настройки, кл�
   const noKey = await put(base, '/api/integrations/talk', { url: 'https://talk.example.com' });
   assert.equal(noKey.status, 400);
   assert.match((await noKey.json()).error, /ключ/);
+});
+
+test('Rocket.Chat: адрес и user id в настройки, токен в связку ключей и не в ответ', async t => {
+  const { base, options, written, restarts } = await rig(t);
+  const answer = await put(base, '/api/integrations/chat', { url: 'https://chat.example.com/direct/x', userId: 'abc123', token: SECRET });
+  assert.equal(answer.status, 200);
+  assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
+  assert.deepEqual(written, [{ service: 'worklog-chat-token', secret: SECRET }]);
+  const envText = await readFile(options.env().envFile, 'utf8');
+  assert.match(envText, /^WORKLOG_CHAT_URL=https:\/\/chat\.example\.com$/m);
+  assert.match(envText, /^WORKLOG_CHAT_USER=abc123$/m);
+  assert.equal(restarts.count, 0);
+  const bad = await put(base, '/api/integrations/chat', { url: 'http://chat.example.com', userId: 'abc123', token: SECRET });
+  assert.equal(bad.status, 400);
+  assert.doesNotMatch(await bad.text(), new RegExp(SECRET));
+  const noToken = await put(base, '/api/integrations/chat', { url: 'https://chat.example.com', userId: 'abc123' });
+  assert.equal(noToken.status, 400);
+  assert.match((await noToken.json()).error, /токен/);
+});
+
+test('Rocket.Chat: отказ связки ключей не называет токен', async t => {
+  const { base } = await rig(t, { failWrite: true });
+  const answer = await put(base, '/api/integrations/chat', { url: 'https://chat.example.com', userId: 'abc123', token: SECRET });
+  assert.equal(answer.status, 500);
+  assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
 });
