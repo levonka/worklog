@@ -1,4 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
+import { ChatApp } from './chat-app';
 import { JiraHealthStore } from './jira-health';
 import { ProfileStore } from './profile-store';
 import { WorklogStore } from './worklog-store';
@@ -13,6 +14,7 @@ export class LiveUpdates {
   private readonly store = inject(WorklogStore);
   private readonly jira = inject(JiraHealthStore);
   private readonly profiles = inject(ProfileStore);
+  private readonly chatApp = inject(ChatApp);
   private readonly updates = inject(UpdateStore);
   private readonly integrations = inject(IntegrationsStore);
   private readonly isConnected = signal(true);
@@ -32,8 +34,9 @@ export class LiveUpdates {
     source.addEventListener('open', () => {
       this.isConnected.set(true);
       this.reload();
-      // a restarted server may have a different profile and new settings
+      // a restarted server may have a different profile and new settings, the chat address too
       inBackground(this.profiles.load());
+      inBackground(this.chatApp.load());
       this.integrations.reloadIfWatched();
     });
     source.addEventListener('error', () => {

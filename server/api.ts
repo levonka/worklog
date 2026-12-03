@@ -20,6 +20,8 @@ import type { UpdateOptions } from './update-routes.ts';
 import { createUpdateRoutes, updateRunning } from './update-routes.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import { createIntegrationRoutes } from './integration-routes.ts';
+import type { ChatAppOptions } from './chat-app.ts';
+import { createChatAppRoutes } from './chat-app.ts';
 
 const OK = 200;
 const CREATED = 201;
@@ -52,9 +54,10 @@ export interface ApiOptions {
   onFocus?: () => void;
   /** the integrations page; none, it answers 503 */
   integrations?: IntegrationRoutesOptions;
+  chatApp?: ChatAppOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus, integrations, recordings }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus, integrations, recordings, chatApp }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -333,6 +336,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       if (summaryRunState((await store.read()).draft?.run ?? null, new Date()) === 'running') return 'Идёт сборка дейлика из сессий — поменяйте после неё';
       return (await updateRunning(update)) ? 'Идёт обновление Worklog' : null;
     }),
+    ...createChatAppRoutes(chatApp),
     // outside history: a pomodoro is no change of the user's data, and undo must not stop or restart one
     route('POST', /^\/api\/focus$/, async ctx => {
       const body = await readObject(ctx);

@@ -1,3 +1,4 @@
+import { isChatRoomId } from '../shared/model.ts';
 import { isRecord, isString, oneOf } from './guards.ts';
 
 /** the personal token from Учетная запись → Токены для личного доступа, kept in the keychain under this name */
@@ -16,7 +17,6 @@ const MAX_WAIT_MS = 70_000;
 const MAX_TOO_MANY = 5;
 const ROOM_PATHS = ['direct', 'channel', 'group'] as const;
 const isRoomPath = oneOf(ROOM_PATHS);
-const ROOM_ID = /^[A-Za-z0-9]{17,}$/;
 /** the chat puts the link of a quoted message in front of the text */
 const QUOTE_LINK = /^(?:\s*\[ \]\([^)]*\))+/;
 const POSITION_KEYS = ['title', 'jobtitle', 'position', 'должность'];
@@ -141,7 +141,7 @@ const query = (params: Record<string, string>): string => new URLSearchParams(pa
 
 /** the endpoint family and the query that name the conversation */
 async function resolveRoom(ref: ChatRoomRef, session: Session): Promise<{ endpoint: string; target: Record<string, string> }> {
-  if (ref.path === 'direct' && !ROOM_ID.test(ref.name)) return { endpoint: 'im', target: { username: ref.name } };
+  if (ref.path === 'direct' && !isChatRoomId(ref.name)) return { endpoint: 'im', target: { username: ref.name } };
   const lookup: Record<string, string> = ref.path === 'direct' ? { roomId: ref.name } : { roomName: ref.name };
   const info = await get(session, `rooms.info?${query(lookup)}`, ref.name, 'room');
   const room = isRecord(info.room) ? info.room : null;

@@ -4,6 +4,7 @@ import type { OnInit } from '@angular/core';
 import { AgentSheetView } from './agent/agent-sheet';
 import { AgentSheet } from './core/agent-sheet';
 import { NO_CONNECTION } from './core/error-message';
+import { ChatApp } from './core/chat-app';
 import { Hotkeys } from './core/hotkeys';
 import { IntegrationsStore } from './integrations/integrations-store';
 import { LiveUpdates } from './core/live-updates';
@@ -37,7 +38,7 @@ interface Problem {
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-root', '(document:keydown)': 'hotkeys.handle($event)' },
+  host: { class: 'wl-root', '(document:keydown)': 'hotkeys.handle($event)', '(document:click)': 'chatApp.handleClick($event)', '(window:focus)': 'reloadChatApp()' },
 })
 export class App implements OnInit {
   protected readonly store = inject(WorklogStore);
@@ -47,6 +48,7 @@ export class App implements OnInit {
   private readonly integrations = inject(IntegrationsStore);
   protected readonly tabs = inject(TabsStore);
   protected readonly hotkeys = inject(Hotkeys);
+  protected readonly chatApp = inject(ChatApp);
   protected readonly agentSheet = inject(AgentSheet);
   protected readonly whatsNew = inject(WhatsNewStore);
   private readonly tour = inject(Tour);
@@ -86,6 +88,11 @@ export class App implements OnInit {
     inBackground(this.store.refresh());
     inBackground(this.updates.load());
     this.live.start();
+  }
+
+  // an app installed or removed while the window stays open
+  protected reloadChatApp(): void {
+    inBackground(this.chatApp.load());
   }
 
   protected startResize(event: PointerEvent): void {

@@ -136,6 +136,14 @@ export class ApiClient {
     return this.http.get<WorklogState>('/api/state');
   }
 
+  getChatApp(): Observable<{ origin: string | null; app: boolean }> {
+    return this.http.get<{ origin: string | null; app: boolean }>('/api/chat-app');
+  }
+
+  openInChatApp(url: string): Observable<void> {
+    return this.http.post<void>('/api/chat-app/open', { url });
+  }
+
   getProfile(): Observable<{ profile: Profile | null }> {
     return this.http.get<{ profile: Profile | null }>('/api/profile');
   }

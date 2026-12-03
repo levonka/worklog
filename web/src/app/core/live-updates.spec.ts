@@ -7,6 +7,7 @@ import { LiveUpdates } from './live-updates';
 const STATE_REQUEST = { method: 'GET', url: '/api/state' };
 const JIRA_REQUEST = { method: 'GET', url: '/api/jira' };
 const PROFILE_REQUEST = { method: 'GET', url: '/api/profile' };
+const CHAT_APP_REQUEST = { method: 'GET', url: '/api/chat-app' };
 const JIRA_OK = { state: 'ok', message: null, checkedAt: null, polling: false };
 const UPDATE_REQUEST = { method: 'GET', url: '/api/update' };
 const UPDATE_NONE = { check: 'none', version: null, run: null };
@@ -71,9 +72,10 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
+    http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
 
-  it('a reconnect reloads the profile, a change does not', () => {
+  it('a reconnect reloads the profile and the chat app, a change does not', () => {
     live.start();
     const [source] = FakeEventSource.created;
     source.emit('change');
@@ -81,12 +83,14 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     expect(http.match(PROFILE_REQUEST)).toEqual([]);
+    expect(http.match(CHAT_APP_REQUEST)).toEqual([]);
 
     source.emit('open');
     http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
+    http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
 
   it('a change reloads the state, the Jira health and the update status', () => {
@@ -119,6 +123,7 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
+    http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
 
   it('a stream the browser still retries is left alone', () => {

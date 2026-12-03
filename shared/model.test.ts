@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { Direction, Note, RepeatRule } from './model.ts';
 import {
   EMPTY_STATE,
+  chatAppLink,
+  isChatRoomId,
   parseUpdateRun,
   updateCheckOf,
   updateFailureText,
@@ -1275,4 +1277,54 @@ test('agentPrompt for an integration names the phrase and leaves git and records
   assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1/);
   assert.doesNotMatch(prompt, /worklog-update|worklog-notes|Коммить|переключись/);
   assert.equal(agentRunTitle({ direction: undefined, todo: undefined }, 'integration', 'transcribe-connect'), 'Интеграция · подключи расшифровку созвонов в worklog');
+});
+
+const CHAT = 'https://chat.example.com';
+const RID = 'AbCdEfGhIjKlMnOpQ';
+
+test('chatAppLink: личка по id комнаты — с rid и путём', () => {
+  assert.equal(chatAppLink(`${CHAT}/direct/${RID}`, CHAT), `rocketchat://room?host=chat.example.com&rid=${RID}&path=direct%2F${RID}`);
+});
+
+test('chatAppLink: ссылка на сообщение переносит msg в путь', () => {
+  assert.equal(chatAppLink(`${CHAT}/direct/${RID}?msg=Zx9Yw8`, CHAT), `rocketchat://room?host=chat.example.com&rid=${RID}&path=direct%2F${RID}%3Fmsg%3DZx9Yw8`);
+});
+
+test('chatAppLink: личка по логину, канал и группа — только путь', () => {
+  assert.equal(chatAppLink(`${CHAT}/direct/olegs`, CHAT), 'rocketchat://room?host=chat.example.com&path=direct%2Folegs');
+  assert.equal(chatAppLink(`${CHAT}/channel/general`, CHAT), 'rocketchat://room?host=chat.example.com&path=channel%2Fgeneral');
+  assert.equal(chatAppLink(`${CHAT}/group/${RID}`, CHAT), `rocketchat://room?host=chat.example.com&path=group%2F${RID}`);
+});
+
+test('chatAppLink: кириллица в имени и порт в адресе', () => {
+  assert.equal(chatAppLink(`${CHAT}/group/Команда`, CHAT), 'rocketchat://room?host=chat.example.com&path=group%2F%D0%9A%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D0%B0');
+  assert.equal(chatAppLink('https://chat.example.com:3443/channel/dev', 'https://chat.example.com:3443'), 'rocketchat://room?host=chat.example.com%3A3443&path=channel%2Fdev');
+});
+
+test('chatAppLink: чужой адрес, подделка поддомена, http и чужие пути — null', () => {
+  const refused = [
+    'https://other.example.com/direct/olegs',
+    'https://chat.example.com.evil.example.org/direct/olegs',
+    'https://evil.example.org/https://chat.example.com/direct/olegs',
+    'http://chat.example.com/direct/olegs',
+    `${CHAT}/home`,
+    `${CHAT}/direct`,
+    `${CHAT}/direct/`,
+    `${CHAT}/direct/olegs/extra`,
+    `${CHAT}/admin/olegs`,
+    `${CHAT}/direct/olegs?token=1`,
+    `${CHAT}/group/a%2Fb`,
+    `${CHAT}/group/%E0%A4%A`,
+    `${CHAT}/direct/olegs?msg=a&x=1`,
+    'rocketchat://room?host=chat.example.com',
+    'not a link',
+    '',
+  ];
+  for (const link of refused) assert.equal(chatAppLink(link, CHAT), null, link);
+});
+
+test('isChatRoomId: от 17 букв и цифр', () => {
+  assert.equal(isChatRoomId(RID), true);
+  assert.equal(isChatRoomId('olegs'), false);
+  assert.equal(isChatRoomId('abcdefghijklmnop-'), false);
 });

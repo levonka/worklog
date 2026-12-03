@@ -2544,3 +2544,28 @@ export function jiraTokenPageUrl(jiraUrl: string): string {
   return `${jiraUrl.replace(/\/+$/, '')}/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens`;
 }
 // end of integrations
+
+// Rocket.Chat links
+const CHAT_ROOM_ID = /^[A-Za-z0-9]{17,}$/;
+const CHAT_APP_PATH = /^\/(direct|channel|group)\/([^/]+)$/;
+const CHAT_APP_SEARCH = /^(?:\?msg=[A-Za-z0-9_-]+)?$/;
+
+/** a room id of the chat, unlike a login */
+export function isChatRoomId(name: string): boolean {
+  return CHAT_ROOM_ID.test(name);
+}
+
+/** a link to a conversation of the chat at `origin` as the Rocket.Chat app's own link; null for anything else */
+export function chatAppLink(link: string, origin: string): string | null {
+  try {
+    const url = new URL(link.trim());
+    const match = CHAT_APP_PATH.exec(url.pathname);
+    if (url.protocol !== 'https:' || url.origin !== origin || match === null || !CHAT_APP_SEARCH.test(url.search)) return null;
+    const name = decodeURIComponent(match[2]);
+    if (/[/?#]/.test(name)) return null;
+    const rid = match[1] === 'direct' && isChatRoomId(name) ? `&rid=${name}` : '';
+    return `rocketchat://room?host=${encodeURIComponent(url.host)}${rid}&path=${encodeURIComponent(`${match[1]}/${name}${url.search}`)}`;
+  } catch {
+    return null;
+  }
+}

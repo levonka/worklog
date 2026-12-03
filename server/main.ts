@@ -30,6 +30,7 @@ import {
   UPDATE_RUN_FILE,
   WARP_TAB_DIR,
 } from './config.ts';
+import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
 import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
 import { keychainWriter } from './integration-secrets.ts';
@@ -99,7 +100,8 @@ try {
           ...(profile?.gitlab?.mergeRequestsUrl === undefined ? {} : { mergeRequests: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
-    recordings: { open: file => openWithSystem(file) },
+    recordings: { open: file => openWithSystem(file, 'запись') },
+    chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },
     integrations: {
       env: () => ({
         ...integrationSettings(),
@@ -121,11 +123,11 @@ try {
   process.exit(1);
 }
 
-/** the system player for a call's video; the window waits only for the launch */
-function openWithSystem(file: string): Promise<void> {
+/** the system player for a call's video or the chat app for a link; the window waits only for the launch */
+function openWithSystem(file: string, what: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(OPEN_BIN, [file], { stdio: 'ignore' });
-    child.on('error', error => reject(new Error(`Не открылась запись: ${error.message}`)));
-    child.on('close', code => (code === 0 ? resolve() : reject(new Error(`Не открылась запись: open завершился с кодом ${code}`))));
+    child.on('error', error => reject(new Error(`Не открылась ${what}: ${error.message}`)));
+    child.on('close', code => (code === 0 ? resolve() : reject(new Error(`Не открылась ${what}: open завершился с кодом ${code}`))));
   });
 }
