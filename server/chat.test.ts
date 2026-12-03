@@ -1,0 +1,210 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chatLines, chatMessageLink, chatOrigin, chatRoomRef, fetchChatHistory, fetchChatPerson } from './chat.ts';
+import type { ChatFetch, ChatMessage } from './chat.ts';
+
+const ORIGIN = 'https://chat.example.com';
+const SPACE = { origin: ORIGIN, userId: 'uid1', token: 'chatusr.secret' };
+const ROOM_ID = 'AbCdEfGhIjKlMnOpQ';
+
+test('chatOrigin: https-адрес сервера без пути, другое — null', () => {
+  assert.equal(chatOrigin(' https://chat.example.com/home '), ORIGIN);
+  for (const bad of ['http://chat.example.com', 'chat.example.com', 'https://localhost', '']) assert.equal(chatOrigin(bad), null, bad);
+});
+
+test('chatRoomRef: личка, канал, группа своего сервера; имя декодировано', () => {
+  assert.deepEqual(chatRoomRef(`${ORIGIN}/direct/${ROOM_ID}?msg=x`, ORIGIN), { path: 'direct', name: ROOM_ID });
+  assert.deepEqual(chatRoomRef(`${ORIGIN}/channel/general/thread/abc`, ORIGIN), { path: 'channel', name: 'general' });
+  assert.deepEqual(chatRoomRef(`${ORIGIN}/group/%D0%BA%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D0%B0`, ORIGIN), { path: 'group', name: 'команда' });
+});
+
+test('chatRoomRef: чужой адрес, подделка поддомена, http, неизвестный путь — отказ', () => {
+  const bads = [
+    'https://other.example.com/direct/anna',
+    'https://chat.example.com.evil.example.com/direct/anna',
+    'http://chat.example.com/direct/anna',
+    'https://chat.example.com/home',
+    'https://chat.example.com/direct/',
+    'не ссылка',
+  ];
+  for (const bad of bads) assert.throws(() => chatRoomRef(bad, ORIGIN), /Нужна ссылка на переписку в чате: https:\/\/chat\.example\.com\/direct\/<id>, \/channel\/<имя> или \/group\/<имя>/, bad);
+});
+
+test('chatMessageLink: ссылка без query плюс msg', () => {
+  assert.equal(chatMessageLink(`${ORIGIN}/direct/${ROOM_ID}?msg=old`, 'm1'), `${ORIGIN}/direct/${ROOM_ID}?msg=m1`);
+  assert.equal(chatMessageLink(`${ORIGIN}/channel/general`, 'm1'), `${ORIGIN}/channel/general?msg=m1`);
+});
+
+type Answer = { status: number; body: unknown };
+
+function fakeChat(handler: (path: string, params: URLSearchParams) => Answer | undefined): {
+  fetch: ChatFetch;
+  seen: { url: string; headers: Record<string, string> }[];
+} {
+  const seen: { url: string; headers: Record<string, string> }[] = [];
+  const fetch: ChatFetch = async (url, init) => {
+    seen.push({ url, headers: init.headers });
+    const parsed = new URL(url);
+    const answer = handler(parsed.pathname, parsed.searchParams) ?? { status: 404, body: { success: false } };
+    return { status: answer.status, text: async () => (typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body)) };
+  };
+  return { fetch, seen };
+}
+
+const msg = (id: string, ts: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  _id: id,
+  rid: ROOM_ID,
+  msg: `текст ${id}`,
+  ts,
+  u: { _id: 'u1', username: 'anna', name: 'Анна Лебедева' },
+  ...extra,
+});
+
+/** pages of messages served by offset, newest first, as the server does */
+function pagesOf(all: Record<string, unknown>[], size: number): (params: URLSearchParams) => Answer {
+  return params => {
+    const offset = Number(params.get('offset'));
+    return { status: 200, body: { success: true, messages: all.slice(offset, offset + size), count: size, offset, total: all.length } };
+  };
+}
+
+const THREE = [msg('m3', '2026-12-03T10:00:00.000Z'), msg('m2', '2026-12-02T10:00:00.000Z'), msg('m1', '2026-12-01T10:00:00.000Z')];
+
+test('fetchChatHistory: личка по id комнаты, две страницы, старые первыми, заголовки и адрес', async () => {
+  const { fetch, seen } = fakeChat((path, params) => {
+    if (path === '/api/v1/rooms.info' && params.get('roomId') === ROOM_ID) return { status: 200, body: { success: true, room: { _id: ROOM_ID, t: 'd' } } };
+    if (path === '/api/v1/im.messages' && params.get('roomId') === ROOM_ID) return pagesOf(THREE, 2)(params);
+    return undefined;
+  });
+  const history = await fetchChatHistory({ path: 'direct', name: ROOM_ID }, SPACE, fetch);
+  assert.deepEqual(history.map(m => m.id), ['m1', 'm2', 'm3']);
+  const pages = seen.filter(r => r.url.includes('im.messages'));
+  assert.equal(pages.length, 2);
+  assert.deepEqual(pages.map(r => new URL(r.url).searchParams.get('offset')), ['0', '2']);
+  assert.equal(new URL(pages[0]!.url).searchParams.get('count'), '100');
+  assert.equal(new URL(pages[0]!.url).searchParams.get('sort'), '{"ts":-1}');
+  assert.ok(seen.every(r => r.url.startsWith(`${ORIGIN}/api/v1/`)));
+  assert.ok(seen.every(r => r.headers['X-Auth-Token'] === SPACE.token && r.headers['X-User-Id'] === 'uid1' && r.headers.Accept === 'application/json'));
+});
+
+test('fetchChatHistory: канал и группа — комната по имени, тип из room.t', async () => {
+  for (const [path, t, endpoint] of [['channel', 'c', 'channels'], ['group', 'p', 'groups']] as const) {
+    const { fetch, seen } = fakeChat((p, params) => {
+      if (p === '/api/v1/rooms.info' && params.get('roomName') === 'team') return { status: 200, body: { success: true, room: { _id: 'R9', t, name: 'team' } } };
+      if (p === `/api/v1/${endpoint}.messages` && params.get('roomId') === 'R9') return pagesOf(THREE, 100)(params);
+      return undefined;
+    });
+    const history = await fetchChatHistory({ path, name: 'team' }, SPACE, fetch);
+    assert.equal(history.length, 3, path);
+    assert.equal(seen.length, 2, path);
+  }
+});
+
+test('fetchChatHistory: личка по логину — im.messages?username=, комната не запрашивается', async () => {
+  const { fetch, seen } = fakeChat((path, params) => (path === '/api/v1/im.messages' && params.get('username') === 'anna.l' ? pagesOf(THREE, 100)(params) : undefined));
+  const history = await fetchChatHistory({ path: 'direct', name: 'anna.l' }, SPACE, fetch);
+  assert.equal(history.length, 3);
+  assert.ok(seen.every(r => !r.url.includes('rooms.info')));
+});
+
+test('fetchChatHistory: системные пропущены, цитата, файл, ответ в треде, имя автора', async () => {
+  const all = [
+    msg('m4', '2026-12-03T12:00:00.000Z', { t: 'uj', msg: '' }),
+    msg('m3', '2026-12-03T11:00:00.000Z', { tmid: 'm1', msg: 'в треде', u: { _id: 'u2', username: 'oleg' } }),
+    msg('m2', '2026-12-03T10:00:00.000Z', {
+      msg: `[ ](${ORIGIN}/direct/${ROOM_ID}?msg=m1) да,   согласен\nи ещё\n\nстрока`,
+      attachments: [{ message_link: `${ORIGIN}/direct/${ROOM_ID}?msg=m1`, author_name: 'Олег', text: 'пришли\nотчёт' }],
+    }),
+    msg('m1', '2026-12-03T09:00:00.000Z', {
+      msg: '',
+      file: { name: 'report.pdf' },
+      attachments: [{ title: 'report.pdf', title_link: '/file-upload/x/report.pdf', type: 'file' }],
+    }),
+    msg('m0', '2026-12-03T08:00:00.000Z', { msg: 'смотри', attachments: [{ title: 'scheme.png', type: 'file' }] }),
+  ];
+  const { fetch } = fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 100)(params) : undefined));
+  const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch);
+  assert.deepEqual(history, [
+    { id: 'm0', at: '2026-12-03T08:00:00.000Z', author: 'Анна Лебедева', text: 'смотри', quotes: [], files: ['scheme.png'], reply: false },
+    { id: 'm1', at: '2026-12-03T09:00:00.000Z', author: 'Анна Лебедева', text: '', quotes: [], files: ['report.pdf'], reply: false },
+    {
+      id: 'm2',
+      at: '2026-12-03T10:00:00.000Z',
+      author: 'Анна Лебедева',
+      text: 'да, согласен / и ещё / строка',
+      quotes: [{ author: 'Олег', text: 'пришли / отчёт' }],
+      files: [],
+      reply: false,
+    },
+    { id: 'm3', at: '2026-12-03T11:00:00.000Z', author: 'oleg', text: 'в треде', quotes: [], files: [], reply: true },
+  ]);
+});
+
+test('fetchChatHistory: since отрезает старое и останавливает листание', async () => {
+  const day = (d: number, h: number): string => new Date(2026, 11, d, h, 0, 0).toISOString();
+  const all = [msg('m5', day(5, 12)), msg('m4', day(4, 12)), msg('m3', day(3, 12)), msg('m2', day(2, 12)), msg('m1', day(1, 12))];
+  const { fetch, seen } = fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 2)(params) : undefined));
+  const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, '2026-12-04');
+  assert.deepEqual(history.map(m => m.id), ['m4', 'm5']);
+  assert.equal(seen.length, 2);
+  const withTime = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 2)(params) : undefined)).fetch, new Date(2026, 11, 3, 18, 30).toISOString());
+  assert.deepEqual(withTime.map(m => m.id), ['m3', 'm4', 'm5']);
+});
+
+test('fetchChatHistory: токен не принят — понятный текст без токена; нет комнаты — не найдено', async () => {
+  for (const status of [401, 403]) {
+    const refused = fakeChat(() => ({ status, body: { success: false } }));
+    const error = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, refused.fetch).catch((e: unknown) => e);
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /Чат не принял токен: создайте новый \(аватар → Учётная запись → Токены для личного доступа\) и сохраните его на странице «Интеграции»/);
+    assert.ok(!error.message.includes(SPACE.token));
+  }
+  const missing = fakeChat(() => ({ status: 400, body: { success: false, error: 'error-room-not-found' } }));
+  await assert.rejects(fetchChatHistory({ path: 'channel', name: 'nowhere' }, SPACE, missing.fetch), /В чате не найдено: nowhere/);
+  const odd = fakeChat(() => ({ status: 500, body: 'oops' }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, odd.fetch), /Чат ответил непонятно \(500\)/);
+});
+
+test('fetchChatPerson: имя, должность и отдел из customFields без учёта регистра', async () => {
+  const { fetch, seen } = fakeChat((path, params) => {
+    if (path === '/api/v1/users.info' && params.get('username') === 'anna.l') {
+      return { status: 200, body: { success: true, user: { name: 'Анна Лебедева', username: 'anna.l', customFields: { JobTitle: 'Бэкенд', Department: 'Платежи' } } } };
+    }
+    return undefined;
+  });
+  assert.deepEqual(await fetchChatPerson('anna.l', SPACE, fetch), { username: 'anna.l', name: 'Анна Лебедева', position: 'Бэкенд', team: 'Платежи' });
+  assert.ok(seen.every(r => r.url.startsWith(`${ORIGIN}/api/v1/`)));
+});
+
+test('fetchChatPerson: без имени и полей — логин, поля пропущены; пустые значения не берутся; не найден', async () => {
+  const bare = fakeChat(() => ({ status: 200, body: { success: true, user: { username: 'oleg' } } }));
+  assert.deepEqual(await fetchChatPerson('oleg', SPACE, bare.fetch), { username: 'oleg', name: 'oleg' });
+  const blanks = fakeChat(() => ({ status: 200, body: { success: true, user: { name: 'Олег', username: 'oleg', customFields: { title: '  ', Position: 'Аналитик', team: 3 } } } }));
+  assert.deepEqual(await fetchChatPerson('oleg', SPACE, blanks.fetch), { username: 'oleg', name: 'Олег', position: 'Аналитик' });
+  const missing = fakeChat(() => ({ status: 200, body: { success: false, error: 'User not found' } }));
+  await assert.rejects(fetchChatPerson('ghost', SPACE, missing.fetch), /В чате не найдено: ghost/);
+  const refused = fakeChat(() => ({ status: 401, body: {} }));
+  await assert.rejects(fetchChatPerson('oleg', SPACE, refused.fetch), /Чат не принял токен/);
+});
+
+test('chatLines: цитаты строками перед сообщением, файлы в конце, ответ со стрелкой', () => {
+  const at = new Date(2026, 11, 3, 9, 5, 0);
+  const stamp = '2026-12-03 09:05';
+  const messages: ChatMessage[] = [
+    { id: 'm1', at: at.toISOString(), author: 'Анна', text: 'привет', quotes: [], files: [], reply: false },
+    {
+      id: 'm2',
+      at: at.toISOString(),
+      author: 'Олег',
+      text: 'да',
+      quotes: [{ author: 'Анна', text: 'пришли отчёт' }, { author: 'Мария', text: 'и схему' }],
+      files: ['report.pdf', 'scheme.png'],
+      reply: true,
+    },
+  ];
+  assert.equal(
+    chatLines(messages),
+    [`${stamp} Анна [m1]: привет`, '  > Анна: пришли отчёт', '  > Мария: и схему', `${stamp} ↳ Олег [m2]: да [файл: report.pdf] [файл: scheme.png]`].join('\n'),
+  );
+  assert.equal(chatLines([]), '');
+});
