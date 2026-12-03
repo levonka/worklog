@@ -128,4 +128,56 @@ describe('ColleaguesView', () => {
     const post = http.expectOne({ method: 'POST', url: '/api/agreements' });
     expect(post.request.body).toEqual({ text: 'релиз в четверг', participantIds: ['a2'], date: localDate(new Date()) });
   });
+
+  describe('переписка и день рождения месяцем', () => {
+    const CHAT = 'https://chat.example.com/direct/oleg';
+
+    async function openOleg(fields: Partial<Colleague> = {}): Promise<void> {
+      await render({ colleagues: [{ ...OLEG, ...fields }] });
+      host.querySelectorAll<HTMLButtonElement>('.cv__row')[0].click();
+      await fixture.whenStable();
+    }
+
+    it('ссылка «Переписка» есть только при chat и открывается в новой вкладке', async () => {
+      await openOleg();
+      expect(host.querySelector('.cc__chat')).toBeNull();
+      TestBed.resetTestingModule();
+      await openOleg({ chat: CHAT });
+      const link = host.querySelector<HTMLAnchorElement>('a.cc__chat');
+      expect(link?.getAttribute('href')).toBe(CHAT);
+      expect(link?.target).toBe('_blank');
+      expect(link?.rel).toBe('noopener');
+      expect(input('[aria-label="Переписка"]').value).toBe(CHAT);
+    });
+
+    it('поле «Переписка»: ссылка уходит на сервер, пустое — убирает', async () => {
+      await openOleg({ chat: CHAT });
+      const field = input('[aria-label="Переписка"]');
+      field.value = 'https://chat.example.com/direct/other';
+      field.dispatchEvent(new Event('blur'));
+      expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ chat: 'https://chat.example.com/direct/other' });
+      field.value = '';
+      field.dispatchEvent(new Event('blur'));
+      expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ chat: null });
+    });
+
+    it('не https-ссылка не уходит на сервер, поле возвращается', async () => {
+      await openOleg({ chat: CHAT });
+      const field = input('[aria-label="Переписка"]');
+      field.value = 'http://chat.example.com/direct/oleg';
+      field.dispatchEvent(new Event('blur'));
+      http.expectNone({ method: 'PATCH', url: '/api/colleagues/a2' });
+      expect(field.value).toBe(CHAT);
+    });
+
+    it('месяц рождения: строка в шапке, в поле — «в октябре», ввод номера уходит как есть', async () => {
+      await openOleg({ birthday: '10' });
+      expect(host.querySelector('.cc__birthday')?.textContent?.trim()).toBe('🎂 День рождения в октябре');
+      const field = input('[aria-label="День рождения"]');
+      expect(field.value).toBe('в октябре');
+      field.value = '11';
+      field.dispatchEvent(new Event('blur'));
+      expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ birthday: '11' });
+    });
+  });
 });

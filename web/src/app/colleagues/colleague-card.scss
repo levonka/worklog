@@ -62,6 +62,29 @@
   font-size: 12px;
 }
 
+.cc__birthday_month {
+  background: var(--cc-fill);
+  color: var(--wl-text-2);
+}
+
+.cc__value_contact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc__chat {
+  flex-shrink: 0;
+  padding-right: 6px;
+  color: var(--wl-accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.cc__chat:hover {
+  text-decoration: underline;
+}
+
 .cc__archive {
   height: 24px;
   padding: 0 10px;

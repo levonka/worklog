@@ -74,6 +74,7 @@ export interface ColleagueChange {
   areas?: string[];
   contact?: string | null;
   birthday?: string | null;
+  chat?: string | null;
   note?: string | null;
   archived?: boolean;
 }

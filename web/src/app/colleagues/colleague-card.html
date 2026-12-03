@@ -14,6 +14,8 @@
     />
     @if (birthday(); as when) {
       <span class="cc__birthday">🎂 День рождения {{ when }}</span>
+    } @else if (birthdayMonth(); as line) {
+      <span class="cc__birthday cc__birthday_month">🎂 {{ line }}</span>
     }
   </div>
   @if (archived()) {
@@ -41,12 +43,19 @@
     <input #areas class="cc__field" placeholder="через запятую: бэк, платежи" autocomplete="off" [value]="c.areas.join(', ')" (keydown.enter)="areas.blur()" (keydown.escape)="revert(areas, c.areas.join(', '))" (blur)="saveAreas(areas.value)" />
   </dd>
   <dt class="cc__label">Контакт</dt>
-  <dd class="cc__value">
+  <dd class="cc__value cc__value_contact">
     <input #contact class="cc__field" placeholder="—" autocomplete="off" [value]="c.contact ?? ''" (keydown.enter)="contact.blur()" (keydown.escape)="revert(contact, c.contact ?? '')" (blur)="saveText('contact', contact.value)" />
+    @if (c.chat; as chat) {
+      <a class="cc__chat" [href]="chat" target="_blank" rel="noopener">Переписка</a>
+    }
   </dd>
   <dt class="cc__label">День рождения</dt>
   <dd class="cc__value">
-    <input #birthdayField class="cc__field" placeholder="ДД.ММ" autocomplete="off" [value]="birthdayText()" (keydown.enter)="birthdayField.blur()" (keydown.escape)="revert(birthdayField, birthdayText())" (blur)="saveBirthday(birthdayField)" />
+    <input #birthdayField class="cc__field" placeholder="ДД.ММ или месяц" aria-label="День рождения" autocomplete="off" [value]="birthdayText()" (keydown.enter)="birthdayField.blur()" (keydown.escape)="revert(birthdayField, birthdayText())" (blur)="saveBirthday(birthdayField)" />
+  </dd>
+  <dt class="cc__label">Переписка</dt>
+  <dd class="cc__value">
+    <input #chatField class="cc__field" placeholder="https-ссылка на личный чат" aria-label="Переписка" autocomplete="off" [value]="c.chat ?? ''" (keydown.enter)="chatField.blur()" (keydown.escape)="revert(chatField, c.chat ?? '')" (blur)="saveChat(chatField)" />
   </dd>
 </dl>
 

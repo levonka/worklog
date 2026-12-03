@@ -7,7 +7,7 @@ import { Clock } from '../core/clock';
 import { CallNav } from '../core/call-nav';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
-import { birthdayShown, birthdayTyped, birthdayWhen, initials, toneOf } from './colleague-look';
+import { birthdayMonthLine, birthdayShown, birthdayTyped, birthdayWhen, initials, toneOf } from './colleague-look';
 import { HISTORY_FILTER_LABELS, HISTORY_ICONS, historyDay } from './history-labels';
 import { MentionText } from './mention-text';
 import { CallItem } from './call-item';
@@ -42,6 +42,7 @@ export class ColleagueCard {
   protected readonly initials = computed(() => initials(this.colleague().name));
   protected readonly tone = computed(() => toneOf(this.colleague().id));
   protected readonly birthday = computed(() => birthdayWhen(this.colleague(), this.clock.today()));
+  protected readonly birthdayMonth = computed(() => birthdayMonthLine(this.colleague().birthday));
   protected readonly birthdayText = computed(() => birthdayShown(this.colleague().birthday));
   protected readonly archived = computed(() => this.colleague().archivedAt !== undefined);
   private readonly history = computed(() => colleagueHistory(this.store.state(), this.colleague().id));
@@ -78,6 +79,18 @@ export class ColleagueCard {
     this.change({ areas });
   }
 
+  protected saveChat(field: HTMLInputElement): void {
+    const raw = field.value.trim();
+    const saved = this.colleague().chat ?? '';
+    if (raw === saved) return;
+    if (raw !== '' && !raw.startsWith('https://')) {
+      this.store.reportProblem(`Переписка: нужна https-ссылка, а не «${raw}»`);
+      field.value = saved;
+      return;
+    }
+    this.change({ chat: raw === '' ? null : raw });
+  }
+
   protected saveBirthday(field: HTMLInputElement): void {
     const raw = field.value.trim();
     if (raw === this.birthdayText()) return;
@@ -87,7 +100,7 @@ export class ColleagueCard {
     }
     const birthday = birthdayTyped(raw);
     if (birthday === null) {
-      this.store.reportProblem(`День рождения: нужно ДД.ММ или ДД.ММ.ГГГГ, а не «${raw}»`);
+      this.store.reportProblem(`День рождения: нужно ДД.ММ, ДД.ММ.ГГГГ или месяц (1-12), а не «${raw}»`);
       field.value = this.birthdayText();
       return;
     }
