@@ -26,7 +26,7 @@ type TextField = (typeof TEXT_FIELDS)[number];
   host: { class: 'wl-colleague-card' },
 })
 export class ColleagueCard {
-  private readonly store = inject(WorklogStore);
+  protected readonly store = inject(WorklogStore);
   private readonly tabs = inject(TabsStore);
   private readonly callNav = inject(CallNav);
   private readonly clock = inject(Clock);

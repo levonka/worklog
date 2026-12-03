@@ -1,7 +1,11 @@
 <figure class="frv__figure" (click)="$event.stopPropagation()">
-  <img class="frv__image" [src]="src()" [alt]="caption()" />
+  @if (missing()) {
+    <p class="frv__missing">Кадр не найден</p>
+  } @else {
+    <img class="frv__image" [src]="src()" [alt]="caption()" (error)="missing.set(true)" />
+  }
   @if (caption()) {
     <figcaption class="frv__caption">{{ caption() }}</figcaption>
   }
 </figure>
-<button type="button" class="frv__close" aria-label="Закрыть" (click)="closed.emit()">✕</button>
+<button #close type="button" class="frv__close" aria-label="Закрыть" (click)="closed.emit()">✕</button>

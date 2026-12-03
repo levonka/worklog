@@ -13,6 +13,7 @@ import { MentionText } from '../colleagues/mention-text';
 import { FrameViewer } from './frame-viewer';
 
 const CARD_TABS = ['summary', 'transcript', 'frames'] as const;
+let nextUid = 0;
 type CardTab = (typeof CARD_TABS)[number];
 
 const LIST_FIELDS = ['forMe', 'outcomes', 'open', 'next'] as const;
@@ -87,6 +88,8 @@ export class CallCard {
   protected readonly editing = signal(false);
   protected readonly problem = signal<string | null>(null);
   protected readonly saving = signal(false);
+  protected readonly uid = `ccd-${++nextUid}`;
+  private frameOpener: HTMLElement | null = null;
   private transcriptLoad: Promise<void> | null = null;
 
   protected readonly timecode = formatTimecode;
@@ -286,6 +289,17 @@ export class CallCard {
 
   protected remove(): void {
     inBackground(this.store.deleteCall(this.call().id));
+  }
+
+  protected view(frame: CallFrame, opener: HTMLElement): void {
+    this.frameOpener = opener;
+    this.viewing.set(frame);
+  }
+
+  protected closeFrame(): void {
+    this.viewing.set(null);
+    this.frameOpener?.focus();
+    this.frameOpener = null;
   }
 
   /** a frame whose file is gone keeps only its caption */

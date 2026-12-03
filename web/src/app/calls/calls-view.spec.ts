@@ -60,6 +60,8 @@ describe('CallsView', () => {
     expect(groups(host)).toEqual(['Не прочитано', 'Ноябрь 2026', 'Октябрь 2026']);
     expect(rows(host)).toEqual(['Платформа', 'Обещания', 'Олег Смирнов', 'Старая планёрка']);
     expect(host.querySelector('.csv__row_unread')).not.toBeNull();
+    expect([...host.querySelectorAll('[role="group"]')].map(g => g.getAttribute('aria-label'))).toEqual(['Не прочитано', 'Ноябрь 2026', 'Октябрь 2026']);
+    expect(host.querySelector('.csv__dot')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('фильтры «Не прочитано» и «Ждём обещанного»', async () => {

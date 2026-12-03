@@ -55,7 +55,18 @@
 @if (cardTabs().length > 0 && !editing()) {
   <div class="ccd__tabs" role="tablist">
     @for (t of cardTabs(); track t) {
-      <button type="button" role="tab" class="ccd__tab" [class.ccd__tab_on]="tab() === t" [attr.aria-selected]="tab() === t" (click)="showTab(t)">{{ tabLabel(t) }}</button>
+      <button
+        type="button"
+        role="tab"
+        class="ccd__tab"
+        [id]="uid + '-tab-' + t"
+        [attr.aria-controls]="uid + '-panel'"
+        [class.ccd__tab_on]="tab() === t"
+        [attr.aria-selected]="tab() === t"
+        (click)="showTab(t)"
+      >
+        {{ tabLabel(t) }}
+      </button>
     }
   </div>
 }
@@ -89,6 +100,7 @@
     </div>
   </div>
 } @else {
+<div class="ccd__panel" role="tabpanel" [id]="uid + '-panel'" [attr.aria-labelledby]="cardTabs().length > 0 ? uid + '-tab-' + tab() : null">
 @switch (tab()) {
   @case ('summary') {
     <div class="ccd__blocks">
@@ -178,7 +190,7 @@
   @case ('frames') {
     <div class="ccd__frames">
       @for (frame of c.frames; track frame.file) {
-        <button type="button" class="ccd__frame" (click)="viewing.set(frame)">
+        <button #thumb type="button" class="ccd__frame" (click)="view(frame, thumb)">
           <img class="ccd__frame-image" [src]="frameSrc(frame)" [alt]="frame.caption" loading="lazy" (error)="hideBroken($event)" />
           <span class="ccd__frame-caption">
             @if (frame.at !== undefined) {
@@ -191,9 +203,9 @@
     </div>
   }
 }
-
+</div>
 }
 
 @if (viewing(); as frame) {
-  <wl-frame-viewer [src]="frameSrc(frame)" [caption]="frame.caption" (closed)="viewing.set(null)" />
+  <wl-frame-viewer [src]="frameSrc(frame)" [caption]="frame.caption" (closed)="closeFrame()" />
 }

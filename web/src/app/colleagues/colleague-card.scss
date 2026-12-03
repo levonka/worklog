@@ -247,7 +247,11 @@
 
 .cc__entry-call {
   flex-shrink: 0;
+  overflow: hidden;
+  max-width: 40%;
   padding: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   border: 0;
   background: none;
   color: var(--wl-accent);

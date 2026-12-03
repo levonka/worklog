@@ -42,6 +42,7 @@ describe('CallCard', () => {
     await loading;
     const fixture = TestBed.createComponent(CallCard);
     fixture.componentRef.setInput('call', call);
+    document.body.append(fixture.nativeElement);
     await fixture.whenStable();
     return fixture.nativeElement;
   }
@@ -59,6 +60,7 @@ describe('CallCard', () => {
   afterEach(() => {
     localStorage.clear();
     TestBed.resetTestingModule();
+    document.body.replaceChildren();
   });
 
   it('шапка и блоки по порядку, пустые не показываются', async () => {
@@ -134,6 +136,7 @@ describe('CallCard', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     TestBed.tick();
     expect(host.querySelector('.wl-frame-viewer')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('.ccd__frame'));
   });
 
   function field<T extends HTMLElement>(host: HTMLElement, label: string, type: new () => T): T {
@@ -252,6 +255,14 @@ describe('CallCard', () => {
     await settle();
     TestBed.tick();
     expect(host.querySelector('[aria-label="Название"]')).toBeNull();
+  });
+
+  it('вкладки связаны со своим содержимым', async () => {
+    const host = await render(FULL);
+    const on = host.querySelector('.ccd__tab_on');
+    const panel = host.querySelector('[role="tabpanel"]');
+    expect(on?.getAttribute('aria-controls')).toBe(panel?.id);
+    expect(panel?.getAttribute('aria-labelledby')).toBe(on?.id);
   });
 });
 

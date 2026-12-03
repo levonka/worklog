@@ -22,35 +22,40 @@
 </header>
 
 <div class="csv__body">
-  <div class="csv__list" role="listbox" aria-label="Созвоны">
+  <div class="csv__list">
     @if (searchError()) {
       <p class="csv__search-error" role="status">Не удалось поискать в расшифровках — ищу только по конспектам</p>
     }
-    @for (group of groups(); track group.title) {
-      <h2 class="csv__group">{{ group.title }}</h2>
-      @for (row of group.rows; track row.call.id) {
-        <button
-          type="button"
-          role="option"
-          class="csv__row"
-          [class.csv__row_on]="selected()?.id === row.call.id"
-          [class.csv__row_unread]="row.unread"
-          [attr.aria-selected]="selected()?.id === row.call.id"
-          (click)="select(row.call.id)"
-        >
-          @if (row.unread) {
-            <span class="csv__dot" aria-label="не прочитано"></span>
+    <div class="csv__options" role="listbox" aria-label="Созвоны">
+      @for (group of groups(); track group.title) {
+        <div class="csv__group-box" role="group" [attr.aria-label]="group.title">
+          <div class="csv__group" aria-hidden="true">{{ group.title }}</div>
+          @for (row of group.rows; track row.call.id) {
+            <button
+              type="button"
+              role="option"
+              class="csv__row"
+              [class.csv__row_on]="selected()?.id === row.call.id"
+              [class.csv__row_unread]="row.unread"
+              [attr.aria-selected]="selected()?.id === row.call.id"
+              (click)="select(row.call.id)"
+            >
+              @if (row.unread) {
+                <span class="csv__dot" aria-hidden="true"></span>
+              }
+              <span class="csv__row-main">
+                <span class="csv__name">{{ row.title }}</span>
+                <span class="csv__when">{{ row.when }}@if (!row.call.attended) { · меня не было}@if (row.unread) {<span class="csv__hidden"> · не прочитано</span>}</span>
+                @if (row.snippet; as snippet) {
+                  <span class="csv__snippet">{{ snippet }}</span>
+                }
+              </span>
+            </button>
           }
-          <span class="csv__row-main">
-            <span class="csv__name">{{ row.title }}</span>
-            <span class="csv__when">{{ row.when }}@if (!row.call.attended) { · меня не было}</span>
-            @if (row.snippet; as snippet) {
-              <span class="csv__snippet">{{ snippet }}</span>
-            }
-          </span>
-        </button>
+        </div>
       }
-    } @empty {
+    </div>
+    @if (groups().length === 0) {
       <p class="csv__empty">
         {{ query() || filter() !== 'all' ? 'Ничего не нашёл' : 'Созвонов пока нет. Отдайте запись агенту: «разбери созвон ~/Movies/….mov».' }}
       </p>

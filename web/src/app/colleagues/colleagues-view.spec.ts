@@ -108,6 +108,7 @@ describe('ColleaguesView', () => {
     const entry = host.querySelector('.cc__entry_promise');
     expect(entry?.textContent).toContain('прислать схему');
     expect(entry?.textContent).toContain('Планёрка');
+    expect(entry?.querySelector('input[type="checkbox"]')?.getAttribute('aria-label')).toBe('Выполнено: прислать схему');
     entry?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
     expect(http.expectOne({ method: 'POST', url: '/api/calls/k1/promises/p1' }).request.body).toEqual({ done: true });
   });
