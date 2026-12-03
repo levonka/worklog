@@ -106,12 +106,24 @@ async function resolveRoom(ref: ChatRoomRef, space: ChatSpace, fetch: ChatFetch)
   return { endpoint, target: { roomId: room._id } };
 }
 
-function cutoffOf(since: string): number {
+interface Cutoff {
+  from: number;
+  inclusive: boolean;
+}
+
+/** a bare date counts from its local midnight, a timestamp is an exact instant that is not repeated */
+function cutoffOf(since: string): Cutoff {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(since.trim());
   const date = day === null ? new Date(since) : new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
   if (Number.isNaN(date.getTime())) throw new Error(`Не разобрать дату: ${since}`);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return { from: date.getTime(), inclusive: day !== null };
 }
+
+const isSince = (at: string, cutoff: Cutoff | null): boolean => {
+  if (cutoff === null) return true;
+  const time = new Date(at).getTime();
+  return cutoff.inclusive ? time >= cutoff.from : time > cutoff.from;
+};
 
 function plain(text: string): string {
   return text
@@ -145,7 +157,7 @@ function toMessage(raw: Record<string, unknown>): ChatMessage | null {
   };
 }
 
-/** a conversation from the newest message back to `since` (a day, local midnight), the oldest first */
+/** a conversation back to `since` (a date from its local midnight, a timestamp strictly after it), the oldest first */
 export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch: ChatFetch, since?: string): Promise<ChatMessage[]> {
   const cutoff = since === undefined ? null : cutoffOf(since);
   const { endpoint, target } = await resolveRoom(ref, space, fetch);
@@ -158,11 +170,11 @@ export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch
     const raws = page.messages.filter(isRecord);
     for (const raw of raws) {
       const message = toMessage(raw);
-      if (message !== null && (cutoff === null || new Date(message.at).getTime() >= cutoff)) found.push(message);
+      if (message !== null && isSince(message.at, cutoff)) found.push(message);
     }
     offset += page.messages.length;
     const oldest = raws.at(-1)?.ts;
-    const reachedCutoff = cutoff !== null && isString(oldest) && new Date(oldest).getTime() < cutoff;
+    const reachedCutoff = isString(oldest) && !isSince(oldest, cutoff);
     if (page.messages.length === 0 || offset >= page.total || reachedCutoff) break;
   }
   return found.reverse();

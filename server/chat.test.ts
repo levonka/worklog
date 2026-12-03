@@ -147,8 +147,14 @@ test('fetchChatHistory: since отрезает старое и останавл�
   const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, '2026-12-04');
   assert.deepEqual(history.map(m => m.id), ['m4', 'm5']);
   assert.equal(seen.length, 2);
-  const withTime = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 2)(params) : undefined)).fetch, new Date(2026, 11, 3, 18, 30).toISOString());
-  assert.deepEqual(withTime.map(m => m.id), ['m3', 'm4', 'm5']);
+  const mark = new Date(2026, 11, 3, 18, 30);
+  const after = async (since: string): Promise<string[]> => {
+    const { fetch: again } = fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 2)(params) : undefined));
+    return (await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, again, since)).map(m => m.id);
+  };
+  assert.deepEqual(await after(mark.toISOString()), ['m4', 'm5']);
+  assert.deepEqual(await after(new Date(2026, 11, 4, 12, 0).toISOString()), ['m5']);
+  assert.deepEqual(await after(new Date(2026, 11, 3, 12, 0).toISOString()), ['m4', 'm5']);
 });
 
 test('fetchChatHistory: токен не принят — понятный текст без токена; нет комнаты — не найдено', async () => {
