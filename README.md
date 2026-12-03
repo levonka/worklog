@@ -138,7 +138,7 @@ worklog integration restart
 - Данные — в `data/` внутри клона: JSON и Markdown, читаются глазами, CLI и сервер пишут атомарно. У `data/` свой git: раз в день сервер сам коммитит изменения («Снимок <дата>»), `worklog data commit` делает снимок когда нужно, обновление Worklog — перед собой.
 - Настройки машины — `~/.config/worklog/env` (папка проекта, основной агент и пути к node, `claude` и `codex`, терминал, редактор), профиль — `~/.config/worklog/profile.json`, секреты Jira — в связке ключей.
 - Сервер слушает `127.0.0.1:4317` и сам выключается через 3 минуты после закрытия последнего окна; логи — `logs/server.log`, обновления по кнопке — `logs/update.log`. `WORKLOG_UPDATE_CHECK=off` выключает проверку новой версии и кнопку.
-- Расшифровка созвонов — необязательно: `worklog call transcribe` переводит звук видеозаписи в текст на этой машине (ffmpeg и whisper.cpp), если заданы `WORKLOG_WHISPER_BIN` и `WORKLOG_WHISPER_MODEL`; язык — `WORKLOG_WHISPER_LANG` (по умолчанию `auto`), путь к ffmpeg — `WORKLOG_FFMPEG_BIN`. Запись и текст никуда не уходят.
+- Расшифровка созвонов — необязательно: `worklog call transcribe` переводит звук видеозаписи в текст на этой машине (ffmpeg и whisper.cpp), если заданы `WORKLOG_WHISPER_BIN` и `WORKLOG_WHISPER_MODEL`; язык — `WORKLOG_WHISPER_LANG` (по умолчанию `auto`), путь к ffmpeg — `WORKLOG_FFMPEG_BIN`. Кадры общего экрана для созвона (`worklog call frames`) берёт тот же ffmpeg. Запись, текст и кадры никуда не уходят.
 
 ## Разработка
 
