@@ -9,6 +9,8 @@ import { CallCard, callWhen } from './call-card';
 const FILTERS = ['all', 'unread', 'promises'] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABELS: Record<Filter, string> = { all: 'Все', unread: 'Не прочитано', promises: 'Ждём обещанного' };
+/** the transcripts are searched on the server: one request once typing pauses */
+export const SEARCH_DELAY_MS = 250;
 const MONTH = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' });
 
 interface Row {
@@ -45,6 +47,7 @@ export class CallsView {
   protected readonly query = signal('');
   /** calls whose transcript has the words, found by the server: the window has no transcripts */
   private readonly transcriptHits = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly searchError = signal(false);
 
   protected readonly count = computed(() => this.store.state().calls.length);
   protected readonly rows = computed<Row[]>(() => {
@@ -82,17 +85,23 @@ export class CallsView {
     effect(onCleanup => {
       const query = this.query().trim();
       let current = true;
-      onCleanup(() => (current = false));
-      if (query === '') {
-        this.transcriptHits.set(new Map());
-        return;
-      }
-      this.store
-        .searchTranscripts(query)
-        .then(hits => {
-          if (current) this.transcriptHits.set(new Map(hits.map(hit => [hit.id, hit.snippet])));
-        })
-        .catch(() => undefined);
+      this.transcriptHits.set(new Map());
+      this.searchError.set(false);
+      if (query === '') return;
+      const timer = setTimeout(() => {
+        this.store
+          .searchTranscripts(query)
+          .then(hits => {
+            if (current) this.transcriptHits.set(new Map(hits.map(hit => [hit.id, hit.snippet])));
+          })
+          .catch(() => {
+            if (current) this.searchError.set(true);
+          });
+      }, SEARCH_DELAY_MS);
+      onCleanup(() => {
+        current = false;
+        clearTimeout(timer);
+      });
     });
   }
 

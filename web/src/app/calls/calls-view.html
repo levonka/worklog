@@ -23,6 +23,9 @@
 
 <div class="csv__body">
   <div class="csv__list" role="listbox" aria-label="Созвоны">
+    @if (searchError()) {
+      <p class="csv__search-error" role="status">Не удалось поискать в расшифровках — ищу только по конспектам</p>
+    }
     @for (group of groups(); track group.title) {
       <h2 class="csv__group">{{ group.title }}</h2>
       @for (row of group.rows; track row.call.id) {

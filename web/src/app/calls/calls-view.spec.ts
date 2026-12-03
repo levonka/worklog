@@ -5,7 +5,7 @@ import type { Call, Colleague } from '@worklog/model';
 import { EMPTY_STATE } from '@worklog/model';
 import { CallNav } from '../core/call-nav';
 import { WorklogStore } from '../core/worklog-store';
-import { CallsView } from './calls-view';
+import { CallsView, SEARCH_DELAY_MS } from './calls-view';
 import { testCall } from './call.fixture';
 
 const AT = '2026-11-01T09:00:00.000Z';
@@ -46,6 +46,10 @@ describe('CallsView', () => {
     TestBed.tick();
   }
 
+  function pause(): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, SEARCH_DELAY_MS + 20));
+  }
+
   afterEach(() => {
     localStorage.clear();
     TestBed.resetTestingModule();
@@ -72,6 +76,7 @@ describe('CallsView', () => {
     const withTalk = testCall({ id: 'talk', title: 'Разговор', guests: ['Пётр'], transcriptChars: 50 });
     const host = await render([NOV, withTalk]);
     const answer = async (q: string, hits: { id: string; snippet: string }[]): Promise<void> => {
+      await pause();
       http.expectOne(r => r.url === '/api/call-search' && r.params.get('q') === q).flush(hits);
       await new Promise(resolve => setTimeout(resolve));
       TestBed.tick();
@@ -111,6 +116,28 @@ describe('CallsView', () => {
     TestBed.inject(CallNav).select('old');
     TestBed.tick();
     expect(host.querySelector('.ccd__title')?.textContent).toBe('Старая планёрка');
+  });
+
+  it('поиск по расшифровкам: один запрос после паузы, старые фрагменты сразу уходят, ошибка видна', async () => {
+    const withTalk = testCall({ id: 'talk', title: 'Разговор', guests: ['Пётр'], transcriptChars: 50 });
+    const host = await render([NOV, withTalk]);
+    search(host, 'гир');
+    await pause();
+    http.expectOne(r => r.url === '/api/call-search' && r.params.get('q') === 'гир').flush([{ id: 'talk', snippet: '…и гирлянды' }]);
+    await new Promise(resolve => setTimeout(resolve));
+    TestBed.tick();
+    expect(host.querySelector('.csv__snippet')).not.toBeNull();
+    search(host, 'с');
+    search(host, 'ск');
+    search(host, 'скл');
+    expect(host.querySelector('.csv__snippet')).toBeNull();
+    await pause();
+    http.expectNone(r => r.url === '/api/call-search' && r.params.get('q') !== 'скл');
+    http.expectOne(r => r.url === '/api/call-search' && r.params.get('q') === 'скл').flush({ error: 'нет связи' }, { status: 500, statusText: 'Server Error' });
+    await new Promise(resolve => setTimeout(resolve));
+    TestBed.tick();
+    expect(host.querySelector('.csv__search-error')?.textContent).toContain('Не удалось поискать в расшифровках');
+    expect(rows(host)).toEqual(['Олег Смирнов']);
   });
 });
 
