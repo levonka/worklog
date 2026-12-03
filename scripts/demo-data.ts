@@ -73,7 +73,7 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   const monthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   worklog('colleague', 'add', 'Олег Смирнов', '--position', 'Бэкенд-разработчик', '--team', 'Платежи', '--area', 'бэк: платежи', '--area', 'бэк: профиль', '--contact', '@oleg.s', '--birthday', '03-14', '--note', 'Отвечает быстро в личке, созвоны лучше после 14');
   worklog('colleague', 'add', 'Марина Соколова', '--position', 'QA', '--area', 'тестирование', '--area', 'оплата', '--birthday', monthDay);
-  worklog('colleague', 'add', 'Вера Козлова', '--position', 'Дизайнер', '--area', 'дизайн', '--area', 'карта пунктов');
+  worklog('colleague', 'add', 'Вера Козлова', '--position', 'Дизайнер', '--area', 'дизайн', '--area', 'карта пунктов', '--birthday', '10', '--chat', 'https://chat.example.com/direct/vera.kozlova');
   worklog('colleague', 'add', 'Игорь Лебедев', '--position', 'Тимлид бэкенда', '--area', 'бэк');
   worklog('colleague', 'edit', 'Игорь Лебедев', '--archive');
   worklog('event', map, '@Марина Соколова подтвердила баг выдачи точек на стенде');

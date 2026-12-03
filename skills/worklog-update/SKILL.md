@@ -1,6 +1,6 @@
 ---
 name: worklog-update
-description: Use when the user asks to record something in Worklog, their personal tracker of work directions — an event in a direction («по сео: Олег подтвердил баг бэка»), a link or ticket («добавь к карте ссылку на BRD»), a new direction («заведи направление»), a status change («сео на тестировании», «жду девопсов по сертификату»), a todo or a colleague's request («аналитик попросил завести задачу на бэк»), a sidebar link, a description of a link («к КЭДО допиши, что там подписываю отпуска»), a colleague («Олег Смирнов — бэкенд, платежи»), who does what («кто у нас по бэку?», «что мы решали с Олегом»), an agreement with a colleague («договорились с Олегом, что…»), or «подготовь дейлик». Knowledge notes («запиши в базу») are the `worklog-notes` skill; call recordings are `worklog-calls`.
+description: Use when the user asks to record something in Worklog, their personal tracker of work directions — an event in a direction («по сео: Олег подтвердил баг бэка»), a link or ticket («добавь к карте ссылку на BRD»), a new direction («заведи направление»), a status change («сео на тестировании», «жду девопсов по сертификату»), a todo or a colleague's request («аналитик попросил завести задачу на бэк»), a sidebar link, a description of a link («к КЭДО допиши, что там подписываю отпуска»), a colleague («Олег Смирнов — бэкенд, платежи»), who does what («кто у нас по бэку?», «что мы решали с Олегом»), an agreement with a colleague («договорились с Олегом, что…»), a colleague updated from the Rocket.Chat conversation («обнови Олега по переписке», a link to a direct chat), or «подготовь дейлик». Knowledge notes («запиши в базу») are the `worklog-notes` skill; call recordings are `worklog-calls`.
 ---
 
 # Worklog: record by phrase
@@ -45,6 +45,8 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | «кто у нас по бэку / кто тестирует / кто делает дизайн» | `colleague list --search <word>`; answer in one or two lines with names and positions |
 | «что мы решали с Олегом», «когда созванивались с Мариной» | `colleague show <ref>` (the last ten entries; `--json` for all); answer briefly from it |
 | an agreement with a colleague, in a chat or anywhere: «договорились с Олегом, что 409 показываем как „повторите позже“» | `agreement add "<what was agreed>" --with "<Полное Имя>"... [--dir <ref>] [--date YYYY-MM-DD] [--link <url of the message>]` — only to remember, it has no state of being done |
+| a colleague from the chat: «добавь Веру, логин в чате vera.k» | `colleague add [<name>] --from-chat <логин>` — name, position, team and the link to the conversation come from the chat profile; `colleague edit <ref> --from-chat <логин>` fills only what is empty |
+| «обнови коллегу по переписке», a link to a direct chat | see «Rocket.Chat conversation» below |
 | the agent's work in this session is finished (the starting prompt names the run id) | `agent done <id>`; `agent list` shows the running ones |
 | «подготовь дейлик» | see below |
 
@@ -59,6 +61,20 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 - A colleague in a text is written as `@Полное Имя` in the nominative, exactly as in the list, and the sentence is built so the nominative reads right in the daily («@Олег Смирнов подтвердил…», «созвонился, @Олег Смирнов…»): «Обсудил с @Олег Смирнов формат статуса», `--from "@Марина Соколова"`, `dir status <ref> wait --waiting "@Олег Смирнов"`. Turn the user's form («с Олегом», «Марине», «от Олега») into it yourself; the app shows it as a name chip and links it to the colleague's card.
 - Two colleagues fit the name — ask which one. Nobody fits — say so and offer to add them (`colleague add`), then write. A name without `@` stays plain text, and so does `@word` like no colleague (`@angular/core`); a declined or partial name of a colleague is refused with the candidates — rewrite it as `@Полное Имя`.
 - The CLI prints mentions as `@Полное Имя`; text read with `show` can be sent back as it is.
+
+## Rocket.Chat conversation
+
+For «обнови Олега по переписке» or a link to a conversation.
+
+1. `chat history <коллега> --mark-read` — one call: it writes the conversation to a file and moves the colleague's «прочитано до» mark. Without `--since` it reads only what is after the mark; for a link (`chat history <ссылка>`) it reads everything and moves nothing. It prints `Переписка: <файл>`, the count and dates, `Ссылка на сообщение: <ссылка>?msg=<id>`. «Новых сообщений нет» — say so and stop.
+   - The colleague has no link to the conversation — `colleague edit <ref> --from-chat <логин>` (the login is the user's) or `--chat <ссылка>`, then again.
+   - «Чат не подключён» — say it in one line: the «Интеграции» page in the Worklog window takes the chat's address, the user id and the personal token (аватар → «Учётная запись» → «Токены для личного доступа» → «Добавить»; the user id is shown together with the token). Never ask for the token in the conversation.
+2. Read the whole file (the `Read` tool, in parts when it is large). Lines are `YYYY-MM-DD HH:MM Имя Фамилия [<id сообщения>]: текст`; `> имя: текст` is a quote, `↳` an answer in a thread.
+3. Write what you found: `colleague edit <ref>` with `--note-append "<one line>"` (the note is never replaced), `--area`, `--position` only when the conversation says so. Do not repeat what the card already says (`colleague show <ref>`).
+4. Agreements: `agreement add "<text>" --with "<Полное Имя>" --date <date of the message> --link "<ссылка>?msg=<id>"` for the message where it was settled; `--dir <ref>` when it belongs to a direction. Only what was really agreed.
+5. If processing breaks midway, read the same file again (its path was printed) or call `chat history <коллега> --since YYYY-MM-DD`; do not run `--mark-read` again for the same period.
+6. Never write passwords, tokens, keys or logins of test accounts seen in the conversation anywhere in Worklog. Notes and agreements are the user's own words, no mention of AI, Claude or an agent.
+7. Report in one or two lines: how many messages, what was added to the card, which agreements.
 
 ## Event texts
 
