@@ -53,6 +53,10 @@
       </div>
     </section>
 
+    <section class="iv__group" aria-label="Толк">
+      <wl-talk-connect [talk]="view.talk" />
+    </section>
+
     @if (view.secondAgent; as agent) {
       <section class="iv__group" aria-label="Второй агент">
         <div class="iv__row">

@@ -1,0 +1,33 @@
+@let current = talk();
+<div class="tlc__row">
+  <div class="tlc__main">
+    <h2 class="tlc__name">Толк</h2>
+    <p class="tlc__sub">Созвоны из записей Толка: реплики с именами, главы пересказа</p>
+  </div>
+  <span [class]="'tlc__dot tlc__dot_' + current.state">{{ current.state === 'on' ? 'Подключено' : 'Не подключено' }}</span>
+</div>
+
+@if (current.state === 'on' && !changing()) {
+  <p class="tlc__note">{{ current.url }} · {{ current.detail }}</p>
+  <div class="tlc__actions">
+    <button type="button" class="tlc__button" (click)="changing.set(true)">Сменить ключ или адрес</button>
+  </div>
+} @else {
+  <ol class="tlc__steps">
+    <li class="tlc__step">
+      <span class="tlc__step-name">Адрес пространства <span class="tlc__step-sub">откройте любую запись в Толке и скопируйте ссылку</span></span>
+      <input #url class="tlc__input" type="text" autocomplete="off" spellcheck="false" placeholder="https://…" aria-label="Адрес пространства Толка" [value]="current.url ?? ''" />
+    </li>
+    <li class="tlc__step">
+      <span class="tlc__step-name">Персональный ключ <span class="tlc__step-sub">в Толке: аватар → Настройки → API ключи → «Выпустить ключ», срок — до года</span></span>
+      <input #key class="tlc__input tlc__secret" type="text" autocomplete="off" spellcheck="false" aria-label="Персональный ключ Толка" (keydown.enter)="save(url, key)" />
+    </li>
+  </ol>
+  <div class="tlc__actions">
+    <button type="button" class="tlc__button tlc__button_primary" [disabled]="sending()" (click)="save(url, key)">Сохранить</button>
+    @if (changing()) {
+      <button type="button" class="tlc__button" (click)="changing.set(false)">Отмена</button>
+    }
+    <span class="tlc__note">Ключ уходит только в связку ключей и только на этот адрес</span>
+  </div>
+}

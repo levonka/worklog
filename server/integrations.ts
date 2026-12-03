@@ -14,6 +14,9 @@ import { NO_EDITOR, setEnvValue } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
 import { ValidationError } from './store.ts';
 import type { TranscribeConfig } from './transcribe.ts';
+import type { KeychainWrite } from './integration-secrets.ts';
+import { secretProblem } from './integration-secrets.ts';
+import { TALK_TOKEN_SERVICE, talkOrigin } from './talk.ts';
 
 const run = promisify(execFile);
 
@@ -26,6 +29,7 @@ export interface IntegrationsEnv {
   agents: AgentSetup;
   terminal: Terminal;
   editor: EditorCommand | null;
+  talkOrigin: string | null;
   terminalApps: Record<Terminal, string>;
   probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
 }
@@ -140,14 +144,40 @@ async function installedEditors(env: IntegrationsEnv): Promise<Editor[]> {
   return EDITORS.filter((_, i) => found[i] !== null);
 }
 
+async function talkLine(env: IntegrationsEnv): Promise<IntegrationsView['talk']> {
+  const key = ((await env.probes.readPassword(TALK_TOKEN_SERVICE)) ?? '').trim() !== '';
+  const url = env.talkOrigin;
+  if (url !== null && key) return { state: 'on', detail: 'ключ в связке ключей', url };
+  const missing = url === null && !key ? 'нет адреса пространства и ключа' : url === null ? 'нет адреса пространства' : 'нет ключа';
+  return { state: 'none', detail: missing, url };
+}
+
+/** saves the space's address in the env file and the key, when given, in the keychain; a key is needed once */
+export async function saveTalk(env: IntegrationsEnv, url: string, key: string, writeSecret: KeychainWrite): Promise<void> {
+  const origin = talkOrigin(url);
+  if (origin === null) throw new ValidationError('Адрес пространства Толка — https-ссылка, например https://<пространство>.example.com');
+  if (key === '' && ((await env.probes.readPassword(TALK_TOKEN_SERVICE)) ?? '').trim() === '') throw new ValidationError('Нужен персональный ключ: Толк → аватар → Настройки → API ключи');
+  if (key !== '') {
+    const problem = secretProblem(key);
+    if (problem !== null) throw new ValidationError(`Ключ не сохранён: ${problem}`);
+    try {
+      await writeSecret(TALK_TOKEN_SERVICE, key);
+    } catch {
+      throw new Error(`Связка ключей не приняла значение (${TALK_TOKEN_SERVICE})`);
+    }
+  }
+  await setEnvValue(env.envFile, 'WORKLOG_TALK_URL', origin);
+}
+
 export async function readIntegrations(env: IntegrationsEnv): Promise<IntegrationsView> {
   const jira = env.profile?.jira;
-  const [jiraView, transcribe, secondAgent, terminals, editors] = await Promise.all([
+  const [jiraView, transcribe, secondAgent, terminals, editors, talk] = await Promise.all([
     jira === undefined ? Promise.resolve(null) : jiraLine(jira, env),
     transcribeCheck(env.transcribe, env.probes).then(lineOf),
     secondAgentLine(env),
     installedTerminals(env),
     installedEditors(env),
+    talkLine(env),
   ]);
   return {
     jira: jiraView,
@@ -155,6 +185,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     secondAgent,
     terminal: { value: env.terminal, installed: terminals },
     editor: { value: env.editor?.name ?? null, installed: editors },
+    talk,
   };
 }
 

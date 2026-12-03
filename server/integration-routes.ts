@@ -4,9 +4,10 @@ import { isRecord } from './guards.ts';
 import type { IntegrationSetting, SecretKind } from '../shared/model.ts';
 import { INTEGRATION_SETTINGS, SECRET_KINDS } from '../shared/model.ts';
 import type { IntegrationsEnv } from './integrations.ts';
-import { applyIntegrationSetting, readIntegrations } from './integrations.ts';
+import { applyIntegrationSetting, readIntegrations, saveTalk } from './integrations.ts';
 import type { KeychainWrite } from './integration-secrets.ts';
 import { saveP12, secretProblem } from './integration-secrets.ts';
+import { ValidationError } from './store.ts';
 
 const OK = 200;
 const ACCEPTED = 202;
@@ -108,6 +109,22 @@ export function createIntegrationRoutes(options: IntegrationRoutesOptions | unde
             throw new HttpError(FAILED, `Связка ключей не приняла значение (${service})`);
           }
         }),
+    },
+    {
+      method: 'PUT',
+      pattern: /^\/api\/integrations\/talk$/,
+      handler: async ctx => {
+        const { opts, env } = ready();
+        const raw = await body(ctx);
+        const key = raw.key === undefined ? '' : stringField(raw, 'key');
+        try {
+          await saveTalk(env, stringField(raw, 'url'), key, opts.writeSecret);
+        } catch (error) {
+          if (error instanceof ValidationError) throw new HttpError(BAD_REQUEST, error.message);
+          throw new HttpError(FAILED, error instanceof Error ? error.message : 'Не сохранено');
+        }
+        return { status: OK, body: (await readIntegrations(opts.env())).talk };
+      },
     },
     {
       method: 'PUT',

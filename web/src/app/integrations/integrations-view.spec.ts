@@ -13,6 +13,7 @@ const VIEW: View = {
   secondAgent: { agent: 'codex', state: 'none', detail: 'Codex найден: /opt/codex' },
   terminal: { value: 'terminal', installed: ['warp', 'terminal'] },
   editor: { value: null, installed: ['vscode'] },
+  talk: { state: 'none', detail: 'нет адреса пространства и ключа', url: null },
 };
 
 function fakeIntegrations(view: View | null) {
@@ -57,12 +58,12 @@ describe('IntegrationsView', () => {
   it('loads on opening and shows a group for each integration', () => {
     render(VIEW);
     expect(store.load).toHaveBeenCalled();
-    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Второй агент', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Толк', 'Второй агент', 'Терминал и редактор']);
   });
 
   it('has no Jira without it in the profile and no second agent when none is found', () => {
     render({ ...VIEW, jira: null, secondAgent: null });
-    expect(groups()).toEqual(['Расшифровка созвонов', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Расшифровка созвонов', 'Толк', 'Терминал и редактор']);
   });
 
   it('Подключить hands the transcription to the agent; while it works no second start', () => {

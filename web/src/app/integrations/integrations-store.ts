@@ -113,6 +113,20 @@ export class IntegrationsStore {
     }
   }
 
+  /** the space's address and, when typed, the personal key; true once saved */
+  async saveTalk(url: string, key: string): Promise<boolean> {
+    this.error.set(null);
+    try {
+      const talk = await firstValueFrom(this.api.saveTalk(url, key));
+      const view = this.current();
+      if (view !== null) this.current.set({ ...view, talk });
+      return true;
+    } catch (error) {
+      this.error.set(messageOf(error, 'Не удалось сохранить Толк'));
+      return false;
+    }
+  }
+
   /** the agent in a terminal tab with the setup phrase; a second press while it works starts nothing */
   async start(task: IntegrationTask): Promise<void> {
     if (this.running().has(task)) return;

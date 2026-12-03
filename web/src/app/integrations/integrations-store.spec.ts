@@ -17,6 +17,7 @@ const VIEW: IntegrationsView = {
   secondAgent: { agent: 'codex', state: 'none', detail: 'Codex найден: /opt/codex' },
   terminal: { value: 'terminal', installed: ['warp', 'terminal'] },
   editor: { value: null, installed: ['vscode'] },
+  talk: { state: 'none', detail: 'нет адреса пространства и ключа', url: null },
 };
 
 function worklog(runs: AgentRun[]): WorklogState {

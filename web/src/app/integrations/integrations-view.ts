@@ -4,6 +4,7 @@ import { AGENT_LABELS } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { IntegrationsStore } from './integrations-store';
 import { JiraConnect } from './jira-connect';
+import { TalkConnect } from './talk-connect';
 
 export const STATE_LABELS: Record<IntegrationState, string> = { on: 'Подключено', none: 'Не подключено', off: 'Отключено', error: 'Ошибка' };
 const TERMINAL_LABELS: Record<Terminal, string> = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал' };
@@ -18,7 +19,7 @@ interface Choice {
 /** Projected content goes to the end of the header: the pane puts its own controls there */
 @Component({
   selector: 'wl-integrations-view',
-  imports: [JiraConnect],
+  imports: [JiraConnect, TalkConnect],
   templateUrl: './integrations-view.html',
   styleUrl: './integrations-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

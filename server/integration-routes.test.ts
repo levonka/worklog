@@ -38,6 +38,7 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
       agents: { main: 'claude', bins: { claude: '/bin/sh' } },
       terminal: 'terminal',
       editor: null,
+      talkOrigin: null,
       terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
       probes: {
         run: async () => ({ code: 0, stdout: '', stderr: '' }),
@@ -171,4 +172,18 @@ test('POST /api/integrations/restart restarts unless busy', async t => {
   assert.ok(match !== null);
   await assert.rejects(match.route.handler({ params: [], query: new URLSearchParams(), readBody: async () => undefined }), /Идёт обновление/);
   assert.equal(restarts.count, 1);
+});
+
+test('Толк: адрес пространства в настройки, ключ в связку ключей и не в ответ', async t => {
+  const { base, options, written, restarts } = await rig(t);
+  const answer = await put(base, '/api/integrations/talk', { url: 'https://talk.example.com/recordings', key: SECRET });
+  assert.equal(answer.status, 200);
+  assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
+  assert.deepEqual(written, [{ service: 'worklog-talk-token', secret: SECRET }]);
+  assert.match(await readFile(options.env().envFile, 'utf8'), /^WORKLOG_TALK_URL=https:\/\/talk\.example\.com$/m);
+  assert.equal(restarts.count, 0);
+  assert.equal((await put(base, '/api/integrations/talk', { url: 'http://talk.example.com', key: SECRET })).status, 400);
+  const noKey = await put(base, '/api/integrations/talk', { url: 'https://talk.example.com' });
+  assert.equal(noKey.status, 400);
+  assert.match((await noKey.json()).error, /ключ/);
 });

@@ -27,6 +27,7 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
     agents: { main: 'claude', bins: { claude: '/bin/sh' } },
     terminal: 'terminal',
     editor: null,
+    talkOrigin: null,
     terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
     probes: {
       run: async () => ({ code: 0, stdout: '', stderr: '' }),
@@ -167,3 +168,14 @@ async function realpathOf(dir: string): Promise<string> {
   const { realpath } = await import('node:fs/promises');
   return realpath(dir);
 }
+
+test('readIntegrations: Толк подключён, когда есть и адрес пространства, и ключ', async t => {
+  const { env, keychain } = await rig(t);
+  assert.deepEqual((await readIntegrations(env)).talk, { state: 'none', detail: 'нет адреса пространства и ключа', url: null });
+  keychain['worklog-talk-token'] = 'talkusr.secret';
+  assert.equal((await readIntegrations(env)).talk.detail, 'нет адреса пространства');
+  const on = (await readIntegrations({ ...env, talkOrigin: 'https://talk.example.com' })).talk;
+  assert.deepEqual(on, { state: 'on', detail: 'ключ в связке ключей', url: 'https://talk.example.com' });
+  delete keychain['worklog-talk-token'];
+  assert.equal((await readIntegrations({ ...env, talkOrigin: 'https://talk.example.com' })).talk.detail, 'нет ключа');
+});

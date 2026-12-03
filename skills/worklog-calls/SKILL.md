@@ -1,6 +1,6 @@
 ---
 name: worklog-calls
-description: Use when the user gives a call recording or asks to record a call or meeting in Worklog — «разбери созвон ~/Movies/2026-12-01 15.00.mov», «запиши созвон с Олегом», «вот запись созвона», a video file of a call in the conversation — or asks what was decided on calls («что решали про кэш», «что обещал Олег на планёрке»).
+description: Use when the user gives a call recording or asks to record a call or meeting in Worklog — «разбери созвон ~/Movies/2026-12-01 15.00.mov», «запиши созвон с Олегом», «вот запись созвона», a video file of a call or a link to a recording in Kontur Talk (…/recordings/<id>) in the conversation — or asks what was decided on calls («что решали про кэш», «что обещал Олег на планёрке»).
 ---
 
 # Worklog: record a call
@@ -8,6 +8,16 @@ description: Use when the user gives a call recording or asks to record a call o
 A call in Worklog is a record with blocks: title, when, participants (colleagues) and guests, directions, «меня не было», «О чём говорили», «Что касается меня», «Обещали», «Темы» with timecodes, «Договорились», «Не решили», «На следующий раз», the recording path, frames of the shared screen and the transcript. It shows on the «Созвоны» page, in the feed of each of its directions and in the history of every participant. Calls with the same title are a series.
 
 Run the CLI exactly as `~/.local/bin/worklog <command>`, one command per Bash call, no `cd`. Never edit files under Worklog's `data/` by hand. Nothing is written before the user confirms the draft.
+
+## From a Kontur Talk recording
+
+A link `https://<space>/recordings/<id>` is a recording in Kontur Talk. Talk has already transcribed it with every speaker's name and split it into chapters — better than `call transcribe`, so use it instead of the video.
+
+1. `call talk <link>` prints the title, the start, the length, the participants, the chapters as `[мм:сс] Заголовок — текст` and a transcript file with lines `[чч:мм:сс] Имя Фамилия: текст`.
+   - «Толк не подключён» — say so in one line: the «Интеграции» page in the Worklog window takes the address of the space and the personal key (Толк → аватар → Настройки → API ключи → «Выпустить ключ»). Never ask for the key in the chat. Meanwhile the user can download the transcript in Talk («Скачать» → «Транскрипция») and give you the file: `call add --transcript <that file>` turns it into the same lines with names.
+   - «Толк ещё не готов» — the transcript is still being made; say so and offer to come back later.
+2. Read the transcript, then continue from step 4 below. The names are the speakers': match them to `colleague list --json`, the authors of promises are known for sure. The chapters are a draft of «Темы»: shorten them to the user's words, keep their timecodes. No frames: Talk keeps the video.
+3. Write with `--recording <link>` (the «▶ Запись» button opens it in the browser) and `--transcript <the file from call talk>`.
 
 ## From a recording
 

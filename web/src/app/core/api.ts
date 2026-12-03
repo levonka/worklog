@@ -260,6 +260,10 @@ export class ApiClient {
     return this.http.put<IntegrationsView['jira']>('/api/integrations/jira/secret', { kind, value });
   }
 
+  saveTalk(url: string, key: string): Observable<IntegrationsView['talk']> {
+    return this.http.put<IntegrationsView['talk']>('/api/integrations/talk', key === '' ? { url } : { url, key });
+  }
+
   startAgent(request: AgentRequest): Observable<AgentRun> {
     return this.http.post<AgentRun>('/api/agent/runs', request);
   }

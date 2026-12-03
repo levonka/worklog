@@ -1,0 +1,183 @@
+:host {
+  --tlc-fill: color-mix(in srgb, var(--wl-text) 6%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tlc__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tlc__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tlc__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tlc__sub {
+  margin: 2px 0 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.tlc__dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wl-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tlc__dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wl-text-3);
+}
+
+.tlc__dot_on::before {
+  background: var(--wl-st-awaiting_release);
+}
+
+.tlc__dot_error {
+  color: var(--wl-danger);
+}
+
+.tlc__dot_error::before {
+  background: var(--wl-danger);
+}
+
+.tlc__note,
+.tlc__error {
+  margin: 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tlc__error {
+  color: var(--wl-danger);
+}
+
+.tlc__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 0 0 18px;
+  border-top: 1px solid var(--wl-sep);
+}
+
+.tlc__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.tlc__step-name {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.tlc__step-sub {
+  color: var(--wl-text-2);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.tlc__how {
+  flex-basis: 100%;
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.tlc__field {
+  display: flex;
+  gap: 6px;
+}
+
+.tlc__input {
+  width: 260px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--wl-sep);
+  border-radius: 6px;
+  outline: none;
+  background: var(--wl-bg);
+  color: var(--wl-text);
+  font-size: 12px;
+}
+
+.tlc__input:focus {
+  border-color: var(--wl-accent);
+}
+
+/* a text field drawn as dots: Chrome offers to keep only real password fields */
+.tlc__secret {
+  -webkit-text-security: disc;
+}
+
+.tlc__file {
+  font-size: 12px;
+}
+
+.tlc__done {
+  color: var(--wl-st-awaiting_release);
+  font-size: 12px;
+}
+
+.tlc__done_warn {
+  color: var(--wl-warn);
+}
+
+.tlc__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tlc__button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tlc-fill);
+  color: var(--wl-text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tlc__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tlc__button_primary {
+  background: var(--wl-accent);
+  color: #fff;
+}
+
+.tlc__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}

@@ -2496,6 +2496,8 @@ export interface IntegrationsView {
   secondAgent: (IntegrationLine & { agent: Agent }) | null;
   terminal: { value: Terminal; installed: Terminal[] };
   editor: { value: Editor | null; installed: Editor[] };
+  /** Kontur Talk: the space's address and the personal key; calls are taken from its recordings */
+  talk: IntegrationLine & { url: string | null };
 }
 
 export function jiraStepsDone(steps: JiraSteps): boolean {
