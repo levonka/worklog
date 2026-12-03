@@ -245,8 +245,32 @@ test('fetchChatHistory: сообщение, пришедшее на двух с�
 });
 
 test('fetchChatHistory: страница с success:false не 429 — «Чат ответил непонятно», не «не найдено»', async () => {
-  const { fetch } = fakeChat(() => ({ status: 400, body: { success: false, error: 'error-invalid-params' } }));
-  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch), /Чат ответил непонятно \(400\)/);
+  const { fetch } = fakeChat(path => (path === '/api/v1/rooms.info' ? { status: 200, body: { success: true, room: { _id: ROOM_ID, t: 'd' } } } : { status: 400, body: { success: false, error: 'error-invalid-params' } }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: ROOM_ID }, SPACE, fetch), /Чат ответил непонятно \(400\)/);
+  const second = fakeChat((path, params) => (path === '/api/v1/im.messages' && params.get('offset') === '0' ? pagesOf(THREE, 2)(params) : { status: 400, body: { success: false } }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, second.fetch), /Чат ответил непонятно \(400\)/);
+});
+
+test('fetchChatHistory: личка по неверному логину — «В чате не найдено: логин»', async () => {
+  const { fetch } = fakeChat(() => ({ status: 400, body: { success: false, error: 'error-room-not-found' } }));
+  await assert.rejects(fetchChatHistory({ path: 'direct', name: 'nobody' }, SPACE, fetch), /В чате не найдено: nobody/);
+});
+
+test('fetchChatHistory: ожидание не короче секунды — прошедший, пустой и кривой X-RateLimit-Reset', async () => {
+  for (const reset of [String(Date.now() - 5000), '', 'скоро']) {
+    let limited = true;
+    const { fetch } = fakeChat((path, params) => {
+      if (path !== '/api/v1/im.messages') return undefined;
+      if (limited) {
+        limited = false;
+        return { status: 429, body: {}, headers: { 'x-ratelimit-reset': reset } };
+      }
+      return pagesOf(THREE, 100)(params);
+    });
+    const { sleep, waits } = sleeper();
+    await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch, undefined, { sleep, onProgress: NO_PROGRESS });
+    assert.ok(waits[0]! >= 1000, `${reset}: ${waits[0]}`);
+  }
 });
 
 test('fetchChatHistory: 403 — нет доступа к переписке, а не плохой токен; 401 — токен', async () => {

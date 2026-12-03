@@ -48,7 +48,7 @@ async function tempDir(t: TestContext): Promise<string> {
 }
 
 function envOf(dataDir: string, chatFetch: ChatFetch): Env {
-  return { dataDir, transcribe: { whisperBin: undefined, model: undefined, lang: 'ru', ffmpegBin: 'ffmpeg', tmpDir: dataDir }, chatFetch, chatToken: async () => 'chatusr.secret', chatOrigin: ORIGIN, chatUser: 'uid1' };
+  return { dataDir, transcribe: { whisperBin: undefined, model: undefined, lang: 'ru', ffmpegBin: 'ffmpeg', tmpDir: dataDir }, chatFetch, chatToken: async () => 'chatusr.secret', chatOrigin: ORIGIN, chatUser: 'uid1', chatProgress: () => {} };
 }
 
 async function ok(env: Env, ...args: string[]): Promise<string> {

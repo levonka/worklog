@@ -11,6 +11,7 @@ const STATUS_TOO_MANY = 429;
 const STATUS_SERVER_ERROR = 500;
 const MS_IN_SECOND = 1000;
 const DEFAULT_WAIT_MS = 60_000;
+const MIN_WAIT_MS = 1000;
 const MAX_WAIT_MS = 70_000;
 const MAX_TOO_MANY = 5;
 const ROOM_PATHS = ['direct', 'channel', 'group'] as const;
@@ -32,7 +33,7 @@ export interface ChatOptions {
   onProgress?: (text: string) => void;
 }
 
-/** `room` and `person` are lookups of one thing, `page` is a list of messages: «не найдено» only for the lookups */
+/** `room` and `person` are lookups of one thing, `page` is a later page of messages: «не найдено» only for the lookups (a login in a link is looked up by its first page) */
 type Target = 'room' | 'person' | 'page';
 
 interface Session {
@@ -102,12 +103,12 @@ export function chatMessageLink(link: string, id: string): string {
 
 const sleepFor = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
-/** the chat's own «wait until» (epoch ms), else the seconds in its text, else a minute; never longer than one window */
+/** the chat's own «wait until» (epoch ms), else the seconds in its text, else a minute; from a second to one window */
 function waitMs(headerReset: string | null | undefined, body: unknown): number {
   const reset = Number(headerReset);
-  if (headerReset !== null && headerReset !== undefined && Number.isFinite(reset)) return Math.min(Math.max(reset - Date.now(), 0), MAX_WAIT_MS);
+  if (headerReset !== null && headerReset !== undefined && Number.isFinite(reset)) return Math.min(Math.max(reset - Date.now(), MIN_WAIT_MS), MAX_WAIT_MS);
   const seconds = isRecord(body) && isString(body.error) ? /(\d+)\s*seconds?/.exec(body.error)?.[1] : undefined;
-  return Math.min(seconds === undefined ? DEFAULT_WAIT_MS : Number(seconds) * MS_IN_SECOND, MAX_WAIT_MS);
+  return Math.min(Math.max(seconds === undefined ? DEFAULT_WAIT_MS : Number(seconds) * MS_IN_SECOND, MIN_WAIT_MS), MAX_WAIT_MS);
 }
 
 async function get(session: Session, path: string, label: string, target: Target): Promise<Record<string, unknown>> {
@@ -210,7 +211,7 @@ export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch
   let offset = 0;
   for (let pages = 1; ; pages += 1) {
     const params = { ...target, count: String(PAGE_SIZE), offset: String(offset), sort: '{"ts":-1}' };
-    const page = await get(session, `${endpoint}.messages?${query(params)}`, ref.name, 'page');
+    const page = await get(session, `${endpoint}.messages?${query(params)}`, ref.name, offset === 0 && 'username' in target ? 'room' : 'page');
     if (!Array.isArray(page.messages) || typeof page.total !== 'number') throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
     const raws = page.messages.filter(isRecord);
     for (const raw of raws) {
