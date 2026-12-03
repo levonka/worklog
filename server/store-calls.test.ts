@@ -132,3 +132,15 @@ test('кадр: только своё имя файла, «..» и пути — 
     await assert.rejects(store.updateCall(call.id, { frames: [{ file, caption: '' }] }), /Нет файла кадра/, file);
   }
 });
+
+test('прочитано и «выполнено» меняют updatedAt, кадры несуществующего созвона — «Созвон не найден»', async t => {
+  const { store } = await tempStore(t);
+  const absent = await store.addCall({ startedAt: AT, participantIds: [], guests: ['Пётр'], attended: false, promises: [{ guest: 'Пётр', text: 'макет' }] });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const read = await store.setCallRead(absent.id, true);
+  assert.notEqual(read.updatedAt, absent.updatedAt);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const done = await store.setCallPromiseDone(absent.id, absent.promises[0].id, true);
+  assert.notEqual(done.updatedAt, read.updatedAt);
+  await assert.rejects(store.updateCall('nope', { frames: [{ file: 'abc.jpg', caption: '' }] }), /Созвон не найден/);
+});

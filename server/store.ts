@@ -762,7 +762,10 @@ export class Store {
     const durationMin = patch.durationMin === undefined || patch.durationMin === null ? patch.durationMin : requireDuration(patch.durationMin);
     const title = patch.title === undefined ? undefined : trimOrNull(patch.title);
     const recording = patch.recording === undefined ? undefined : trimOrNull(patch.recording);
-    if (patch.frames !== undefined) await this.checkFrames(id, patch.frames);
+    if (patch.frames !== undefined) {
+      findCall(await this.read(), id);
+      await this.checkFrames(id, patch.frames);
+    }
     return this.mutate(s => {
       const call = findCall(s, id);
       const before = JSON.stringify(call);
@@ -797,8 +800,10 @@ export class Store {
     return this.mutate(s => {
       const call = findCall(s, id);
       if (call.attended) throw new ValidationError('Созвон, где я был, всегда прочитан');
-      if (read && call.readAt === undefined) call.readAt = nowIso();
-      if (!read) delete call.readAt;
+      if (read === (call.readAt !== undefined)) return call;
+      if (read) call.readAt = nowIso();
+      else delete call.readAt;
+      call.updatedAt = nowIso();
       return call;
     });
   }
@@ -807,8 +812,10 @@ export class Store {
     return this.mutate(s => {
       const call = findCall(s, callId);
       const promise = findById(call.promises, promiseId, 'Обещание не найдено');
-      if (done && promise.doneAt === undefined) promise.doneAt = nowIso();
-      if (!done) delete promise.doneAt;
+      if (done === (promise.doneAt !== undefined)) return call;
+      if (done) promise.doneAt = nowIso();
+      else delete promise.doneAt;
+      call.updatedAt = nowIso();
       return call;
     });
   }

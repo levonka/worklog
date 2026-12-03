@@ -2311,7 +2311,8 @@ export function callSeriesKey(title: string | undefined): string | null {
 export function callMatches(call: Call, query: string, colleagues: readonly Colleague[]): boolean {
   const needle = query.trim().toLocaleLowerCase('ru');
   if (needle === '') return true;
-  const names = call.participantIds.map(id => colleagues.find(c => c.id === id)?.name ?? '');
+  const nameOf = (id: string): string => colleagues.find(c => c.id === id)?.name ?? '';
+  const names = [...call.participantIds.map(nameOf), ...call.promises.map(p => (p.colleagueId === undefined ? (p.guest ?? '') : nameOf(p.colleagueId)))];
   const texts = [
     call.title ?? '',
     ...names,
@@ -2390,12 +2391,15 @@ const SNIPPET_AROUND = 40;
 export function transcriptSnippet(transcript: string, query: string): string | null {
   const needle = query.trim().toLocaleLowerCase('ru');
   if (needle === '') return null;
-  const at = transcript.toLocaleLowerCase('ru').indexOf(needle);
+  const plain = transcriptLines(transcript)
+    .map(line => line.text)
+    .join(' ');
+  const at = plain.toLocaleLowerCase('ru').indexOf(needle);
   if (at === -1) return null;
   const start = Math.max(0, at - SNIPPET_AROUND);
-  const end = Math.min(transcript.length, at + needle.length + SNIPPET_AROUND);
-  const text = transcript.slice(start, end).replace(/\s+/g, ' ').trim();
-  return `${start > 0 ? '…' : ''}${text}${end < transcript.length ? '…' : ''}`;
+  const end = Math.min(plain.length, at + needle.length + SNIPPET_AROUND);
+  const text = plain.slice(start, end).replace(/\s+/g, ' ').trim();
+  return `${start > 0 ? '…' : ''}${text}${end < plain.length ? '…' : ''}`;
 }
 // end of calls
 

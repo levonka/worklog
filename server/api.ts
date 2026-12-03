@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import type { Agent, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
+import type { Agent, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
 import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
@@ -244,26 +244,28 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       const body = await readObject(ctx);
       return {
         status: OK,
-        body: await store.updateCall(ctx.params[0], {
-          title: nullableString(body, 'title'),
-          attended: optionalBoolean(body, 'attended'),
-          summary: optionalString(body, 'summary'),
-          forMe: optionalStringArray(body, 'forMe'),
-          topics: optionalTopics(body, 'topics'),
-          promises: optionalPromises(body, 'promises'),
-          outcomes: optionalStringArray(body, 'outcomes'),
-          open: optionalStringArray(body, 'open'),
-          next: optionalStringArray(body, 'next'),
-        }),
+        body: windowCall(
+          await store.updateCall(ctx.params[0], {
+            title: nullableString(body, 'title'),
+            attended: optionalBoolean(body, 'attended'),
+            summary: optionalString(body, 'summary'),
+            forMe: optionalStringArray(body, 'forMe'),
+            topics: optionalTopics(body, 'topics'),
+            promises: optionalPromises(body, 'promises'),
+            outcomes: optionalStringArray(body, 'outcomes'),
+            open: optionalStringArray(body, 'open'),
+            next: optionalStringArray(body, 'next'),
+          }),
+        ),
       };
     }),
     route('POST', /^\/api\/calls\/([^/]+)\/read$/, async ctx => {
       const body = await readObject(ctx);
-      return { status: OK, body: await store.setCallRead(ctx.params[0], requiredBoolean(body, 'read')) };
+      return { status: OK, body: windowCall(await store.setCallRead(ctx.params[0], requiredBoolean(body, 'read'))) };
     }),
     route('POST', /^\/api\/calls\/([^/]+)\/promises\/([^/]+)$/, async ctx => {
       const body = await readObject(ctx);
-      return { status: OK, body: await store.setCallPromiseDone(ctx.params[0], ctx.params[1], requiredBoolean(body, 'done')) };
+      return { status: OK, body: windowCall(await store.setCallPromiseDone(ctx.params[0], ctx.params[1], requiredBoolean(body, 'done'))) };
     }),
     route('POST', /^\/api\/calls\/([^/]+)\/recording$/, async ctx => {
       const call = (await store.read()).calls.find(c => c.id === ctx.params[0]);
@@ -516,8 +518,12 @@ function requiredDescription(body: Params): string | null {
 }
 
 /** transcripts stay out: the window asks for one when it opens the call */
+function windowCall(call: Call): Call {
+  return { ...call, transcript: '', transcriptChars: call.transcript.length };
+}
+
 function windowState(state: WorklogState): WorklogState {
-  return { ...state, calls: state.calls.map(call => ({ ...call, transcript: '', transcriptChars: call.transcript.length })) };
+  return { ...state, calls: state.calls.map(windowCall) };
 }
 
 function colleaguePatch(body: Params): ColleaguePatch {

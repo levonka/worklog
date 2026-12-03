@@ -7,6 +7,7 @@ import {
   callTitle,
   promisesOf,
   transcriptLineAt,
+  transcriptSnippet,
   transcriptLines,
   callSeriesKey,
   formatPromiseLine,
@@ -164,5 +165,16 @@ describe('созвоны', () => {
     const merged = mergePromises(old, [{ guest: 'Анна', text: 'отдать схему @[Олег Смирнов-Лебедев](a1)' }], () => 'new');
     assert.deepEqual(merged, [{ id: 'p1', guest: 'Анна', text: 'отдать схему @[Олег Смирнов-Лебедев](a1)', doneAt: AT }]);
   });
-});
 
+  test('поиск по созвону: автор обещания, которого нет среди участников', () => {
+    const promised = call({ participantIds: ['a2'], guests: [], promises: [{ id: 'p1', colleagueId: 'a1', text: 'схема' }, { id: 'p2', guest: 'Анна', text: 'макет' }] });
+    assert.equal(callMatches(promised, 'олег', [OLEG, MARINA]), true);
+    assert.equal(callMatches(promised, 'анна', [OLEG, MARINA]), true);
+  });
+
+  test('фрагмент расшифровки: без таймкодов, по ним не ищет', () => {
+    const transcript = '[00:01:00] про ёлки\n[00:01:05] и склад';
+    assert.equal(transcriptSnippet(transcript, 'ёлки и'), 'про ёлки и склад');
+    assert.equal(transcriptSnippet(transcript, '00:01'), null);
+  });
+});

@@ -1251,6 +1251,18 @@ test('созвон: PATCH блоков, название снимается, н�
   assert.equal((await call(base, 'PATCH', `/api/calls/${id}`, { promises: [{ text: 'x' }] })).status, 400);
 });
 
+test('созвон: ответы правки, прочитано и обещания — без расшифровки', async t => {
+  const { base, store, id } = await withCall(t);
+  await store.updateCall(id, { transcript: '[00:00:01] привет' });
+  const patched = await json<Call>(await call(base, 'PATCH', `/api/calls/${id}`, { title: 'Планёрка' }));
+  const read = await json<Call>(await call(base, 'POST', `/api/calls/${id}/read`, { read: true }));
+  const done = await json<Call>(await call(base, 'POST', `/api/calls/${id}/promises/${read.promises[0].id}`, { done: true }));
+  for (const answer of [patched, read, done]) {
+    assert.equal(answer.transcript, '');
+    assert.equal(answer.transcriptChars, '[00:00:01] привет'.length);
+  }
+});
+
 test('созвон: прочитано с отменой, обещание выполнено', async t => {
   const { base, store, id } = await withCall(t);
   const read = await json<Call>(await call(base, 'POST', `/api/calls/${id}/read`, { read: true }));

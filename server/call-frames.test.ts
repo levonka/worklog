@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { findFrameCandidates, importFrame, parseScenePrint } from './call-frames.ts';
@@ -17,6 +17,23 @@ const SCENES = ['frame:0    pts:24500   pts_time:24.5', 'lavfi.scene_score=0.41'
 test('parseScenePrint: время каждого кадра по порядку', () => {
   assert.deepEqual(parseScenePrint(SCENES), [24.5, 35.08]);
   assert.deepEqual(parseScenePrint(''), []);
+});
+
+test('findFrameCandidates: старые временные папки кадров убираются, свежие остаются', async t => {
+  const dir = await tempDir(t);
+  const video = path.join(dir, 'call.mov');
+  await writeFile(video, '');
+  const old = path.join(dir, 'worklog-frames-old');
+  const fresh = path.join(dir, 'worklog-frames-fresh');
+  const other = path.join(dir, 'other-old');
+  for (const folder of [old, fresh, other]) await mkdir(folder);
+  const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  await utimes(old, dayAgo, dayAgo);
+  await utimes(other, dayAgo, dayAgo);
+  await findFrameCandidates(video, { ffmpegBin: 'ffmpeg', tmpDir: dir }, async () => undefined);
+  assert.equal(await stat(old).catch(() => null), null);
+  assert.ok(await stat(fresh));
+  assert.ok(await stat(other));
 });
 
 test('findFrameCandidates: один запуск ffmpeg, кадры с секундами', async t => {
@@ -37,7 +54,7 @@ test('findFrameCandidates: один запуск ffmpeg, кадры с секу�
       '-i',
       video,
       '-vf',
-      `select='gt(scene,0.25)',metadata=mode=print:file=${out}/scenes.txt,scale='min(1600,iw)':-2`,
+      `select='eq(n,0)+gt(scene,0.25)*gte(t-prev_selected_t,20)',metadata=mode=print:file=${out}/scenes.txt,scale='min(1600,iw)':-2`,
       '-fps_mode',
       'vfr',
       '-frames:v',

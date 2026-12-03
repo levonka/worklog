@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { newId } from './store.ts';
 import type { TranscribeConfig, TranscribeRunner } from './transcribe.ts';
@@ -7,6 +7,10 @@ export const MAX_FRAME_CANDIDATES = 30;
 export const MAX_FRAME_BYTES = 300 * 1024;
 const MAX_FRAME_WIDTH = 1600;
 const SCENE_THRESHOLD = 0.25;
+/** a changed picture comes as a burst of scene changes a second apart: one frame per burst */
+export const FRAME_MIN_GAP_SECONDS = 20;
+const TEMP_PREFIX = 'worklog-frames-';
+const TEMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const JPEG_QUALITY = '4';
 const SCALE = `scale='min(${MAX_FRAME_WIDTH},iw)':-2`;
 const PTS_TIME = /pts_time:([\d.]+)/;
@@ -28,6 +32,16 @@ export function parseScenePrint(text: string): number[] {
     .map(match => Number(match[1]));
 }
 
+async function removeOldCandidates(tmpDir: string): Promise<void> {
+  const entries = await readdir(tmpDir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith(TEMP_PREFIX)) continue;
+    const folder = path.join(tmpDir, entry.name);
+    const info = await stat(folder).catch(() => null);
+    if (info !== null && Date.now() - info.mtimeMs > TEMP_MAX_AGE_MS) await rm(folder, { recursive: true, force: true });
+  }
+}
+
 /** frames where the picture changes: the shared screen, not the faces; the agent picks from them */
 export async function findFrameCandidates(
   video: string,
@@ -35,13 +49,14 @@ export async function findFrameCandidates(
   run: TranscribeRunner,
 ): Promise<{ dir: string; frames: { file: string; at: number }[] }> {
   await requireFile(video);
-  const dir = await mkdtemp(path.join(config.tmpDir, 'worklog-frames-'));
+  await removeOldCandidates(config.tmpDir);
+  const dir = await mkdtemp(path.join(config.tmpDir, TEMP_PREFIX));
   const scenes = path.join(dir, 'scenes.txt');
   await run(config.ffmpegBin, [
     '-i',
     video,
     '-vf',
-    `select='gt(scene,${SCENE_THRESHOLD})',metadata=mode=print:file=${scenes},${SCALE}`,
+    `select='eq(n,0)+gt(scene,${SCENE_THRESHOLD})*gte(t-prev_selected_t,${FRAME_MIN_GAP_SECONDS})',metadata=mode=print:file=${scenes},${SCALE}`,
     '-fps_mode',
     'vfr',
     '-frames:v',

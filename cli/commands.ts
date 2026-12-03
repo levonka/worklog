@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -1217,12 +1218,34 @@ function promisesOf(state: WorklogState, lines: readonly string[]): NewCallPromi
   });
 }
 
+const FRAME_TAIL = /^(.*?)(?:@(\d{1,2}(?::\d{2}){1,2}))?$/;
+
+function isFile(file: string): boolean {
+  return statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+/** "FILE[@мм:сс] подпись": a path with spaces is the longest start that names a file */
+function parseFrameFlag(line: string, exists: (file: string) => boolean): FrameFlag | null {
+  const text = line.trim();
+  const cuts = [...text.matchAll(/\s+/g)].map(space => ({ end: space.index, rest: space.index + space[0].length })).reverse();
+  for (const cut of [{ end: text.length, rest: text.length }, ...cuts]) {
+    const tail = FRAME_TAIL.exec(text.slice(0, cut.end));
+    if (tail === null || !exists(path.resolve(tail[1]))) continue;
+    const at = tail[2] === undefined ? undefined : parseTimecode(tail[2]);
+    if (at === null) return null;
+    return { file: path.resolve(tail[1]), ...(at === undefined ? {} : { at }), caption: text.slice(cut.rest).trim() };
+  }
+  const match = FRAME_FLAG.exec(text);
+  const at = match?.[2] === undefined ? undefined : parseTimecode(match[2]);
+  if (match === null || at === null) return null;
+  return { file: path.resolve(match[1]), ...(at === undefined ? {} : { at }), caption: (match[3] ?? '').trim() };
+}
+
 function frameFlagsOf(lines: readonly string[]): FrameFlag[] {
   return lines.map(line => {
-    const match = FRAME_FLAG.exec(line.trim());
-    const at = match?.[2] === undefined ? undefined : parseTimecode(match[2]);
-    if (match === null || at === null) throw new Error(`Не понял кадр «${line}». Кадр: "FILE[@мм:сс] подпись"`);
-    return { file: path.resolve(match[1]), ...(at === undefined ? {} : { at }), caption: (match[3] ?? '').trim() };
+    const flag = parseFrameFlag(line, isFile);
+    if (flag === null) throw new Error(`Не понял кадр «${line}». Кадр: "FILE[@мм:сс] подпись"`);
+    return flag;
   });
 }
 
@@ -1243,7 +1266,10 @@ function callFieldsPatch(state: WorklogState, values: CallFields): CallPatch {
   if (values.outcome !== undefined) patch.outcomes = lines(values.outcome);
   if (values.open !== undefined) patch.open = lines(values.open);
   if (values.next !== undefined) patch.next = lines(values.next);
-  if (values.recording !== undefined) patch.recording = path.resolve(values.recording);
+  if (values.recording !== undefined) {
+    if (values.recording.trim() === '') throw new Error('Пустой путь записи: --recording FILE, убрать запись — --no-recording');
+    patch.recording = path.resolve(values.recording);
+  }
   return patch;
 }
 
@@ -1354,14 +1380,14 @@ async function callEdit(args: string[], store: Store, env: Env): Promise<string>
   if (values['no-next']) patch.next = [];
   if (values['no-frame']) patch.frames = [];
   const flags = frameFlagsOf(values.frame ?? []);
-  if ((values['no-frame'] ? 0 : call.frames.length) + flags.length > MAX_CALL_FRAMES) throw new Error(`Кадров больше ${MAX_CALL_FRAMES}`);
+  if (call.frames.length + flags.length > MAX_CALL_FRAMES) throw new Error(`Кадров больше ${MAX_CALL_FRAMES}`);
   await requireFrameSources(flags);
   const done = (values['promise-done'] ?? []).map(raw => promiseIdAt(call, raw));
   const undone = (values['promise-undo'] ?? []).map(raw => promiseIdAt(call, raw));
   const marks = flags.length + done.length + undone.length + (values.read || values.unread ? 1 : 0);
   if (Object.keys(patch).length + marks === 0) throw new Error(`Нечего менять. Использование: worklog ${USAGES['call edit']}`);
   if (Object.keys(patch).length > 0) await store.updateCall(id, patch);
-  if (flags.length > 0) await store.updateCall(id, { frames: [...(values['no-frame'] ? [] : call.frames), ...(await importFrames(store, id, flags, env))] });
+  if (flags.length > 0) await store.updateCall(id, { frames: [...call.frames, ...(await importFrames(store, id, flags, env))] });
   for (const promiseId of done) await store.setCallPromiseDone(id, promiseId, true);
   for (const promiseId of undone) await store.setCallPromiseDone(id, promiseId, false);
   if (values.read || values.unread) await store.setCallRead(id, values.read === true);

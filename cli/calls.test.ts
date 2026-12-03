@@ -170,3 +170,19 @@ test('call edit: ошибка проверки — ничего не запис�
   await ok(dataDir, 'call', 'edit', id, '--absent', '--read');
   assert.ok(parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json')).readAt !== undefined);
 });
+
+test('call add: путь кадра с пробелами и таймкодом', async t => {
+  const { dataDir } = await setup(t);
+  const shot = path.join(dataDir, 'Снимок экрана 2026-12-01 в 10.00.00.png');
+  await writeFile(shot, 'png');
+  const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--frame', `${shot}@01:20 схема старта`, '--frame', shot);
+  const call = parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json'));
+  assert.deepEqual(call.frames.map(f => [f.at, f.caption]), [[80, 'схема старта'], [undefined, '']]);
+});
+
+test('call add: пустой путь записи — ошибка', async t => {
+  const { dataDir } = await setup(t);
+  const empty = await run(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--recording', '');
+  assert.equal(empty.code, 1);
+  assert.match(empty.stderr, /Пустой путь записи/);
+});
