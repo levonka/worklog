@@ -14,9 +14,9 @@ Run the CLI exactly as `~/.local/bin/worklog <command>`, one command per Bash ca
 1. Find the file. A recording dropped into the chat may arrive only as an icon: look for the newest video in `~/Movies` and `~/Downloads` by the time the user names, and ask if unsure.
 2. `call transcribe <video>` — the sound to text on this machine, lines `[чч:мм:сс] текст`. It takes about a minute per ten minutes of recording: run it in the background if you can and tell the user it is running. It prints the transcript file and the length.
    - «Расшифровка не подключена» — say so in one line and offer to connect it: the «Интеграции» page in the Worklog window, or the phrase «подключи расшифровку созвонов в worklog» (the `worklog-setup` skill). Connecting installs programs and downloads a model of several hundred megabytes, so it is the user's choice; meanwhile ask for the text or a short retelling instead.
-3. While it runs: `call frames <video>` — up to 30 candidate frames where the picture changes, with timecodes, in a temporary folder. Look at the pictures and keep the moments where the shared screen shows a diagram, code, a document or a board — never faces; at most 8, each with a short caption. Without ffmpeg it answers with an error: write the call without frames.
+3. While it runs: `call frames <video>` — up to 30 candidate frames, one per picture the screen settled on, with timecodes, in a temporary folder. Look at the pictures and keep the moments where the shared screen shows a diagram, code, a document or a board — never faces; at most 8, each with a short caption. Without ffmpeg it answers with an error: write the call without frames.
 4. Read the transcript, then `colleague list --json`, `state` and `note list`. Whisper sometimes writes lines on silence that were never said («Субтитры создавал…», «Продолжение следует…», «Спасибо за просмотр»): ignore them.
-5. Title and series: ask for the title or take it from the file name («Платформенный web 27.11.26» → «Платформенный web»). If `call list --search "<title>"` finds earlier calls with it, read the latest with `call show <id>` and mark in the draft which of its «На следующий раз» lines were discussed.
+5. Title and series: ask for the title or take it from the file name («Планёрка платежей 01.12.26» → «Планёрка платежей»). `call list --search "<title>"` also finds calls that only mention the words, so keep the ones whose title is the same, ignoring case; read the latest with `call show <id>` and mark in the draft which of its «На следующий раз» lines were discussed.
 6. Show a draft and wait for the user's corrections:
    - title, date and time (from the file name or its time), length;
    - «меня не было» — when the user says so or gives someone else's recording; if unclear, ask; it is a separate line of the draft;
@@ -41,7 +41,7 @@ Run the CLI exactly as `~/.local/bin/worklog <command>`, one command per Bash ca
 
 ## Changing a call
 
-`call show <id>` prints every block in the form `call add` takes, promises numbered. `call edit <id>` takes the same flags: a list flag replaces the whole list, `--no-<field>` clears it, `--promise-done N` / `--promise-undo N` mark a promise, `--read` / `--unread` the reading of a call the user missed. «Олег прислал схему» — find the call with `call list --promises`, then `call edit <id> --promise-done N`.
+`call show <id>` prints every block in the form `call add` takes, promises numbered. `call edit <id>` takes the same flags: a list flag replaces the whole list, `--no-<field>` clears it; frames are the exception — `--frame` adds to the frames already there, so to change them run `call edit <id> --no-frame` first and then `call edit <id> --frame …` with the full set; `--promise-done N` / `--promise-undo N` mark a promise, `--read` / `--unread` the reading of a call the user missed. «Олег прислал схему» — find the call with `call list --promises`, then `call edit <id> --promise-done N`.
 
 ## What was decided
 

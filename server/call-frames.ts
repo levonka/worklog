@@ -7,8 +7,8 @@ export const MAX_FRAME_CANDIDATES = 30;
 export const MAX_FRAME_BYTES = 300 * 1024;
 const MAX_FRAME_WIDTH = 1600;
 const SCENE_THRESHOLD = 0.25;
-/** a changed picture comes as a burst of scene changes a second apart: one frame per burst */
-export const FRAME_MIN_GAP_SECONDS = 20;
+/** a picture counts as settled once the screen stays still this long */
+const SETTLE_SECONDS = 5;
 const TEMP_PREFIX = 'worklog-frames-';
 const TEMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const JPEG_QUALITY = '4';
@@ -42,7 +42,19 @@ async function removeOldCandidates(tmpDir: string): Promise<void> {
   }
 }
 
-/** frames where the picture changes: the shared screen, not the faces; the agent picks from them */
+/** one moment per settled picture: a burst of changes (scrolling, a slide animating) gives its last frame, a second after it; spread out over the call when there are too many */
+export function settledMoments(changes: readonly number[], max = MAX_FRAME_CANDIDATES): number[] {
+  const times = [0, ...changes].sort((a, b) => a - b);
+  const moments: number[] = [];
+  for (const [index, at] of times.entries()) {
+    const next = times[index + 1];
+    if (next === undefined || next - at >= SETTLE_SECONDS) moments.push(Math.round(at) + 1);
+  }
+  if (moments.length <= max) return moments;
+  return Array.from({ length: max }, (_, i) => moments[Math.round((i * (moments.length - 1)) / (max - 1))]);
+}
+
+/** frames where the shared screen changed and settled, not the faces; the agent picks from them */
 export async function findFrameCandidates(
   video: string,
   config: Pick<TranscribeConfig, 'ffmpegBin' | 'tmpDir'>,
@@ -52,25 +64,14 @@ export async function findFrameCandidates(
   await removeOldCandidates(config.tmpDir);
   const dir = await mkdtemp(path.join(config.tmpDir, TEMP_PREFIX));
   const scenes = path.join(dir, 'scenes.txt');
-  await run(config.ffmpegBin, [
-    '-i',
-    video,
-    '-vf',
-    `select='eq(n,0)+gt(scene,${SCENE_THRESHOLD})*gte(t-prev_selected_t,${FRAME_MIN_GAP_SECONDS})',metadata=mode=print:file=${scenes},${SCALE}`,
-    '-fps_mode',
-    'vfr',
-    '-frames:v',
-    String(MAX_FRAME_CANDIDATES),
-    '-q:v',
-    JPEG_QUALITY,
-    path.join(dir, 'frame-%02d.jpg'),
-    '-y',
-  ]);
-  const times = parseScenePrint(await readFile(scenes, 'utf8').catch(() => ''));
+  await run(config.ffmpegBin, ['-i', video, '-vf', `select='gt(scene,${SCENE_THRESHOLD})',metadata=mode=print:file=${scenes}`, '-f', 'null', '-']);
+  const moments = settledMoments(parseScenePrint(await readFile(scenes, 'utf8').catch(() => '')));
   const frames: { file: string; at: number }[] = [];
-  for (const [index, at] of times.entries()) {
+  for (const [index, at] of moments.entries()) {
     const file = path.join(dir, `frame-${String(index + 1).padStart(2, '0')}.jpg`);
-    if (await stat(file).catch(() => null)) frames.push({ file, at: Math.round(at) });
+    // a moment past the end of the video gives no picture
+    await run(config.ffmpegBin, ['-ss', String(at), '-i', video, '-frames:v', '1', '-vf', SCALE, '-q:v', JPEG_QUALITY, file, '-y']).catch(() => undefined);
+    if (await stat(file).catch(() => null)) frames.push({ file, at });
   }
   return { dir, frames };
 }

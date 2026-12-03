@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { findFrameCandidates, importFrame, parseScenePrint } from './call-frames.ts';
+import { findFrameCandidates, importFrame, parseScenePrint, settledMoments } from './call-frames.ts';
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-frames-test-'));
@@ -36,38 +36,40 @@ test('findFrameCandidates: старые временные папки кадро
   assert.ok(await stat(other));
 });
 
-test('findFrameCandidates: один запуск ffmpeg, кадры с секундами', async t => {
+test('settledMoments: по кадру на каждую устоявшуюся картинку, не больше 30', () => {
+  assert.deepEqual(settledMoments([]), [1]);
+  assert.deepEqual(settledMoments([10]), [1, 11]);
+  assert.deepEqual(settledMoments([60, 70, 85]), [1, 61, 71, 86]);
+  assert.deepEqual(settledMoments(Array.from({ length: 21 }, (_, i) => 100 + i / 2)), [1, 111]);
+  assert.deepEqual(settledMoments([3, 4]), [5]);
+  const many = settledMoments(Array.from({ length: 100 }, (_, i) => 10 * (i + 1)));
+  assert.equal(many.length, 30);
+  assert.equal(many[0], 1);
+  assert.equal(many.at(-1), 1001);
+});
+
+test('findFrameCandidates: смены сцены одним проходом, потом кадр на каждый момент', async t => {
   const dir = await tempDir(t);
   const video = path.join(dir, 'call.mov');
   await writeFile(video, '');
   const runs: string[][] = [];
   const result = await findFrameCandidates(video, { ffmpegBin: 'ffmpeg', tmpDir: dir }, async (bin, args) => {
     runs.push([bin, ...args]);
-    await writeFile(path.join(outDirOf(args), 'scenes.txt'), SCENES);
-    await writeFile(path.join(outDirOf(args), 'frame-01.jpg'), 'a');
-    await writeFile(path.join(outDirOf(args), 'frame-02.jpg'), 'b');
+    const scenes = /file=([^,']+)$/.exec(args[args.indexOf('-vf') + 1])?.[1];
+    if (scenes !== undefined) await writeFile(scenes, SCENES);
+    else if (!args.includes('36')) await writeFile(args[args.length - 2], 'jpg');
   });
   const out = result.dir;
+  const frame = (at: string, name: string): string[] => ['ffmpeg', '-ss', at, '-i', video, '-frames:v', '1', '-vf', "scale='min(1600,iw)':-2", '-q:v', '4', path.join(out, name), '-y'];
   assert.deepEqual(runs, [
-    [
-      'ffmpeg',
-      '-i',
-      video,
-      '-vf',
-      `select='eq(n,0)+gt(scene,0.25)*gte(t-prev_selected_t,20)',metadata=mode=print:file=${out}/scenes.txt,scale='min(1600,iw)':-2`,
-      '-fps_mode',
-      'vfr',
-      '-frames:v',
-      '30',
-      '-q:v',
-      '4',
-      `${out}/frame-%02d.jpg`,
-      '-y',
-    ],
+    ['ffmpeg', '-i', video, '-vf', `select='gt(scene,0.25)',metadata=mode=print:file=${out}/scenes.txt`, '-f', 'null', '-'],
+    frame('1', 'frame-01.jpg'),
+    frame('26', 'frame-02.jpg'),
+    frame('36', 'frame-03.jpg'),
   ]);
   assert.deepEqual(result.frames, [
-    { file: path.join(out, 'frame-01.jpg'), at: 25 },
-    { file: path.join(out, 'frame-02.jpg'), at: 35 },
+    { file: path.join(out, 'frame-01.jpg'), at: 1 },
+    { file: path.join(out, 'frame-02.jpg'), at: 26 },
   ]);
   await assert.rejects(findFrameCandidates(`${video}.nope`, { ffmpegBin: 'ffmpeg', tmpDir: dir }, async () => undefined), /Нет файла/);
 });
