@@ -5,7 +5,8 @@ import { isRecord, isString } from './guards.ts';
 /** the personal key from Толк → Настройки → API ключи, kept in the keychain under this name */
 export const TALK_TOKEN_SERVICE = 'worklog-talk-token';
 const RECORDING_PATH = /^\/recordings\/([A-Za-z0-9_-]+)\/?$/;
-const CHAPTER = 'briefSummaryWithHighlights';
+/** Talk spells it «briefsummaryWithHighlights»; compared without case in case it changes */
+const CHAPTER = 'briefsummarywithhighlights';
 const STATUS_OK = 200;
 const STATUS_NOT_FOUND = 404;
 const REFUSED = [401, 403];
@@ -62,7 +63,7 @@ function chapters(summary: unknown): CallTopic[] {
   const short = isRecord(summary) ? summary.shortSummaryV2 : null;
   if (!isRecord(short) || short.status !== 'success' || !Array.isArray(short.chunks)) return [];
   return short.chunks.flatMap((chunk: unknown) => {
-    if (!isRecord(chunk) || chunk.type !== CHAPTER || !isString(chunk.text)) return [];
+    if (!isRecord(chunk) || !isString(chunk.type) || chunk.type.toLowerCase() !== CHAPTER || !isString(chunk.text)) return [];
     try {
       const body: unknown = JSON.parse(chunk.text);
       if (!isRecord(body) || !isString(body.headline) || body.headline.trim() === '') return [];

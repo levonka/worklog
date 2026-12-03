@@ -40,9 +40,9 @@ const SUMMARY = {
   shortSummaryV2: {
     status: 'success',
     chunks: [
-      { type: 'briefSummaryWithHighlights', timestamp: 2, text: JSON.stringify({ headline: 'Схема старта', summary: 'Олег показал этапы.' }) },
+      { type: 'briefsummaryWithHighlights', timestamp: 2, text: JSON.stringify({ headline: 'Схема старта', summary: 'Олег показал этапы.' }) },
       { type: 'other', timestamp: 5, text: 'не тема' },
-      { type: 'briefSummaryWithHighlights', timestamp: 403, text: JSON.stringify({ headline: 'Кэш', summary: '' }) },
+      { type: 'briefsummaryWithHighlights', timestamp: 403, text: JSON.stringify({ headline: 'Кэш', summary: '' }) },
     ],
   },
 };

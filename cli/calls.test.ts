@@ -211,7 +211,7 @@ test('call talk: черновик из Толка и файл расшифров
   const link = 'https://talk.example.com/recordings/AbC123xyz';
   const answers: Record<string, string> = {
     '/api/recordings/AbC123xyz': JSON.stringify({ title: 'Планёрка', createdDate: new Date(2026, 11, 1, 12, 0).toISOString(), duration: 1800, participants: [{ userInfo: { firstname: 'Олег', surname: 'Смирнов' } }], transcription: { status: 'complete' } }),
-    '/api/recordings/v2/AbC123xyz/summary': JSON.stringify({ shortSummaryV2: { status: 'success', chunks: [{ type: 'briefSummaryWithHighlights', timestamp: 65, text: JSON.stringify({ headline: 'Склад', summary: 'остатки' }) }] } }),
+    '/api/recordings/v2/AbC123xyz/summary': JSON.stringify({ shortSummaryV2: { status: 'success', chunks: [{ type: 'briefsummaryWithHighlights', timestamp: 65, text: JSON.stringify({ headline: 'Склад', summary: 'остатки' }) }] } }),
     '/api/recordings/AbC123xyz/transcript/file?type=Text': 'Транскрипция\n00:01:05\tОлег Смирнов\tНачнём.\n',
   };
   const talkFetch = async (url: string): Promise<{ status: number; text(): Promise<string> }> => {
