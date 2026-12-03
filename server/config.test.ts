@@ -112,3 +112,17 @@ test('integration settings are read anew from the env file, the start values sta
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), { startJira: false, jiraOn: true, codex: '/opt/codex', whisper: '/opt/whisper', editor: 'vscode', terminal: 'warp' });
 });
+
+test('chat settings: the address is its https origin, the user id is trimmed, anything else is null', t => {
+  const run = (text: string): unknown => {
+    const env = tempEnvFile(text);
+    t.after(env.done);
+    const script = "const c = await import('./server/config.ts'); console.log(JSON.stringify({ origin: c.CHAT_ORIGIN, user: c.CHAT_USER }));";
+    const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !CONFIG_KEYS.includes(name)));
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...base, WORKLOG_ENV_FILE: env.file }, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.deepEqual(run('WORKLOG_CHAT_URL=https://chat.example.com/home\nWORKLOG_CHAT_USER=  uid1 \n'), { origin: 'https://chat.example.com', user: 'uid1' });
+  assert.deepEqual(run('WORKLOG_CHAT_URL=http://chat.example.com\nWORKLOG_CHAT_USER=   \n'), { origin: null, user: null });
+});

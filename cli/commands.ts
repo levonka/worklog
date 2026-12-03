@@ -69,6 +69,8 @@ import type { TranscribeConfig, TranscribeRunner } from '../server/transcribe.ts
 import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcribe.ts';
 import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
+import type { ChatFetch, ChatSpace } from '../server/chat.ts';
+import { CHAT_TOKEN_SERVICE, chatLines, chatMessageLink, chatRoomRef, fetchChatHistory, fetchChatPerson } from '../server/chat.ts';
 import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
@@ -100,6 +102,11 @@ interface Env {
   talkToken?: () => Promise<string | null>;
   talkOrigin?: string | null;
   talkService?: string;
+  /** Rocket.Chat over the network, the user id and the personal token from the keychain; tests give fakes */
+  chatFetch?: ChatFetch;
+  chatToken?: () => Promise<string | null>;
+  chatOrigin?: string | null;
+  chatUser?: string | null;
 }
 
 type Handler = (args: string[], store: Store, env: Env) => Promise<string>;
@@ -149,9 +156,9 @@ const USAGES = {
   'note list': 'note list [--dir REF] [--search Q] [--json]',
   'note rm': 'note rm <note>',
   'note check': 'note check',
-  'colleague add': 'colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL]',
+  'colleague add': 'colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL] [--from-chat LOGIN]',
   'colleague edit':
-    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--archive|--unarchive]',
+    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--from-chat LOGIN] [--archive|--unarchive]',
   'colleague show': 'colleague show <ref> [--json]',
   'colleague list': 'colleague list [--search Q] [--json]',
   'colleague rm': 'colleague rm <ref>',
@@ -167,6 +174,7 @@ const USAGES = {
   'call rm': 'call rm <id>',
   'call transcribe': 'call transcribe <video> [--json]',
   'call talk': 'call talk <ссылка на запись Толка> [--json]',
+  'chat history': 'chat history <ссылка на переписку|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -206,6 +214,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   agreement: { add: agreementAdd, rm: agreementRm },
   call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe, talk: callTalk },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
+  chat: { history: chatHistory },
   data: { init: dataInit, commit: dataCommit },
 };
 
@@ -1048,6 +1057,7 @@ const COLLEAGUE_OPTIONS = {
   'no-note': { type: 'boolean' },
   chat: { type: 'string' },
   'no-chat': { type: 'boolean' },
+  'from-chat': { type: 'string' },
   archive: { type: 'boolean' },
   unarchive: { type: 'boolean' },
 } as const;
@@ -1064,19 +1074,30 @@ function setOrClear(value: string | undefined, clear: boolean | undefined, name:
   return clear ? null : value;
 }
 
-async function colleagueAdd(args: string[], store: Store): Promise<string> {
+async function colleagueAdd(args: string[], store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({
     args,
-    options: { position: { type: 'string' }, team: { type: 'string' }, area: { type: 'string', multiple: true }, contact: { type: 'string' }, birthday: { type: 'string' }, note: { type: 'string' }, chat: { type: 'string' } },
+    options: { position: { type: 'string' }, team: { type: 'string' }, area: { type: 'string', multiple: true }, contact: { type: 'string' }, birthday: { type: 'string' }, note: { type: 'string' }, chat: { type: 'string' }, 'from-chat': { type: 'string' } },
     allowPositionals: true,
     strict: true,
   });
-  const [name] = positionalsOf(positionals, 'colleague add');
-  const colleague = await store.createColleague({ name, position: values.position, team: values.team, areas: values.area, contact: values.contact, birthday: monthBirthday(values.birthday) ?? undefined, note: values.note, chat: values.chat });
+  const login = values['from-chat'];
+  const [given] = login !== undefined && positionals.length === 0 ? [] : positionalsOf(positionals, 'colleague add');
+  const person = login === undefined ? null : await chatPersonOf(login, env);
+  const colleague = await store.createColleague({
+    name: given ?? person?.name ?? '',
+    position: values.position ?? person?.position,
+    team: values.team ?? person?.team,
+    areas: values.area,
+    contact: values.contact,
+    birthday: monthBirthday(values.birthday) ?? undefined,
+    note: values.note,
+    chat: values.chat ?? (person === null ? undefined : person.link),
+  });
   return colleague.id;
 }
 
-async function colleagueEdit(args: string[], store: Store): Promise<string> {
+async function colleagueEdit(args: string[], store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: COLLEAGUE_OPTIONS, allowPositionals: true, strict: true });
   const [ref] = positionalsOf(positionals, 'colleague edit');
   if (values.archive && values.unarchive) throw new Error('Нельзя одновременно --archive и --unarchive');
@@ -1084,15 +1105,18 @@ async function colleagueEdit(args: string[], store: Store): Promise<string> {
   if (values['note-append'] !== undefined && (values.note !== undefined || values['no-note'])) throw new Error('Нельзя одновременно --note-append и --note/--no-note');
   const colleague = resolveColleague((await store.read()).colleagues, ref);
   const note = values['note-append'] === undefined ? setOrClear(values.note, values['no-note'], 'note') : [colleague.note, values['note-append']].filter(Boolean).join('\n');
+  const login = values['from-chat'];
+  const person = login === undefined ? null : await chatPersonOf(login, env);
+  const fromChat = (value: string | null | undefined, current: string | undefined, chatValue: string | undefined): string | null | undefined => (value !== undefined ? value : current ? undefined : chatValue);
   const updated = await store.updateColleague(colleague.id, {
     name: values.name,
-    position: setOrClear(values.position, values['no-position'], 'position'),
-    team: setOrClear(values.team, values['no-team'], 'team'),
+    position: fromChat(setOrClear(values.position, values['no-position'], 'position'), colleague.position, person?.position),
+    team: fromChat(setOrClear(values.team, values['no-team'], 'team'), colleague.team, person?.team),
     areas: values['no-areas'] ? [] : values.area,
     contact: setOrClear(values.contact, values['no-contact'], 'contact'),
     birthday: monthBirthday(setOrClear(values.birthday, values['no-birthday'], 'birthday')),
     note,
-    chat: setOrClear(values.chat, values['no-chat'], 'chat'),
+    chat: fromChat(setOrClear(values.chat, values['no-chat'], 'chat'), colleague.chat, person?.link),
     archived: values.archive ? true : values.unarchive ? false : undefined,
   });
   return `Изменено: ${colleagueLine(updated, new Date())}`;
@@ -1561,6 +1585,61 @@ async function callTalk(args: string[], _store: Store, env: Env): Promise<string
     transcriptFile === null ? 'Расшифровка: Толк ещё не готов, повторите позже' : `Расшифровка: ${transcriptFile} (${replicas} реплик)`,
     `Запись: ${recording.url}`,
   ].join('\n');
+}
+
+const NO_CHAT = 'Чат не подключён: на странице «Интеграции» в Worklog укажите адрес чата, свой user id и персональный токен (аватар → Учётная запись → Токены для личного доступа)';
+
+const defaultChatFetch: ChatFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+
+/** the chat's address, the user id and the personal token: all three or the chat is not connected */
+async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFetch }> {
+  const origin = env.chatOrigin ?? null;
+  const userId = env.chatUser?.trim() ?? '';
+  if (origin === null || userId === '') throw new Error(NO_CHAT);
+  const token = await (env.chatToken ?? (() => keychainPassword(CHAT_TOKEN_SERVICE)))();
+  if (token === null || token === '') throw new Error(NO_CHAT);
+  return { space: { origin, userId, token }, fetch: env.chatFetch ?? defaultChatFetch };
+}
+
+/** the chat profile of a login and the link to talk to them */
+async function chatPersonOf(login: string, env: Env): Promise<{ name: string; position?: string; team?: string; link: string }> {
+  const { space, fetch } = await chatSpaceOf(env);
+  const person = await fetchChatPerson(login, space, fetch);
+  return { ...person, link: `${space.origin}/direct/${login}` };
+}
+
+function sinceDate(value: string): string {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim()) ?? [];
+  const date = new Date(Number(year), Number(month) - 1, Number(day));
+  if (year === undefined || localDate(date) !== value.trim()) throw new Error('--since: нужна дата YYYY-MM-DD');
+  return value.trim();
+}
+
+/** a conversation to a file for the agent, which writes what it found with colleague edit and then --mark-read */
+async function chatHistory(args: string[], store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { since: { type: 'string' }, 'mark-read': { type: 'boolean' }, json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const [target] = positionalsOf(positionals, 'chat history');
+  const since = values.since === undefined ? undefined : sinceDate(values.since);
+  const isLink = target.startsWith('https://');
+  if (values['mark-read'] && isLink) throw new Error('--mark-read — только для коллеги');
+  const { space, fetch } = await chatSpaceOf(env);
+  const colleague = isLink ? null : resolveColleague((await store.read()).colleagues, target);
+  const link = colleague === null ? target : colleague.chat;
+  if (colleague !== null && !link) throw new Error(`У ${colleague.name} нет ссылки на переписку: colleague edit <ref> --chat <ссылка> или --from-chat <логин>`);
+  const messages = await fetchChatHistory(chatRoomRef(link ?? target, space.origin), space, fetch, since ?? colleague?.chatReadAt);
+  const first = messages.at(0);
+  const last = messages.at(-1);
+  if (first === undefined || last === undefined) return values.json ? json({ count: 0, file: null }) : 'Новых сообщений нет';
+  const dir = await mkdtemp(path.join(env.transcribe?.tmpDir ?? tmpdir(), 'worklog-chat-'));
+  const file = path.join(dir, 'chat.txt');
+  await writeFile(file, `${chatLines(messages)}\n`);
+  if (colleague !== null && values['mark-read']) await store.updateColleague(colleague.id, { chatReadAt: last.at });
+  const marked = colleague !== null && values['mark-read'];
+  const from = localDate(new Date(first.at));
+  const to = localDate(new Date(last.at));
+  const messageLink = chatMessageLink(link ?? target, '<id>');
+  if (values.json) return json({ file, count: messages.length, from, to, messageLink, ...(marked ? { readAt: last.at } : {}) });
+  return [`Переписка: ${file}`, `Сообщений: ${messages.length}, с ${from} по ${to}`, `Ссылка на сообщение: ${messageLink}`, ...(marked ? [`Прочитано до: ${formatAt(last.at)}`] : [])].join('\n');
 }
 
 async function callTranscribe(args: string[], _store: Store, env: Env): Promise<string> {

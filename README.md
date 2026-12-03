@@ -104,8 +104,8 @@ worklog note show <note> [--json]
 worklog note list [--dir REF] [--search Q] [--json]
 worklog note rm <note>
 worklog note check
-worklog colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL]
-worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area A]... [--no-areas] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--archive|--unarchive]
+worklog colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL] [--from-chat LOGIN]   # с --from-chat имя можно не давать: оно из профиля в чате
+worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area A]... [--no-areas] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--from-chat LOGIN] [--archive|--unarchive]
 worklog colleague show <ref> [--json]
 worklog colleague list [--search Q] [--json]
 worklog colleague rm <ref>
@@ -119,6 +119,7 @@ worklog call rm <id>
 worklog call frames <video> [--json]
 worklog call transcribe <video> [--json]
 worklog call talk <ссылка на запись Толка> [--json]
+worklog chat history <ссылка на переписку|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]
 worklog agent list [--json]
 worklog agent done <id>
 worklog profile fetch <source> [--from FILE]

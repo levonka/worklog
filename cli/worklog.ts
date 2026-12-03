@@ -26,6 +26,8 @@ async function withConfig(argv: string[]): Promise<CliResult> {
     transcribe: config.TRANSCRIBE,
     talkOrigin: config.TALK_ORIGIN,
     talkService: config.TALK_SERVICE,
+    chatOrigin: config.CHAT_ORIGIN,
+    chatUser: config.CHAT_USER,
   });
 }
 
