@@ -222,5 +222,13 @@ describe('созвоны', () => {
       { at: 3, speaker: 'Марина Соколова', text: 'Да' },
     ]);
   });
+
+  test('поиск по созвону: таймкоды расшифровки не ищутся, имя говорящего ищется', () => {
+    const talk = call({ guests: ['Пётр'], transcript: '[00:12:10] Олег Смирнов: про склад' });
+    assert.equal(callMatches(talk, '12:10', [OLEG, MARINA]), false);
+    assert.equal(callMatches(talk, '00:', [OLEG, MARINA]), false);
+    assert.equal(callMatches(talk, 'олег смирнов', [OLEG, MARINA]), true);
+    assert.equal(callMatches(talk, 'склад', [OLEG, MARINA]), true);
+  });
 });
 

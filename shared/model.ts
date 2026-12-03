@@ -2325,7 +2325,7 @@ export function callMatches(call: Call, query: string, colleagues: readonly Coll
     ...call.open,
     ...call.next,
     ...call.frames.map(f => f.caption),
-    call.transcript,
+    ...transcriptLines(call.transcript).map(line => (line.speaker === undefined ? line.text : `${line.speaker}: ${line.text}`)),
   ];
   return texts.some(text => renderMentions(text, colleagues, 'plain').toLocaleLowerCase('ru').includes(needle));
 }

@@ -39,6 +39,7 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
       terminal: 'terminal',
       editor: null,
       talkOrigin: null,
+      talkService: 'worklog-talk-token',
       terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
       probes: {
         run: async () => ({ code: 0, stdout: '', stderr: '' }),

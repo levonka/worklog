@@ -13,8 +13,8 @@ import { MentionText } from '../colleagues/mention-text';
 import { FrameViewer } from './frame-viewer';
 
 const CARD_TABS = ['summary', 'transcript', 'frames'] as const;
-let nextUid = 0;
 type CardTab = (typeof CARD_TABS)[number];
+let nextUid = 0;
 
 const LIST_FIELDS = ['forMe', 'outcomes', 'open', 'next'] as const;
 type ListField = (typeof LIST_FIELDS)[number];

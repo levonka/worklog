@@ -825,11 +825,19 @@ export class Store {
     return path.join(this.dataDir, CALLS_DIR, callId);
   }
 
+  /** on start, when undo has nothing left to bring back: folders of deleted calls and frames no call lists */
   async pruneCallFolders(): Promise<void> {
-    const ids = new Set((await this.read()).calls.map(c => c.id));
+    const calls = new Map((await this.read()).calls.map(c => [c.id, new Set(c.frames.map(f => f.file))]));
     const entries = await readdir(path.join(this.dataDir, CALLS_DIR), { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
-      if (entry.isDirectory() && !ids.has(entry.name)) await rm(path.join(this.dataDir, CALLS_DIR, entry.name), { recursive: true, force: true });
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(this.dataDir, CALLS_DIR, entry.name);
+      const listed = calls.get(entry.name);
+      if (listed === undefined) {
+        await rm(dir, { recursive: true, force: true });
+        continue;
+      }
+      for (const file of await readdir(dir).catch(() => [])) if (!listed.has(file)) await rm(path.join(dir, file), { recursive: true, force: true });
     }
   }
 

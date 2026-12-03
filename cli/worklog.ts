@@ -25,6 +25,7 @@ async function withConfig(argv: string[]): Promise<CliResult> {
     gitlabUser: config.GITLAB_USER,
     transcribe: config.TRANSCRIBE,
     talkOrigin: config.TALK_ORIGIN,
+    talkService: config.TALK_SERVICE,
   });
 }
 

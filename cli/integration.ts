@@ -30,6 +30,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     terminal: config.TERMINAL,
     editor: config.EDITOR,
     talkOrigin: config.TALK_ORIGIN,
+    talkService: config.TALK_SERVICE,
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals,
     probes: { ...defaultProbes, findBin },
   };

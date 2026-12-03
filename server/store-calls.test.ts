@@ -88,11 +88,14 @@ test('папки кадров: удаление созвона их не тро�
     await mkdir(store.callFramesDir(call.id), { recursive: true });
     await writeFile(path.join(store.callFramesDir(call.id), 'f.jpg'), 'x');
   }
+  await store.updateCall(kept.id, { frames: [{ file: 'f.jpg', caption: '' }] });
+  await writeFile(path.join(store.callFramesDir(kept.id), 'old.jpg'), 'x');
   await store.deleteCall(gone.id);
   await access(path.join(store.callFramesDir(gone.id), 'f.jpg'));
   await store.pruneCallFolders();
   await assert.rejects(access(store.callFramesDir(gone.id)), /ENOENT/);
   await access(path.join(store.callFramesDir(kept.id), 'f.jpg'));
+  await assert.rejects(access(path.join(store.callFramesDir(kept.id), 'old.jpg')), /ENOENT/);
   assert.equal((await store.read()).calls.length, 1);
 });
 

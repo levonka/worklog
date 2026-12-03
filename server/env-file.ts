@@ -42,6 +42,7 @@ export const SETTINGS = [
   'WORKLOG_WHISPER_LANG',
   'WORKLOG_FFMPEG_BIN',
   'WORKLOG_TALK_URL',
+  'WORKLOG_TALK_KEYCHAIN',
 ] as const;
 export type SettingName = (typeof SETTINGS)[number];
 

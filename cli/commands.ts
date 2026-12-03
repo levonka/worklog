@@ -97,6 +97,7 @@ interface Env {
   talkFetch?: TalkFetch;
   talkToken?: () => Promise<string | null>;
   talkOrigin?: string | null;
+  talkService?: string;
 }
 
 type Handler = (args: string[], store: Store, env: Env) => Promise<string>;
@@ -1248,7 +1249,9 @@ function parseFrameFlag(line: string, exists: (file: string) => boolean): FrameF
     if (at === null) return null;
     return { file: path.resolve(tail[1]), ...(at === undefined ? {} : { at }), caption: text.slice(cut.rest).trim() };
   }
-  const match = FRAME_FLAG.exec(text);
+  // no file under any cut: with a time the path is all before it, so the error names the whole path
+  const timed = /^(.*?)@(\d{1,2}(?::\d{2}){1,2})(?:\s+(.*))?$/.exec(text);
+  const match = timed ?? FRAME_FLAG.exec(text);
   const at = match?.[2] === undefined ? undefined : parseTimecode(match[2]);
   if (match === null || at === null) return null;
   return { file: path.resolve(match[1]), ...(at === undefined ? {} : { at }), caption: (match[3] ?? '').trim() };
@@ -1519,7 +1522,7 @@ async function callTalk(args: string[], _store: Store, env: Env): Promise<string
   const origin = env.talkOrigin ?? null;
   if (origin === null) throw new Error(NO_TALK);
   talkRecordingRef(link, origin);
-  const token = await (env.talkToken ?? (() => keychainPassword(TALK_TOKEN_SERVICE)))();
+  const token = await (env.talkToken ?? (() => keychainPassword(env.talkService ?? TALK_TOKEN_SERVICE)))();
   if (token === null || token === '') throw new Error(NO_TALK);
   const recording = await fetchTalkRecording(link, { origin, token }, env.talkFetch ?? defaultTalkFetch);
   let transcriptFile: string | null = null;

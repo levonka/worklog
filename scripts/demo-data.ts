@@ -10,6 +10,12 @@ import { TEST_PROFILE } from '../shared/test-profile.ts';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** a two-second video for «▶ Запись»; null without ffmpeg */
+function recordVideo(file: string): string | null {
+  const result = spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x0a84ff:s=640x360:d=2', '-pix_fmt', 'yuv420p', file, '-y']);
+  return result.status === 0 ? file : null;
+}
+
 /** a shared-screen picture for a call frame: boxes of a diagram drawn by ffmpeg; null without ffmpeg */
 function drawFrame(file: string): string | null {
   const boxes = [
@@ -108,7 +114,9 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
     ].join('\n'),
   );
   const frame = drawFrame(path.join(longDir, 'scheme.png'));
-  worklog(
+  // next to the data, not in the folder removed below: «▶ Запись» opens it
+  const video = recordVideo(path.join(path.dirname(profilePath), 'planning.mp4'));
+  const planning = worklog(
     'call', 'add', '--title', 'Планёрка платежей', '--absent', '--with', 'Олег Смирнов', '--with', 'Марина Соколова', '--guest', 'Пётр Волков',
     '--at', at(2, '11:00'), '--duration', '52', '--dir', map, '--dir', widget,
     '--summary', 'Схема повторов оплаты, тексты ошибок и кэш точек на карте',
@@ -118,12 +126,11 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
     '--topic', '[25:00] Кэш точек — сброс раз в час',
     '--outcome', 'Повторяем оплату не больше трёх раз', '--open', 'Кто согласует тексты ошибок',
     '--next', 'Проверить схему на стенде',
-    '--recording', path.join(longDir, 'planning.mov'),
+    ...(video === null ? [] : ['--recording', video]),
     ...(frame === null ? [] : ['--frame', `${frame}@04:30 схема повторов оплаты`]),
     '--transcript', longTranscript,
   );
   await rm(longDir, { recursive: true, force: true });
-  const planning = JSON.parse(worklog('call', 'list', '--unread', '--json'))[0].id;
   worklog('call', 'edit', planning, '--promise-done', '1');
 
   worklog('note', 'add', 'Ключ карты на стендах', '--dir', map, '--body', 'На стендах ключ API карты берётся из конфига стенда, на проде — из переменной окружения.', '--link', 'https://wiki.example.com/pages/viewpage.action?pageId=102 Настройки карты');

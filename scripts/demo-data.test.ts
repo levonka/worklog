@@ -42,8 +42,8 @@ test('seedDemo fills every column and links only to invented hosts', async t => 
   assert.deepEqual(planning.promises.map(p => p.doneAt !== undefined), [true, false]);
   for (const block of [planning.forMe, planning.topics, planning.outcomes, planning.open, planning.next]) assert.ok(block.length > 0);
   assert.ok(planning.topics.every(topic => topic.at !== undefined));
-  assert.ok(planning.recording !== undefined);
   const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+  if (ffmpeg) await access(planning.recording ?? '');
   assert.equal(planning.frames.length, ffmpeg ? 1 : 0);
   if (ffmpeg) await access(path.join(dataDir, 'calls', planning.id, planning.frames[0].file));
   assert.equal(state.agreements.length, 1);

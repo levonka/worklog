@@ -244,3 +244,11 @@ test('call add: запись — ссылкой на Толк остаётся �
   const id = await ok(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--recording', 'https://talk.example.com/recordings/AbC123xyz');
   assert.equal(parsed<Call>(await ok(dataDir, 'call', 'show', id, '--json')).recording, 'https://talk.example.com/recordings/AbC123xyz');
 });
+
+test('call add: нет файла кадра с пробелами в пути — ошибка называет весь путь', async t => {
+  const { dataDir } = await setup(t);
+  const missing = path.join(dataDir, 'Снимок экрана 1.png');
+  const failed = await run(dataDir, 'call', 'add', '--guest', 'Пётр', '--at', '2026-12-01 15:00', '--frame', `${missing}@01:20 схема`);
+  assert.equal(failed.code, 1);
+  assert.ok(failed.stderr.includes(`Нет файла: ${missing}`), failed.stderr);
+});

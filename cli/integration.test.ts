@@ -26,6 +26,7 @@ async function rig(t: TestContext): Promise<{ envFile: string; env: Record<strin
       WORKLOG_JIRA_P12: path.join(dir, 'missing.p12'),
       WORKLOG_JIRA_KEYCHAIN: 'worklog-test-missing-p12',
       WORKLOG_JIRA_TOKEN_KEYCHAIN: 'worklog-test-missing-token',
+      WORKLOG_TALK_KEYCHAIN: 'worklog-test-missing-talk',
       WORKLOG_DATA_DIR: path.join(dir, 'data'),
       WORKLOG_BIN_PATH: dir,
     },
