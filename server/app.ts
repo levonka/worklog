@@ -4,6 +4,7 @@ import type { AgentConfig } from './agent-launch.ts';
 import { createApiRoutes } from './api.ts';
 import type { RecordingOpener } from './api.ts';
 import type { ChatAppOptions } from './chat-app.ts';
+import type { AppBundleOptions } from './app-bundle.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import type { CodeConfig } from './code-files.ts';
 import type { SummaryConfig } from './daily.ts';
@@ -73,6 +74,7 @@ export interface AppOptions {
   recordings?: RecordingOpener;
   /** links to the chat open in its desktop app; none, they open in the browser */
   chatApp?: ChatAppOptions;
+  appBundle?: AppBundleOptions;
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off */
   update?: {
     facts: () => Promise<UpdateFacts | null>;
@@ -143,7 +145,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp });
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {

@@ -30,6 +30,7 @@ import {
   UPDATE_RUN_FILE,
   WARP_TAB_DIR,
 } from './config.ts';
+import { appBundlePath, systemAppBundle } from './app-bundle.ts';
 import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
 import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
@@ -102,6 +103,7 @@ try {
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
     recordings: { open: file => openWithSystem(file, 'запись') },
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },
+    appBundle: systemAppBundle(ROOT_DIR, appBundlePath(), app => openWithSystem(app, 'программа Worklog')),
     integrations: {
       env: () => ({
         ...integrationSettings(),

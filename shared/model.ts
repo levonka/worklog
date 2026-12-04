@@ -1515,6 +1515,10 @@ export interface UpdateFacts {
 export const UPDATE_PHASES = ['running', 'done', 'failed'] as const;
 export type UpdatePhase = (typeof UPDATE_PHASES)[number];
 
+/** Worklog.app in ~/Applications: ours — built from this clone; other — another clone's or a foreign app */
+export const APP_BUNDLE_STATES = ['ours', 'missing', 'other', 'no-swiftc'] as const;
+export type AppBundleState = (typeof APP_BUNDLE_STATES)[number];
+
 export interface UpdateRun {
   phase: UpdatePhase;
   startedAt: string;
