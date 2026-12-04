@@ -59,6 +59,7 @@ describe('AppBundleStrip', () => {
   });
 
   it('без приложения — «Установить», пока ставится — «Устанавливаю…», потом подсказка закрыть окно', async () => {
+    vi.spyOn(window, 'close').mockImplementation(() => undefined);
     await load('missing');
     expect(button()?.textContent?.trim()).toBe('Установить');
 
@@ -71,6 +72,24 @@ describe('AppBundleStrip', () => {
     await settle();
     expect(text()).toBe('Worklog открыт в приложении — это окно можно закрыть');
     expect(button()).toBeNull();
+  });
+
+  it('после открытия приложения окно Chrome закрывается само', async () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+    await load('ours');
+    button()?.click();
+    http.expectOne(OPEN).flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('сбой открытия окно не закрывает', async () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+    await load('ours');
+    button()?.click();
+    http.expectOne(OPEN).flush({ error: 'Не открылась программа Worklog' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('сбой установки — текст сервера в строке, кнопка снова доступна', async () => {

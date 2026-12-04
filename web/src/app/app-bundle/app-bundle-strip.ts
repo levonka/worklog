@@ -50,6 +50,8 @@ export class AppBundleStrip {
     try {
       await firstValueFrom(this.api.openAppBundle());
       this.opened.set(true);
+      // Chrome closes a window whose history has one entry; otherwise the strip says it can be closed
+      this.document.defaultView?.close();
     } catch (error) {
       this.error.set(messageOf(error, 'Не удалось открыть приложение Worklog'));
     } finally {
