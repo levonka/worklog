@@ -18,7 +18,8 @@ interface Setup {
   home: string;
   port: number;
   uninstall: () => Promise<{ stdout: string; stderr: string }>;
-  buildLauncher: (root: string) => Promise<unknown>;
+  /** the Desktop launcher of earlier versions: an applet running the clone's start.sh */
+  legacyApplet: (root: string) => Promise<unknown>;
 }
 
 async function clone(dir: string, name: string): Promise<string> {
@@ -43,7 +44,10 @@ async function setup(t: TestContext): Promise<Setup> {
     home,
     port,
     uninstall: () => run('zsh', [path.join(root, 'scripts', 'uninstall.sh')], { env }),
-    buildLauncher: other => run('zsh', [path.join(other, 'scripts', 'build-launcher.sh')], { env }),
+    legacyApplet: other => {
+      const script = path.join(other, 'scripts', 'start.sh').replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+      return run('osacompile', ['-o', path.join(home, 'Desktop', 'Worklog.app'), '-e', `do shell script quoted form of "${script}"`]);
+    },
   };
 }
 
@@ -77,14 +81,14 @@ test('uninstall.sh removes the links into the clone and leaves the rest alone', 
 });
 
 test('uninstall.sh removes its own launcher, not one of another clone or a foreign app', async t => {
-  const { root, home, uninstall, buildLauncher } = await setup(t);
+  const { root, home, uninstall, legacyApplet } = await setup(t);
   const app = path.join(home, 'Desktop', 'Worklog.app');
 
-  await buildLauncher(root);
+  await legacyApplet(root);
   await uninstall();
   assert.equal(await exists(app), false);
 
-  await buildLauncher(await clone(path.dirname(root), 'another'));
+  await legacyApplet(await clone(path.dirname(root), 'another'));
   await uninstall();
   await access(app);
 
