@@ -6,6 +6,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  container: dly / inline-size;
 }
 
 .dly__bar {
@@ -230,4 +231,26 @@
 .dly__line_ai .dly__line-text,
 .dly__candidate_ai .dly__candidate-text {
   color: var(--wl-warn);
+}
+
+// too narrow for two columns: the text on top, the events under it, one scroll
+@container dly (max-width: 620px) {
+  .dly__content {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .dly__doc {
+    flex: none;
+    overflow: visible;
+  }
+
+  .dly__text {
+    order: -1;
+    width: auto;
+    overflow: visible;
+    padding-bottom: 16px;
+    border-left: 0;
+    border-bottom: 1px solid var(--wl-sep);
+  }
 }
