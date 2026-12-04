@@ -160,14 +160,29 @@ async function appBundle(home: string, id: string, root: string): Promise<string
   return app;
 }
 
-test('uninstall.sh removes the app built from this clone', async t => {
+test('uninstall.sh removes the app built from this clone and its Desktop link', async t => {
   const { root, home, uninstall } = await setup(t);
   const app = await appBundle(home, 'local.worklog.app', root);
+  const link = path.join(home, 'Desktop', 'Worklog');
+  await symlink(app, link);
 
   const { stdout } = await uninstall();
 
   assert.equal(await exists(app), false);
   assert.ok(stdout.includes(`Убрано: ${app}`), stdout);
+  assert.equal(await lstat(link).then(() => true, () => false), false);
+  assert.ok(stdout.includes(`Убрано: ${link}`), stdout);
+});
+
+test('uninstall.sh keeps a Desktop Worklog that is not a link to this app', async t => {
+  const { root, home, uninstall } = await setup(t);
+  await appBundle(home, 'local.worklog.app', root);
+  const file = path.join(home, 'Desktop', 'Worklog');
+  await writeFile(file, 'чужой файл');
+
+  await uninstall();
+
+  await access(file);
 });
 
 test('uninstall.sh keeps the app of another clone and a foreign Worklog.app', async t => {

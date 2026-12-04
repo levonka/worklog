@@ -1,5 +1,5 @@
 #!/bin/zsh
-# removes what the install put outside the clone and what points at this clone: the running server, skill and CLI links, Worklog.app and the Desktop launcher, Warp tab files; settings, secrets, data and the clone stay for the agent to ask about
+# removes what the install put outside the clone and what points at this clone: the running server, skill and CLI links, Worklog.app with its Desktop link and the old Desktop launcher, Warp tab files; settings, secrets, data and the clone stay for the agent to ask about
 set -eu
 
 root=${0:A:h:h}
@@ -44,6 +44,11 @@ plist=$bundle/Contents/Info.plist
 if [[ -f $plist && $(plutil -extract CFBundleIdentifier raw -o - "$plist" 2>/dev/null) == local.worklog.app && $(plutil -extract WorklogRoot raw -o - "$plist" 2>/dev/null) == "$root" ]]; then
   rm -rf "$bundle"
   print "Убрано: $bundle"
+  link=$HOME/Desktop/Worklog
+  if [[ -L $link && $(readlink "$link") == "$bundle" ]]; then
+    rm "$link"
+    print "Убрано: $link"
+  fi
 fi
 
 for file in "$HOME"/.warp/tab_configs/worklog-run-*.toml(N); do

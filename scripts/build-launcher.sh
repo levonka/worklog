@@ -8,6 +8,7 @@ APP=$APP_DIR/Worklog.app
 SWIFTC=${WORKLOG_SWIFTC:-swiftc}
 BUNDLE_ID=local.worklog.app
 DESKTOP_APPLET=$HOME/Desktop/Worklog.app
+DESKTOP_LINK=$HOME/Desktop/Worklog
 
 update=false
 [[ ${1:-} == --update ]] && update=true
@@ -36,6 +37,13 @@ remove_desktop_applet() {
   fi
 }
 
+# what the old launcher was: an icon on the Desktop; an update does not bring back a link the user removed
+link_on_desktop() {
+  if $update || [[ ! -d $HOME/Desktop || -e $DESKTOP_LINK || -L $DESKTOP_LINK ]]; then return; fi
+  ln -s $APP $DESKTOP_LINK
+  print "Ссылка на рабочем столе: $DESKTOP_LINK"
+}
+
 ours=false
 if [[ -e $APP || -L $APP ]]; then
   if [[ $(plist_value $APP CFBundleIdentifier) != $BUNDLE_ID ]]; then
@@ -49,6 +57,7 @@ if $update && ! $ours; then exit 0; fi
 hash=$(source_hash)
 if $ours && [[ $(plist_value $APP WorklogSourceHash) == $hash ]]; then
   remove_desktop_applet
+  link_on_desktop
   print "Worklog.app уже собрано: $APP"
   exit 0
 fi
@@ -95,4 +104,5 @@ codesign -s - --force $next 2>/dev/null
 if [[ -e $APP ]]; then mv $APP $work/previous.app; fi
 mv $next $APP
 remove_desktop_applet
+link_on_desktop
 print "Собрано $APP"

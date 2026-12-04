@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { access, appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -204,4 +204,43 @@ test('build-launcher.sh writes the source hash the server computes', async t => 
   await build();
 
   assert.equal(await plistValue(app, 'WorklogSourceHash'), await launcherSourceHash(await realRoot(root)));
+});
+
+test('build-launcher.sh puts a link to the app on the Desktop', async t => {
+  const { home, app, build } = await setup(t);
+
+  const { stdout } = await build();
+
+  assert.equal(await readlink(path.join(home, 'Desktop', 'Worklog')), app);
+  assert.ok(stdout.includes(`Ссылка на рабочем столе: ${path.join(home, 'Desktop', 'Worklog')}`), stdout);
+});
+
+test('build-launcher.sh brings the Desktop link back when the app is already built', async t => {
+  const { home, app, build } = await setup(t);
+  await build();
+  await rm(path.join(home, 'Desktop', 'Worklog'));
+
+  await build();
+
+  assert.equal(await readlink(path.join(home, 'Desktop', 'Worklog')), app);
+});
+
+test('build-launcher.sh keeps something else called Worklog on the Desktop', async t => {
+  const { home, build } = await setup(t);
+  await writeFile(path.join(home, 'Desktop', 'Worklog'), 'чужой файл');
+
+  await build();
+
+  assert.equal(await readFile(path.join(home, 'Desktop', 'Worklog'), 'utf8'), 'чужой файл');
+});
+
+test('build-launcher.sh --update does not bring back a removed Desktop link', async t => {
+  const { root, home, build } = await setup(t);
+  await build();
+  await rm(path.join(home, 'Desktop', 'Worklog'));
+  await appendFile(path.join(root, 'launcher', 'Worklog.swift'), '\n// changed\n');
+
+  await build(['--update']);
+
+  assert.equal(await exists(path.join(home, 'Desktop', 'Worklog')), false);
 });

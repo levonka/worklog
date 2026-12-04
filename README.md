@@ -25,7 +25,7 @@
 - **Связка ключей macOS**: `worklog-jira-p12` — пароль сертификата, `worklog-jira-token` — токен Jira.
 - **Скиллы** — симлинки на папки `skills/` клона: `~/.claude/skills/<скилл>` для Claude Code, `~/.agents/skills/<скилл>` для Codex. Их шесть: `worklog-update`, `worklog-chrome-tabs`, `worklog-notes`, `worklog-calls`, `worklog`, `worklog-setup`; работают в любой сессии из любого проекта.
 - **CLI** — симлинк `~/.local/bin/worklog` на `bin/worklog` клона.
-- **Приложение** `~/Applications/Worklog.app` — окно Worklog, собирается из `launcher/` клона; без `swiftc` (`xcode-select --install`) его нет, и Worklog открывается в окне Chrome.
+- **Приложение** `~/Applications/Worklog.app` — окно Worklog, собирается из `launcher/` клона, и ссылка на него `~/Desktop/Worklog`; без `swiftc` (`xcode-select --install`) его нет, и Worklog открывается в окне Chrome.
 - **Только если подключал расшифровку**: пакеты brew `ffmpeg` и `whisper-cpp`, модель в `~/.local/share/whisper/`.
 - **Только с твоего согласия**: правило `Bash(~/.local/bin/worklog:*)` в `~/.claude/settings.json`, папка `data/` в `writable_roots` в `~/.codex/config.toml`, разрешение macOS «Автоматизация» для Терминала или iTerm2, уведомления от Worklog, недостающие Node, git или OpenSSL 3.
 - **Во время работы** с Warp: файлы вкладок `~/.warp/tab_configs/worklog-run-*.toml` для поручений агенту, старые Worklog удаляет сам.
