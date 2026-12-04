@@ -6,6 +6,7 @@
   gap: 12px;
   overflow-y: auto;
   padding: 16px 20px var(--wl-corner-room, 16px);
+  container: cc / inline-size;
 }
 
 .cc__head,
@@ -162,6 +163,7 @@
 
 .cc__filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -196,9 +198,11 @@
 }
 
 .cc__entry {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px 44px minmax(0, 1fr) auto;
+  grid-template-areas: 'icon day main remove';
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   padding: 6px 4px;
   border-bottom: 1px solid var(--wl-sep);
   font-size: 13px;
@@ -212,27 +216,39 @@
   background: var(--cc-fill);
 }
 
+.cc__entry-icon,
+.cc__entry-check {
+  grid-area: icon;
+}
+
 .cc__entry-icon {
-  width: 18px;
-  flex-shrink: 0;
   text-align: center;
   color: var(--wl-text-2);
 }
 
 .cc__entry-day {
-  width: 44px;
-  flex-shrink: 0;
+  grid-area: day;
   color: var(--wl-text-3);
   font-size: 12px;
 }
 
-.cc__entry-text {
+.cc__entry-main {
+  grid-area: main;
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.cc__entry-text {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .cc__entry-dir {
-  max-width: 180px;
+  max-width: 100%;
   overflow: hidden;
   color: var(--wl-text-2);
   font-size: 12px;
@@ -241,6 +257,7 @@
 }
 
 .cc__entry-remove {
+  grid-area: remove;
   padding: 0 4px;
   border: 0;
   background: none;
@@ -254,11 +271,6 @@
   font-size: 12px;
 }
 
-.cc__call {
-  flex: 1;
-  min-width: 0;
-}
-
 .cc__entry-check {
   margin: 0;
 }
@@ -269,9 +281,8 @@
 }
 
 .cc__entry-call {
-  flex-shrink: 0;
   overflow: hidden;
-  max-width: 40%;
+  max-width: 100%;
   padding: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -280,4 +291,26 @@
   color: var(--wl-accent);
   font-size: 12px;
   cursor: pointer;
+}
+
+.cc__call {
+  align-self: stretch;
+}
+
+.cc__entry_call {
+  display: flex;
+}
+
+// a narrow card: the date goes above the text instead of taking a column
+@container cc (max-width: 420px) {
+  .cc__fields {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .cc__entry {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon day remove'
+      '. main main';
+  }
 }
