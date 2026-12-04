@@ -1,12 +1,13 @@
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import type { CdkDragDrop, CdkDragMove } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import type { TabId } from '../core/tabs-layout';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
 import { BackgroundPill } from '../background/background-pill';
 import { FocusPill } from '../focus/focus-pill';
 import { UpdateButton } from '../update/update-button';
+import { tabsCompact } from './tab-width';
 
 interface Point {
   x: number;
@@ -34,6 +35,11 @@ function contains(zone: Zone, point: Point): boolean {
 })
 export class TabBar {
   protected readonly tabs = inject(TabsStore);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly tabList = viewChild.required<ElementRef<HTMLElement>>('tabList');
+  private readonly listWidth = signal(0);
+  protected readonly compact = computed(() => tabsCompact(this.listWidth(), this.items().length));
 
   /** The panes area: dropping a tab on its right third opens the tab in the right pane */
   readonly contentArea = input.required<HTMLElement>();
@@ -45,6 +51,15 @@ export class TabBar {
       return { id, ...view, dot: view.status === null ? null : statusDot(view.status), shown: id === layout.active || id === layout.split };
     });
   });
+
+  constructor() {
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(([entry]) => this.listWidth.set(entry.contentRect.width));
+      observer.observe(this.tabList().nativeElement);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    });
+  }
 
   // set only while a tab that can move to the right pane is being dragged
   protected readonly splitZone = signal<Zone | null>(null);

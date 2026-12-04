@@ -13,7 +13,9 @@
 </button>
 
 <div
+  #tabList
   class="tb__tabs"
+  [class.tb__tabs_compact]="compact()"
   data-tour="tab-bar"
   role="tablist"
   cdkDropList
