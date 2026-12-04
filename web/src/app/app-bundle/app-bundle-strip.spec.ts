@@ -52,16 +52,16 @@ describe('AppBundleStrip', () => {
     expect(host.querySelector('.abs')).toBeNull();
   });
 
-  it('собранное приложение — «Открыть»', async () => {
+  it('собранное приложение — «Перейти в приложение»', async () => {
     await load('ours');
     expect(text()).toBe('Worklog теперь отдельное приложение');
-    expect(button()?.textContent?.trim()).toBe('Открыть');
+    expect(button()?.textContent?.trim()).toBe('Перейти в приложение');
   });
 
-  it('без приложения — «Установить», пока ставится — «Устанавливаю…», потом подсказка закрыть окно', async () => {
+  it('без приложения — «Установить и перейти», пока ставится — «Устанавливаю…», потом подсказка закрыть окно', async () => {
     vi.spyOn(window, 'close').mockImplementation(() => undefined);
     await load('missing');
-    expect(button()?.textContent?.trim()).toBe('Установить');
+    expect(button()?.textContent?.trim()).toBe('Установить и перейти');
 
     button()?.click();
     fixture.detectChanges();

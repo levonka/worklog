@@ -14,9 +14,9 @@
     @if (!opened() && state() !== 'no-swiftc') {
       <button type="button" class="abs__btn" [disabled]="busy()" (click)="open()">
         @if (state() === 'ours') {
-          {{ busy() ? 'Открываю…' : 'Открыть' }}
+          {{ busy() ? 'Перехожу…' : 'Перейти в приложение' }}
         } @else {
-          {{ busy() ? 'Устанавливаю…' : 'Установить' }}
+          {{ busy() ? 'Устанавливаю…' : 'Установить и перейти' }}
         }
       </button>
     }
