@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, signal } from '@angular/core';
 import type { FocusAction } from '@worklog/model';
 import { FOCUS_MS, FOCUS_ROUNDS, focusClock } from '@worklog/model';
 import { plural } from '../core/plural';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
+import { inWorklogApp } from '../core/worklog-app';
 import { inBackground } from '../core/background';
 import { FocusSignal } from './focus-signal';
 import { FocusStore } from './focus-store';
@@ -29,6 +30,7 @@ export class FocusPill {
   protected readonly focus = inject(FocusStore);
   // also keeps the sound and the notification listening from the start
   protected readonly signal = inject(FocusSignal);
+  private readonly document = inject(DOCUMENT);
 
   protected readonly open = signal(false);
   protected readonly view = this.focus.view;
@@ -96,5 +98,9 @@ export class FocusPill {
   protected openDirection(id: string): void {
     this.open.set(false);
     this.tabs.openTab(`direction:${id}`);
+  }
+
+  protected inApp(): boolean {
+    return inWorklogApp(this.document.defaultView);
   }
 }

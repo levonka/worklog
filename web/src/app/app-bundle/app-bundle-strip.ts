@@ -4,8 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
 import { inBackground } from '../core/background';
 import { messageOf } from '../core/error-message';
-
-const IN_APP_MARK = 'WorklogApp';
+import { inWorklogApp } from '../core/worklog-app';
 
 /** In the Chrome window: Worklog is an app of its own now — open it, or build it first */
 @Component({
@@ -29,7 +28,7 @@ export class AppBundleStrip {
   });
 
   constructor() {
-    if (this.document.defaultView?.navigator.userAgent.includes(IN_APP_MARK) === true) return;
+    if (inWorklogApp(this.document.defaultView)) return;
     inBackground(this.load());
   }
 

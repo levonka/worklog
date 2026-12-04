@@ -160,6 +160,14 @@ describe('FocusPill', () => {
     expect(text(host.querySelector('.fp__hint'))).toBe('Уведомления выключены в настройках Chrome — о конце помидора скажет только звук');
   });
 
+  it('in the Worklog app points to the macOS settings', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 WorklogApp');
+    TestBed.inject(FocusSignal).permission.set('denied');
+    await openBubble();
+    expect(text(host.querySelector('.fp__hint'))).toBe('Уведомления Worklog выключены в Системных настройках macOS — о конце помидора скажет только звук');
+    agent.mockRestore();
+  });
+
   it('the bubble closes on Escape, a click outside and a second click', async () => {
     await openBubble();
     host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
