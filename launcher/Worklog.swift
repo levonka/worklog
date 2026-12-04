@@ -66,13 +66,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+  // a click on the icon also brings back a server that went down; the open page reconnects by itself
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     window.makeKeyAndOrderFront(nil)
+    if webView != nil, ProcessInfo.processInfo.environment["WORKLOG_APP_URL"] == nil { startServer() }
     return true
   }
 
   // scripts/serve.sh of the clone the app was built from: the window address, or why the server did not start
+  var serving = false
+
   func startServer() {
+    guard !serving else { return }
+    serving = true
     let root = Bundle.main.object(forInfoDictionaryKey: "WorklogRoot") as? String ?? ""
     let script = URL(fileURLWithPath: root).appendingPathComponent("scripts/serve.sh")
     guard !root.isEmpty, FileManager.default.fileExists(atPath: script.path) else {
@@ -105,8 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         result = .failed(error.localizedDescription)
       }
       DispatchQueue.main.async {
+        self.serving = false
         switch result {
-        case .ready(let url): self.show(url)
+        case .ready(let url): if self.webView == nil { self.show(url) }
         case .failed(let reason): self.fail(reason)
         }
       }
@@ -118,7 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     alert.messageText = failureTitle
     alert.informativeText = reason
     alert.runModal()
-    NSApp.terminate(nil)
+    // an open window stays: the page shows the lost connection itself
+    if webView == nil { NSApp.terminate(nil) }
   }
 
   func show(_ url: URL) {
@@ -165,6 +173,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     if let url = navigationAction.request.url { openOutside(url) }
     return nil
+  }
+
+  // <input type="file">: without this WebKit acts as if the panel was cancelled
+  func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    panel.canChooseDirectories = parameters.allowsDirectories
+    panel.canChooseFiles = true
+    panel.beginSheetModal(for: window) { response in
+      completionHandler(response == .OK ? panel.urls : nil)
+    }
   }
 
   func openOutside(_ url: URL) {
