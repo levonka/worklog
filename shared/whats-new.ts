@@ -27,6 +27,21 @@ export interface Release {
 /** newest first */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-04',
+    date: '2026-12-04',
+    items: [
+      {
+        title: 'Worklog — отдельное приложение',
+        subtitle: 'Своя иконка в Dock и уведомления macOS',
+        text: 'Нажмите «Установить» в строке над вкладками: появится ~/Applications/Worklog.app, Worklog откроется в своём окне, а это окно Chrome можно закрыть. Приложение закрепляется в Dock и само поднимает Worklog по нажатию. macOS один раз спросит разрешение на уведомления и на управление терминалом. Без инструментов разработчика (xcode-select --install) Worklog работает в окне Chrome, как раньше.',
+        icon: '🖥',
+        tint: 'blue',
+        image: 'whats-new/2026-12-04/app.png',
+        alt: 'Окно Worklog в Chrome со строкой «Worklog теперь отдельное приложение» и кнопкой «Установить»',
+      },
+    ],
+  },
+  {
     id: '2026-12-03',
     date: '2026-12-03',
     items: [
