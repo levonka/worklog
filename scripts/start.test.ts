@@ -14,6 +14,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const START_SCRIPT = path.join(ROOT_DIR, 'scripts', 'start.sh');
+const SERVE_SCRIPT = path.join(ROOT_DIR, 'scripts', 'serve.sh');
 const USER_PORT = 4317;
 const PROCESS_TIMEOUT_MS = 15_000;
 const SERVER_START_MS = 5_000;
@@ -260,20 +261,20 @@ test('start.sh tells at once about a port held by a server that does not answer'
 });
 
 /** start.sh in a clone of its own, so the server log it reads and writes is not this clone's */
-async function cloneWithDeadNode(t: TestContext, output: string): Promise<{ script: string; node: string }> {
+async function cloneWithDeadNode(t: TestContext, output: string): Promise<{ script: string; serve: string; node: string }> {
   const root = await mkdtemp(path.join(tmpdir(), 'worklog-root-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, 'scripts'));
   await mkdir(path.join(root, 'logs'));
   await mkdir(path.join(root, 'web', 'dist', 'web', 'browser'), { recursive: true });
   await writeFile(path.join(root, 'web', 'dist', 'web', 'browser', 'index.html'), '');
-  for (const name of ['start.sh', 'settings.sh']) await copyFile(path.join(ROOT_DIR, 'scripts', name), path.join(root, 'scripts', name));
+  for (const name of ['start.sh', 'serve.sh', 'settings.sh']) await copyFile(path.join(ROOT_DIR, 'scripts', name), path.join(root, 'scripts', name));
   await writeFile(path.join(root, 'logs', 'server.log'), 'Error: вчерашний сбой\n');
   await writeFile(path.join(root, 'output.txt'), output);
   const node = path.join(root, 'node');
   await writeFile(node, `#!/bin/sh\ncat '${path.join(root, 'output.txt')}' >&2\nexit 1\n`);
   await chmod(node, 0o755);
-  return { script: path.join(root, 'scripts', 'start.sh'), node };
+  return { script: path.join(root, 'scripts', 'start.sh'), serve: path.join(root, 'scripts', 'serve.sh'), node };
 }
 
 test('start.sh names in the alert the error the server printed on this start', async t => {
@@ -296,4 +297,89 @@ test('start.sh cuts a long reason to 200 characters', async t => {
 
   const log = await readFile(box.env.STUB_LOG ?? '', 'utf8');
   assert.ok(log.includes(`osascript - Worklog не запустился ${'я'.repeat(200)}\n\nПодробности`), log);
+});
+
+function runServe(env: NodeJS.ProcessEnv, script = SERVE_SCRIPT): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn('zsh', [script], { cwd: ROOT_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => (stdout += chunk));
+    child.stderr.on('data', chunk => (stderr += chunk));
+    const timer = setTimeout(() => child.kill(), PROCESS_TIMEOUT_MS);
+    child.on('error', reject);
+    child.on('close', code => {
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
+test('serve.sh prints the window address when the server is already up', async t => {
+  const box = await sandbox(t);
+  await startServer(box);
+
+  const result = await runServe(box.env);
+
+  assert.equal(result.code, 0);
+  assert.equal(result.stdout, `http://localhost:${box.port}\n`);
+  assert.deepEqual(await box.calls('osascript'), []);
+  assert.deepEqual(await box.calls('open'), []);
+});
+
+test('serve.sh starts the server and prints the address', async t => {
+  const box = await sandbox(t);
+
+  const result = await runServe(box.env);
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, `http://localhost:${box.port}\n`);
+  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 0 });
+});
+
+test('serve.sh fails with the node message when node is not found', async t => {
+  const box = await sandbox(t);
+  const env = Object.fromEntries(Object.entries(box.env).flatMap(([name, value]) => (value === undefined || name === 'WORKLOG_NODE' ? [] : [[name, value]])));
+  const stubDir = (box.env.PATH ?? '').split(':')[0];
+
+  const result = await runServe({ ...env, PATH: `${stubDir}:/usr/bin:/bin` });
+
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, 'Не найден node — укажи WORKLOG_NODE в ~/.config/worklog/env\n');
+  assert.deepEqual(await box.calls('osascript'), []);
+});
+
+test('serve.sh fails at once on a port held by a server that does not answer', async t => {
+  const box = await sandbox(t);
+  const sockets = new Set<Socket>();
+  const hung = createServer(socket => {
+    sockets.add(socket);
+    socket.on('error', () => undefined);
+  });
+  hung.listen(box.port, '127.0.0.1');
+  await once(hung, 'listening');
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    hung.close();
+  });
+  const clone = await cloneWithDeadNode(t, '');
+
+  const result = await runServe({ ...box.env, WORKLOG_NODE: clone.node }, clone.serve);
+
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, `Порт ${box.port} занят, а Worklog на нём не отвечает. Подробности: worklog doctor\n`);
+});
+
+test('serve.sh puts the error the server printed into stderr', async t => {
+  const box = await sandbox(t);
+  const error = 'Error: Некорректное значение WORKLOG_TERMINAL: "termnal" (warp, iterm, terminal)';
+  const clone = await cloneWithDeadNode(t, `${error}\n\nNode.js v24.15.0\n`);
+
+  const result = await runServe({ ...box.env, WORKLOG_NODE: clone.node }, clone.serve);
+
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, `${error}\n\nПодробности: logs/server.log\n`);
+  assert.deepEqual(await box.calls('osascript'), []);
 });

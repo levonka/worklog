@@ -1,4 +1,4 @@
-# sourced by bin/worklog, scripts/start.sh and scripts/install-skills.sh
+# sourced by bin/worklog, scripts/start.sh, scripts/serve.sh and scripts/install-skills.sh
 # worklog_setting NAME sets REPLY: the environment variable, else its line in the env file, read the way server/env-file.ts reads it
 # (the last line wins, no \r, one pair of quotes, ~/ is home); empty when neither has it
 worklog_setting() {

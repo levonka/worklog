@@ -5,7 +5,7 @@ set -eu
 root=${0:A:h:h}
 source "$root/scripts/settings.sh"
 
-# the server of this clone: started by start.sh with the full path or from the clone with a relative one
+# the server of this clone: started by serve.sh with the full path or from the clone with a relative one
 worklog_setting WORKLOG_PORT
 for pid in ${(f)"$(lsof -tiTCP:${REPLY:-4317} -sTCP:LISTEN 2>/dev/null || true)"}; do
   command=$(ps -o command= -p "$pid" 2>/dev/null || true)
