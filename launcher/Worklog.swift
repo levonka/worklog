@@ -244,7 +244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     main.addItem(windowItem)
     let windowMenu = NSMenu(title: "Окно")
     windowMenu.addItem(withTitle: "Свернуть", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
-    windowMenu.addItem(withTitle: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    // ⌘W is the page's: it closes a Worklog tab, as in Chrome
+    windowMenu.addItem(withTitle: "Закрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w").keyEquivalentModifierMask = [.command, .shift]
     windowItem.submenu = windowMenu
     NSApp.windowsMenu = windowMenu
     NSApp.mainMenu = main
