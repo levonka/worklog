@@ -6,6 +6,7 @@ import { access, appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { launcherSourceHash } from '../server/app-bundle.ts';
 
 const run = promisify(execFile);
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
@@ -195,4 +196,12 @@ test('build-launcher.sh --update rebuilds an app of this clone', async t => {
   await build(['--update']);
 
   assert.equal((await swiftcCalls()).length, 2);
+});
+
+test('build-launcher.sh writes the source hash the server computes', async t => {
+  const { root, app, build } = await setup(t, 'проект "в кавычках" \\ с косой');
+
+  await build();
+
+  assert.equal(await plistValue(app, 'WorklogSourceHash'), await launcherSourceHash(await realRoot(root)));
 });

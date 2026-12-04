@@ -12,6 +12,7 @@ import { TEST_PROFILE } from '../shared/test-profile.ts';
 import { initDataRepo } from './data-git.ts';
 import type { Check, CheckId, DoctorConfig, DoctorMachine, DoctorProbes } from './doctor.ts';
 import { formatChecks, runDoctor, worklogHealth } from './doctor.ts';
+import { launcherSourceHash } from './app-bundle.ts';
 import type { JiraRequest } from './jira.ts';
 
 const { jira: _jira, ...NO_JIRA } = TEST_PROFILE;
@@ -59,9 +60,12 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
   if (profile !== null) await writeFile(profilePath, JSON.stringify(profile));
   const dataDir = path.join(dir, 'data');
   await initDataRepo(dataDir);
+  await mkdir(path.join(root, 'launcher'));
+  await writeFile(path.join(root, 'launcher', 'Worklog.swift'), 'import AppKit\n');
   const plist = new Map([
     ['CFBundleIdentifier', 'local.worklog.app'],
     ['WorklogRoot', await realpath(root)],
+    ['WorklogSourceHash', await launcherSourceHash(await realpath(root))],
   ]);
   return {
     root,
@@ -411,6 +415,12 @@ test('doctor checks swiftc and the app built from this clone', async t => {
   assert.equal(byId(ok, 'swiftc').status, 'ok');
   assert.equal(byId(ok, 'swiftc').detail, 'Apple Swift version 6.3.1');
   assert.deepEqual(byId(ok, 'app'), { id: 'app', status: 'ok', detail: machine.appDir });
+
+  plist.set('WorklogSourceHash', 'old');
+  const stale = byId(await runDoctor(machine, config, probes), 'app');
+  assert.equal(stale.status, 'warn');
+  assert.equal(stale.detail, 'приложение Worklog собрано из старой версии');
+  assert.equal(stale.fix, `в ${machine.rootDir}: npm run launcher`);
 
   plist.set('WorklogRoot', '/Users/someone/another');
   const other = byId(await runDoctor(machine, config, probes), 'app');

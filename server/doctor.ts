@@ -10,7 +10,7 @@ import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { AgentSetup } from './agents.ts';
 import { installedAgents } from './agents.ts';
-import { appBundlePath, appBundleState } from './app-bundle.ts';
+import { appBundlePath, appBundleState, launcherSourceHash } from './app-bundle.ts';
 import { dataRepoState } from './data-git.ts';
 import type { SettingName } from './env-file.ts';
 import { isSettingName, parseEnvFile } from './env-file.ts';
@@ -245,7 +245,12 @@ async function appCheck(machine: DoctorMachine, probes: DoctorProbes): Promise<C
     exists,
     hasSwiftc: async () => (await probes.run('swiftc', ['--version'])).code === 0,
   });
-  if (state === 'ours') return check('app', 'ok', machine.appDir);
+  if (state === 'ours') {
+    const built = (await probes.run('plutil', ['-extract', 'WorklogSourceHash', 'raw', '-o', '-', path.join(machine.appDir, 'Contents', 'Info.plist')])).stdout.trimEnd();
+    const current = await launcherSourceHash(rootDir).catch(() => built);
+    if (built !== current) return check('app', 'warn', 'приложение Worklog собрано из старой версии', `в ${machine.rootDir}: npm run launcher`);
+    return check('app', 'ok', machine.appDir);
+  }
   if (state === 'other') return check('app', 'warn', 'Worklog.app собрано из другой папки или чужое', `убери или переименуй ${machine.appDir}, затем в ${machine.rootDir}: npm run launcher`);
   return check('app', 'warn', 'приложение Worklog не собрано', `в ${machine.rootDir}: npm run launcher`);
 }

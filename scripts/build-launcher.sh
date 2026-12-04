@@ -16,7 +16,9 @@ plist_value() {
   plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null || true
 }
 
+# server/app-bundle.ts computes the same for doctor
 source_hash() {
+  local LC_ALL=C
   {
     print -r -- $ROOT
     for file in $ROOT/launcher/*(.on); do

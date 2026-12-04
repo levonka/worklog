@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { access, realpath } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, readdir, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { AppBundleState } from '../shared/model.ts';
@@ -31,6 +32,18 @@ export interface AppBundleProbes {
   readPlist(app: string, key: string): Promise<string | null>;
   exists(file: string): Promise<boolean>;
   hasSwiftc(): Promise<boolean>;
+}
+
+/** the hash build-launcher.sh writes into Info.plist: the clone path, then each file of launcher/ by name, C order */
+export async function launcherSourceHash(rootDir: string): Promise<string> {
+  const dir = path.join(rootDir, 'launcher');
+  const names = (await readdir(dir, { withFileTypes: true }))
+    .filter(entry => entry.isFile())
+    .map(entry => entry.name)
+    .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const hash = createHash('sha256').update(`${rootDir}\n`);
+  for (const name of names) hash.update(`${name}\n`).update(await readFile(path.join(dir, name)));
+  return hash.digest('hex');
 }
 
 /** ours: Worklog.app built from this clone; other: another clone's or a foreign app in its place */
