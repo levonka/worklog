@@ -87,6 +87,7 @@ worklog link rm <ref> <url>
 worklog todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]
 worklog todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call]
 worklog todo done|undo <id>
+worklog todo rm <id>   # удалить дело, заведённое по ошибке (без события)
 worklog todo list [--json]
 worklog repeat add <text> --every day|weekdays|mon,…,sun [--dir REF] [--from WHO] [--time HH:MM] [--link URL]
 worklog repeat edit <id> [--time HH:MM | --no-time] [--link URL | --no-link]
@@ -120,7 +121,7 @@ worklog call rm <id>
 worklog call frames <video> [--json]
 worklog call transcribe <video> [--json]
 worklog call talk <ссылка на запись Толка> [--json]
-worklog chat history <ссылка на переписку|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]   # переписка в файл во временной папке; для коллеги — после отметки «прочитано до», --mark-read её сдвигает
+worklog chat history <ссылка на переписку|ссылка на сообщение (тред)|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]   # переписка в файл во временной папке; ссылка с ?msg= — только тред этого сообщения; для коллеги — после отметки «прочитано до», --mark-read её сдвигает
 worklog agent list [--json]
 worklog agent done <id>
 worklog profile fetch <source> [--from FILE]

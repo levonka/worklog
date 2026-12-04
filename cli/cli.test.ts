@@ -630,3 +630,21 @@ test('todo and repeat take --link and --time; todo edit and repeat edit change o
   assert.equal(rule.time, undefined);
   assert.equal((await runCli(['repeat', 'edit', ruleId, '--time', '12'], { dataDir })).code, 1);
 });
+
+test('todo rm удаляет дело без события; неизвестный id — ошибка', async t => {
+  const dataDir = await tempDir(t);
+  await runCli(['dir', 'add', 'Фильтры', '--ticket', 'APP-7301'], { dataDir });
+  await runCli(['todo', 'add', 'Лишнее дело', '--dir', 'APP-7301'], { dataDir });
+  const [todo] = parsed<Todo[]>((await runCli(['todo', 'list', '--json'], { dataDir })).stdout);
+
+  const removed = await runCli(['todo', 'rm', todo.id], { dataDir });
+  assert.equal(removed.code, 0, removed.stderr);
+  assert.equal(removed.stdout.trim(), 'Удалено: Лишнее дело');
+  const state = await new Store(dataDir, { profile: TEST_PROFILE }).read();
+  assert.deepEqual(state.todos, []);
+  assert.deepEqual(state.directions[0].events, []);
+
+  const missing = await runCli(['todo', 'rm', todo.id], { dataDir });
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, /Дело не найдено/);
+});

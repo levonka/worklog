@@ -37,6 +37,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | a note for a todo, a few lines of its context: «к делу про бэк запиши: нужны поля адреса» | `todo edit <id> --note "<text>"` (`--no-note` removes it); the note goes along when the todo is given to the agent |
 | something for a todo now runs on its own: «запустил ревьюер на МР Димы, отметь на фоне» | `todo edit <id> --background` (`--no-background` removes it; a done todo loses the mark) |
 | a todo is done | `todo done <id>` (id from `state` or `todo list`) |
+| a todo added by mistake or not needed: «дело не нужно» | `todo rm <id>` — no event; for a todo that was really done use `todo done` |
 | a repeating todo: «каждый день проверять почту», «по понедельникам встреча» | `repeat add "<what to do>" --every day\|weekdays\|mon,…,sun [--dir <ref>] [--from "@Полное Имя"] [--time HH:MM] [--link <url>]` — today's todo appears at once if today is one of its days; `repeat list`, `repeat rm <id>` to stop it |
 | a permanent link for the sidebar | `quicklink add "<group>" "<title>" <url> [--desc "<text>"]` — groups: Каждый день, Разработка, Дизайн и доки, Корпоративное |
 | what a link is, how to log in, anything useful about it | direction link: `link desc <ref> <url> "<text>"`; sidebar link: `quicklink desc "<group>" <url> "<text>"`; `""` removes it. `link add … --desc` sets it at once |
@@ -66,7 +67,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 
 For «обнови Олега по переписке» or a link to a conversation.
 
-1. `chat history <коллега> --mark-read` — one call: it writes the conversation to a file and moves the colleague's «прочитано до» mark. Without `--since` it reads only what is after the mark; for a link (`chat history <ссылка>`) it reads everything and moves nothing. It prints `Переписка: <файл>`, the count and dates, `Ссылка на сообщение: <ссылка>?msg=<id>`. «Новых сообщений нет» — say so and stop.
+1. `chat history <коллега> --mark-read` — one call: it writes the conversation to a file and moves the colleague's «прочитано до» mark. Without `--since` it reads only what is after the mark; for a link (`chat history <ссылка>`) it reads everything and moves nothing; a link to a message (`…?msg=<id>`, a thread in a channel) reads only that thread. It prints `Переписка: <файл>`, the count and dates, `Ссылка на сообщение: <ссылка>?msg=<id>`. «Новых сообщений нет» — say so and stop.
    - The colleague has no link to the conversation — `colleague edit <ref> --from-chat <логин>` (the colleague's login in the chat: the part after `/direct/` in a link to their conversation, or from their profile; ask the user if it is unknown) or `--chat <ссылка>`, then again.
    - «Чат не подключён» — say it in one line: the «Интеграции» page in the Worklog window takes the chat's address, the user id and the personal token (аватар → «Учетная запись» → «Токены для личного доступа» → «Добавить»; the user id is shown together with the token). Never ask for the token in the conversation.
 2. Read the whole file (the `Read` tool, in parts when it is large). Lines are `YYYY-MM-DD HH:MM Имя Фамилия [<id сообщения>]: текст`; `> имя: текст` is a quote, `↳` an answer in a thread.

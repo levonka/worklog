@@ -20,7 +20,7 @@ const ALL = [msg('m3', T3), msg('m2', T2), msg('m1', T1)];
 
 type Seen = { url: string; headers: Record<string, string> };
 
-function fakeChat(messages: Record<string, unknown>[] = ALL, pageSize = 100): { fetch: ChatFetch; seen: Seen[] } {
+function fakeChat(messages: Record<string, unknown>[] = ALL, pageSize = 100, thread: Record<string, unknown>[] = []): { fetch: ChatFetch; seen: Seen[] } {
   const seen: Seen[] = [];
   const fetch: ChatFetch = async (url, init) => {
     seen.push({ url, headers: init.headers });
@@ -32,6 +32,17 @@ function fakeChat(messages: Record<string, unknown>[] = ALL, pageSize = 100): { 
       const offset = Number(params.get('offset'));
       status = 200;
       body = { success: true, messages: messages.slice(offset, offset + pageSize), count: pageSize, offset, total: messages.length };
+    } else if (parsed.pathname === '/api/v1/chat.getMessage') {
+      const found = [...messages, ...thread].find(m => m._id === params.get('msgId'));
+      if (found !== undefined) {
+        status = 200;
+        body = { success: true, message: found };
+      }
+    } else if (parsed.pathname === '/api/v1/chat.getThreadMessages') {
+      const offset = Number(params.get('offset'));
+      const replies = thread.filter(m => m.tmid === params.get('tmid'));
+      status = 200;
+      body = { success: true, messages: replies.slice(offset, offset + pageSize), count: pageSize, offset, total: replies.length };
     } else if (parsed.pathname === '/api/v1/users.info' && params.get('username') === 'olegs') {
       status = 200;
       body = { success: true, user: { name: 'Олег Смирнов', username: 'olegs', customFields: { title: 'Бэкенд', department: 'Платежи' } } };
@@ -112,13 +123,49 @@ test('chat history: на 429 ждёт и повторяет; ожидание и
 
 test('chat history --json: file, count, from, to, messageLink', async t => {
   const env = envOf(await tempDir(t), fakeChat().fetch);
-  const data = JSON.parse(await ok(env, 'chat', 'history', `${LINK}?msg=old`, '--json'));
+  const data = JSON.parse(await ok(env, 'chat', 'history', LINK, '--json'));
   assert.equal(data.count, 3);
   assert.equal(data.from, '2026-12-01');
   assert.equal(data.to, '2026-12-03');
   assert.equal(data.messageLink, `${LINK}?msg=<id>`);
   assert.equal(data.readAt, undefined);
   assert.match(await readFile(data.file, 'utf8'), /\[m2\]/);
+});
+
+const reply = (id: string, ts: string, tmid: string): Record<string, unknown> => ({ ...msg(id, ts), tmid });
+const ROOT = { ...msg('m2', T2), tcount: 2 };
+const THREAD = [reply('r2', T3, 'm2'), reply('r1', new Date(2026, 11, 2, 12, 0).toISOString(), 'm2')];
+const GROUP = `${ORIGIN}/group/team`;
+
+test('chat history: ссылка на сообщение — только его тред, от корня к ответам; комната целиком не читается', async t => {
+  const fake = fakeChat([msg('m3', T3), ROOT, msg('m1', T1)], 1, THREAD);
+  const env = envOf(await tempDir(t), fake.fetch);
+  for (const id of ['m2', 'r2']) {
+    const out = await ok(env, 'chat', 'history', `${GROUP}?msg=${id}`);
+    assert.match(out, /^Сообщений: 3, с 2026-12-02 по 2026-12-03$/m);
+    assert.match(out, new RegExp(`^Ссылка на сообщение: ${GROUP}\\?msg=<id>$`, 'm'));
+    const file = /^Переписка: (\S+)$/m.exec(out)?.[1] ?? '';
+    const lines = (await readFile(file, 'utf8')).trim().split('\n');
+    assert.deepEqual(
+      lines.map(line => /\[(\w+)\]/.exec(line)?.[1]),
+      ['m2', 'r1', 'r2'],
+    );
+    assert.match(lines[0], /^2026-12-02 11:30 Олег Смирнов \[m2\]: текст m2$/);
+    assert.match(lines[1], /^2026-12-02 12:00 ↳ Олег Смирнов \[r1\]: текст r1$/);
+  }
+  assert.deepEqual(fake.seen.filter(s => /\/(groups\.messages|rooms\.info)$/.test(new URL(s.url).pathname)), []);
+});
+
+test('chat history: сообщение без треда — одно оно; --since отсекает старое; нет сообщения — ошибка', async t => {
+  const fake = fakeChat([msg('m3', T3), ROOT, msg('m1', T1)], 100, THREAD);
+  const env = envOf(await tempDir(t), fake.fetch);
+  assert.match(await ok(env, 'chat', 'history', `${GROUP}?msg=m1`), /^Сообщений: 1, с 2026-12-01 по 2026-12-01$/m);
+  assert.ok(fake.seen.every(s => !s.url.includes('getThreadMessages')));
+  const fresh = await ok(env, 'chat', 'history', `${GROUP}?msg=r1`, '--since', '2026-12-03', '--json');
+  assert.equal(JSON.parse(fresh).count, 1);
+  const missing = await runCli(['chat', 'history', `${GROUP}?msg=nope`], env);
+  assert.equal(missing.code, 1);
+  assert.match(missing.stderr, /В чате не найдено: nope/);
 });
 
 test('chat history --since: с начала дня; не дата и чужая ссылка — ошибка', async t => {

@@ -70,7 +70,7 @@ import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcrib
 import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
 import type { ChatFetch, ChatSpace } from '../server/chat.ts';
-import { CHAT_TOKEN_SERVICE, chatLines, chatMessageLink, chatRoomRef, fetchChatHistory, fetchChatPerson } from '../server/chat.ts';
+import { CHAT_TOKEN_SERVICE, chatLines, chatMessageId, chatMessageLink, chatRoomRef, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
 import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
@@ -141,6 +141,7 @@ const USAGES = {
   'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]',
   'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call]',
   'todo done': 'todo done <id>',
+  'todo rm': 'todo rm <id>',
   'todo undo': 'todo undo <id>',
   'todo list': 'todo list [--json]',
   'repeat add': 'repeat add <text> --every day|weekdays|mon,…,sun [--dir REF] [--from WHO] [--time HH:MM] [--link URL]',
@@ -178,7 +179,7 @@ const USAGES = {
   'call rm': 'call rm <id>',
   'call transcribe': 'call transcribe <video> [--json]',
   'call talk': 'call talk <ссылка на запись Толка> [--json]',
-  'chat history': 'chat history <ссылка на переписку|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]',
+  'chat history': 'chat history <ссылка на переписку|ссылка на сообщение (тред)|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -207,7 +208,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   event: eventCommand,
   ticket: { add: ticketAdd, rm: ticketRm },
   link: { add: linkAdd, desc: linkDesc, rm: linkRm },
-  todo: { add: todoAdd, edit: todoEdit, done: todoDone, undo: todoUndo, list: todoList },
+  todo: { add: todoAdd, edit: todoEdit, done: todoDone, undo: todoUndo, rm: todoRm, list: todoList },
   repeat: { add: repeatAdd, edit: repeatEdit, list: repeatList, rm: repeatRm },
   quicklink: { add: quicklinkAdd, desc: quicklinkDesc, rm: quicklinkRm, 'group-rm': quicklinkGroupRm, import: quicklinkImport },
   note: { add: noteAdd, edit: noteEdit, show: noteShow, list: noteList, rm: noteRm, check: noteCheck },
@@ -628,6 +629,14 @@ async function todoUndo(args: string[], store: Store): Promise<string> {
   const [id] = positionalsOf(positionals, 'todo undo');
   const todo = await store.setTodoDone(id, false);
   return `Снова открыто: ${todo.text}`;
+}
+
+async function todoRm(args: string[], store: Store): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [id] = positionalsOf(positionals, 'todo rm');
+  const text = (await store.read()).todos.find(t => t.id === id)?.text;
+  await store.deleteTodo(id);
+  return `Удалено: ${text ?? id}`;
 }
 
 async function todoList(args: string[], store: Store): Promise<string> {
@@ -1632,7 +1641,10 @@ async function chatHistory(args: string[], store: Store, env: Env): Promise<stri
   const colleague = isLink ? null : resolveColleague((await store.read()).colleagues, target);
   const link = colleague === null ? target : colleague.chat;
   if (colleague !== null && !link) throw new Error(`У ${colleague.name} нет ссылки на переписку: colleague edit <ref> --chat <ссылка> или --from-chat <логин>`);
-  const messages = await fetchChatHistory(chatRoomRef(link ?? target, space.origin), space, fetch, since ?? colleague?.chatReadAt, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
+  const room = chatRoomRef(link ?? target, space.origin);
+  const options = { sleep: env.chatSleep, onProgress: chatProgressOf(env) };
+  const threadOf = isLink ? chatMessageId(target) : null;
+  const messages = threadOf === null ? await fetchChatHistory(room, space, fetch, since ?? colleague?.chatReadAt, options) : await fetchChatThread(threadOf, space, fetch, since, options);
   const first = messages.at(0);
   const last = messages.at(-1);
   if (first === undefined || last === undefined) return values.json ? json({ count: 0, file: null }) : 'Новых сообщений нет';

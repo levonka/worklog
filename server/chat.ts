@@ -230,6 +230,47 @@ export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch
   return found.reverse();
 }
 
+/** the message a link points at (`…?msg=<id>`), null for a link to the whole conversation */
+export function chatMessageId(link: string): string | null {
+  try {
+    const id = new URL(link.trim()).searchParams.get('msg')?.trim();
+    return id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+async function rawMessage(session: Session, id: string): Promise<Record<string, unknown>> {
+  const answer = await get(session, `chat.getMessage?${query({ msgId: id })}`, id, 'room');
+  if (!isRecord(answer.message)) throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
+  return answer.message;
+}
+
+/** the thread of a message: its first message and every answer, the oldest first; a message outside a thread comes alone */
+export async function fetchChatThread(messageId: string, space: ChatSpace, fetch: ChatFetch, since?: string, options: ChatOptions = {}): Promise<ChatMessage[]> {
+  const cutoff = since === undefined ? null : cutoffOf(since);
+  const session = { space, fetch, options };
+  const pointed = await rawMessage(session, messageId);
+  const root = isString(pointed.tmid) ? await rawMessage(session, pointed.tmid) : pointed;
+  const found = new Map<string, ChatMessage>();
+  const keep = (raw: Record<string, unknown>): void => {
+    const message = toMessage(raw);
+    if (message !== null && isSince(message.at, cutoff)) found.set(message.id, message);
+  };
+  keep(root);
+  const hasAnswers = typeof root.tcount === 'number' && root.tcount > 0;
+  for (let offset = 0; hasAnswers && isString(root._id); ) {
+    const params = { tmid: root._id, count: String(PAGE_SIZE), offset: String(offset), sort: '{"ts":1}' };
+    const page = await get(session, `chat.getThreadMessages?${query(params)}`, messageId, 'page');
+    if (!Array.isArray(page.messages)) throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
+    page.messages.filter(isRecord).forEach(keep);
+    offset += page.messages.length;
+    const done = page.messages.length === 0 || (typeof page.total === 'number' ? offset >= page.total : page.messages.length < PAGE_SIZE);
+    if (done) break;
+  }
+  return [...found.values()].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+}
+
 const two = (n: number): string => String(n).padStart(2, '0');
 
 function stamp(iso: string): string {
