@@ -118,6 +118,7 @@ test('a successful update pulls, installs, builds, swaps the build, restarts and
     'cli profile check',
     'stop',
     'start',
+    'npm run launcher -- --update',
   ]);
   assert.equal(await builtIndex(s.clone), 'new');
   assert.equal(await exists(path.join(s.clone, 'web', 'dist-prev')), false);
@@ -225,6 +226,7 @@ test('a new version that does not start is rolled back with its data', async t =
   assert.deepEqual(run, { phase: 'failed', startedAt: STARTED, finishedAt: '2026-11-13T12:01:00.000Z', error: 'новая версия не запустилась', dataRestored: true });
   assert.equal(starts, 2);
   assert.deepEqual(s.calls.slice(-4), ['stop', 'start', 'stop', 'start']);
+  assert.ok(!s.calls.includes('npm run launcher -- --update'));
   assert.equal(git(s.clone, 'rev-parse', 'HEAD'), before);
   assert.equal(await builtIndex(s.clone), 'old');
   assert.equal(await exists(path.join(s.dataDir, 'todos.json')), false);
@@ -363,4 +365,23 @@ test('a snapshot that fails after the stop starts the old server again', async t
   assert.deepEqual(s.calls.slice(-2), ['stop', 'start']);
   assert.equal(git(s.clone, 'rev-parse', 'HEAD'), before);
   assert.equal(await builtIndex(s.clone), 'old');
+});
+
+test('a failing app build does not fail the update', async t => {
+  const logged: string[] = [];
+  const s = await setup(t, { log: message => void logged.push(message) });
+  const npm = s.deps.npm;
+  s.deps.npm = async args => {
+    if (args[1] === 'launcher') {
+      s.calls.push(`npm ${args.join(' ')}`);
+      throw new Error('swiftc упал');
+    }
+    await npm(args);
+  };
+
+  const run = await runUpdate(s.deps, STARTED);
+
+  assert.equal(run.phase, 'done');
+  assert.equal(s.calls.at(-1), 'npm run launcher -- --update');
+  assert.ok(logged.includes('Приложение Worklog не пересобрано: swiftc упал'), logged.join('\n'));
 });

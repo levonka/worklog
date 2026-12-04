@@ -139,6 +139,8 @@ export async function runUpdate(deps: UpdateDeps, startedAt: string): Promise<Up
   if (started && (await deps.healthy(UPDATE_HEALTH_MS))) {
     await rm(prev, { recursive: true, force: true }).catch(quietly('Прежняя сборка не удалена'));
     await rm(profileCopy, { force: true }).catch(quietly('Копия профиля не удалена'));
+    // only an app of this clone that is already there; the old one keeps working when the build fails
+    await deps.npm(['run', 'launcher', '--', '--update']).catch(quietly('Приложение Worklog не пересобрано'));
     return finish({ phase: 'done', startedAt, finishedAt: deps.now().toISOString() });
   }
 
