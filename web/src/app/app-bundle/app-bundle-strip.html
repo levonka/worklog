@@ -1,0 +1,24 @@
+@if (shown()) {
+  <div class="abs" role="status">
+    <span class="abs__text wl-selectable">
+      @if (opened()) {
+        Worklog открыт в приложении — это окно можно закрыть
+      } @else if (error(); as error) {
+        {{ error }}
+      } @else if (state() === 'no-swiftc') {
+        Для приложения нужны инструменты разработчика: xcode-select --install
+      } @else {
+        Worklog теперь отдельное приложение
+      }
+    </span>
+    @if (!opened() && state() !== 'no-swiftc') {
+      <button type="button" class="abs__btn" [disabled]="busy()" (click)="open()">
+        @if (state() === 'ours') {
+          {{ busy() ? 'Открываю…' : 'Открыть' }}
+        } @else {
+          {{ busy() ? 'Устанавливаю…' : 'Установить' }}
+        }
+      </button>
+    }
+  </div>
+}

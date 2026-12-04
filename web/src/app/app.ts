@@ -18,6 +18,7 @@ import { TourOverlay } from './onboarding/tour-overlay';
 import { WhatsNew } from './whats-new/whats-new';
 import { WhatsNewStore } from './whats-new/whats-new-store';
 import { Pane } from './pane/pane';
+import { AppBundleStrip } from './app-bundle/app-bundle-strip';
 import { Sidebar } from './sidebar/sidebar';
 import { TabBar } from './tab-bar/tab-bar';
 import { inBackground } from './core/background';
@@ -34,7 +35,7 @@ interface Problem {
 
 @Component({
   selector: 'wl-root',
-  imports: [AgentSheetView, FirstSteps, Sidebar, TabBar, Pane, TourOverlay, WhatsNew],
+  imports: [AgentSheetView, AppBundleStrip, FirstSteps, Sidebar, TabBar, Pane, TourOverlay, WhatsNew],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

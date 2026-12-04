@@ -39,6 +39,7 @@ describe('App', () => {
     await fixture.whenStable();
     http.expectOne({ method: 'GET', url: '/api/profile' }).flush({ profile: null });
     http.expectOne(UPDATE_REQUEST).flush({ check: 'none', version: null, run: null });
+    http.expectOne({ method: 'GET', url: '/api/app' }).flush({ state: 'other' });
   });
 
   afterEach(() => {

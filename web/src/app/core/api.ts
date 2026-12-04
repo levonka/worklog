@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, Agreement, Call, CallTopic, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AppBundleState, Agreement, Call, CallTopic, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -142,6 +142,14 @@ export class ApiClient {
 
   openInChatApp(url: string): Observable<void> {
     return this.http.post<void>('/api/chat-app/open', { url });
+  }
+
+  getAppBundle(): Observable<{ state: AppBundleState }> {
+    return this.http.get<{ state: AppBundleState }>('/api/app');
+  }
+
+  openAppBundle(): Observable<void> {
+    return this.http.post<void>('/api/app/open', {});
   }
 
   getProfile(): Observable<{ profile: Profile | null }> {
