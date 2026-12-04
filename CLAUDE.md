@@ -1,6 +1,6 @@
 # Worklog
 
-A personal local work tracker: directions (groups of Jira tickets, links and an event feed) on a status board, a continuous todo list, quick links, the daily stand-up note, history and a knowledge base. One user per machine, macOS, one Chrome `--app` window kept open all day, started from `~/Desktop/Worklog.app`. Data is stored only on the machine; the network traffic (Jira reads, `git` to GitLab, the prompts handed to the chosen agent) is listed in `README.md`, «Что уходит с машины», and nothing beyond it is allowed. Everything about a company (Jira, projects, branches, stands, GitLab, sidebar links) comes from its profile; without one Worklog is a plain tracker.
+A personal local work tracker: directions (groups of Jira tickets, links and an event feed) on a status board, a continuous todo list, quick links, the daily stand-up note, history and a knowledge base. One user per machine, macOS, one window kept open all day: the app `~/Applications/Worklog.app` (a Swift wrapper around WKWebView), or a Chrome `--app` window where it is not built. Data is stored only on the machine; the network traffic (Jira reads, `git` to GitLab, the prompts handed to the chosen agent) is listed in `README.md`, «Что уходит с машины», and nothing beyond it is allowed. Everything about a company (Jira, projects, branches, stands, GitLab, sidebar links) comes from its profile; without one Worklog is a plain tracker.
 
 Talk to the user in Russian.
 
@@ -39,7 +39,7 @@ Sessions usually start in the user's work project, where this file is not loaded
 - `web/src/app/onboarding/` — the first-run tour (`Tour` service, steps in `tour-steps.ts`, the `wl-tour` overlay, the `wl-tour-demo` drag animations), «Первые шаги» as a button in the bottom right corner of `.rt__main` (it sets `--wl-corner-room`, which the screens' scrolls add to their bottom padding) and the `wl-prompt` copy row; the example direction and the onboarding state live in the model and `server/store.ts`.
 - `web/src/app/chrome-tabs/` — «Разобрать вкладки Chrome» at the bottom of the sidebar: a fixed bubble with the phrase and the launch of the directionless `tabs` run.
 - `web/src/app/daily/` — the Дейлик screen; `web/src/app/history/` — История; `web/src/app/done/` — Сделано (done directions by month); `web/src/app/knowledge/` — Знания and a direction's notes; `rich-text/` and `link-description/` are shared by notes and link descriptions.
-- `scripts/start.sh` — what `Worklog.app` runs: starts the server if needed, raises the open window or opens one. `scripts/build-launcher.sh` builds the app bundle and replaces only a bundle of its own. `scripts/check-leaks.sh` — the leak check (see Rules).
+- `launcher/` — the app: `Worklog.swift` (window, menu, links to Chrome, `window.Notification` backed by macOS notifications, the `WorklogApp` mark in the user agent; `WORKLOG_APP_URL` in its environment loads that address instead of starting the server — for checks on the demo) and `icon.png`. `scripts/build-launcher.sh [--update]` builds `~/Applications/Worklog.app` (`WORKLOG_APP_DIR`, `WORKLOG_SWIFTC` for tests) with the clone path and the sources' hash in `Info.plist`, skips an unchanged build, replaces only a bundle of its own and removes the Desktop applet of earlier versions. Notifications work only from a registered place such as `~/Applications`, not from a temporary folder. `scripts/serve.sh` starts the server if needed and prints the window address (any version of the app runs it: keep its contract). `scripts/start.sh` — the Chrome fallback: `serve.sh`, then raises or opens the Chrome window. `server/app-bundle.ts` — `GET /api/app` and `POST /api/app/open` for the «Worklog теперь отдельное приложение» strip (`web/src/app/app-bundle/`). `scripts/check-leaks.sh` — the leak check (see Rules).
 - `data/` — **the user's real data**, its own git repository, ignored by this one.
 
 ## Rules
@@ -85,7 +85,7 @@ Run all four before committing.
   ```
 
   The open window reconnects by itself and reloads the data. Do not use `scripts/start.sh` for this: right after a restart no window is connected yet, so it would open a second one.
-- Launcher change: `npm run launcher` rebuilds `~/Desktop/Worklog.app`.
+- App change (`launcher/`): `npm run launcher` rebuilds `~/Applications/Worklog.app`; the running app takes it after ⌘Q and a new start. Manual checks: build into another folder under `~/Applications` with `HOME` set to a temporary one (or the user's Desktop applet goes), then `open --env WORKLOG_APP_URL=http://127.0.0.1:4399 <app>` on `npm run demo`.
 
 ## Git
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -21,6 +21,8 @@ interface Rig {
   config: DoctorConfig;
   probes: DoctorProbes;
   root: string;
+  /** Info.plist of Worklog.app as plutil reads it; empty: no app */
+  plist: Map<string, string>;
 }
 
 async function tempDir(t: TestContext): Promise<string> {
@@ -57,8 +59,13 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
   if (profile !== null) await writeFile(profilePath, JSON.stringify(profile));
   const dataDir = path.join(dir, 'data');
   await initDataRepo(dataDir);
+  const plist = new Map([
+    ['CFBundleIdentifier', 'local.worklog.app'],
+    ['WorklogRoot', await realpath(root)],
+  ]);
   return {
     root,
+    plist,
     machine: {
       platform: 'darwin',
       nodeVersion: '24.3.0',
@@ -68,6 +75,7 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
       skillsDirs: { claude: skillsDir, codex: path.join(dir, 'agent-skills') },
       codexConfig: path.join(dir, 'codex-config.toml'),
       binDir,
+      appDir: path.join(dir, 'Applications', 'Worklog.app'),
       apps: { chrome: [path.join(dir, 'Chrome.app')], terminals: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') } },
     },
     config: {
@@ -85,7 +93,11 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
       transcribe: { whisperBin: undefined, model: undefined, lang: 'auto', ffmpegBin: 'ffmpeg', tmpDir: dir },
     },
     probes: {
-      run: async () => ({ code: 0, stdout: 'git version 2.50.0\n', stderr: '' }),
+      run: async (bin, args) => {
+        if (bin !== 'plutil') return { code: 0, stdout: bin === 'swiftc' ? 'Apple Swift version 6.3.1\n' : 'git version 2.50.0\n', stderr: '' };
+        const value = plist.get(args[1] ?? '');
+        return value === undefined ? { code: 1, stdout: '', stderr: 'нет файла' } : { code: 0, stdout: `${value}\n`, stderr: '' };
+      },
       readPassword: async () => null,
       jiraRequest: async () => ({ status: 200, body: '{"name":"jdoe"}' }),
       health: async () => 'free',
@@ -118,7 +130,7 @@ test('doctor reports a broken env and still checks the machine', async t => {
   assert.match(byId(checks, 'env').detail, /WORKLOG_TERMINAL: termnal/);
   for (const id of ['macos', 'node', 'git'] as const) assert.equal(byId(checks, id).status, 'ok');
   assert.equal(byId(checks, 'data').status, 'skip');
-  assert.equal(checks.length, 20);
+  assert.equal(checks.length, 22);
 });
 
 test('doctor wants full paths to claude and the editor', async t => {
@@ -391,4 +403,34 @@ test('doctor: transcription is skipped until set, half set or broken fails, comp
   assert.match(byId(await runDoctor(machine, { ...config, transcribe: set }, noFfmpeg), 'transcribe').detail, /ffmpeg не найден/);
   const ok = byId(await runDoctor(machine, { ...config, transcribe: set }, probes), 'transcribe');
   assert.deepEqual([ok.status, ok.detail], ['ok', 'whisper, модель ggml-small.bin']);
+});
+
+test('doctor checks swiftc and the app built from this clone', async t => {
+  const { machine, config, probes, plist } = await rig(t);
+  const ok = await runDoctor(machine, config, probes);
+  assert.equal(byId(ok, 'swiftc').status, 'ok');
+  assert.equal(byId(ok, 'swiftc').detail, 'Apple Swift version 6.3.1');
+  assert.deepEqual(byId(ok, 'app'), { id: 'app', status: 'ok', detail: machine.appDir });
+
+  plist.set('WorklogRoot', '/Users/someone/another');
+  const other = byId(await runDoctor(machine, config, probes), 'app');
+  assert.equal(other.status, 'warn');
+  assert.equal(other.detail, 'Worklog.app собрано из другой папки или чужое');
+
+  plist.clear();
+  const missing = byId(await runDoctor(machine, config, probes), 'app');
+  assert.equal(missing.status, 'warn');
+  assert.equal(missing.detail, 'приложение Worklog не собрано');
+  assert.equal(missing.fix, `в ${machine.rootDir}: npm run launcher`);
+});
+
+test('doctor without swiftc warns: Worklog stays in the Chrome window', async t => {
+  const { machine, config, probes, plist } = await rig(t);
+  plist.clear();
+  const noSwiftc = { ...probes, run: async (bin: string, args: string[]) => (bin === 'swiftc' ? { code: 127, stdout: '', stderr: '' } : probes.run(bin, args)) };
+
+  const checks = await runDoctor(machine, config, noSwiftc);
+
+  assert.deepEqual(byId(checks, 'swiftc'), { id: 'swiftc', status: 'warn', detail: 'swiftc не найден: без него нет приложения Worklog, только окно Chrome', fix: 'xcode-select --install' });
+  assert.equal(byId(checks, 'app').status, 'warn');
 });

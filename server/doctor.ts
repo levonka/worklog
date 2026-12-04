@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { access, constants, lstat, readdir, readFile, readlink, stat } from 'node:fs/promises';
+import { access, constants, lstat, readdir, readFile, readlink, realpath, stat } from 'node:fs/promises';
 import http from 'node:http';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { AgentSetup } from './agents.ts';
 import { installedAgents } from './agents.ts';
+import { appBundlePath, appBundleState } from './app-bundle.ts';
 import { dataRepoState } from './data-git.ts';
 import type { SettingName } from './env-file.ts';
 import { isSettingName, parseEnvFile } from './env-file.ts';
@@ -21,7 +22,7 @@ import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 
-export const CHECK_IDS = ['macos', 'node', 'git', 'chrome', 'agents', 'env', 'code-root', 'profile', 'web', 'p12', 'token', 'jira', 'port', 'skills', 'codex-data', 'cli', 'terminal', 'editor', 'transcribe', 'data'] as const;
+export const CHECK_IDS = ['macos', 'node', 'git', 'chrome', 'agents', 'env', 'code-root', 'profile', 'web', 'swiftc', 'app', 'p12', 'token', 'jira', 'port', 'skills', 'codex-data', 'cli', 'terminal', 'editor', 'transcribe', 'data'] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 export const CHECK_STATUSES = ['ok', 'warn', 'fail', 'skip'] as const;
 export type CheckStatus = (typeof CHECK_STATUSES)[number];
@@ -45,6 +46,8 @@ export interface DoctorMachine {
   /** ~/.codex/config.toml */
   codexConfig: string;
   binDir: string;
+  /** ~/Applications/Worklog.app */
+  appDir: string;
   apps: { chrome: string[]; terminals: Record<Terminal, string> };
 }
 
@@ -121,6 +124,7 @@ export function defaultMachine(rootDir: string, envFile: string): DoctorMachine 
     skillsDirs: { claude: process.env.CLAUDE_SKILLS_DIR || path.join(home, '.claude', 'skills'), codex: process.env.CODEX_SKILLS_DIR || path.join(home, '.agents', 'skills') },
     codexConfig: path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'config.toml'),
     binDir: process.env.WORKLOG_BIN_DIR || path.join(home, '.local', 'bin'),
+    appDir: appBundlePath(),
     apps: {
       chrome: ['/Applications/Google Chrome.app', path.join(home, 'Applications', 'Google Chrome.app')],
       terminals: { warp: '/Applications/Warp.app', iterm: '/Applications/iTerm.app', terminal: '/System/Applications/Utilities/Terminal.app' },
@@ -197,12 +201,14 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
   const web = exists(path.join(machine.rootDir, 'web', 'dist', 'web', 'browser', 'index.html')).then(built =>
     built ? check('web', 'ok', 'фронт собран') : check('web', 'fail', 'фронт не собран', `в ${machine.rootDir}: npm ci && npm ci --prefix web && npm run build`),
   );
-  const [chrome, agents, env, codeRoot, webCheck, jira, port, skills, codexData, cli, terminal, editor, transcribe, data] = await Promise.all([
+  const [chrome, agents, env, codeRoot, webCheck, swiftc, app, jira, port, skills, codexData, cli, terminal, editor, transcribe, data] = await Promise.all([
     chromeCheck(machine, config),
     agentsCheck(config.agents),
     envCheck(machine),
     codeRootCheck(config, probes),
     web,
+    swiftcCheck(probes),
+    appCheck(machine, probes),
     jiraChecks,
     portCheck(config.port, machine.rootDir, probes),
     skillsCheck(machine, config.agents),
@@ -213,7 +219,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     transcribeCheck(config.transcribe, probes),
     dataCheck(config.dataDir),
   ]);
-  checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, ...jira, port, skills, codexData, cli, terminal, editor, transcribe, data);
+  checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, swiftc, app, ...jira, port, skills, codexData, cli, terminal, editor, transcribe, data);
   return checks;
 }
 
@@ -221,6 +227,27 @@ function nodeCheck(machine: DoctorMachine): Check {
   const major = Number(machine.nodeVersion.split('.')[0]);
   const detail = `${machine.nodeVersion} (${machine.execPath})`;
   return major >= MIN_NODE ? check('node', 'ok', detail) : check('node', 'fail', `${detail}, нужен ${MIN_NODE}+`, `поставь Node ${MIN_NODE}+ и укажи его: worklog config set WORKLOG_NODE <полный путь к node>`);
+}
+
+async function swiftcCheck(probes: DoctorProbes): Promise<Check> {
+  const result = await probes.run('swiftc', ['--version']);
+  if (result.code !== 0) return check('swiftc', 'warn', 'swiftc не найден: без него нет приложения Worklog, только окно Chrome', 'xcode-select --install');
+  return check('swiftc', 'ok', `${result.stdout}${result.stderr}`.split('\n').find(line => line.trim() !== '')?.trim() ?? 'swiftc');
+}
+
+async function appCheck(machine: DoctorMachine, probes: DoctorProbes): Promise<Check> {
+  const rootDir = await realpath(machine.rootDir).catch(() => machine.rootDir);
+  const state = await appBundleState(machine.appDir, rootDir, {
+    readPlist: async (app, key) => {
+      const result = await probes.run('plutil', ['-extract', key, 'raw', '-o', '-', path.join(app, 'Contents', 'Info.plist')]);
+      return result.code === 0 ? result.stdout.trimEnd() : null;
+    },
+    exists,
+    hasSwiftc: async () => (await probes.run('swiftc', ['--version'])).code === 0,
+  });
+  if (state === 'ours') return check('app', 'ok', machine.appDir);
+  if (state === 'other') return check('app', 'warn', 'Worklog.app собрано из другой папки или чужое', `убери или переименуй ${machine.appDir}, затем в ${machine.rootDir}: npm run launcher`);
+  return check('app', 'warn', 'приложение Worklog не собрано', `в ${machine.rootDir}: npm run launcher`);
 }
 
 async function gitCheck(probes: DoctorProbes): Promise<Check> {

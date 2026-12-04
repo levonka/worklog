@@ -1,5 +1,5 @@
 #!/bin/zsh
-# removes what the install put outside the clone and what points at this clone: the running server, skill and CLI links, the Desktop launcher, Warp tab files; settings, secrets, data and the clone stay for the agent to ask about
+# removes what the install put outside the clone and what points at this clone: the running server, skill and CLI links, Worklog.app and the Desktop launcher, Warp tab files; settings, secrets, data and the clone stay for the agent to ask about
 set -eu
 
 root=${0:A:h:h}
@@ -36,6 +36,14 @@ script=${script//\"/\\\"}
 if [[ -d $app ]] && osadecompile "$app/Contents/Resources/Scripts/main.scpt" 2>/dev/null | grep -qF "\"$script\""; then
   rm -rf "$app"
   print "Убрано: $app"
+fi
+
+bundle=${WORKLOG_APP_DIR:-$HOME/Applications}/Worklog.app
+# the app built from this clone, as build-launcher.sh writes it
+plist=$bundle/Contents/Info.plist
+if [[ -f $plist && $(plutil -extract CFBundleIdentifier raw -o - "$plist" 2>/dev/null) == local.worklog.app && $(plutil -extract WorklogRoot raw -o - "$plist" 2>/dev/null) == "$root" ]]; then
+  rm -rf "$bundle"
+  print "Убрано: $bundle"
 fi
 
 for file in "$HOME"/.warp/tab_configs/worklog-run-*.toml(N); do

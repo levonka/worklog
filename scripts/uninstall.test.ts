@@ -148,3 +148,36 @@ async function freePort(): Promise<number> {
   if (address === null || typeof address === 'string') throw new Error('нет порта');
   return address.port;
 }
+
+/** Worklog.app as build-launcher.sh leaves it: the bundle id and the clone it was built from */
+async function appBundle(home: string, id: string, root: string): Promise<string> {
+  const app = path.join(home, 'Applications', 'Worklog.app');
+  const plist = path.join(app, 'Contents', 'Info.plist');
+  await mkdir(path.dirname(plist), { recursive: true });
+  await run('plutil', ['-create', 'xml1', plist]);
+  await run('plutil', ['-insert', 'CFBundleIdentifier', '-string', id, plist]);
+  await run('plutil', ['-insert', 'WorklogRoot', '-string', root, plist]);
+  return app;
+}
+
+test('uninstall.sh removes the app built from this clone', async t => {
+  const { root, home, uninstall } = await setup(t);
+  const app = await appBundle(home, 'local.worklog.app', root);
+
+  const { stdout } = await uninstall();
+
+  assert.equal(await exists(app), false);
+  assert.ok(stdout.includes(`Убрано: ${app}`), stdout);
+});
+
+test('uninstall.sh keeps the app of another clone and a foreign Worklog.app', async t => {
+  const { root, home, uninstall } = await setup(t);
+  const other = await appBundle(home, 'local.worklog.app', path.join(path.dirname(root), 'another'));
+  await uninstall();
+  await access(other);
+
+  await rm(other, { recursive: true });
+  const foreign = await appBundle(home, 'com.example.other', root);
+  await uninstall();
+  await access(foreign);
+});
