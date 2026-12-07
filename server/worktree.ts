@@ -30,7 +30,7 @@ async function exists(file: string): Promise<boolean> {
 }
 
 /** the folder of the worktree that has the branch checked out */
-async function checkedOutAt(codeRoot: string, branch: string): Promise<string | null> {
+export async function checkedOutAt(codeRoot: string, branch: string): Promise<string | null> {
   const blocks = (await git(codeRoot, ['worktree', 'list', '--porcelain'])).split('\n\n');
   for (const block of blocks) {
     const lines = block.split('\n');

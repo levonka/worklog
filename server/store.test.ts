@@ -635,16 +635,20 @@ test('applyJira updates every direction holding the key', async t => {
 
 const MR_3015 = 'https://git.example.com/team/app/-/merge_requests/3015';
 
-test('applyMergeRequests adds the MR link of the direction branch once, without an event', async t => {
+test('applyMergeRequests adds the MR of each branch once, the child ones with their tail, without an event', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301', 'WEB-4410'] });
-  const found = new Map([['feature/APP-7301_WEB-4410', 3015]]);
+  const base = 'feature/APP-7301_WEB-4410';
+  const found = new Map([[dir.id, [{ name: base, mr: 3015 }, { name: `${base}_aliases`, mr: 3016 }, { name: `${base}_imports`, mr: null }]]]);
 
-  assert.equal(await store.applyMergeRequests(found), 1);
+  assert.equal(await store.applyMergeRequests(found), 2);
   assert.equal(await store.applyMergeRequests(found), 0);
 
   const saved = (await store.read()).directions[0];
-  assert.deepEqual(saved.links, [{ title: 'MR !3015', url: MR_3015, kind: 'mr' }]);
+  assert.deepEqual(saved.links, [
+    { title: 'MR !3015', url: MR_3015, kind: 'mr' },
+    { title: 'MR !3016 _aliases', url: 'https://git.example.com/team/app/-/merge_requests/3016', kind: 'mr' },
+  ]);
   assert.deepEqual(saved.events, []);
   assert.equal(saved.updatedAt, dir.updatedAt);
 });
@@ -652,9 +656,9 @@ test('applyMergeRequests adds the MR link of the direction branch once, without 
 test('applyMergeRequests adds no link without a merge request url', async t => {
   const { gitlab: _gitlab, ...withoutGitlab } = TEST_PROFILE;
   const store = new Store(await tempDataDir(t), { profile: withoutGitlab });
-  await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
 
-  assert.equal(await store.applyMergeRequests(new Map([['feature/APP-7301', 3015]])), 0);
+  assert.equal(await store.applyMergeRequests(new Map([[dir.id, [{ name: 'feature/APP-7301', mr: 3015 }]]])), 0);
   assert.deepEqual((await store.read()).directions[0].links, []);
 });
 
@@ -663,16 +667,16 @@ test('applyMergeRequests keeps a link to the same MR the user added', async t =>
   const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
   await store.addLink(dir.id, { url: `${MR_3015}/diffs`, title: 'мой MR' });
 
-  assert.equal(await store.applyMergeRequests(new Map([['feature/APP-7301', 3015]])), 0);
+  assert.equal(await store.applyMergeRequests(new Map([[dir.id, [{ name: 'feature/APP-7301', mr: 3015 }]]])), 0);
   assert.equal((await store.read()).directions[0].links.length, 1);
 });
 
-test('applyMergeRequests skips done directions and other branches', async t => {
+test('applyMergeRequests skips done directions and branches of another direction', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
-  await store.createDirection({ title: 'Готово', status: 'done', ticketKeys: ['APP-1'] });
-  await store.createDirection({ title: 'Другое', ticketKeys: ['APP-2'] });
+  const done = await store.createDirection({ title: 'Готово', status: 'done', ticketKeys: ['APP-1'] });
+  const other = await store.createDirection({ title: 'Другое', ticketKeys: ['APP-2'] });
 
-  assert.equal(await store.applyMergeRequests(new Map([['feature/APP-1', 1]])), 0);
+  assert.equal(await store.applyMergeRequests(new Map([[done.id, [{ name: 'feature/APP-1', mr: 1 }]], [other.id, [{ name: 'feature/APP-1', mr: 2 }]]])), 0);
   for (const dir of (await store.read()).directions) assert.deepEqual(dir.links, []);
 });
 
@@ -1128,7 +1132,9 @@ test('Jira and MR polls leave the fake tickets of the example alone', async t =>
   await store.createDirection({ title: 'Своё', ticketKeys: ['APP-1001'] });
 
   await store.applyJira([{ key: 'APP-1001', status: 'Closed', segments: [] }], '2026-11-13T10:00:00.000Z');
-  await store.applyMergeRequests(new Map([['feature/APP-1001_WEB-1002', 7]]));
+  const example0 = (await store.read()).directions.find(d => d.example === true);
+  assert.ok(example0);
+  await store.applyMergeRequests(new Map([[example0.id, [{ name: 'feature/APP-1001_WEB-1002', mr: 7 }]]]));
 
   const example = (await store.read()).directions.find(d => d.example === true);
   assert.deepEqual(example?.tickets.map(ticket => [ticket.url, ticket.jira]), [['', undefined], ['', undefined]]);

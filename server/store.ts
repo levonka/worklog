@@ -2,6 +2,7 @@ import { access, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import type {
+  DirectionBranch,
   Agreement,
   Call,
   CallFrame,
@@ -73,6 +74,8 @@ import {
   dailyItems,
   detectLinkKind,
   directionBranch,
+  isChildBranch,
+  mergeRequestTitle,
   directionStage,
   dueRepeats,
   exampleData,
@@ -508,17 +511,21 @@ export class Store {
   }
 
   /** `found`: branch → MR number. Adds «MR !N» to unfinished directions of that branch that do not link it yet; returns how many */
-  async applyMergeRequests(found: ReadonlyMap<string, number>): Promise<number> {
+  /** direction id → its branches; each MR becomes a link once, the base branch named by the tickets */
+  async applyMergeRequests(found: ReadonlyMap<string, readonly DirectionBranch[]>): Promise<number> {
     return this.mutate(s => {
       let added = 0;
       for (const direction of s.directions) {
-        if (direction.status === 'done' || isExample(direction)) continue;
-        const branch = directionBranch(direction.tickets, this.profile);
-        const id = branch === null ? undefined : found.get(branch);
-        const url = id === undefined ? null : mergeRequestUrl(id, this.profile);
-        if (id === undefined || url === null || direction.links.some(link => mergeRequestNumber(link.url) === id)) continue;
-        direction.links.push({ title: `MR !${id}`, url, kind: 'mr' });
-        added++;
+        const base = directionBranch(direction.tickets, this.profile);
+        if (direction.status === 'done' || isExample(direction) || base === null) continue;
+        for (const branch of found.get(direction.id) ?? []) {
+          if (branch.name !== base && !isChildBranch(base, branch.name)) continue;
+          const id = branch.mr;
+          const url = id === null ? null : mergeRequestUrl(id, this.profile);
+          if (id === null || url === null || direction.links.some(link => mergeRequestNumber(link.url) === id)) continue;
+          direction.links.push({ title: mergeRequestTitle(id, base, branch.name), url, kind: 'mr' });
+          added++;
+        }
       }
       return added;
     });

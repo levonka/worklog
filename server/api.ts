@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import type { Agent, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
+import type { Agent, BranchesState, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
 import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
@@ -11,6 +11,7 @@ import type { SummaryConfig } from './daily.ts';
 import { startSummary } from './daily.ts';
 import { isNoteFile, isNoteUrl, isRecord } from './guards.ts';
 import type { History, HistoryResult } from './history.ts';
+import type { Branches } from './branches.ts';
 import type { JiraPoller } from './jira-poller.ts';
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
@@ -33,6 +34,7 @@ const CONFLICT = 409;
 const UNAVAILABLE = 503;
 const DAILY_TEXT = /^\/api\/daily\/text$/;
 const UNKNOWN_STATUS = 'неизвестный статус';
+const BRANCHES_OFF: BranchesState = { enabled: false, current: null, directions: {} };
 const JIRA_OFF: JiraHealth = { state: 'off', message: 'Jira не настроена', checkedAt: null, polling: false };
 
 type Params = Record<string, unknown>;
@@ -48,8 +50,8 @@ export interface ApiOptions {
   code?: CodeConfig;
   agent?: AgentConfig;
   jira?: JiraPoller;
-  /** links the merge requests of the branches; run along with the Jira refresh */
-  mergeRequests?: () => Promise<void>;
+  /** the directions' branches: scanned along with the Jira refresh, checked out by the button */
+  branches?: Branches;
   /** the update by the button; none, it is off */
   update?: UpdateOptions;
   /** after a change of the pomodoro: the server sets its timer anew */
@@ -61,7 +63,7 @@ export interface ApiOptions {
   appBundle?: AppBundleOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, mergeRequests, update, onFocus, integrations, recordings, chatApp, appBundle }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, branches, update, onFocus, integrations, recordings, chatApp, appBundle }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -407,8 +409,14 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
     route('GET', /^\/api\/jira$/, async () => ({ status: OK, body: jira?.health() ?? JIRA_OFF })),
     // outside history: statuses from Jira are not the user's change to take back
     route('POST', /^\/api\/jira\/refresh$/, async () => {
-      const [health] = await Promise.all([jira === undefined ? JIRA_OFF : jira.refresh(), mergeRequests?.()]);
+      const [health] = await Promise.all([jira === undefined ? JIRA_OFF : jira.refresh(), branches?.scan()]);
       return { status: OK, body: health };
+    }),
+    route('GET', /^\/api\/branches$/, async () => ({ status: OK, body: branches === undefined ? BRANCHES_OFF : await branches.state() })),
+    // outside history: the checked-out branch is not Worklog's data
+    route('POST', /^\/api\/branches\/checkout$/, async ctx => {
+      if (branches === undefined) throw new HttpError(UNAVAILABLE, 'Папка проекта не настроена');
+      return { status: OK, body: await branches.checkout(requiredString(await readObject(ctx), 'branch')) };
     }),
     route('POST', /^\/api\/undo$/, async () => historyAnswer(await history.undo(store), 'Нельзя отменить: эти данные изменились после этого')),
     route('POST', /^\/api\/redo$/, async () => historyAnswer(await history.redo(store), 'Нельзя повторить: эти данные изменились после отмены')),

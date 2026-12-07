@@ -98,7 +98,7 @@ try {
             openBin: OPEN_BIN,
             osascriptBin: OSASCRIPT_BIN,
           },
-          ...(profile?.gitlab?.mergeRequestsUrl === undefined ? {} : { mergeRequests: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
+          ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
     recordings: { open: file => openWithSystem(file, 'запись') },

@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { localDate } from '../shared/model.ts';
-import type { AgentRun, Call, Direction, FocusData, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
+import type { AgentRun, BranchesState, Call, Direction, FocusData, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import type { CodeConfig } from './code-files.ts';
 import { createApp } from './app.ts';
@@ -895,9 +895,9 @@ test('POST /api/jira/refresh polls and answers health, outside undo', async t =>
   assert.deepEqual(await json(await call(app.url, 'POST', '/api/undo')), { applied: false });
 });
 
-test('POST /api/jira/refresh also links the merge request of the branch', async t => {
+test('POST /api/jira/refresh also scans the branches and links their merge requests', async t => {
   const dataDir = await tempDir(t, 'worklog-api-data-');
-  await new Store(dataDir, { profile: TEST_PROFILE }).createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+  const direction = await new Store(dataDir, { profile: TEST_PROFILE }).createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
   let calls = 0;
   const app = await createApp({
     profile: TEST_PROFILE,
@@ -905,12 +905,12 @@ test('POST /api/jira/refresh also links the merge request of the branch', async 
     port: 0,
     staticDir: path.join(await tempDir(t, 'worklog-api-static-'), 'missing'),
     idleMs: IDLE_MS,
-    mergeRequests: {
-      codeRoot: '/code',
+    branches: {
+      codeRoot: await tempDir(t, 'worklog-api-code-'),
       pollMs: 3_600_000,
       lsRemote: async () => {
         calls++;
-        return calls === 1 ? '' : 'abc\trefs/heads/feature/APP-7301\nabc\trefs/merge-requests/3015/head\n';
+        return calls === 1 ? '' : 'abc\trefs/heads/feature/APP-7301\nabd\trefs/heads/feature/APP-7301_x\nabc\trefs/merge-requests/3015/head\n';
       },
     },
   });
@@ -923,6 +923,32 @@ test('POST /api/jira/refresh also links the merge request of the branch', async 
   assert.equal(calls, 2);
   const state = await json<WorklogState>(await call(app.url, 'GET', '/api/state'));
   assert.equal(state.directions[0].links[0]?.title, 'MR !3015');
+  const branches = await json<BranchesState>(await call(app.url, 'GET', '/api/branches'));
+  assert.equal(branches.enabled, true);
+  assert.deepEqual(branches.directions[direction.id], [{ name: 'feature/APP-7301', mr: 3015 }, { name: 'feature/APP-7301_x', mr: null }]);
+});
+
+test('without a code root the branches are off: empty state, checkout 503', async t => {
+  const base = await startApp(t);
+
+  assert.deepEqual(await json(await call(base, 'GET', '/api/branches')), { enabled: false, current: null, directions: {} });
+  assert.equal((await call(base, 'POST', '/api/branches/checkout', { branch: 'feature/APP-1' })).status, 503);
+});
+
+test('POST /api/branches/checkout refuses a branch no direction has with 400', async t => {
+  const app = await createApp({
+    profile: TEST_PROFILE,
+    dataDir: await tempDir(t, 'worklog-api-data-'),
+    port: 0,
+    staticDir: path.join(await tempDir(t, 'worklog-api-static-'), 'missing'),
+    idleMs: IDLE_MS,
+    branches: { codeRoot: await tempDir(t, 'worklog-api-code-'), pollMs: 3_600_000, lsRemote: async () => '' },
+  });
+  t.after(() => app.close());
+
+  const response = await call(app.url, 'POST', '/api/branches/checkout', { branch: 'feature/APP-1' });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await json(response), { error: 'Ветка не из направлений: feature/APP-1' });
 });
 
 interface UpdateApp {

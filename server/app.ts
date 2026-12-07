@@ -19,8 +19,8 @@ import type { Profile } from '../shared/model.ts';
 import { localDate, nextFocusChange } from '../shared/model.ts';
 import type { JiraFetch } from './jira.ts';
 import { createJiraPoller } from './jira-poller.ts';
+import { createBranches } from './branches.ts';
 import type { LsRemote } from './merge-requests.ts';
-import { linkMergeRequests } from './merge-requests.ts';
 import { createLiveHub } from './live.ts';
 import type { LiveHub } from './live.ts';
 import { serveStatic } from './static.ts';
@@ -62,8 +62,8 @@ export interface AppOptions {
   snapshotCheckMs?: number;
   /** how to build the Jira client and how often to poll; none, Jira is off */
   jira?: { connect: () => Promise<JiraFetch | string>; pollMs: number };
-  /** where the branches' merge requests are looked up; none, MR links are not added */
-  mergeRequests?: { codeRoot: string; pollMs: number; lsRemote?: LsRemote };
+  /** where the directions' branches and their merge requests are looked up and checked out; none, only the base branch shows */
+  branches?: { codeRoot: string; pollMs: number; lsRemote?: LsRemote };
   /** the company profile; none, no Jira, branches, stands or platforms */
   profile?: Profile | null;
   /** put the onboarding example into empty data on start: the real app does, tests ask for it */
@@ -102,17 +102,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const history = new History();
   const store = new Store(opts.dataDir, { onCommit: changes => history.record(changes), profile: opts.profile ?? null });
   const jira = opts.jira === undefined ? undefined : createJiraPoller({ store, connect: opts.jira.connect, pollMs: opts.jira.pollMs, onHealth: live.notify });
-  const mr = opts.mergeRequests;
-  let mrRunning: Promise<void> | null = null;
-  const checkMergeRequests =
-    mr === undefined
-      ? undefined
-      : (): Promise<void> => {
-          mrRunning ??= linkMergeRequests(store, mr.codeRoot, mr.lsRemote).finally(() => {
-            mrRunning = null;
-          });
-          return mrRunning;
-        };
+  const branches = opts.branches === undefined ? undefined : createBranches({ store, codeRoot: opts.branches.codeRoot, lsRemote: opts.branches.lsRemote, onChange: live.notify });
   // a change of what the check found reaches the windows like a change of data
   const checker = opts.update === undefined ? undefined : createUpdateChecker({ facts: opts.update.facts, intervalMs: opts.update.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) });
   const update = opts.update === undefined || checker === undefined ? undefined : { ...opts.update, checker, notify: live.notify };
@@ -145,7 +135,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, mergeRequests: checkMergeRequests, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle });
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
@@ -196,11 +186,11 @@ export async function createApp(opts: AppOptions): Promise<App> {
   snapshotTimer.unref();
   jira?.start();
   checker?.start();
-  let mrTimer: NodeJS.Timeout | undefined;
-  if (mr !== undefined && checkMergeRequests !== undefined) {
-    void checkMergeRequests();
-    mrTimer = setInterval(() => void checkMergeRequests(), mr.pollMs);
-    mrTimer.unref();
+  let branchTimer: NodeJS.Timeout | undefined;
+  if (opts.branches !== undefined && branches !== undefined) {
+    void branches.scan();
+    branchTimer = setInterval(() => void branches.scan(), opts.branches.pollMs);
+    branchTimer.unref();
   }
 
   return {
@@ -212,7 +202,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       clearInterval(snapshotTimer);
       jira?.close();
       checker?.close();
-      clearInterval(mrTimer);
+      clearInterval(branchTimer);
       await new Promise<void>((resolve, reject) => {
         live.close();
         server.close(error => (error ? reject(error) : resolve()));
