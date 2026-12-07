@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Call } from '../shared/model.ts';
 import { parseProfile } from '../shared/model.ts';
-import { seedDemo } from './demo-data.ts';
+import { seedDemo, seedDemoCode } from './demo-data.ts';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
@@ -51,4 +51,18 @@ test('seedDemo fills every column and links only to invented hosts', async t => 
 
   const hosts = new Set(Array.from(json.matchAll(/https:\/\/([^/"\s]+)/g), match => match[1]));
   for (const host of hosts) assert.match(host, /(^|\.)(example\.com|figma\.com)$/, host);
+});
+
+test('seedDemoCode makes a project on dev whose origin has the map branches and their MRs', async t => {
+  const dir = await tempDir(t);
+  const code = path.join(dir, 'code');
+
+  await seedDemoCode(code);
+
+  const git = (...args: string[]): string => execFileSync('git', ['-C', code, ...args], { encoding: 'utf8' }).trim();
+  assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'dev');
+  const remote = git('ls-remote', 'origin', 'refs/heads/feature/APP-101_WEB-102*', 'refs/merge-requests/*/head');
+  for (const ref of ['refs/heads/feature/APP-101_WEB-102', 'refs/heads/feature/APP-101_WEB-102_widget', 'refs/heads/feature/APP-101_WEB-102_errors', 'refs/merge-requests/12/head', 'refs/merge-requests/14/head']) {
+    assert.ok(remote.includes(`\t${ref}\n`) || remote.endsWith(`\t${ref}`), ref);
+  }
 });

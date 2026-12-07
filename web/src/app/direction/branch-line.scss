@@ -1,23 +1,24 @@
 :host {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(4, auto) 1fr;
+  align-items: center;
+  gap: 4px 8px;
   font-size: 12.5px;
 }
 
-.bl__row {
-  display: grid;
-  gap: 2px;
-}
-
+.bl__row,
 .bl__line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: contents;
 }
 
 .bl__label {
-  min-width: 42px;
   color: var(--wl-text-2);
+}
+
+.bl__name,
+.bl__switch,
+.bl__copy {
+  justify-self: start;
 }
 
 .bl__name {
@@ -79,7 +80,8 @@
 }
 
 .bl__error {
-  margin: 0 0 0 50px;
+  grid-column: 2 / -1;
+  margin: 0;
   font-size: 12px;
   color: var(--wl-danger);
 }

@@ -136,11 +136,41 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('note', 'add', 'Ключ карты на стендах', '--dir', map, '--body', 'На стендах ключ API карты берётся из конфига стенда, на проде — из переменной окружения.', '--link', 'https://wiki.example.com/pages/viewpage.action?pageId=102 Настройки карты');
 }
 
+/** a project on dev beside a bare origin with the map direction's branch, two child branches and MRs 12 and 14 */
+export async function seedDemoCode(codeDir: string): Promise<void> {
+  const parent = path.dirname(codeDir);
+  const origin = path.join(parent, 'origin.git');
+  const seed = await mkdtemp(path.join(tmpdir(), 'worklog-demo-seed-'));
+  const git = (cwd: string, ...args: string[]): string => execFileSync('git', ['-C', cwd, '-c', 'user.name=Демо', '-c', 'user.email=demo@example.com', ...args], { stdio: 'pipe', encoding: 'utf8' }).trim();
+  const base = 'feature/APP-101_WEB-102';
+  try {
+    await mkdir(parent, { recursive: true });
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'dev', origin]);
+    execFileSync('git', ['init', '-q', '-b', 'dev', seed]);
+    git(seed, 'commit', '-q', '--allow-empty', '-m', 'Начало');
+    git(seed, 'remote', 'add', 'origin', origin);
+    git(seed, 'push', '-q', 'origin', 'dev');
+    const heads: string[] = [];
+    for (const [branch, from, message] of [[base, 'dev', 'Виджет карты'], [`${base}_widget`, base, 'Состояния виджета'], [`${base}_errors`, base, 'Тексты ошибок']]) {
+      git(seed, 'checkout', '-q', '-b', branch, from);
+      git(seed, 'commit', '-q', '--allow-empty', '-m', message);
+      git(seed, 'push', '-q', 'origin', branch);
+      heads.push(git(seed, 'rev-parse', 'HEAD'));
+    }
+    git(origin, 'update-ref', 'refs/merge-requests/12/head', heads[0] ?? '');
+    git(origin, 'update-ref', 'refs/merge-requests/14/head', heads[1] ?? '');
+    execFileSync('git', ['clone', '-q', '-b', 'dev', origin, codeDir], { stdio: 'pipe' });
+  } finally {
+    await rm(seed, { recursive: true, force: true });
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [dataDir, profilePath] = process.argv.slice(2);
+  const [dataDir, profilePath, codeDir] = process.argv.slice(2);
   if (dataDir === undefined || profilePath === undefined) {
-    console.error('Использование: node scripts/demo-data.ts <папка данных> <файл профиля>');
+    console.error('Использование: node scripts/demo-data.ts <папка данных> <файл профиля> [папка проекта]');
     process.exit(2);
   }
   await seedDemo(path.resolve(dataDir), path.resolve(profilePath));
+  if (codeDir !== undefined) await seedDemoCode(path.resolve(codeDir));
 }

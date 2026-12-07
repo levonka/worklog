@@ -5,10 +5,14 @@
       <code class="bl__name wl-selectable" [class.bl__name_child]="row.child" [title]="row.name">{{ row.label }}</code>
       @if (row.mr; as mr) {
         <a class="bl__mr" [href]="mr.url" target="_blank" rel="noopener">MR !{{ mr.id }}</a>
+      } @else {
+        <span></span>
       }
       @if (row.here) {
         <span class="bl__here">сейчас здесь</span>
-      } @else if (row.switchable) {
+      } @else if (!row.switchable) {
+        <span></span>
+      } @else {
         <button
           type="button"
           class="bl__switch"
