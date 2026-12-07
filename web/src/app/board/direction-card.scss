@@ -128,6 +128,10 @@
 }
 
 .dc__wait {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   align-self: flex-start;
   padding: 2px 7px;
   border-radius: 10px;

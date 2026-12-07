@@ -1,4 +1,5 @@
-import { afterRenderEffect, ChangeDetectionStrategy, Component, input, output, signal, viewChild } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, inject, input, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { RichText } from '../rich-text/rich-text';
 
@@ -12,6 +13,8 @@ import { RichText } from '../rich-text/rich-text';
   host: { class: 'wl-link-description' },
 })
 export class LinkDescription {
+  private readonly document = inject(DOCUMENT);
+
   readonly text = input<string | undefined>();
   readonly editing = input(false);
   /** shows one line until clicked */
@@ -40,6 +43,8 @@ export class LinkDescription {
   protected toggle(event: MouseEvent): void {
     // a link inside the text opens, the text stays as it is
     if (!this.collapsible() || (event.target instanceof Element && event.target.closest('a') !== null)) return;
+    // the click that ends selecting text for copying keeps it as it is
+    if ((this.document.getSelection()?.toString() ?? '') !== '') return;
     this.open.update(open => !open);
   }
 

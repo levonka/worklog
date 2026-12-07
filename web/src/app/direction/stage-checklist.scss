@@ -101,3 +101,7 @@
 .sc__add_all {
   margin: 0 10px 8px 32px;
 }
+
+.sc__add:disabled {
+  opacity: 0.5;
+}

@@ -1,6 +1,7 @@
 :host {
   display: grid;
-  grid-template-columns: repeat(5, auto) 1fr;
+  // a long name gives way first: it is cut with …, the buttons keep their columns
+  grid-template-columns: auto minmax(0, max-content) repeat(3, auto) 1fr;
   align-items: center;
   gap: 4px 8px;
   font-size: 12.5px;
@@ -22,6 +23,10 @@
 }
 
 .bl__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px 7px;
   border-radius: 5px;
   font: 12px ui-monospace, "SF Mono", Menlo, monospace;

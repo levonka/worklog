@@ -59,6 +59,12 @@ export class DirectionCard {
     const days = this.waitDays();
     return days === 0 ? 'жду' : `жду ${days} ${plural(days, { one: 'день', few: 'дня', many: 'дней' })}`;
   });
+  /** the whole text, which the card cuts at three lines */
+  protected readonly waitTitle = computed(() => {
+    const who = this.waitingFor();
+    const text = who === '' ? this.waitLabel() : `${this.waitLabel()}: ${this.store.plain(who)}`;
+    return this.waitDays() >= 7 ? `${text}. Ждёте неделю и больше — пора напомнить` : text;
+  });
   /** under a mark the column does not tell the stage */
   protected readonly stage = computed(() => {
     const direction = this.direction();

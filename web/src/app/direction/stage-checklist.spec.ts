@@ -115,4 +115,26 @@ describe('StageChecklist', () => {
 
     expect(host.querySelector('.sc__head')).toBeNull();
   });
+  it('пустой чек-лист не показывается, повторы пунктов слиты в один', async () => {
+    const empty: Note = { ...NOTE, id: 'n2', title: 'Пустой', body: '' };
+    const twice: Note = { ...NOTE, id: 'n3', title: 'Дважды', body: '- собрать архив\n- Собрать архив' };
+    await setup({ ...STATE, notes: [empty, twice] });
+
+    expect(Array.from(host.querySelectorAll('.sc__title'), item => text(item))).toEqual(['Перед «В мерж реквесте»: Дважды']);
+    expect(text(host.querySelector('.sc__count'))).toBe('0 из 1 в делах');
+  });
+
+  it('второй клик, пока дело заводится, не заводит его ещё раз', async () => {
+    await setup(STATE);
+    host.querySelector<HTMLButtonElement>('.sc__head')?.click();
+    await fixture.whenStable();
+
+    const add = host.querySelector<HTMLButtonElement>('.sc__item .sc__add');
+    add?.click();
+    await fixture.whenStable();
+    expect(add?.disabled).toBe(true);
+    add?.click();
+
+    await answerTodo({ text: 'упростить код', directionId: 'd1' });
+  });
 });

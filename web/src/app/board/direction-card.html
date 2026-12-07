@@ -42,7 +42,7 @@
   </span>
 }
 @if (waitingFor() || waitDays() > 0) {
-  <span class="dc__wait" [class.dc__wait_long]="waitDays() >= 7" [title]="waitDays() >= 7 ? 'Ждёте неделю и больше — пора напомнить' : ''"
+  <span class="dc__wait" [class.dc__wait_long]="waitDays() >= 7" [title]="waitTitle()"
     >{{ waitLabel() }}@if (waitingFor()) {: <wl-mention-text [text]="waitingFor()" />}</span
   >
 }

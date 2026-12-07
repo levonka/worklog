@@ -13,13 +13,13 @@
             @if (item.added) {
               <span class="sc__added">✓ в делах</span>
             } @else {
-              <button type="button" class="sc__add" (click)="add(item.text)">＋ в дела</button>
+              <button type="button" class="sc__add" [disabled]="adding().includes(item.text)" (click)="add(item.text)">＋ в дела</button>
             }
           </li>
         }
       </ul>
       @if (list.missing.length > 1) {
-        <button type="button" class="sc__add sc__add_all" (click)="addAll(list.missing)">Добавить недостающие в дела</button>
+        <button type="button" class="sc__add sc__add_all" [disabled]="adding().length > 0" (click)="addAll(list.missing)">Добавить недостающие в дела</button>
       }
     }
   </div>

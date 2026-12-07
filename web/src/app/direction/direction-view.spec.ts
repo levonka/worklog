@@ -706,6 +706,13 @@ describe('DirectionView', () => {
     description.click();
     await fixture.whenStable();
     expect(description.classList).not.toContain('ld__text_clamped');
+
+    // the click that ends selecting text keeps the description as it is
+    document.getSelection()?.selectAllChildren(description);
+    description.click();
+    await fixture.whenStable();
+    expect(description.classList).not.toContain('ld__text_clamped');
+    document.getSelection()?.removeAllRanges();
   });
 
   it('у «Кого жду» — сколько дней ждём', async () => {

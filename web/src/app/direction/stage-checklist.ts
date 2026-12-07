@@ -24,14 +24,22 @@ export class StageChecklist {
 
   readonly direction = input.required<Direction>();
 
+  /** items being added right now: a second click does not add them twice */
+  protected readonly adding = signal<readonly string[]>([]);
   /** the open checklists, by note id */
   protected readonly open = signal<readonly string[]>([]);
   protected readonly lists = computed(() => {
     const direction = this.direction();
     const state = this.store.state();
     const known = new Set(state.todos.filter(todo => todo.directionId === direction.id).map(todo => this.key(todo.text)));
-    return checklistsFor(direction, state.notes).map(note => {
-      const items: ChecklistItem[] = checklistItems(note.body).map(text => ({ text, added: known.has(this.key(text)) }));
+    const lists = checklistsFor(direction, state.notes).map(note => {
+      const seen = new Set<string>();
+      const items: ChecklistItem[] = [];
+      for (const text of checklistItems(note.body)) {
+        if (seen.has(this.key(text))) continue;
+        seen.add(this.key(text));
+        items.push({ text, added: known.has(this.key(text)) });
+      }
       return {
         note,
         stage: note.beforeStage === undefined ? '' : STATUS_LABELS[note.beforeStage],
@@ -40,6 +48,7 @@ export class StageChecklist {
         missing: items.filter(item => !item.added).map(item => item.text),
       };
     });
+    return lists.filter(list => list.items.length > 0);
   });
 
   protected toggle(id: string): void {
@@ -47,14 +56,25 @@ export class StageChecklist {
   }
 
   protected add(text: string): void {
-    inBackground(this.store.addTodo({ text, directionId: this.direction().id }));
+    this.addEach([text]);
   }
 
   protected addAll(texts: readonly string[]): void {
+    this.addEach(texts);
+  }
+
+  private addEach(texts: readonly string[]): void {
     const directionId = this.direction().id;
+    const fresh = texts.filter(text => !this.adding().includes(text));
+    if (fresh.length === 0) return;
+    this.adding.update(adding => [...adding, ...fresh]);
     inBackground(
       (async () => {
-        for (const text of texts) await this.store.addTodo({ text, directionId });
+        try {
+          for (const text of fresh) await this.store.addTodo({ text, directionId });
+        } finally {
+          this.adding.update(adding => adding.filter(text => !fresh.includes(text)));
+        }
       })(),
     );
   }
