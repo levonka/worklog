@@ -22,6 +22,18 @@
         >{{ branches.switching() === row.name ? 'Переход…' : 'Перейти' }}</button>
       }
       <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
+      @if (row.agentSince; as since) {
+        <span class="bl__agent-cell">
+          <span class="bl__agent" [title]="'Агент работает на ветке ' + row.name">✦ агент {{ since }}</span>
+          @if (run(); as run) {
+            <button type="button" class="bl__agent-finish" title="Снять отметку агента: если вкладку закрыли раньше, чем агент закончил" (click)="finishAgent(run.id)">Снять</button>
+          }
+        </span>
+      } @else if (!example()) {
+        <button type="button" class="bl__task" title="Поручить агенту на этой ветке" aria-label="Поручить агенту на этой ветке" (click)="giveTask(row.name)">✦</button>
+      } @else {
+        <span></span>
+      }
     </div>
     @if (branches.errors()[row.name]; as error) {
       <p class="bl__error">{{ error }}</p>

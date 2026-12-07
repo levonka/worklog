@@ -225,7 +225,7 @@
   color: light-dark(#6a2fe0, #b18cff);
 }
 
-.tr__due_late,
+.tr__due.tr__due_late,
 .tr__item_danger {
   color: var(--wl-danger);
 }
@@ -425,15 +425,30 @@
   rotate: -0.6deg;
 }
 
-.tr__call {
+.tr__call,
+.tr__due,
+.tr__time,
+.tr__tag-off {
   padding: 0;
   border: 0;
   background: none;
   color: var(--wl-text-2);
-  font: inherit;
-  cursor: pointer;
 }
 
-.tr__call:hover {
+.tr__call:hover,
+.tr__due:hover,
+.tr__time:hover,
+.tr__tag-off:hover {
   color: var(--wl-accent);
+}
+
+
+.tr__tag-off {
+  padding: 0 3px;
+  opacity: 0;
+}
+
+.tr__tag:hover .tr__tag-off,
+.tr__tag-off:focus {
+  opacity: 1;
 }

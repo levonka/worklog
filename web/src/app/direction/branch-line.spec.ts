@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { BranchesState } from '@worklog/model';
 import { TEST_PROFILE } from '@worklog/test-profile';
+import { AgentSheet } from '../core/agent-sheet';
 import { BranchesStore } from '../core/branches-store';
 import { ProfileStore } from '../core/profile-store';
 import { BranchLine } from './branch-line';
@@ -145,5 +146,22 @@ describe('BranchLine', () => {
     expect(rows().map(row => text(row.querySelector('.bl__name')))).toEqual([B, '└ _фикс']);
     expect(buttonIn(rows()[1], 'Перейти')).toBeNull();
     expect(rows()[1].querySelector('.bl__copy')).not.toBeNull();
+  });
+  it('✦ в строке ветки открывает поручение агенту на эту ветку', async () => {
+    await setup(STATE);
+
+    const task = rows()[2].querySelector<HTMLButtonElement>('.bl__task');
+    expect(task?.title).toBe('Поручить агенту на этой ветке');
+    task?.click();
+
+    expect(TestBed.inject(AgentSheet).target()).toEqual({ directionId: DIR, branch: `${B}_imports` });
+  });
+
+  it('в примере ✦ у веток нет', async () => {
+    await setup(STATE);
+    fixture.componentRef.setInput('example', true);
+    await fixture.whenStable();
+
+    expect(host.querySelector('.bl__task')).toBeNull();
   });
 });

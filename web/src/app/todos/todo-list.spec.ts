@@ -1068,4 +1068,40 @@ describe('TodoList', () => {
     http.expectOne({ method: 'POST', url: '/api/agent/runs/r1/finish' }).flush({});
     await answerRefresh();
   });
+  it('клик по сроку и по времени открывает их правку', async () => {
+    const seo = row(SEO_TASK);
+    query('button.tr__due', HTMLButtonElement, seo).click();
+    await fixture.whenStable();
+    const date = query('.tr__menu input[type="date"]', HTMLInputElement, seo);
+    expect(date.value).toBe('2026-11-03');
+    date.value = '2026-11-07';
+    press(date, 'Enter');
+    await expectPatch('t1', { due: '2026-11-07' });
+
+    await reload(withTodo('t3', { time: '12:00' }));
+    const translate = row(TRANSLATE);
+    query('button.tr__time', HTMLButtonElement, translate).click();
+    await fixture.whenStable();
+    expect(query('.tr__menu input[type="time"]', HTMLInputElement, translate).value).toBe('12:00');
+  });
+
+  it('✕ на плашках «на фоне» и агента снимает их', async () => {
+    const since = new Date(2026, 10, 5, 10, 0).toISOString();
+    const running: WorklogState = {
+      ...STATE,
+      todos: STATE.todos.map(item => (item.id === 't4' ? { ...item, backgroundSince: since } : item)),
+      runs: [{ id: 'r1', template: 'execute', todoId: 't4', directionId: 'seo', branch: 'feature/APP-7301', title: 'x', startedAt: new Date(2026, 10, 5, 14, 20).toISOString() }],
+    };
+    await reload(running);
+
+    query('button[aria-label="Снять «на фоне»"]', HTMLButtonElement, row(SEO_ADMIN)).click();
+    const request = http.expectOne({ method: 'PATCH', url: '/api/todos/t4' });
+    expect(request.request.body).toStrictEqual({ background: false });
+    request.flush({});
+    await answerRefresh({ ...running, todos: STATE.todos });
+
+    query('button[aria-label="Снять отметку агента"]', HTMLButtonElement, row(SEO_ADMIN)).click();
+    http.expectOne({ method: 'POST', url: '/api/agent/runs/r1/finish' }).flush({});
+    await answerRefresh();
+  });
 });

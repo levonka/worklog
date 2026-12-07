@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import type { Agent, AgentContext, AgentContextPart, AgentSheetTemplate, BranchPlace } from '@worklog/model';
 import { AGENT_CONTEXT_PARTS, AGENT_LABELS, AGENT_TEMPLATE_LABELS, AGENTS, AGENT_SHEET_TEMPLATES, AGENT_TEMPLATES_NEEDING_EXTRA, agentContext, baseBranch, isBranchName, isExample, suggestBranch, TERMINAL_OPEN_LABELS } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
@@ -90,7 +90,7 @@ export class AgentSheetView {
   protected readonly off = signal<ReadonlySet<AgentContextPart>>(new Set());
   protected readonly extra = signal('');
   // null: the field follows the template and the tickets
-  private readonly typedBranch = signal<string | null>(null);
+  private readonly typedBranch = linkedSignal<string | null>(() => this.target().branch ?? null);
   protected readonly branchPlace = signal<BranchPlace | null>(null);
   protected readonly sending = signal(false);
   protected readonly failure = signal<string | null>(null);

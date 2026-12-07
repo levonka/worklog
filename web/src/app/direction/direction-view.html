@@ -64,7 +64,7 @@
       </div>
     </div>
 
-    @if (run(); as run) {
+    @if (stripRun(); as run) {
       <div class="dv__agent" role="status">
         <span class="dv__spark">✦</span>
         <span class="dv__agent-text">Агент работает · {{ runSince() }} · <code class="dv__branch wl-selectable">{{ run.branch }}</code></span>
@@ -144,7 +144,7 @@
     </div>
 
     @if (branch(); as branch) {
-      <wl-branch-line [branch]="branch" [directionId]="direction.id" />
+      <wl-branch-line [branch]="branch" [directionId]="direction.id" [run]="run()" [example]="direction.example === true" />
 
       <section class="dv__section">
         <h2 class="dv__label">Стенды и сборки</h2>

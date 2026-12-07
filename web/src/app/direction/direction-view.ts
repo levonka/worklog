@@ -2,8 +2,9 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import type { JiraHealth, Mark, Stage, Status } from '@worklog/model';
-import { directionBranch, directionStage, isJiraLed, MARKS, normalizeTicketKey, STAGES, STATUS_LABELS, ticketKeyExamples } from '@worklog/model';
+import { directionBranch, directionStage, isJiraLed, MARKS, normalizeTicketKey, ownBranches, STAGES, STATUS_LABELS, ticketKeyExamples } from '@worklog/model';
 import { runSince } from '../agent/run-since';
+import { BranchesStore } from '../core/branches-store';
 import { AgentSheet } from '../core/agent-sheet';
 import { Clock } from '../core/clock';
 import { JiraHealthStore } from '../core/jira-health';
@@ -40,6 +41,7 @@ export class DirectionView {
   private readonly agentSheet = inject(AgentSheet);
   private readonly jira = inject(JiraHealthStore);
   private readonly profiles = inject(ProfileStore);
+  private readonly branches = inject(BranchesStore);
   private readonly document = inject(DOCUMENT);
   private readonly titleEditor = viewChild<ElementRef<HTMLInputElement>>('titleEditor');
 
@@ -56,6 +58,15 @@ export class DirectionView {
     return status === null ? null : statusDot(status);
   });
   protected readonly run = computed(() => this.store.runOfDirection(this.directionId()));
+  /** an agent on a branch the branch rows do not show: the base branch for a question, a branch typed by hand */
+  protected readonly stripRun = computed(() => {
+    const run = this.run();
+    const base = this.branch();
+    if (run === undefined || base === null) return run;
+    const state = this.branches.state();
+    const found = state?.enabled === true ? ownBranches(base, state.directions[this.directionId()] ?? []) : [];
+    return run.branch === base || found.some(item => item.name === run.branch) ? undefined : run;
+  });
   protected readonly runSince = computed(() => {
     const run = this.run();
     return run === undefined ? '' : runSince(run, this.clock.today());

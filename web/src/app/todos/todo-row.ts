@@ -260,6 +260,12 @@ export class TodoRow {
     this.menu.set('main');
   }
 
+  /** a tag of the row opens its own editor in the menu */
+  protected openPanel(panel: 'due' | 'time'): void {
+    this.menuUp.set(this.roomBelow() < MENU_HEIGHT);
+    this.menu.set(panel);
+  }
+
   protected openRepeat(): void {
     this.pickedDays.set(this.repeatKind() === 'days' ? [...(this.rule()?.days ?? [])] : null);
     this.menu.set('repeat');

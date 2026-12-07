@@ -4,6 +4,8 @@ import { Injectable, signal } from '@angular/core';
 export interface AgentTarget {
   directionId?: string;
   todoId?: string;
+  /** the branch picked where the task was given, instead of the suggested one */
+  branch?: string;
 }
 
 /** The one task window of the app: whoever wants to hand a task over opens it here */

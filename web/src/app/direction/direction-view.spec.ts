@@ -656,24 +656,34 @@ describe('DirectionView', () => {
     expect(text(host.querySelector('.dl__desc .wl-rich-text'))).toBe('Требования');
   });
 
-  it('opens the task window for the direction and shows a running agent with «Снять отметку»', async () => {
+  it('opens the task window for the direction; an agent on the task branch is marked in its row with «Снять»', async () => {
     button('.dv__agent-btn', '✦ Поручить агенту').click();
     expect(TestBed.inject(AgentSheet).target()).toEqual({ directionId: 'seo' });
     expect(host.querySelector('.dv__agent')).toBeNull();
 
-    const running: WorklogState = {
+    await loadState({
       ...STATE,
       runs: [{ id: 'r1', template: 'execute', directionId: 'seo', branch: 'feature/APP-7301_WEB-4410', title: 'x', startedAt: new Date(2026, 10, 5, 14, 20).toISOString() }],
-    };
-    const loading = store.refresh();
-    http.expectOne({ method: 'GET', url: '/api/state' }).flush(running);
-    await loading;
-    await fixture.whenStable();
-    expect(text(host.querySelector('.dv__agent-text'))).toBe('Агент работает · с 14:20 · feature/APP-7301_WEB-4410');
+    });
+    expect(host.querySelector('.dv__agent')).toBeNull();
+    expect(text(host.querySelector('.bl__agent'))).toBe('✦ агент с 14:20');
 
+    button('.bl__agent-finish', 'Снять').click();
+    http.expectOne({ method: 'POST', url: '/api/agent/runs/r1/finish' }).flush({});
+    await answerRefresh();
+    expect(host.querySelector('.bl__agent')).toBeNull();
+  });
+
+  it('an agent on a branch outside the card shows as a strip with «Снять отметку»', async () => {
+    await loadState({
+      ...STATE,
+      runs: [{ id: 'r1', template: 'question', directionId: 'seo', branch: 'dev', title: 'x', startedAt: new Date(2026, 10, 5, 14, 20).toISOString() }],
+    });
+
+    expect(text(host.querySelector('.dv__agent-text'))).toBe('Агент работает · с 14:20 · dev');
+    expect(host.querySelector('.bl__agent')).toBeNull();
     button('.dv__agent-finish', 'Снять отметку').click();
     http.expectOne({ method: 'POST', url: '/api/agent/runs/r1/finish' }).flush({});
     await answerRefresh();
-    expect(host.querySelector('.dv__agent')).toBeNull();
   });
 });

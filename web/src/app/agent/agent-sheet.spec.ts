@@ -240,6 +240,14 @@ describe('AgentSheetView', () => {
     expect(sheet.target()).not.toBeNull();
   });
 
+  it('a branch given with the target fills the field', async () => {
+    await useProfile();
+    await open({ directionId: 'd1', branch: 'feature/APP-6120_WEB-3380_x' });
+
+    expect(field('input[aria-label="Ветка"]', HTMLInputElement).value).toBe('feature/APP-6120_WEB-3380_x');
+    await answerBranch('feature/APP-6120_WEB-3380_x', 'remote');
+  });
+
   it('refuses a bad branch typed by hand and closes on Отмена', async () => {
     await useProfile();
     await open({ todoId: 't2' });

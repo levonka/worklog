@@ -58,19 +58,25 @@
       <button type="button" class="tr__call" title="Дело дали на созвоне" (click)="openCall(given.call)">📞 созвон {{ given.day }}</button>
     }
     @if (run(); as run) {
-      <span class="tr__agent" [title]="'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
+      <span class="tr__tag">
+        <span class="tr__agent" [title]="'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
+        <button type="button" class="tr__tag-off" title="Снять отметку агента" aria-label="Снять отметку агента" (click)="finishAgent(run.id)">✕</button>
+      </span>
     }
     @if (backgroundSince(); as since) {
-      <span class="tr__bg" title="Идёт на фоне">⟳ {{ since }}</span>
+      <span class="tr__tag">
+        <span class="tr__bg" title="Идёт на фоне">⟳ {{ since }}</span>
+        <button type="button" class="tr__tag-off" title="Снять «на фоне»" aria-label="Снять «на фоне»" (click)="setBackground(false)">✕</button>
+      </span>
     }
     @if (repeat(); as repeat) {
       <span class="tr__repeat" [title]="'Повторяется ' + repeat" [attr.aria-label]="'Повторяется ' + repeat">↻</span>
     }
     @if (due(); as due) {
-      <span class="tr__due" [class.tr__due_late]="due.late" title="Срок">{{ due.label }}</span>
+      <button type="button" class="tr__due" [class.tr__due_late]="due.late" title="Срок — изменить" (click)="openPanel('due')">{{ due.label }}</button>
     }
     @if (todo().time; as time) {
-      <span class="tr__time" title="Время">{{ time }}</span>
+      <button type="button" class="tr__time" title="Время — изменить" (click)="openPanel('time')">{{ time }}</button>
     }
     @if (pomodoros() > 0) {
       <span class="tr__tomatoes" title="Помидоров по этому делу">● {{ pomodoros() }}</span>
