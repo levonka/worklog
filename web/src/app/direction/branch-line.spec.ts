@@ -164,4 +164,15 @@ describe('BranchLine', () => {
 
     expect(host.querySelector('.bl__task')).toBeNull();
   });
+  it('отметка агента, запущенного не сегодня, бледная, с подсказкой снять её', async () => {
+    await setup(STATE);
+    const started = new Date();
+    started.setDate(started.getDate() - 3);
+    fixture.componentRef.setInput('run', { id: 'r1', template: 'execute', directionId: DIR, branch: `${B}_imports`, title: 'x', startedAt: started.toISOString() });
+    await fixture.whenStable();
+
+    const agent = rows()[2].querySelector('.bl__agent');
+    expect(agent?.classList).toContain('wl-stale');
+    expect(agent?.getAttribute('title')).toContain('Снимите отметку');
+  });
 });

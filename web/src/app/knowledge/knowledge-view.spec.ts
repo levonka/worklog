@@ -66,9 +66,9 @@ describe('KnowledgeView', () => {
     await fixture.whenStable();
   }
 
-  async function answerRefresh(): Promise<void> {
+  async function answerRefresh(state: WorklogState = STATE): Promise<void> {
     await settle();
-    http.expectOne({ method: 'GET', url: '/api/state' }).flush(STATE);
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush(state);
     await answerMissing();
   }
 
@@ -179,9 +179,31 @@ describe('KnowledgeView', () => {
       directionIds: ['by'],
       files: [{ path: 'libs/a.ts', line: 3 }],
       urls: [{ url: 'https://wiki.test/brd', title: 'BRD' }],
+      beforeStage: null,
     });
     request.flush(note('n3', 'Новая', AT));
     await answerRefresh();
     expect(host.querySelector('wl-note-editor')).toBeNull();
+  });
+  it('заметку можно сделать чек-листом перед этапом: это видно на её карточке', async () => {
+    query('.kv__add', HTMLButtonElement).click();
+    await fixture.whenStable();
+    query('.ne__title', HTMLInputElement).value = 'Перед тестированием';
+    query('.ne__field_body', HTMLTextAreaElement).value = '- собрать архив';
+    const stage = query('select[aria-label="Чек-лист перед этапом"]', HTMLSelectElement);
+    stage.value = 'testing';
+    stage.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(host.querySelector('.ne__stage-hint')).not.toBeNull();
+
+    query('.ne__btn_primary', HTMLButtonElement).click();
+    await settle();
+    const request = http.expectOne({ method: 'POST', url: '/api/notes' });
+    expect(request.request.body).toMatchObject({ title: 'Перед тестированием', beforeStage: 'testing' });
+    const created = { ...note('n3', 'Перед тестированием', AT), beforeStage: 'testing' as const };
+    request.flush(created);
+    await answerRefresh({ ...STATE, notes: [created, ...STATE.notes] });
+
+    expect(host.querySelector('.nc__checklist')?.textContent?.trim()).toBe('☑ перед «Тестирование»');
   });
 });

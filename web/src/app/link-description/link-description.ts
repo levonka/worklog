@@ -1,4 +1,4 @@
-import { afterRenderEffect, ChangeDetectionStrategy, Component, input, output, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, input, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { RichText } from '../rich-text/rich-text';
 
@@ -14,6 +14,8 @@ import { RichText } from '../rich-text/rich-text';
 export class LinkDescription {
   readonly text = input<string | undefined>();
   readonly editing = input(false);
+  /** shows one line until clicked */
+  readonly collapsible = input(false);
   readonly edit = output<void>();
   /** the trimmed text, empty to remove the description; only when it changed */
   readonly save = output<string>();
@@ -31,6 +33,14 @@ export class LinkDescription {
       field.focus();
       field.setSelectionRange(field.value.length, field.value.length);
     });
+  }
+
+  protected readonly open = signal(false);
+
+  protected toggle(event: MouseEvent): void {
+    // a link inside the text opens, the text stays as it is
+    if (!this.collapsible() || (event.target instanceof Element && event.target.closest('a') !== null)) return;
+    this.open.update(open => !open);
   }
 
   protected commit(raw: string): void {

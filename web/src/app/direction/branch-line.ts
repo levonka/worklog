@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import type { OnDestroy } from '@angular/core';
 import type { AgentRun } from '@worklog/model';
 import { branchTail, isBranchName, mergeRequestUrl, ownBranches } from '@worklog/model';
-import { runSince } from '../agent/run-since';
+import { isStaleRun, runSince, STALE_RUN_TITLE } from '../agent/run-since';
 import { AgentSheet } from '../core/agent-sheet';
 import { Clock } from '../core/clock';
 import { WorklogStore } from '../core/worklog-store';
@@ -22,6 +22,7 @@ interface Row {
   switchable: boolean;
   /** «с 14:20» of the agent working on this branch */
   agentSince: string | null;
+  agentStale: boolean;
 }
 
 /** «Ветка feature/APP-1_WEB-2 ⧉» and its child branches, each with its MR, «Перейти» and the agent */
@@ -66,6 +67,7 @@ export class BranchLine implements OnDestroy {
         here: state?.current === item.name,
         switchable: isBranchName(item.name) && found.some(known => known.name === item.name),
         agentSince: run?.branch === item.name ? runSince(run, this.clock.today()) : null,
+        agentStale: run?.branch === item.name && isStaleRun(run, this.clock.today()),
       };
     });
   });
@@ -87,6 +89,8 @@ export class BranchLine implements OnDestroy {
   protected checkout(name: string): void {
     inBackground(this.branches.checkout(name));
   }
+
+  protected readonly staleTitle = STALE_RUN_TITLE;
 
   protected giveTask(branch: string): void {
     this.agentSheet.open({ directionId: this.directionId(), branch });

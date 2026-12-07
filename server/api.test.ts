@@ -730,6 +730,8 @@ test('notes: create, patch, delete, with undo; bad links are refused', async t =
 
   assert.equal((await call(base, 'POST', '/api/notes', { title: 'x', files: [{ path: '/etc/passwd' }] })).status, 400);
   assert.equal((await call(base, 'POST', '/api/notes', { title: 'x', files: 'a.ts' })).status, 400);
+  assert.equal((await json<Note>(await call(base, 'POST', '/api/notes', { title: 'Перед ревью', beforeStage: 'in_review' }))).beforeStage, 'in_review');
+  assert.equal((await call(base, 'POST', '/api/notes', { title: 'x', beforeStage: 'in_progress' })).status, 400);
   assert.equal((await call(base, 'DELETE', `/api/notes/${note.id}`)).status, 204);
   assert.equal((await call(base, 'DELETE', `/api/notes/${note.id}`)).status, 404);
 });

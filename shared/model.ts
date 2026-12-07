@@ -8,6 +8,10 @@ export type BoardStatus = (typeof BOARD_STATUSES)[number];
 export const STAGES = ['in_progress', 'in_review', 'testing', 'awaiting_release', 'done'] as const;
 export type Stage = (typeof STAGES)[number];
 
+/** a checklist note comes before one of these stages: nothing comes before «В работе» */
+export const CHECKLIST_STAGES = ['in_review', 'testing', 'awaiting_release', 'done'] as const;
+export type ChecklistStage = (typeof CHECKLIST_STAGES)[number];
+
 /** set by hand over the stage */
 export const MARKS = ['waiting', 'parked'] as const;
 export type Mark = (typeof MARKS)[number];
@@ -460,6 +464,8 @@ export interface Note {
   directionIds: string[];
   files: NoteFile[];
   urls: NoteUrl[];
+  /** a checklist: every direction about to reach this stage shows its lines */
+  beforeStage?: ChecklistStage;
   createdAt: string;
   updatedAt: string;
 }
@@ -1229,6 +1235,22 @@ export function directionStage(direction: Direction): Stage {
   return direction.stage ?? stageOf(direction.status) ?? 'in_progress';
 }
 
+const LIST_MARK = /^\s*(?:[-*•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
+
+/** the lines of a checklist note: its list items when it has a list, otherwise every non-empty line */
+export function checklistItems(body: string): string[] {
+  const lines = body.split('\n');
+  const listed = lines.filter(line => LIST_MARK.test(line)).map(line => line.replace(LIST_MARK, '').trim());
+  return (listed.length > 0 ? listed : lines.map(line => line.trim())).filter(line => line !== '');
+}
+
+/** checklist notes for the stage the direction comes to next */
+export function checklistsFor(direction: Direction, notes: readonly Note[]): Note[] {
+  if (direction.status === 'done' || isExample(direction)) return [];
+  const next = STAGES[STAGES.indexOf(directionStage(direction)) + 1];
+  return next === undefined ? [] : notes.filter(note => note.beforeStage === next);
+}
+
 export function isJiraLed(direction: Direction): boolean {
   return direction.stageFromJira === true;
 }
@@ -1606,7 +1628,8 @@ function firstActivity(group: DigestGroup): string {
   return times[0] ?? '';
 }
 
-function waitingSince(direction: Direction): string {
+/** when the direction last went to «Жду»; data without that event falls back to `updatedAt` */
+export function waitingSince(direction: Direction): string {
   const entered = direction.events.filter(e => statusOfEvent(e) === 'waiting').sort(byTime).at(-1);
   return entered?.at ?? direction.updatedAt;
 }

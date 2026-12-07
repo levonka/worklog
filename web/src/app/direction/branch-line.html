@@ -24,7 +24,7 @@
       <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
       @if (row.agentSince; as since) {
         <span class="bl__agent-cell">
-          <span class="bl__agent" [title]="'Агент работает на ветке ' + row.name">✦ агент {{ since }}</span>
+          <span class="bl__agent" [class.wl-stale]="row.agentStale" [title]="row.agentStale ? staleTitle : 'Агент работает на ветке ' + row.name">✦ агент {{ since }}</span>
           @if (run(); as run) {
             <button type="button" class="bl__agent-finish" title="Снять отметку агента: если вкладку закрыли раньше, чем агент закончил" (click)="finishAgent(run.id)">Снять</button>
           }

@@ -1,0 +1,103 @@
+:host {
+  // as wide as the todo list under it, which stands 12px out on both sides
+  max-width: 736px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sc {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wl-accent) 6%, transparent);
+}
+
+.sc__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12.5px;
+  background: none;
+  color: var(--wl-text);
+}
+
+.sc__head:hover {
+  background: color-mix(in srgb, var(--wl-accent) 6%, transparent);
+}
+
+.sc__mark {
+  color: var(--wl-accent);
+}
+
+.sc__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.sc__count {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--wl-text-2);
+}
+
+.sc__count_full {
+  color: light-dark(#248a3d, #30d158);
+}
+
+.sc__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 10px 6px 32px;
+  list-style: none;
+}
+
+.sc__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 12.5px;
+}
+
+.sc__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sc__item_added .sc__text {
+  color: var(--wl-text-3);
+}
+
+.sc__added {
+  font-size: 11.5px;
+  color: var(--wl-text-3);
+}
+
+.sc__add {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+  color: var(--wl-text-2);
+}
+
+.sc__add:hover {
+  color: var(--wl-accent);
+}
+
+.sc__add_all {
+  margin: 0 10px 8px 32px;
+}

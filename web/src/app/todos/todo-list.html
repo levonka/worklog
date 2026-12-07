@@ -61,8 +61,19 @@
       Сделано сегодня <span class="tl__done-count">{{ doneToday().length }}</span>
     </button>
     @if (doneExpanded()) {
-      @for (todo of doneToday(); track todo.id) {
+      @for (todo of doneTasks(); track todo.id) {
         <wl-todo-row [todo]="todo" [showDirection]="directionId() === undefined" />
+      }
+      @if (doneRoutine().length > 0) {
+        <button type="button" class="tl__routine" [attr.aria-expanded]="routineExpanded()" (click)="routineExpanded.set(!routineExpanded())">
+          ↻ рутина <span class="tl__done-count">{{ doneRoutine().length }}</span>
+          <span class="tl__routine-names">{{ routineExpanded() ? 'свернуть' : routineNames() }}</span>
+        </button>
+        @if (routineExpanded()) {
+          @for (todo of doneRoutine(); track todo.id) {
+            <wl-todo-row [todo]="todo" [showDirection]="directionId() === undefined" />
+          }
+        }
       }
     }
   </section>

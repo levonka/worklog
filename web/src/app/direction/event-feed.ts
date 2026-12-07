@@ -8,6 +8,7 @@ import { CallItem } from '../colleagues/call-item';
 import { Mention } from '../colleagues/mention';
 import { inBackground } from '../core/background';
 import { MentionPicker } from '../colleagues/mention-picker';
+import { mergedStatusEvents } from './status-lines';
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 const DATE_FORMAT = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short' });
@@ -55,7 +56,7 @@ export class EventFeed {
     const id = this.direction().id;
     const state = this.store.state();
     const items: FeedItem[] = [
-      ...this.direction().events.map(event => ({ kind: 'event' as const, key: `e:${event.id}`, at: event.at, time: timeOf(event.at, today), event })),
+      ...mergedStatusEvents(this.direction().events).map(event => ({ kind: 'event' as const, key: `e:${event.id}`, at: event.at, time: timeOf(event.at, today), event })),
       ...state.calls.filter(call => call.directionIds.includes(id)).map(call => ({ kind: 'call' as const, key: `c:${call.id}`, at: call.startedAt, time: '', call })),
       ...state.agreements
         .filter(agreement => agreement.directionId === id)

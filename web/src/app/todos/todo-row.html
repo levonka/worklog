@@ -59,7 +59,7 @@
     }
     @if (run(); as run) {
       <span class="tr__tag">
-        <span class="tr__agent" [title]="'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
+        <span class="tr__agent" [class.wl-stale]="runStale()" [title]="runStale() ? staleTitle : 'Агент работает · ветка ' + run.branch">✦ {{ runSince() }}</span>
         <button type="button" class="tr__tag-off" title="Снять отметку агента" aria-label="Снять отметку агента" (click)="finishAgent(run.id)">✕</button>
       </span>
     }

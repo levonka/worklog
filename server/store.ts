@@ -8,6 +8,7 @@ import type {
   CallFrame,
   CallPromise,
   CallTopic,
+  ChecklistStage,
   Colleague,
   AgentRequest,
   AgentRun,
@@ -202,6 +203,8 @@ export interface NoteInput {
   directionIds?: string[];
   files?: NoteFile[];
   urls?: NoteUrl[];
+  /** null makes it a plain note again */
+  beforeStage?: ChecklistStage | null;
 }
 
 export type NotePatch = Partial<NoteInput>;
@@ -1156,6 +1159,7 @@ export class Store {
         directionIds: checkedDirectionIds(s, input.directionIds ?? []),
         files: checkedFiles(input.files ?? []),
         urls: checkedUrls(input.urls ?? []),
+        ...(input.beforeStage === undefined || input.beforeStage === null ? {} : { beforeStage: input.beforeStage }),
         createdAt: at,
         updatedAt: at,
       };
@@ -1174,6 +1178,8 @@ export class Store {
       if (patch.directionIds !== undefined) note.directionIds = checkedDirectionIds(s, patch.directionIds);
       if (patch.files !== undefined) note.files = checkedFiles(patch.files);
       if (patch.urls !== undefined) note.urls = checkedUrls(patch.urls);
+      if (patch.beforeStage === null) delete note.beforeStage;
+      else if (patch.beforeStage !== undefined) note.beforeStage = patch.beforeStage;
       if (JSON.stringify(note) !== before) note.updatedAt = nowIso();
       return note;
     });

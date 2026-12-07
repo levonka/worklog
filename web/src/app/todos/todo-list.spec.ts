@@ -420,6 +420,31 @@ describe('TodoList', () => {
     expect(doneTexts()).toEqual([]);
   });
 
+  it('сделанные сегодня повторяющиеся дела собраны в строку «рутина», если их два и больше', async () => {
+    const doneAt = new Date(2026, 10, 5, 9, 0).toISOString();
+    await reload({
+      ...STATE,
+      todos: [...STATE.todos, todo('r1', 'Проверить почту', { done: true, doneAt, repeatId: 'p1' }), todo('r2', 'Дейлик', { done: true, doneAt, repeatId: 'p2' })],
+    });
+
+    expect(doneTexts()).toEqual([DEVOPS_DONE]);
+    const routine = query('.tl__routine', HTMLButtonElement);
+    expect(text(routine.querySelector('.tl__done-count'))).toBe('2');
+    expect(text(routine.querySelector('.tl__routine-names'))).toBe('Проверить почту, Дейлик');
+
+    routine.click();
+    await fixture.whenStable();
+    expect(doneTexts()).toEqual([DEVOPS_DONE, 'Проверить почту', 'Дейлик']);
+    expect(routine.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('одно повторяющееся дело в «рутину» не сворачивается', async () => {
+    await reload(withTodo('d1', { repeatId: 'p1' }));
+
+    expect(doneTexts()).toEqual([DEVOPS_DONE]);
+    expect(host.querySelector('.tl__routine')).toBeNull();
+  });
+
   it('unchecking a done todo returns it to the list', async () => {
     const done = row(DEVOPS_DONE);
     expect(query('.tr__check', HTMLButtonElement, done).getAttribute('aria-checked')).toBe('true');

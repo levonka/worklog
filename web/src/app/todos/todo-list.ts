@@ -35,6 +35,14 @@ export class TodoList {
   protected readonly todos = computed(() => this.ofDirection(this.store.openTodos()));
   protected readonly doneToday = computed(() => this.ofDirection(this.store.doneToday()));
   protected readonly doneExpanded = signal(true);
+  /** done repeating todos — mail, the daily — fold into one «рутина» line when there are two or more */
+  protected readonly doneRoutine = computed(() => {
+    const routine = this.doneToday().filter(todo => todo.repeatId !== undefined);
+    return routine.length > 1 ? routine : [];
+  });
+  protected readonly doneTasks = computed(() => this.doneToday().filter(todo => !this.doneRoutine().includes(todo)));
+  protected readonly routineExpanded = signal(false);
+  protected readonly routineNames = computed(() => this.doneRoutine().map(todo => this.store.plain(todo.text)).join(', '));
   /** what the new-todo field holds, and the kinds of pieces the user told not to read */
   protected readonly draft = signal('');
   protected readonly skipped = signal<TodoInputKind[]>([]);

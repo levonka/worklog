@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AppBundleState, Agreement, BranchesState, Call, CallTopic, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AppBundleState, Agreement, BranchesState, Call, CallTopic, ChecklistStage, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -34,6 +34,8 @@ export interface NoteBody {
   directionIds?: string[];
   files?: NoteFile[];
   urls?: NoteUrl[];
+  /** null makes a checklist a plain note again */
+  beforeStage?: ChecklistStage | null;
 }
 
 export interface NewTodo {

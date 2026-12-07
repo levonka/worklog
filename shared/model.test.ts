@@ -1343,3 +1343,26 @@ test('ownBranches keeps the base and its children, drops branches of an old base
   const found = [{ name: 'feature/APP-1', mr: 7 }, { name: base, mr: 8 }, { name: `${base}_x`, mr: null }];
   assert.deepEqual(ownBranches(base, found), [{ name: base, mr: 8 }, { name: `${base}_x`, mr: null }]);
 });
+
+import { checklistItems, checklistsFor } from './model.ts';
+
+test('checklistItems takes the list lines of a note, or every line when it has no list', () => {
+  assert.deepEqual(checklistItems('Перед ревью:\n1. упростить код\n2) прогнать тесты\n- [ ] обновить README\n* написать в чат\n\nпотом'), [
+    'упростить код',
+    'прогнать тесты',
+    'обновить README',
+    'написать в чат',
+  ]);
+  assert.deepEqual(checklistItems(' собрать архив \n\n отдать тестировщику'), ['собрать архив', 'отдать тестировщику']);
+});
+
+test('checklistsFor gives the notes for the stage right after the direction’s own', () => {
+  const base: Direction = { id: 'd', title: 'x', status: 'in_progress', stage: 'in_progress', tickets: [], links: [], events: [], order: 0, createdAt: '', updatedAt: '' };
+  const note = (id: string, beforeStage?: Note['beforeStage']): Note => ({ id, title: id, body: '', directionIds: [], files: [], urls: [], ...(beforeStage ? { beforeStage } : {}), createdAt: '', updatedAt: '' });
+  const notes = [note('review', 'in_review'), note('qa', 'testing'), note('plain')];
+
+  assert.deepEqual(checklistsFor(base, notes).map(n => n.id), ['review']);
+  assert.deepEqual(checklistsFor({ ...base, status: 'waiting', stage: 'in_review' }, notes).map(n => n.id), ['qa']);
+  assert.deepEqual(checklistsFor({ ...base, status: 'done', stage: 'done' }, notes), []);
+  assert.deepEqual(checklistsFor({ ...base, example: true }, notes), []);
+});

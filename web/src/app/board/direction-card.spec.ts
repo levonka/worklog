@@ -163,4 +163,36 @@ describe('DirectionCard', () => {
     await fixture.whenStable();
     expect(host.querySelector('.dc__agent')?.textContent?.trim()).toMatch(/^✦ агент работает · с \d{2}:\d{2}$/);
   });
+  function daysAgo(days: number): string {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString();
+  }
+
+  it('агент, запущенный не сегодня, бледный: скорее всего, он уже закончил', async () => {
+    fixture = TestBed.createComponent(DirectionCard);
+    fixture.componentRef.setInput('direction', direction());
+    fixture.componentRef.setInput('run', { id: 'r', template: 'execute', directionId: 'seo', branch: 'dev', title: 'x', startedAt: daysAgo(3) });
+    host = fixture.nativeElement;
+    await fixture.whenStable();
+
+    const agent = host.querySelector('.dc__agent');
+    expect(agent?.textContent?.trim()).toMatch(/^✦ агент запущен · с \d+ \S+ \d{2}:\d{2}$/);
+    expect(agent?.classList).toContain('wl-stale');
+    expect(agent?.getAttribute('title')).toContain('Снимите отметку');
+  });
+
+  it('в «Жду» считает дни ожидания, с недели — красным', async () => {
+    const waitingEvent = (at: string) => ({ id: 'e', at, text: 'Статус: Жду · бэк', source: 'system' as const, kind: 'status' as const });
+    await render(direction({ status: 'waiting', waitingFor: 'бэк', events: [waitingEvent(daysAgo(10))] }));
+    const wait = host.querySelector('.dc__wait');
+    expect(wait?.textContent?.replace(/\s+/g, ' ').trim()).toBe('жду 10 дней: бэк');
+    expect(wait?.classList).toContain('dc__wait_long');
+
+    await render(direction({ status: 'waiting', events: [waitingEvent(daysAgo(2))] }));
+    expect(host.querySelector('.dc__wait')?.textContent?.trim()).toBe('жду 2 дня');
+    expect(host.querySelector('.dc__wait')?.classList).not.toContain('dc__wait_long');
+
+    await render(direction({ status: 'waiting', events: [waitingEvent(daysAgo(0))] }));
+    expect(host.querySelector('.dc__wait')).toBeNull();
+  });
 });

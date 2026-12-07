@@ -171,6 +171,15 @@
   color: light-dark(#8a4b00, #ffb340);
 }
 
+.dv__wait-days {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dv__wait-days_long {
+  color: var(--wl-danger);
+}
+
 .dv__wait-input {
   flex: 1;
   min-width: 0;

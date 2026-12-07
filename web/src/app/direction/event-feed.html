@@ -4,7 +4,7 @@
     @switch (item.kind) {
       @case ('event') {
         @if (item.kind === 'event') {
-          <li class="ef__event" [class.ef__event_status]="item.event.kind === 'status'">
+          <li class="ef__event" [class.ef__event_status]="item.event.kind === 'status' || item.event.kind === 'jira-status'">
             <span class="ef__time">{{ item.time }}</span>
             @if (item.event.source === 'jira') {
               <span class="ef__source">Jira</span>

@@ -203,7 +203,7 @@ describe('DirectionView', () => {
     await loadState(withSeo({ links: [...SEO.links, { title: 'MR !3015', url: mr, kind: 'mr' }, { title: 'diffs', url: `${mr}/diffs`, kind: 'mr' }] }));
 
     expect(Array.from(host.querySelectorAll('.dv__tickets .dv__key')).map(text).filter(key => key.startsWith('MR'))).toEqual([]);
-    expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'SRS', 'MR !3015', 'diffs']);
+    expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'MR !3015', 'diffs', 'SRS']);
 
     const branches = TestBed.inject(BranchesStore).load();
     http.expectOne({ method: 'GET', url: '/api/branches' }).flush({ enabled: true, current: 'dev', directions: { seo: [{ name: 'feature/APP-7301_WEB-4410', mr: 3015 }] } });
@@ -685,5 +685,34 @@ describe('DirectionView', () => {
     button('.dv__agent-finish', 'Снять отметку').click();
     http.expectOne({ method: 'POST', url: '/api/agent/runs/r1/finish' }).flush({});
     await answerRefresh();
+  });
+  it('дела идут сразу под ветками, ссылки одного сайта собраны под заголовком, описание свёрнуто в строку до клика', async () => {
+    await loadState(
+      withSeo({
+        links: [
+          { title: 'SRS', url: SRS_URL, kind: 'confluence', description: 'Требования\nвторая строка' },
+          { title: 'макет', url: 'https://www.figma.com/design/x', kind: 'figma' },
+          { title: 'API', url: 'https://wiki.example.com/pages/viewpage.action?pageId=2', kind: 'confluence' },
+        ],
+      }),
+    );
+
+    expect(Array.from(host.querySelectorAll('.dv__label'), text).slice(0, 2)).toEqual(['Дела', 'Стенды и сборки']);
+    expect(Array.from(host.querySelectorAll('.dl__group'), text)).toEqual(['Confluence 2']);
+    expect(Array.from(host.querySelectorAll('.dl__text'), text)).toEqual(['SRS', 'API', 'макет']);
+
+    const description = query('.dl__desc .wl-rich-text', HTMLElement);
+    expect(description.classList).toContain('ld__text_clamped');
+    description.click();
+    await fixture.whenStable();
+    expect(description.classList).not.toContain('ld__text_clamped');
+  });
+
+  it('у «Кого жду» — сколько дней ждём', async () => {
+    await loadState(withSeo({ status: 'waiting', events: [event('w', new Date(2026, 9, 26, 10, 0), 'Статус: Жду · бэк', 'status')] }));
+
+    const days = query('.dv__wait-days', HTMLElement);
+    expect(text(days)).toBe('10 дней');
+    expect(days.classList).toContain('dv__wait-days_long');
   });
 });

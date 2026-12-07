@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import type { AgentRun, Direction } from '@worklog/model';
-import { directionStage, isExample, markOf, STATUS_LABELS } from '@worklog/model';
-import { runSince } from '../agent/run-since';
-import { Clock } from '../core/clock';
+import { directionStage, isExample, markOf, STATUS_LABELS, waitingSince } from '@worklog/model';
+import { isStaleRun, runSince, STALE_RUN_TITLE } from '../agent/run-since';
+import { Clock, daysBetween } from '../core/clock';
 import { DropHint } from '../core/drop-hint';
 import { LINK_ICONS } from '../core/link-icons';
 import { plural } from '../core/plural';
@@ -50,6 +50,15 @@ export class DirectionCard {
     const direction = this.direction();
     return direction.status === 'waiting' ? (direction.waitingFor ?? '') : '';
   });
+  /** whole days in «Жду» */
+  protected readonly waitDays = computed(() => {
+    const direction = this.direction();
+    return direction.status === 'waiting' ? Math.max(0, daysBetween(new Date(waitingSince(direction)), this.clock.today())) : 0;
+  });
+  protected readonly waitLabel = computed(() => {
+    const days = this.waitDays();
+    return days === 0 ? 'жду' : `жду ${days} ${plural(days, { one: 'день', few: 'дня', many: 'дней' })}`;
+  });
   /** under a mark the column does not tell the stage */
   protected readonly stage = computed(() => {
     const direction = this.direction();
@@ -57,8 +66,14 @@ export class DirectionCard {
   });
   protected readonly agent = computed(() => {
     const run = this.run();
-    return run === undefined ? '' : `✦ агент работает · ${runSince(run, this.clock.today())}`;
+    if (run === undefined) return '';
+    return `✦ агент ${isStaleRun(run, this.clock.today()) ? 'запущен' : 'работает'} · ${runSince(run, this.clock.today())}`;
   });
+  protected readonly agentStale = computed(() => {
+    const run = this.run();
+    return run !== undefined && isStaleRun(run, this.clock.today());
+  });
+  protected readonly staleTitle = STALE_RUN_TITLE;
   protected readonly background = computed(() => (this.stats()?.background ?? 0) > 0);
   protected readonly badge = computed(() => {
     const stats = this.stats();

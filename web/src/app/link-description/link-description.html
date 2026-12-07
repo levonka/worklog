@@ -12,5 +12,12 @@
   ></textarea>
   <span class="ld__hint">⌘↩ — сохранить, Esc — отмена</span>
 } @else if (text(); as text) {
-  <wl-rich-text class="ld__text" [text]="text" title="Двойной клик — изменить" (dblclick)="edit.emit()" />
+  <wl-rich-text
+    class="ld__text"
+    [class.ld__text_clamped]="collapsible() && !open()"
+    [text]="text"
+    [title]="collapsible() ? (open() ? 'Клик — свернуть, двойной клик — изменить' : 'Клик — показать целиком, двойной клик — изменить') : 'Двойной клик — изменить'"
+    (click)="toggle($event)"
+    (dblclick)="edit.emit()"
+  />
 }

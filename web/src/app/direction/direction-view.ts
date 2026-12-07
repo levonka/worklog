@@ -2,11 +2,12 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import type { JiraHealth, Mark, Stage, Status } from '@worklog/model';
-import { directionBranch, directionStage, isJiraLed, MARKS, normalizeTicketKey, ownBranches, STAGES, STATUS_LABELS, ticketKeyExamples } from '@worklog/model';
-import { runSince } from '../agent/run-since';
+import { directionBranch, directionStage, isJiraLed, MARKS, normalizeTicketKey, ownBranches, waitingSince, STAGES, STATUS_LABELS, ticketKeyExamples } from '@worklog/model';
+import { isStaleRun, runSince, STALE_RUN_TITLE } from '../agent/run-since';
 import { BranchesStore } from '../core/branches-store';
 import { AgentSheet } from '../core/agent-sheet';
-import { Clock } from '../core/clock';
+import { Clock, daysBetween } from '../core/clock';
+import { plural } from '../core/plural';
 import { JiraHealthStore } from '../core/jira-health';
 import { ProfileStore } from '../core/profile-store';
 import { statusDot } from '../core/status-dot';
@@ -19,6 +20,7 @@ import { DirectionNotes } from '../knowledge/direction-notes';
 import { DirectionLinks } from './direction-links';
 import { DirectionMenu } from './direction-menu';
 import { BranchLine } from './branch-line';
+import { StageChecklist } from './stage-checklist';
 import { EnvLinks } from './env-links';
 import { EventFeed } from './event-feed';
 import { JiraStatus } from './jira-status';
@@ -28,7 +30,7 @@ import { MentionPicker } from '../colleagues/mention-picker';
 /** Projected content goes to the end of the header: the pane puts its own controls there */
 @Component({
   selector: 'wl-direction-view',
-  imports: [BranchLine, DirectionLinks, DirectionMenu, DirectionNotes, EnvLinks, EventFeed, Favicon, JiraStatus, MentionPicker, NgTemplateOutlet, TodoList],
+  imports: [BranchLine, DirectionLinks, DirectionMenu, DirectionNotes, EnvLinks, EventFeed, Favicon, JiraStatus, MentionPicker, NgTemplateOutlet, StageChecklist, TodoList],
   templateUrl: './direction-view.html',
   styleUrl: './direction-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,6 +73,20 @@ export class DirectionView {
     const run = this.run();
     return run === undefined ? '' : runSince(run, this.clock.today());
   });
+  protected readonly waitDays = computed(() => {
+    const direction = this.direction();
+    return direction?.status === 'waiting' ? Math.max(0, daysBetween(new Date(waitingSince(direction)), this.clock.today())) : 0;
+  });
+  protected readonly waitLabel = computed(() => `${this.waitDays()} ${plural(this.waitDays(), { one: 'день', few: 'дня', many: 'дней' })}`);
+  protected readonly waitStart = computed(() => {
+    const direction = this.direction();
+    return direction === undefined ? '' : new Date(waitingSince(direction)).toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+  });
+  protected readonly runStale = computed(() => {
+    const run = this.run();
+    return run !== undefined && isStaleRun(run, this.clock.today());
+  });
+  protected readonly staleTitle = STALE_RUN_TITLE;
   protected readonly stages = STAGES.map(stage => ({ stage, label: STATUS_LABELS[stage] }));
   protected readonly marks = MARKS.map(mark => ({ mark, label: STATUS_LABELS[mark] }));
   protected readonly stage = computed(() => {

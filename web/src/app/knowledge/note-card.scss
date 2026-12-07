@@ -19,6 +19,12 @@
   gap: 6px;
 }
 
+.nc__checklist {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--wl-accent);
+}
+
 .nc__title {
   flex: 1;
   min-width: 0;

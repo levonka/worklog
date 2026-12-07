@@ -1,0 +1,26 @@
+@for (list of lists(); track list.note.id) {
+  <div class="sc">
+    <button type="button" class="sc__head" [attr.aria-expanded]="open().includes(list.note.id)" (click)="toggle(list.note.id)">
+      <span class="sc__mark">☑</span>
+      <span class="sc__title">Перед «{{ list.stage }}»: {{ list.note.title }}</span>
+      <span class="sc__count" [class.sc__count_full]="list.missing.length === 0">{{ list.added }} из {{ list.items.length }} в делах</span>
+    </button>
+    @if (open().includes(list.note.id)) {
+      <ul class="sc__items">
+        @for (item of list.items; track $index) {
+          <li class="sc__item" [class.sc__item_added]="item.added">
+            <span class="sc__text wl-selectable"><wl-mention-text [text]="item.text" /></span>
+            @if (item.added) {
+              <span class="sc__added">✓ в делах</span>
+            } @else {
+              <button type="button" class="sc__add" (click)="add(item.text)">＋ в дела</button>
+            }
+          </li>
+        }
+      </ul>
+      @if (list.missing.length > 1) {
+        <button type="button" class="sc__add sc__add_all" (click)="addAll(list.missing)">Добавить недостающие в дела</button>
+      }
+    }
+  </div>
+}

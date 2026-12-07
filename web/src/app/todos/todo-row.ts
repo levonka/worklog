@@ -2,7 +2,7 @@ import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import type { Direction, RepeatDay, Todo, Call } from '@worklog/model';
 import { BOARD_STATUSES, localDate, nextWorkday, parseRepeatDays, REPEAT_DAYS, repeatDayShort, repeatLabel } from '@worklog/model';
-import { runSince, sinceLabel } from '../agent/run-since';
+import { isStaleRun, runSince, sinceLabel, STALE_RUN_TITLE } from '../agent/run-since';
 import { AgentSheet } from '../core/agent-sheet';
 import { Clock, daysBetween } from '../core/clock';
 import { DropHint } from '../core/drop-hint';
@@ -158,6 +158,11 @@ export class TodoRow {
     const since = this.todo().backgroundSince;
     return since === undefined || this.todo().done ? '' : sinceLabel(since, this.clock.today());
   });
+  protected readonly runStale = computed(() => {
+    const run = this.run();
+    return run !== undefined && isStaleRun(run, this.clock.today());
+  });
+  protected readonly staleTitle = STALE_RUN_TITLE;
   protected readonly runSince = computed(() => {
     const run = this.run();
     return run === undefined ? '' : runSince(run, this.clock.today());

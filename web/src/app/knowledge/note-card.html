@@ -4,6 +4,9 @@
   <article class="nc__card">
     <header class="nc__head">
       <h3 class="nc__title wl-selectable">{{ note().title }}</h3>
+      @if (checklist()) {
+        <span class="nc__checklist" title="Чек-лист: его пункты видны в направлениях, которые подходят к этому этапу">{{ checklist() }}</span>
+      }
       <button type="button" class="nc__edit" title="Изменить" [attr.aria-label]="'Изменить ' + note().title" (click)="editing.set(true)">✎</button>
     </header>
     @if (note().body) {

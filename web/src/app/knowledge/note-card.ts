@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { Note, NoteFile } from '@worklog/model';
-import { fileLabel } from '@worklog/model';
+import { fileLabel, STATUS_LABELS } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { CodeFiles } from '../core/code-files';
 import { TabsStore } from '../core/tabs-store';
@@ -41,6 +41,10 @@ export class NoteCard {
   private readonly codeFiles = inject(CodeFiles);
 
   readonly note = input.required<Note>();
+  protected readonly checklist = computed(() => {
+    const stage = this.note().beforeStage;
+    return stage === undefined ? '' : `☑ перед «${STATUS_LABELS[stage]}»`;
+  });
   /** off inside a direction: the note is already shown under it */
   readonly showDirections = input(true);
 

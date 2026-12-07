@@ -3,7 +3,7 @@ import { compareText } from '@worklog/model';
 import { Clock } from '../core/clock';
 import { inBackground } from '../core/background';
 import { WorklogStore } from '../core/worklog-store';
-import { sinceLabel } from '../agent/run-since';
+import { isStaleRun, sinceLabel, STALE_RUN_TITLE } from '../agent/run-since';
 
 interface BackgroundRow {
   kind: 'todo' | 'run';
@@ -11,6 +11,8 @@ interface BackgroundRow {
   title: string;
   since: string;
   startedAt: string;
+  /** an agent started on an earlier day */
+  stale: boolean;
 }
 
 /** What runs on its own — todos marked «на фоне» and running agents — at the tab bar, with its bubble */
@@ -34,10 +36,13 @@ export class BackgroundPill {
       title: this.store.plain(todo.text),
       startedAt: todo.backgroundSince ?? todo.createdAt,
       since: sinceLabel(todo.backgroundSince ?? todo.createdAt, today),
+      stale: false,
     }));
-    const runs = this.store.activeRuns().map(run => ({ kind: 'run' as const, id: run.id, title: run.title, startedAt: run.startedAt, since: sinceLabel(run.startedAt, today) }));
+    const runs = this.store.activeRuns().map(run => ({ kind: 'run' as const, id: run.id, title: run.title, startedAt: run.startedAt, since: sinceLabel(run.startedAt, today), stale: isStaleRun(run, today) }));
     return [...todos, ...runs].sort((a, b) => compareText(a.startedAt, b.startedAt));
   });
+
+  protected readonly staleTitle = STALE_RUN_TITLE;
 
   constructor() {
     effect(() => {

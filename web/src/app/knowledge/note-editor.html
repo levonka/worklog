@@ -33,6 +33,19 @@
   }
 </div>
 
+<label class="ne__stage">
+  Чек-лист
+  <select #stageSelect class="ne__select" aria-label="Чек-лист перед этапом" (change)="pickStage(stageSelect.value)">
+    <option value="" [selected]="beforeStage() === null">нет — обычная заметка</option>
+    @for (stage of checklistStages; track stage.stage) {
+      <option [value]="stage.stage" [selected]="beforeStage() === stage.stage">перед «{{ stage.label }}»</option>
+    }
+  </select>
+  @if (beforeStage() !== null) {
+    <span class="ne__stage-hint">пункты списка покажутся в направлениях, которые подходят к этому этапу</span>
+  }
+</label>
+
 @if (error(); as error) {
   <p class="ne__error" role="alert">{{ error }}</p>
 }

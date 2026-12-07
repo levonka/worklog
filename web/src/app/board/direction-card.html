@@ -41,8 +41,10 @@
     }
   </span>
 }
-@if (waitingFor()) {
-  <span class="dc__wait">жду: <wl-mention-text [text]="waitingFor()" /></span>
+@if (waitingFor() || waitDays() > 0) {
+  <span class="dc__wait" [class.dc__wait_long]="waitDays() >= 7" [title]="waitDays() >= 7 ? 'Ждёте неделю и больше — пора напомнить' : ''"
+    >{{ waitLabel() }}@if (waitingFor()) {: <wl-mention-text [text]="waitingFor()" />}</span
+  >
 }
 @if (stage()) {
   <span class="dc__stage">{{ stage() }}</span>
@@ -51,7 +53,7 @@
   <span class="dc__badge">{{ badge() }}</span>
 }
 @if (agent()) {
-  <span class="dc__agent">{{ agent() }}</span>
+  <span class="dc__agent" [class.wl-stale]="agentStale()" [title]="agentStale() ? staleTitle : ''">{{ agent() }}</span>
 }
 @if (background()) {
   <span class="dc__bg">⟳ на фоне</span>

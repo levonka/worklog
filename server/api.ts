@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import type { Agent, BranchesState, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
-import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
+import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
@@ -567,6 +567,7 @@ function notePatch(body: Params): NotePatch {
     directionIds: optionalStringArray(body, 'directionIds'),
     files: optionalList(body, 'files', 'список {path, line?}', isNoteFile),
     urls: optionalList(body, 'urls', 'список {url, title?}', isNoteUrl),
+    beforeStage: body.beforeStage === null ? null : optionalOneOf(body, 'beforeStage', CHECKLIST_STAGES, 'неизвестный этап чек-листа'),
   };
 }
 

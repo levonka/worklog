@@ -1,7 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import type { Note, NoteFile, NoteUrl } from '@worklog/model';
-import { noteLinkLines, parseNoteLink } from '@worklog/model';
+import type { ChecklistStage, Note, NoteFile, NoteUrl } from '@worklog/model';
+import { CHECKLIST_STAGES, noteLinkLines, parseNoteLink, STATUS_LABELS } from '@worklog/model';
 import { messageOf } from '../core/error-message';
 import { WorklogStore } from '../core/worklog-store';
 import { MentionPicker } from '../colleagues/mention-picker';
@@ -42,6 +42,8 @@ export class NoteEditor {
     const note = this.note();
     return note === null ? '' : noteLinkLines(note).join('\n');
   });
+  protected readonly beforeStage = linkedSignal<ChecklistStage | null>(() => this.note()?.beforeStage ?? null);
+  protected readonly checklistStages = CHECKLIST_STAGES.map(stage => ({ stage, label: STATUS_LABELS[stage] }));
   protected readonly error = signal<string | null>(null);
   protected readonly saving = signal(false);
 
@@ -53,6 +55,10 @@ export class NoteEditor {
     const id = select.value;
     select.value = '';
     if (id !== '') this.directionIds.update(ids => [...ids, id]);
+  }
+
+  protected pickStage(value: string): void {
+    this.beforeStage.set(CHECKLIST_STAGES.find(stage => stage === value) ?? null);
   }
 
   protected detach(id: string): void {
@@ -90,7 +96,7 @@ export class NoteEditor {
       this.error.set(this.store.actionError());
       return;
     }
-    const body = { title, body: text, directionIds: this.directionIds(), files, urls };
+    const body = { title, body: text, directionIds: this.directionIds(), files, urls, beforeStage: this.beforeStage() };
     const note = this.note();
     this.saving.set(true);
     try {

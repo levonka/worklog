@@ -122,3 +122,29 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+
+.tl__routine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px 6px 34px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12.5px;
+  text-align: left;
+  background: none;
+  color: var(--wl-text-3);
+}
+
+.tl__routine:hover {
+  background: color-mix(in srgb, var(--wl-text) 4%, transparent);
+  color: var(--wl-text-2);
+}
+
+.tl__routine-names {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

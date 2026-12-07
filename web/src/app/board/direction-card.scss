@@ -137,6 +137,11 @@
   color: light-dark(#8a4b00, #ffb340);
 }
 
+.dc__wait_long {
+  background: color-mix(in srgb, var(--wl-danger) 12%, transparent);
+  color: var(--wl-danger);
+}
+
 .dc__stage {
   align-self: flex-start;
   font-size: 11px;

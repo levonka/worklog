@@ -40,3 +40,12 @@ test('parseNote refuses text that is not a note file', () => {
     assert.equal(parseNote('n1', bad), null, bad);
   }
 });
+
+test('a checklist note keeps the stage it comes before; an unknown stage in a hand edit is dropped', () => {
+  const checklist: Note = { ...NOTE, beforeStage: 'in_review' };
+  const text = serializeNote(checklist);
+  assert.match(text, /\nbeforeStage: "in_review"\n/);
+  assert.deepEqual(parseNote('n1', text), checklist);
+  assert.deepEqual(parseNote('n1', text.replace('"in_review"', '"later"')), NOTE);
+  assert.doesNotMatch(serializeNote(NOTE), /beforeStage/);
+});

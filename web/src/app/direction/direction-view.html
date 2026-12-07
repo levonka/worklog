@@ -67,7 +67,7 @@
     @if (stripRun(); as run) {
       <div class="dv__agent" role="status">
         <span class="dv__spark">✦</span>
-        <span class="dv__agent-text">Агент работает · {{ runSince() }} · <code class="dv__branch wl-selectable">{{ run.branch }}</code></span>
+        <span class="dv__agent-text" [class.wl-stale]="runStale()" [title]="runStale() ? staleTitle : ''">Агент {{ runStale() ? 'запущен' : 'работает' }} · {{ runSince() }} · <code class="dv__branch wl-selectable">{{ run.branch }}</code></span>
         <button type="button" class="dv__agent-finish" title="Если вкладку Warp закрыли раньше, чем агент закончил" (click)="finishAgent(run.id)">Снять отметку</button>
       </div>
     }
@@ -87,6 +87,9 @@
           (keydown.escape)="cancelWaitingFor(waitField)"
           (blur)="saveWaitingFor(waitField.value)"
         />
+        @if (waitDays() > 0) {
+          <span class="dv__wait-days" [class.dv__wait-days_long]="waitDays() >= 7" [title]="'В «Жду» с ' + waitStart()">{{ waitLabel() }}</span>
+        }
       </label>
     }
 
@@ -145,7 +148,15 @@
 
     @if (branch(); as branch) {
       <wl-branch-line [branch]="branch" [directionId]="direction.id" [run]="run()" [example]="direction.example === true" />
+    }
 
+    <section class="dv__section">
+      <h2 class="dv__label">Дела</h2>
+      <wl-stage-checklist [direction]="direction" />
+      <wl-todo-list class="dv__todos" [directionId]="direction.id" />
+    </section>
+
+    @if (branch(); as branch) {
       <section class="dv__section">
         <h2 class="dv__label">Стенды и сборки</h2>
         <wl-env-links [tickets]="direction.tickets" [branch]="branch" />
@@ -160,11 +171,6 @@
     <section class="dv__section">
       <h2 class="dv__label">Знания</h2>
       <wl-direction-notes [directionId]="direction.id" />
-    </section>
-
-    <section class="dv__section">
-      <h2 class="dv__label">Дела</h2>
-      <wl-todo-list class="dv__todos" [directionId]="direction.id" />
     </section>
 
     <section class="dv__section">

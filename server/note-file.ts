@@ -1,4 +1,5 @@
 import type { Note } from '../shared/model.ts';
+import { CHECKLIST_STAGES } from '../shared/model.ts';
 import { isNoteUrl, isStoredNoteFile, isStringArray } from './guards.ts';
 
 // a note or call file: metadata between `---` lines, one `key: <JSON>` per line, then the body as it is
@@ -42,6 +43,7 @@ export function serializeNote(note: Note): string {
       ['directions', note.directionIds],
       ['files', note.files],
       ['urls', note.urls],
+      ...(note.beforeStage === undefined ? [] : [['beforeStage', note.beforeStage] as const]),
       ['createdAt', note.createdAt],
       ['updatedAt', note.updatedAt],
     ],
@@ -53,8 +55,9 @@ export function serializeNote(note: Note): string {
 export function parseNote(id: string, text: string): Note | null {
   const parsed = parseFrontMatter(text);
   if (parsed === null) return null;
-  const { title, directions, files, urls, createdAt, updatedAt } = parsed.meta;
+  const { title, directions, files, urls, beforeStage, createdAt, updatedAt } = parsed.meta;
   if (typeof title !== 'string' || typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
   if (!isStringArray(directions) || !Array.isArray(files) || !files.every(isStoredNoteFile) || !Array.isArray(urls) || !urls.every(isNoteUrl)) return null;
-  return { id, title, body: parsed.body, directionIds: directions, files, urls, createdAt, updatedAt };
+  const stage = CHECKLIST_STAGES.find(item => item === beforeStage);
+  return { id, title, body: parsed.body, directionIds: directions, files, urls, ...(stage === undefined ? {} : { beforeStage: stage }), createdAt, updatedAt };
 }

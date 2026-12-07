@@ -312,6 +312,10 @@ test('notes are Markdown files: create, update, delete, read back', async t => {
   assert.deepEqual(updated.urls, []);
   assert.notEqual(updated.updatedAt, note.updatedAt);
 
+  const checklist = await store.updateNote(note.id, { beforeStage: 'testing' });
+  assert.equal(checklist.beforeStage, 'testing');
+  assert.equal((await store.updateNote(note.id, { beforeStage: null })).beforeStage, undefined);
+
   await store.deleteNote(note.id);
   assert.deepEqual((await store.read()).notes, []);
   await assert.rejects(access(file));

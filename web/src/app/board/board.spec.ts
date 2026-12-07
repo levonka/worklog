@@ -274,11 +274,11 @@ describe('Board', () => {
     }
   });
 
-  it('card shows жду: девопсы and badge "2 дела · от Олега"', () => {
+  it('card shows how long it waits for девопсы and badge "2 дела · от Олега"', () => {
     const waiting = query('[data-direction-id="redirect"]', HTMLElement);
     expect(text(waiting.querySelector('.dc__title'))).toBe('Сертификат для стенда');
     expect(text(waiting.querySelector('.dc__meta'))).toBe('SHOP-5233');
-    expect(text(waiting.querySelector('.dc__wait'))).toBe('жду: девопсы');
+    expect(text(waiting.querySelector('.dc__wait'))).toMatch(/^жду \d+ (день|дня|дней): девопсы$/);
     expect(text(waiting.querySelector('.dc__badge'))).toBe('2 дела · от Олега');
 
     const working = query('[data-direction-id="stores"]', HTMLElement);
