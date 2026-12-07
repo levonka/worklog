@@ -16,7 +16,8 @@ const GIT_TIMEOUT_MS = 30_000;
 const FETCH_TIMEOUT_MS = 60_000;
 // a big project with post-checkout hooks
 const SWITCH_TIMEOUT_MS = 120_000;
-const IN_THE_WAY = /would be overwritten by (?:checkout|switch)/;
+const IN_THE_WAY = /would be (?:overwritten|removed) by (?:checkout|switch)|would lose untracked files/;
+const NAMED_FILES = 5;
 
 export interface BranchesOptions {
   store: Store;
@@ -55,8 +56,8 @@ function firstLine(text: string): string {
   return (text.split('\n').find(line => line.trim() !== '') ?? '').replace(/^(?:fatal|error): /, '').trim();
 }
 
-/** the files git names after «would be overwritten by checkout:», tab-indented */
-function filesInTheWay(stderr: string): string[] {
+/** the files git names, tab-indented, after «would be overwritten by checkout:» and its kin */
+export function filesInTheWay(stderr: string): string[] {
   const files: string[] = [];
   let listing = false;
   for (const line of stderr.split('\n')) {
@@ -65,6 +66,11 @@ function filesInTheWay(stderr: string): string[] {
     else listing = false;
   }
   return files;
+}
+
+export function inTheWayMessage(files: readonly string[]): string {
+  const rest = files.length - NAMED_FILES;
+  return `Есть правки в: ${files.slice(0, NAMED_FILES).join(', ')}${rest > 0 ? ` и ещё ${rest}` : ''}`;
 }
 
 export function createBranches(opts: BranchesOptions): Branches {
@@ -115,7 +121,7 @@ export function createBranches(opts: BranchesOptions): Branches {
     } catch (error) {
       const stderr = stderrOf(error);
       const files = filesInTheWay(stderr);
-      if (files.length > 0) throw new HttpError(CONFLICT, `Есть правки в: ${files.join(', ')}`);
+      if (files.length > 0) throw new HttpError(CONFLICT, inTheWayMessage(files));
       const folder = await checkedOutAt(codeRoot, branch).catch(() => null);
       if (folder !== null && folder !== codeRoot) throw new HttpError(CONFLICT, `Ветка открыта в ${folder}`);
       throw new HttpError(CONFLICT, firstLine(stderr));

@@ -139,4 +139,11 @@ describe('BranchLine', () => {
 
     expect(host.querySelector('.bl__error')).toBeNull();
   });
+  it('ветка с именем, на которое нельзя перейти, только копируется', async () => {
+    await setup({ enabled: true, current: 'dev', directions: { [DIR]: [{ name: B, mr: null }, { name: `${B}_фикс`, mr: null }] } });
+
+    expect(rows().map(row => text(row.querySelector('.bl__name')))).toEqual([B, '└ _фикс']);
+    expect(buttonIn(rows()[1], 'Перейти')).toBeNull();
+    expect(rows()[1].querySelector('.bl__copy')).not.toBeNull();
+  });
 });

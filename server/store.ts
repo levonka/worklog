@@ -510,7 +510,6 @@ export class Store {
     });
   }
 
-  /** `found`: branch → MR number. Adds «MR !N» to unfinished directions of that branch that do not link it yet; returns how many */
   /** direction id → its branches; each MR becomes a link once, the base branch named by the tickets */
   async applyMergeRequests(found: ReadonlyMap<string, readonly DirectionBranch[]>): Promise<number> {
     return this.mutate(s => {

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { OnDestroy } from '@angular/core';
-import { branchTail, mergeRequestUrl, ownBranches } from '@worklog/model';
+import { branchTail, isBranchName, mergeRequestUrl, ownBranches } from '@worklog/model';
 import { BranchesStore } from '../core/branches-store';
 import { inBackground } from '../core/background';
 import { ProfileStore } from '../core/profile-store';
@@ -49,7 +49,7 @@ export class BranchLine implements OnDestroy {
         child,
         mr: item.mr === null || url === null ? null : { id: item.mr, url },
         here: state?.current === item.name,
-        switchable: found.some(known => known.name === item.name),
+        switchable: isBranchName(item.name) && found.some(known => known.name === item.name),
       };
     });
   });

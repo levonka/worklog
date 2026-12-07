@@ -223,3 +223,21 @@ test('checkout of a branch only in origin works when another remote has the same
   assert.equal(state.current, `${BASE}_imports`);
   assert.equal(git(code, 'rev-parse', '--abbrev-ref', '@{u}'), `origin/${BASE}_imports`);
 });
+
+import { filesInTheWay, inTheWayMessage } from './branches.ts';
+
+test('filesInTheWay reads every git way of naming files in the way', () => {
+  const overwritten = 'error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\n\tb.txt\nPlease commit your changes or stash them before you switch branches.\nAborting\n';
+  const removed = 'error: The following untracked working tree files would be removed by checkout:\n\td/g\nPlease move or remove them before you switch branches.\nAborting\n';
+  const lost = 'error: Updating the following directories would lose untracked files in them:\n\td\n\nAborting\n';
+
+  assert.deepEqual(filesInTheWay(overwritten), ['a.txt', 'b.txt']);
+  assert.deepEqual(filesInTheWay(removed), ['d/g']);
+  assert.deepEqual(filesInTheWay(lost), ['d']);
+  assert.deepEqual(filesInTheWay('fatal: invalid reference: x\n'), []);
+});
+
+test('inTheWayMessage names up to five files and counts the rest', () => {
+  assert.equal(inTheWayMessage(['a', 'b']), 'Есть правки в: a, b');
+  assert.equal(inTheWayMessage(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'Есть правки в: a, b, c, d, e и ещё 2');
+});
