@@ -9,6 +9,8 @@ import { WorklogStore } from '../core/worklog-store';
 import { BranchesStore } from '../core/branches-store';
 import { inBackground } from '../core/background';
 import { ProfileStore } from '../core/profile-store';
+import { LINK_ICONS } from '../core/link-icons';
+import { Favicon } from '../favicon/favicon';
 
 const COPIED_MS = 2000;
 
@@ -28,6 +30,7 @@ interface Row {
 /** «Ветка feature/APP-1_WEB-2 ⧉» and its child branches, each with its MR, «Перейти» and the agent */
 @Component({
   selector: 'wl-branch-line',
+  imports: [Favicon],
   templateUrl: './branch-line.html',
   styleUrl: './branch-line.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,6 +94,7 @@ export class BranchLine implements OnDestroy {
   }
 
   protected readonly staleTitle = STALE_RUN_TITLE;
+  protected readonly mrIcon = LINK_ICONS.mr.icon;
 
   protected giveTask(branch: string): void {
     this.agentSheet.open({ directionId: this.directionId(), branch });

@@ -40,9 +40,16 @@
 }
 
 .bl__mr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   color: var(--wl-accent);
   text-decoration: none;
+}
+
+.bl__mr-fallback {
+  font-size: 11px;
 }
 
 .bl__mr:hover {

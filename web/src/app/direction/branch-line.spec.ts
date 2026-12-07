@@ -175,4 +175,11 @@ describe('BranchLine', () => {
     expect(agent?.classList).toContain('wl-stale');
     expect(agent?.getAttribute('title')).toContain('Снимите отметку');
   });
+  it('у ссылки на MR — иконка GitLab, пока она грузится или если её нет — 🔀', async () => {
+    await setup(STATE);
+
+    const mr = rows()[0].querySelector('a.bl__mr');
+    expect(mr?.querySelector('img.fv__img')?.getAttribute('src')).toBe(`/api/favicon?url=${encodeURIComponent('https://git.example.com/team/app/-/merge_requests/3015')}`);
+    expect(text(mr)).toBe('🔀MR !3015');
+  });
 });

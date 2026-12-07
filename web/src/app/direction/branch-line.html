@@ -4,7 +4,9 @@
       <span class="bl__label">{{ row.child ? '' : 'Ветка' }}</span>
       <code class="bl__name wl-selectable" [class.bl__name_child]="row.child" [title]="row.name">{{ row.label }}</code>
       @if (row.mr; as mr) {
-        <a class="bl__mr" [href]="mr.url" target="_blank" rel="noopener">MR !{{ mr.id }}</a>
+        <a class="bl__mr" [href]="mr.url" target="_blank" rel="noopener"
+          ><wl-favicon [url]="mr.url"><span class="bl__mr-fallback">{{ mrIcon }}</span></wl-favicon>MR !{{ mr.id }}</a
+        >
       } @else {
         <span></span>
       }

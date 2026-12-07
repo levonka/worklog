@@ -211,7 +211,7 @@ describe('DirectionView', () => {
     await fixture.whenStable();
 
     expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'SRS']);
-    expect(text(host.querySelector('.bl__mr'))).toBe('MR !3015');
+    expect(text(host.querySelector('.bl__mr'))).toBe('🔀MR !3015');
   });
 
   it('↻ refreshes Jira statuses and waits for the answer', async () => {
