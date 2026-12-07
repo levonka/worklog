@@ -10,6 +10,8 @@ const PROFILE_REQUEST = { method: 'GET', url: '/api/profile' };
 const CHAT_APP_REQUEST = { method: 'GET', url: '/api/chat-app' };
 const JIRA_OK = { state: 'ok', message: null, checkedAt: null, polling: false };
 const UPDATE_REQUEST = { method: 'GET', url: '/api/update' };
+const BRANCHES_REQUEST = { method: 'GET', url: '/api/branches' };
+const BRANCHES_OFF = { enabled: false, current: null, directions: {} };
 const UPDATE_NONE = { check: 'none', version: null, run: null };
 
 class FakeEventSource extends EventTarget {
@@ -70,6 +72,7 @@ describe('LiveUpdates', () => {
     expect(live.connected()).toBe(true);
     http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
+    http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
@@ -81,6 +84,7 @@ describe('LiveUpdates', () => {
     source.emit('change');
     http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
+    http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     expect(http.match(PROFILE_REQUEST)).toEqual([]);
     expect(http.match(CHAT_APP_REQUEST)).toEqual([]);
@@ -88,16 +92,18 @@ describe('LiveUpdates', () => {
     source.emit('open');
     http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
+    http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
 
-  it('a change reloads the state, the Jira health and the update status', () => {
+  it('a change reloads the state, the Jira health, the branches and the update status', () => {
     live.start();
     FakeEventSource.created[0].emit('change');
     http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
+    http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
   });
 
@@ -121,6 +127,7 @@ describe('LiveUpdates', () => {
     expect(live.connected()).toBe(true);
     http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
+    http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });

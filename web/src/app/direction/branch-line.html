@@ -1,3 +1,26 @@
-<span class="bl__label">Ветка</span>
-<code class="bl__name wl-selectable">{{ branch() }}</code>
-<button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy()">{{ copied() ? '✓' : '⧉' }}</button>
+@for (row of rows(); track row.name) {
+  <div class="bl__row">
+    <div class="bl__line">
+      <span class="bl__label">{{ row.child ? '' : 'Ветка' }}</span>
+      <code class="bl__name wl-selectable" [class.bl__name_child]="row.child" [title]="row.name">{{ row.label }}</code>
+      @if (row.mr; as mr) {
+        <a class="bl__mr" [href]="mr.url" target="_blank" rel="noopener">MR !{{ mr.id }}</a>
+      }
+      @if (row.here) {
+        <span class="bl__here">сейчас здесь</span>
+      } @else if (row.switchable) {
+        <button
+          type="button"
+          class="bl__switch"
+          [disabled]="branches.switching() !== null"
+          [title]="'Переключить папку проекта на ' + row.name"
+          (click)="checkout(row.name)"
+        >{{ branches.switching() === row.name ? 'Переход…' : 'Перейти' }}</button>
+      }
+      <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
+    </div>
+    @if (branches.errors()[row.name]; as error) {
+      <p class="bl__error">{{ error }}</p>
+    }
+  </div>
+}

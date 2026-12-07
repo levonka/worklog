@@ -4,6 +4,7 @@ import type { OnInit } from '@angular/core';
 import { AgentSheetView } from './agent/agent-sheet';
 import { AgentSheet } from './core/agent-sheet';
 import { NO_CONNECTION } from './core/error-message';
+import { BranchesStore } from './core/branches-store';
 import { ChatApp } from './core/chat-app';
 import { Hotkeys } from './core/hotkeys';
 import { IntegrationsStore } from './integrations/integrations-store';
@@ -39,7 +40,7 @@ interface Problem {
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-root', '(document:keydown)': 'hotkeys.handle($event)', '(document:click)': 'chatApp.handleClick($event)', '(window:focus)': 'reloadChatApp()' },
+  host: { class: 'wl-root', '(document:keydown)': 'hotkeys.handle($event)', '(document:click)': 'chatApp.handleClick($event)', '(window:focus)': 'onWindowFocus()' },
 })
 export class App implements OnInit {
   protected readonly store = inject(WorklogStore);
@@ -50,6 +51,7 @@ export class App implements OnInit {
   protected readonly tabs = inject(TabsStore);
   protected readonly hotkeys = inject(Hotkeys);
   protected readonly chatApp = inject(ChatApp);
+  private readonly branches = inject(BranchesStore);
   protected readonly agentSheet = inject(AgentSheet);
   protected readonly whatsNew = inject(WhatsNewStore);
   private readonly tour = inject(Tour);
@@ -92,8 +94,10 @@ export class App implements OnInit {
   }
 
   // an app installed or removed while the window stays open
-  protected reloadChatApp(): void {
+  // the branch may have been switched in the IDE meanwhile
+  protected onWindowFocus(): void {
     inBackground(this.chatApp.load());
+    inBackground(this.branches.load());
   }
 
   protected startResize(event: PointerEvent): void {

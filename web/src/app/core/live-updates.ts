@@ -1,4 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
+import { BranchesStore } from './branches-store';
 import { ChatApp } from './chat-app';
 import { JiraHealthStore } from './jira-health';
 import { ProfileStore } from './profile-store';
@@ -13,6 +14,7 @@ const RECONNECT_MS = 3_000;
 export class LiveUpdates {
   private readonly store = inject(WorklogStore);
   private readonly jira = inject(JiraHealthStore);
+  private readonly branches = inject(BranchesStore);
   private readonly profiles = inject(ProfileStore);
   private readonly chatApp = inject(ChatApp);
   private readonly updates = inject(UpdateStore);
@@ -53,6 +55,7 @@ export class LiveUpdates {
   private reload(): void {
     inBackground(this.store.refresh());
     inBackground(this.jira.load());
+    inBackground(this.branches.load());
     inBackground(this.updates.load());
   }
 }

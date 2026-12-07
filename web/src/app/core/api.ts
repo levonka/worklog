@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AppBundleState, Agreement, Call, CallTopic, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AppBundleState, Agreement, BranchesState, Call, CallTopic, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -319,6 +319,14 @@ export class ApiClient {
 
   agentLauncher(): Observable<AgentLauncher> {
     return this.http.get<AgentLauncher>('/api/agent/launcher');
+  }
+
+  getBranches(): Observable<BranchesState> {
+    return this.http.get<BranchesState>('/api/branches');
+  }
+
+  checkoutBranch(branch: string): Observable<BranchesState> {
+    return this.http.post<BranchesState>('/api/branches/checkout', { branch });
   }
 
   branchPlace(name: string): Observable<{ place: BranchPlace }> {

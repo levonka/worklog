@@ -1,11 +1,22 @@
 :host {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 4px;
   font-size: 12.5px;
 }
 
+.bl__row {
+  display: grid;
+  gap: 2px;
+}
+
+.bl__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .bl__label {
+  min-width: 42px;
   color: var(--wl-text-2);
 }
 
@@ -14,6 +25,44 @@
   border-radius: 5px;
   font: 12px ui-monospace, "SF Mono", Menlo, monospace;
   background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+}
+
+.bl__name_child {
+  padding-left: 0;
+  background: transparent;
+  color: var(--wl-text-2);
+}
+
+.bl__mr {
+  font-size: 12px;
+  color: var(--wl-accent);
+  text-decoration: none;
+}
+
+.bl__mr:hover {
+  text-decoration: underline;
+}
+
+.bl__here {
+  font-size: 12px;
+  color: var(--wl-text-3);
+}
+
+.bl__switch {
+  padding: 1px 8px;
+  border: 1px solid var(--wl-sep);
+  border-radius: 5px;
+  font-size: 12px;
+  background: transparent;
+  color: var(--wl-text);
+}
+
+.bl__switch:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+}
+
+.bl__switch:disabled {
+  color: var(--wl-text-3);
 }
 
 .bl__copy {
@@ -27,4 +76,10 @@
 
 .bl__copy:hover {
   background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+}
+
+.bl__error {
+  margin: 0 0 0 50px;
+  font-size: 12px;
+  color: var(--wl-danger);
 }
