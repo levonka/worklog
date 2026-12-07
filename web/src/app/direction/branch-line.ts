@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { OnDestroy } from '@angular/core';
-import { branchTail, isChildBranch, mergeRequestUrl } from '@worklog/model';
+import { branchTail, mergeRequestUrl, ownBranches } from '@worklog/model';
 import { BranchesStore } from '../core/branches-store';
 import { inBackground } from '../core/background';
 import { ProfileStore } from '../core/profile-store';
@@ -38,8 +38,7 @@ export class BranchLine implements OnDestroy {
   protected readonly rows = computed<Row[]>(() => {
     const base = this.branch();
     const state = this.branches.state();
-    // until the next scan after a change of tickets the server may still hold the old base's branches
-    const found = (state?.enabled === true ? (state.directions[this.directionId()] ?? []) : []).filter(item => item.name === base || isChildBranch(base, item.name));
+    const found = ownBranches(base, state?.enabled === true ? (state.directions[this.directionId()] ?? []) : []);
     const list = found.some(item => item.name === base) ? found : [{ name: base, mr: null }, ...found];
     return list.map(item => {
       const url = item.mr === null ? null : mergeRequestUrl(item.mr, this.profiles.profile());

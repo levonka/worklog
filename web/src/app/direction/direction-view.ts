@@ -2,7 +2,7 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import type { JiraHealth, Mark, Stage, Status } from '@worklog/model';
-import { directionBranch, directionStage, isJiraLed, MARKS, mergeRequestNumber, mergeRequestsOf, normalizeTicketKey, STAGES, STATUS_LABELS, ticketKeyExamples } from '@worklog/model';
+import { directionBranch, directionStage, isJiraLed, MARKS, normalizeTicketKey, STAGES, STATUS_LABELS, ticketKeyExamples } from '@worklog/model';
 import { runSince } from '../agent/run-since';
 import { AgentSheet } from '../core/agent-sheet';
 import { Clock } from '../core/clock';
@@ -51,7 +51,6 @@ export class DirectionView {
     return direction === undefined ? null : directionBranch(direction.tickets, this.profiles.profile());
   });
   protected readonly keyExample = computed(() => ticketKeyExamples(this.profiles.profile())[0]);
-  protected readonly mergeRequests = computed(() => mergeRequestsOf(this.direction()?.links ?? []));
   protected readonly dot = computed(() => {
     const status = this.tabs.view(`direction:${this.directionId()}`).status;
     return status === null ? null : statusDot(status);
@@ -164,16 +163,7 @@ export class DirectionView {
     inBackground(this.store.removeTicket(this.directionId(), key));
   }
 
-  /** the MR's own page and its diffs or commits pages alike */
-  protected removeMergeRequest(id: number): void {
-    const urls = (this.direction()?.links ?? []).filter(link => mergeRequestNumber(link.url) === id).map(link => link.url);
-    inBackground(this.removeLinks(urls));
-  }
-
-  private async removeLinks(urls: readonly string[]): Promise<void> {
-    for (const url of urls) await this.store.removeLink(this.directionId(), url);
-  }
-}
+  /** the MR's own page and its diffs or commits pages alike */}
 
 const TIME_FORMAT = new Intl.DateTimeFormat('ru', { hour: '2-digit', minute: '2-digit' });
 

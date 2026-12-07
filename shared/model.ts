@@ -1362,16 +1362,6 @@ export function mergeRequestNumber(url: string): number | null {
   return match === null ? null : Number(match[1]);
 }
 
-/** a direction's MRs in the order they were linked, each once, opening the page its first link opens */
-export function mergeRequestsOf(links: readonly Link[]): { id: number; url: string }[] {
-  const found = new Map<number, string>();
-  for (const link of links) {
-    const id = mergeRequestNumber(link.url);
-    if (id !== null && !found.has(id)) found.set(id, link.url);
-  }
-  return [...found].map(([id, url]) => ({ id, url }));
-}
-
 export const JIRA_STATES = ['off', 'ok', 'error'] as const;
 export type JiraState = (typeof JIRA_STATES)[number];
 
@@ -1882,6 +1872,11 @@ export interface DirectionBranch {
   name: string;
   /** the newest MR whose head is the branch's head */
   mr: number | null;
+}
+
+/** the base and its children of what the server found; until the next scan after a change of tickets it may hold an old base's */
+export function ownBranches(base: string, found: readonly DirectionBranch[]): DirectionBranch[] {
+  return found.filter(item => item.name === base || isChildBranch(base, item.name));
 }
 
 /** what the server knows of the directions' branches in the code root; `enabled` false without a code root */

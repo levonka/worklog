@@ -116,15 +116,6 @@
           <button type="button" class="dv__chip-remove" title="Убрать тикет" [attr.aria-label]="'Убрать ' + ticket.key" (click)="removeTicket(ticket.key)">✕</button>
         </span>
       }
-      @for (mr of mergeRequests(); track mr.id) {
-        <span class="dv__chip">
-          <a class="dv__ticket" [href]="mr.url" [title]="mr.url" target="_blank" rel="noopener" draggable="false">
-            <wl-favicon class="dv__mr-icon" [url]="mr.url">🔀</wl-favicon>
-            <b class="dv__key wl-selectable">MR !{{ mr.id }}</b>
-          </a>
-          <button type="button" class="dv__chip-remove" title="Убрать ссылку на MR" [attr.aria-label]="'Убрать MR !' + mr.id" (click)="removeMergeRequest(mr.id)">✕</button>
-        </span>
-      }
       <input
         #ticketField
         class="dv__ticket-input"

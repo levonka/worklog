@@ -5,6 +5,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import type { Direction, JiraHealth, Status, Todo, WorkEvent, WorklogState } from '@worklog/model';
 import { ticketFromKey } from '@worklog/model';
 import { AgentSheet } from '../core/agent-sheet';
+import { BranchesStore } from '../core/branches-store';
 import { JiraHealthStore } from '../core/jira-health';
 import { ProfileStore } from '../core/profile-store';
 import { TabsStore } from '../core/tabs-store';
@@ -197,30 +198,20 @@ describe('DirectionView', () => {
     expect(text(labels[0].closest('.dv__chip'))).toContain('APP-7301');
   });
 
-  it('shows the MRs next to the tickets instead of among the links; ✕ removes every link of one', async () => {
-    const mrChips = () =>
-      Array.from(host.querySelectorAll('.dv__tickets a.dv__ticket'))
-        .filter(chip => chip instanceof HTMLAnchorElement)
-        .filter(chip => text(chip.querySelector('.dv__key')).startsWith('MR'));
-    expect(mrChips().length).toBe(0);
+  it('MR нет среди тикетов: без ветки он обычная ссылка, у ветки — только в строке ветки', async () => {
     const mr = 'https://git.example.com/team/app/-/merge_requests/3015';
     await loadState(withSeo({ links: [...SEO.links, { title: 'MR !3015', url: mr, kind: 'mr' }, { title: 'diffs', url: `${mr}/diffs`, kind: 'mr' }] }));
 
-    const chips = mrChips();
-    expect(chips.map(chip => [text(chip.querySelector('.dv__key')), chip.href, chip.title, chip.target, chip.rel, chip.getAttribute('draggable')])).toEqual([
-      ['MR !3015', mr, mr, '_blank', 'noopener', 'false'],
-    ]);
-    expect(chips[0].querySelector('img.fv__img')?.getAttribute('src')).toBe(`/api/favicon?url=${encodeURIComponent(mr)}`);
-    expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'SRS']);
+    expect(Array.from(host.querySelectorAll('.dv__tickets .dv__key')).map(text).filter(key => key.startsWith('MR'))).toEqual([]);
+    expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'SRS', 'MR !3015', 'diffs']);
 
-    query('button[aria-label="Убрать MR !3015"]', HTMLButtonElement).click();
-    for (const url of [mr, `${mr}/diffs`]) {
-      await settle();
-      const request = http.expectOne(req => req.method === 'DELETE' && req.url === '/api/directions/seo/links');
-      expect(request.request.params.get('url')).toBe(url);
-      request.flush(null);
-      await answerRefresh();
-    }
+    const branches = TestBed.inject(BranchesStore).load();
+    http.expectOne({ method: 'GET', url: '/api/branches' }).flush({ enabled: true, current: 'dev', directions: { seo: [{ name: 'feature/APP-7301_WEB-4410', mr: 3015 }] } });
+    await branches;
+    await fixture.whenStable();
+
+    expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'SRS']);
+    expect(text(host.querySelector('.bl__mr'))).toBe('MR !3015');
   });
 
   it('↻ refreshes Jira statuses and waits for the answer', async () => {

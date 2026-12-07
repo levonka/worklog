@@ -201,11 +201,6 @@
 }
 
 .dv__ticket-icon,
-.dv__mr-icon {
-  margin-right: 5px;
-  vertical-align: -3px;
-}
-
 // no stand-in for a ticket: without an icon the key starts the chip
 .dv__ticket-icon.wl-favicon_failed {
   display: none;

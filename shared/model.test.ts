@@ -745,22 +745,7 @@ test('jiraTicketKeys skips done directions and repeats', () => {
 
 // --- merge requests ---
 
-import { mergeRequestNumber, mergeRequestsOf, mergeRequestUrl } from './model.ts';
-
-test('mergeRequestsOf: MR links in the order they were added, each MR once', () => {
-  const mr = (url: string) => ({ title: url, url, kind: detectLinkKind(url, TEST_PROFILE) });
-  const links = [
-    mr('https://wiki.example.com/pages/viewpage.action?pageId=1'),
-    mr('https://git.example.com/team/app/-/merge_requests/3015/diffs'),
-    mr('https://git.example.com/team/app/-/merge_requests/3983'),
-    mr('https://git.example.com/team/app/-/merge_requests/3015'),
-  ];
-  assert.deepEqual(mergeRequestsOf(links), [
-    { id: 3015, url: 'https://git.example.com/team/app/-/merge_requests/3015/diffs' },
-    { id: 3983, url: 'https://git.example.com/team/app/-/merge_requests/3983' },
-  ]);
-  assert.deepEqual(mergeRequestsOf([]), []);
-});
+import { mergeRequestNumber, mergeRequestUrl } from './model.ts';
 
 test('mergeRequestUrl and mergeRequestNumber go both ways', () => {
   assert.equal(mergeRequestUrl(3015, TEST_PROFILE), 'https://git.example.com/team/app/-/merge_requests/3015');
@@ -1349,4 +1334,12 @@ test('branchTail and mergeRequestTitle tell a child branch by its tail', () => {
   assert.equal(branchTail(base, base), '');
   assert.equal(mergeRequestTitle(12, base, base), 'MR !12');
   assert.equal(mergeRequestTitle(14, base, `${base}_widget`), 'MR !14 _widget');
+});
+
+import { ownBranches } from './model.ts';
+
+test('ownBranches keeps the base and its children, drops branches of an old base', () => {
+  const base = 'feature/APP-1_WEB-2';
+  const found = [{ name: 'feature/APP-1', mr: 7 }, { name: base, mr: 8 }, { name: `${base}_x`, mr: null }];
+  assert.deepEqual(ownBranches(base, found), [{ name: base, mr: 8 }, { name: `${base}_x`, mr: null }]);
 });
