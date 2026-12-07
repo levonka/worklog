@@ -188,3 +188,38 @@ test('a second checkout while one runs is refused with 409', async t => {
   assert.equal(refused.reason.message, 'Переход уже идёт');
   assert.equal(refused.reason.status, 409);
 });
+
+test('checkout takes a branch rebased in origin after an earlier fetch', async t => {
+  const { dir, code } = await project(t);
+  const store = new Store(path.join(dir, 'data'), { profile: TEST_PROFILE });
+  await store.createDirection({ title: 'Сторы', ticketKeys: ['APP-1', 'WEB-2'] });
+  const branches = createBranches({ store, codeRoot: code, onChange: () => {} });
+  await branches.scan();
+  await branches.checkout(`${BASE}_late`);
+  git(code, 'switch', '-q', 'dev');
+  git(code, 'branch', '-q', '-D', `${BASE}_late`);
+  const seed = path.join(dir, 'seed');
+  git(seed, 'checkout', '-q', 'late');
+  git(seed, 'commit', '-q', '--amend', '--allow-empty', '-m', 'late, rebased');
+  git(seed, 'push', '-q', '--force', 'origin', `late:${BASE}_late`);
+
+  const state = await branches.checkout(`${BASE}_late`);
+
+  assert.equal(state.current, `${BASE}_late`);
+  assert.equal(git(code, 'rev-parse', 'HEAD'), git(seed, 'rev-parse', 'HEAD'));
+});
+
+test('checkout of a branch only in origin works when another remote has the same name', async t => {
+  const { dir, code, origin } = await project(t);
+  const store = new Store(path.join(dir, 'data'), { profile: TEST_PROFILE });
+  await store.createDirection({ title: 'Сторы', ticketKeys: ['APP-1', 'WEB-2'] });
+  const branches = createBranches({ store, codeRoot: code, onChange: () => {} });
+  git(code, 'remote', 'add', 'fork', origin);
+  git(code, 'fetch', '-q', 'fork');
+  await branches.scan();
+
+  const state = await branches.checkout(`${BASE}_imports`);
+
+  assert.equal(state.current, `${BASE}_imports`);
+  assert.equal(git(code, 'rev-parse', '--abbrev-ref', '@{u}'), `origin/${BASE}_imports`);
+});

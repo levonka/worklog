@@ -119,4 +119,24 @@ describe('BranchLine', () => {
     expect(text(rows()[2].querySelector('.bl__error'))).toBe('Есть правки в: f.txt');
     expect(rows()[0].querySelector('.bl__error')).toBeNull();
   });
+  it('ветки прежней основной после смены тикетов не показываются', async () => {
+    await setup({ enabled: true, current: 'dev', directions: { [DIR]: [{ name: 'feature/APP-1', mr: 7 }, { name: 'feature/APP-1_x', mr: null }] } });
+
+    expect(rows().map(row => text(row.querySelector('.bl__name')))).toEqual([B]);
+    expect(buttonIn(rows()[0], 'Перейти')).toBeNull();
+  });
+
+  it('новый список с сервера снимает прежний отказ', async () => {
+    await setup(STATE);
+    buttonIn(rows()[2], 'Перейти')?.click();
+    http.expectOne({ method: 'POST', url: '/api/branches/checkout' }).flush({ error: 'Есть правки в: f.txt' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+
+    const reload = TestBed.inject(BranchesStore).load();
+    http.expectOne({ method: 'GET', url: '/api/branches' }).flush(STATE);
+    await reload;
+    await fixture.whenStable();
+
+    expect(host.querySelector('.bl__error')).toBeNull();
+  });
 });

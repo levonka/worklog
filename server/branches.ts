@@ -14,6 +14,8 @@ const run = promisify(execFile);
 const CONFLICT = 409;
 const GIT_TIMEOUT_MS = 30_000;
 const FETCH_TIMEOUT_MS = 60_000;
+// a big project with post-checkout hooks
+const SWITCH_TIMEOUT_MS = 120_000;
 const IN_THE_WAY = /would be overwritten by (?:checkout|switch)/;
 
 export interface BranchesOptions {
@@ -99,15 +101,17 @@ export function createBranches(opts: BranchesOptions): Branches {
   const known = (branch: string): boolean => [...found.values()].some(list => list.some(item => item.name === branch));
 
   const switchTo = async (branch: string): Promise<void> => {
-    if (!(await hasRef(codeRoot, `refs/heads/${branch}`))) {
+    const local = await hasRef(codeRoot, `refs/heads/${branch}`);
+    if (!local) {
       try {
-        await git(codeRoot, ['fetch', '--quiet', 'origin', `refs/heads/${branch}:refs/remotes/origin/${branch}`], FETCH_TIMEOUT_MS);
+        // forced like the default remote refspec: a branch rebased in origin still comes
+        await git(codeRoot, ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], FETCH_TIMEOUT_MS);
       } catch (error) {
         throw new HttpError(CONFLICT, `Не удалось получить ветку из origin: ${firstLine(stderrOf(error))}`);
       }
     }
     try {
-      await git(codeRoot, ['switch', '--quiet', branch]);
+      await git(codeRoot, local ? ['switch', '--quiet', branch] : ['switch', '--quiet', '--create', branch, '--track', `origin/${branch}`], SWITCH_TIMEOUT_MS);
     } catch (error) {
       const stderr = stderrOf(error);
       const files = filesInTheWay(stderr);

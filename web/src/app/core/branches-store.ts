@@ -22,6 +22,7 @@ export class BranchesStore {
   async load(): Promise<void> {
     try {
       this.current.set(await firstValueFrom(this.api.getBranches()));
+      this.failed.set({});
     } catch {
       // the connection banner already tells about a server that is down
     }
