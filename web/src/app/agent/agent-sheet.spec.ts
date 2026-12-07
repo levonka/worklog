@@ -126,7 +126,7 @@ describe('AgentSheetView', () => {
 
   it('the hint names the terminal and the folder', async () => {
     await open({ directionId: 'd1' }, { terminal: 'iterm', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude' });
-    expect(text(host.querySelector('.as__hint'))).toBe('Откроется новая вкладка iTerm2, ~/Projects/app');
+    expect(text(host.querySelector('.as__hint'))).toBe('Откроется новая вкладка iTerm2, отдельный worktree рядом с ~/Projects/app');
   });
 
   it('does not launch an agent for the example', async () => {

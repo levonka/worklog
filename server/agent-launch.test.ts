@@ -35,7 +35,10 @@ async function fakeOsascript(dir: string, fails = false, stderr = 'нет дос
   return { bin, calls };
 }
 
-async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Terminal; stderr?: string } = {}) {
+const WORKTREE = '/Users/me/Projects/app-APP-6120';
+
+async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Terminal; stderr?: string; worktreeFails?: boolean } = {}) {
+  const worktrees: string[][] = [];
   const dataDir = await tempDir(t, 'worklog-agent-data-');
   const tools = await tempDir(t, 'worklog-agent-tools-');
   const open = await fakeOpen(tools, opts.fails);
@@ -49,14 +52,19 @@ async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Termina
     warpTabDir: path.join(tools, 'tab_configs'),
     openBin: open.bin,
     osascriptBin: osascript.bin,
+    prepareWorktree: async (codeRoot, branch, base, runId) => {
+      worktrees.push([codeRoot, branch, base, runId]);
+      if (opts.worktreeFails) throw new Error('fatal: занято');
+      return WORKTREE;
+    },
   };
   const store = new Store(dataDir, { profile: TEST_PROFILE });
   const direction = await store.createDirection({ title: 'Фильтры "App"', ticketKeys: ['APP-6120'] });
-  return { store, config, direction, calls: open.calls, osascriptCalls: osascript.calls };
+  return { store, config, direction, worktrees, calls: open.calls, osascriptCalls: osascript.calls };
 }
 
-test('launchAgent records the run, writes the prompt and the tab config, and opens it in Warp', async t => {
-  const { store, config, direction, calls } = await setup(t);
+test('launchAgent records the run, prepares its worktree, writes the prompt and the tab config, and opens it in Warp', async t => {
+  const { store, config, direction, worktrees, calls } = await setup(t);
   const run = await launchAgent(store, config, { template: 'execute', directionId: direction.id, include: ['tickets'], extra: '', branch: 'feature/APP-6120' });
 
   assert.equal(run.directionId, direction.id);
@@ -64,13 +72,32 @@ test('launchAgent records the run, writes the prompt and the tab config, and ope
   assert.equal(run.title, 'Фильтры "App" · выполнить задачу');
   assert.deepEqual((await store.read()).runs, [run]);
   assert.match(await readFile(promptFile(config, run.id), 'utf8'), /APP-6120 \(App\)/);
-  assert.equal(await readFile(tabFile(config, run.id), 'utf8'), tabConfig(config, run));
+  assert.deepEqual(worktrees, [[config.codeRoot, 'feature/APP-6120', 'dev', run.id]]);
+  assert.equal(await readFile(tabFile(config, run.id), 'utf8'), tabConfig(config, run, WORKTREE));
+  assert.match(tabConfig(config, run, WORKTREE), /directory = "\/Users\/me\/Projects\/app-APP-6120"/);
   assert.equal(await readFile(calls, 'utf8'), `warp://tab_config/worklog-run-${run.id}\n`);
+});
+
+test('tabs and integration runs stay in the code root without a worktree', async t => {
+  const { store, config, worktrees } = await setup(t);
+  const run = await launchAgent(store, config, { template: 'tabs', include: [], extra: '', branch: 'dev' });
+  assert.deepEqual(worktrees, []);
+  assert.equal(await readFile(tabFile(config, run.id), 'utf8'), tabConfig(config, run, config.codeRoot));
+});
+
+test('a failed worktree leaves no run and says why', async t => {
+  const { store, config, direction, calls } = await setup(t, { worktreeFails: true });
+  await assert.rejects(launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }), {
+    message: 'Не удалось подготовить worktree (fatal: занято)',
+  });
+  assert.deepEqual((await store.read()).runs, []);
+  assert.deepEqual(await readdir(config.runsDir).catch(() => []), []);
+  assert.equal(await readFile(calls, 'utf8').catch(() => ''), '');
 });
 
 test('tabConfig runs claude in the code root with the prompt file, after removing itself', async t => {
   const { config } = await setup(t);
-  const text = tabConfig({ ...config, bins: { claude: "/opt/it's/claude" } }, { id: 'abc', template: 'execute', branch: 'dev', title: 'Сео "x"', startedAt: '' });
+  const text = tabConfig({ ...config, bins: { claude: "/opt/it's/claude" } }, { id: 'abc', template: 'execute', branch: 'dev', title: 'Сео "x"', startedAt: '' }, config.codeRoot);
   assert.match(text, /^name = "✦ Сео \\"x\\""\ntitle = "✦ Сео \\"x\\""\n/);
   assert.match(text, /\[\[panes\]\]\nid = "main"\ntype = "terminal"\ndirectory = "\/Users\/me\/Projects\/app"\n/);
   const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(text)?.[1] ?? '""');
@@ -91,7 +118,7 @@ test('the tab command hands the prompt over unchanged', async t => {
   const prompt = 'строка "в кавычках" $HOME `date` \'одинарные\'\nвторая';
   await mkdir(local.runsDir, { recursive: true });
   await writeFile(promptFile(local, 'r1'), prompt);
-  const text = tabConfig(local, { id: 'r1', template: 'execute', branch: 'dev', title: 'x', startedAt: '' });
+  const text = tabConfig(local, { id: 'r1', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, config.codeRoot);
   const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(text)?.[1] ?? '""');
   execFileSync('/bin/zsh', ['-c', command]);
   assert.equal(await readFile(received, 'utf8'), `r1|${prompt}`);
@@ -103,7 +130,7 @@ for (const terminal of ['terminal', 'iterm'] as const) {
     const run = await launchAgent(store, config, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' });
 
     const args = (await readFile(osascriptCalls, 'utf8')).trimEnd().split('\n');
-    assert.equal(args.at(-1), terminalCommand(config, run));
+    assert.equal(args.at(-1), terminalCommand(config, run, WORKTREE));
     const script = args.slice(0, -1);
     assert.ok(script.length > 0 && script.every((arg, i) => (i % 2 === 0 ? arg === '-e' : !arg.includes(config.runsDir))), script.join('\n'));
     assert.match(script.join('\n'), terminal === 'iterm' ? /application "iTerm"/ : /application "Terminal"/);
@@ -114,7 +141,7 @@ for (const terminal of ['terminal', 'iterm'] as const) {
 test('terminal command keeps a code root with a quote and a space as one word', async t => {
   const { config } = await setup(t, { terminal: 'terminal' });
   assert.equal(
-    terminalCommand({ ...config, codeRoot: "/tmp/it's dir" }, { id: 'r1', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }),
+    terminalCommand(config, { id: 'r1', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, "/tmp/it's dir"),
     `cd '/tmp/it'\\''s dir' && WORKLOG_RUN_ID=r1 '/usr/local/bin/claude' "$(cat '${config.runsDir}/r1.md')"`,
   );
 });
@@ -205,18 +232,18 @@ test('branchPlace finds a local branch, a branch only in origin, or none', async
   await assert.rejects(branchPlace(repo, '$(rm)'), /Некорректное имя ветки/);
 });
 
-test('terminal command starts codex in the project folder with the prompt', async t => {
+test('terminal command starts codex in the given folder with the prompt', async t => {
   const { config } = await setup(t, { terminal: 'terminal' });
   const both = { ...config, bins: { claude: '/usr/local/bin/claude', codex: '/opt/bin/codex' } };
   assert.equal(
-    terminalCommand(both, { id: 'r1', agent: 'codex', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }),
-    `cd '${config.codeRoot}' && WORKLOG_RUN_ID=r1 '/opt/bin/codex' -C '${config.codeRoot}' "$(cat '${config.runsDir}/r1.md')"`,
+    terminalCommand(both, { id: 'r1', agent: 'codex', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, WORKTREE),
+    `cd '${WORKTREE}' && WORKLOG_RUN_ID=r1 '/opt/bin/codex' -C '${WORKTREE}' "$(cat '${config.runsDir}/r1.md')"`,
   );
 });
 
 test('Warp tab config runs codex', async t => {
   const { config } = await setup(t);
-  const text = tabConfig({ ...config, bins: { codex: '/opt/bin/codex' } }, { id: 'abc', agent: 'codex', template: 'execute', branch: 'dev', title: 'x', startedAt: '' });
+  const text = tabConfig({ ...config, bins: { codex: '/opt/bin/codex' } }, { id: 'abc', agent: 'codex', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, WORKTREE);
   const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(text)?.[1] ?? '""');
   assert.match(command, /WORKLOG_RUN_ID=abc '\/opt\/bin\/codex' -C '/);
 });

@@ -1967,10 +1967,9 @@ function contextSections(context: AgentContext, include: readonly AgentContextPa
   return sections;
 }
 
-function branchRule(branch: string, base: string): string {
-  const head = 'Первым шагом проверь `git status`: если в рабочей копии есть незакоммиченные изменения, остановись и спроси меня — ничего не прячь и не откатывай сам.';
-  if (branch === base) return `${head} Затем переключись на \`${base}\`.`;
-  return `${head} Затем переключись на ветку \`${branch}\`; если её нет ни локально, ни в origin — \`git fetch origin ${base}\` и создай её от \`origin/${base}\`.`;
+function worktreeRule(branch: string, base: string): string {
+  const where = branch === base ? `от \`origin/${base}\`, без ветки задачи` : `ветки \`${branch}\``;
+  return `Сессия запущена в отдельном git worktree ${where}: работай только в нём, основную рабочую копию проекта не трогай. Первым шагом проверь \`git status\`: если в нём есть незакоммиченные изменения, остановись и спроси меня — ничего не прячь и не откатывай сам.`;
 }
 
 /** the starting prompt of the agent's session */
@@ -1991,7 +1990,7 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
   if (extra !== '') parts.push(`## Дополнительный контекст\n${extra}`);
 
   const dirFlag = direction === undefined ? '' : ` (к направлению — \`--dir ${direction.id}\`)`;
-  const gitRules = DIRECTIONLESS_TEMPLATES.includes(request.template) ? [] : [branchRule(request.branch, baseBranch(profile)), 'Коммить и пушь только когда я попрошу в этой сессии.'];
+  const gitRules = DIRECTIONLESS_TEMPLATES.includes(request.template) ? [] : [worktreeRule(request.branch, baseBranch(profile)), 'Коммить и пушь только когда я попрошу в этой сессии.'];
   const setup = request.template === 'integration';
   const rules = [
     ...gitRules,
@@ -2005,7 +2004,7 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
 
 function resultsRule(dirFlag: string): string {
   return (
-    `Результаты — дела, ссылки, заметки, событие о сделанном — записывай в Worklog через \`${WORKLOG_CLI}\`${dirFlag} по скиллам worklog-update и worklog-notes. Каждый раз сначала покажи, что запишешь, и дождись моего подтверждения. Тексты — от первого лица единственного числа, без упоминаний ИИ, Claude, агента и сессии.`
+    `Результаты — дела, ссылки, заметки, событие о сделанном — записывай в Worklog через \`${WORKLOG_CLI}\`${dirFlag} по скиллам worklog-update и worklog-notes. Каждый раз сначала покажи, что запишешь, и дождись моего подтверждения.`
   );
 }
 

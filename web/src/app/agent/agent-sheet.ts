@@ -122,7 +122,7 @@ export class AgentSheetView {
   protected readonly launchHint = computed(() => {
     if (this.forExample()) return 'в примере агент не запускается';
     const launcher = this.launcher();
-    return launcher === null ? null : `Откроется ${TERMINAL_OPEN_LABELS[launcher.terminal]}, ${launcher.codeRoot}`;
+    return launcher === null ? null : `Откроется ${TERMINAL_OPEN_LABELS[launcher.terminal]}, отдельный worktree рядом с ${launcher.codeRoot}`;
   });
   protected readonly branch = computed(() => this.typedBranch() ?? suggestBranch(this.context().tickets, this.template(), this.profiles.profile()));
   protected readonly branchValid = computed(() => isBranchName(this.branch().trim()));

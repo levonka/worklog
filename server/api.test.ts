@@ -795,7 +795,17 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
   const openBin = path.join(tools, 'open');
   await writeFile(openBin, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${calls}'\n`);
   await chmod(openBin, 0o755);
-  const agent: AgentConfig = { runsDir: path.join(tools, 'runs'), codeRoot: tools, bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'warp', warpTabDir: path.join(tools, 'tabs'), openBin, osascriptBin: '/usr/bin/false' };
+  const agent: AgentConfig = {
+    runsDir: path.join(tools, 'runs'),
+    codeRoot: tools,
+    bins: { claude: 'claude' },
+    defaultAgent: 'claude',
+    terminal: 'warp',
+    warpTabDir: path.join(tools, 'tabs'),
+    openBin,
+    osascriptBin: '/usr/bin/false',
+    prepareWorktree: async () => tools,
+  };
   const base = await startApp(t, { agent });
   const direction = await createDirection(base, { title: 'Сео', tickets: ['APP-7301'] });
 

@@ -3,11 +3,12 @@ import { rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Agent, AgentRequest, AgentRun, BranchPlace, Terminal } from '../shared/model.ts';
-import { isBranchName, TERMINAL_OPEN_LABELS } from '../shared/model.ts';
+import { baseBranch, DIRECTIONLESS_TEMPLATES, isBranchName, TERMINAL_OPEN_LABELS } from '../shared/model.ts';
 import { readdirIfExists, writeTextAtomic, errorMessage } from './fs-utils.ts';
 import { HttpError, STATUS_INTERNAL_ERROR } from './http.ts';
 import type { Store } from './store.ts';
 import { ValidationError } from './store.ts';
+import { hasRef, prepareWorktree } from './worktree.ts';
 
 const run = promisify(execFile);
 
@@ -27,6 +28,8 @@ export interface AgentConfig {
   openBin: string;
   /** /usr/bin/osascript for iTerm2 and Terminal.app; tests put a recorder here */
   osascriptBin: string;
+  /** the folder of the session's worktree; tests put a fake here */
+  prepareWorktree?: typeof prepareWorktree;
 }
 
 const TAB_PREFIX = 'worklog-run-';
@@ -54,17 +57,17 @@ export function tabFile(config: AgentConfig, runId: string): string {
 }
 
 /** an interactive session of the run's agent with the prompt from the file */
-function agentCommand(config: AgentConfig, run: AgentRun): string {
+function agentCommand(config: AgentConfig, run: AgentRun, folder: string): string {
   const agent = run.agent ?? 'claude';
   const bin = shellQuoted(config.bins[agent] ?? agent);
   const prompt = `"$(cat ${shellQuoted(promptFile(config, run.id))})"`;
-  const folder = agent === 'codex' ? ` -C ${shellQuoted(config.codeRoot)}` : '';
-  return `WORKLOG_RUN_ID=${run.id} ${bin}${folder} ${prompt}`;
+  const root = agent === 'codex' ? ` -C ${shellQuoted(folder)}` : '';
+  return `WORKLOG_RUN_ID=${run.id} ${bin}${root} ${prompt}`;
 }
 
 /** what iTerm2 and Terminal.app type into the new session */
-export function terminalCommand(config: AgentConfig, run: AgentRun): string {
-  return `cd ${shellQuoted(config.codeRoot)} && ${agentCommand(config, run)}`;
+export function terminalCommand(config: AgentConfig, run: AgentRun, folder: string): string {
+  return `cd ${shellQuoted(folder)} && ${agentCommand(config, run, folder)}`;
 }
 
 // the command arrives as the script's argument: nothing of it is parsed as AppleScript
@@ -90,8 +93,8 @@ export function terminalScript(terminal: 'iterm' | 'terminal'): string[] {
 }
 
 /** the tab removes its own config first, then runs the agent with the prompt from the file */
-export function tabConfig(config: AgentConfig, run: AgentRun): string {
-  const command = [`rm -f ${shellQuoted(tabFile(config, run.id))};`, agentCommand(config, run)].join(' ');
+export function tabConfig(config: AgentConfig, run: AgentRun, folder: string): string {
+  const command = [`rm -f ${shellQuoted(tabFile(config, run.id))};`, agentCommand(config, run, folder)].join(' ');
   const title = tomlString(`✦ ${run.title}`);
   return [
     `name = ${title}`,
@@ -100,7 +103,7 @@ export function tabConfig(config: AgentConfig, run: AgentRun): string {
     '[[panes]]',
     'id = "main"',
     'type = "terminal"',
-    `directory = ${tomlString(config.codeRoot)}`,
+    `directory = ${tomlString(folder)}`,
     `commands = [${tomlString(command)}]`,
     '',
   ].join('\n');
@@ -120,9 +123,9 @@ async function removeStaleTabs(config: AgentConfig, now: number): Promise<void> 
   );
 }
 
-async function openWarp(config: AgentConfig, started: AgentRun, now: Date): Promise<void> {
+async function openWarp(config: AgentConfig, started: AgentRun, folder: string, now: Date): Promise<void> {
   await removeStaleTabs(config, now.getTime());
-  await writeTextAtomic(tabFile(config, started.id), tabConfig(config, started));
+  await writeTextAtomic(tabFile(config, started.id), tabConfig(config, started, folder));
   await run(config.openBin, [`warp://tab_config/${TAB_PREFIX}${started.id}`]);
 }
 
@@ -142,30 +145,32 @@ export async function launchAgent(store: Store, config: AgentConfig, request: Ag
   if (config.bins[agent] === undefined) throw new ValidationError(`Агент не установлен: ${agent}`);
   const { run: started, prompt } = await store.startRun({ ...request, agent }, now);
   const terminal = config.terminal;
-  try {
-    await writeTextAtomic(promptFile(config, started.id), prompt);
-    if (terminal === 'warp') await openWarp(config, started, now);
-    else await run(config.osascriptBin, [...terminalScript(terminal).flatMap(line => ['-e', line]), terminalCommand(config, started)]);
-  } catch (error) {
-    await Promise.all([rm(promptFile(config, started.id), { force: true }), rm(tabFile(config, started.id), { force: true }), store.discardRun(started.id)]).catch(
+  const discard = () =>
+    Promise.all([rm(promptFile(config, started.id), { force: true }), rm(tabFile(config, started.id), { force: true }), store.discardRun(started.id)]).catch(
       () => undefined,
     );
+  let folder = config.codeRoot;
+  try {
+    if (!DIRECTIONLESS_TEMPLATES.includes(started.template)) {
+      folder = await (config.prepareWorktree ?? prepareWorktree)(config.codeRoot, started.branch, baseBranch(store.profile), started.id);
+    }
+  } catch (error) {
+    await discard();
+    throw new HttpError(STATUS_INTERNAL_ERROR, `Не удалось подготовить worktree (${launchFailure(error)})`);
+  }
+  try {
+    await writeTextAtomic(promptFile(config, started.id), prompt);
+    if (terminal === 'warp') await openWarp(config, started, folder, now);
+    else await run(config.osascriptBin, [...terminalScript(terminal).flatMap(line => ['-e', line]), terminalCommand(config, started, folder)]);
+  } catch (error) {
+    await discard();
     // the reason must reach the window, not the generic «internal error»
     throw new HttpError(STATUS_INTERNAL_ERROR, `Не удалось открыть: ${TERMINAL_OPEN_LABELS[terminal]} (${launchFailure(error)})`);
   }
   return started;
 }
 
-async function hasRef(codeRoot: string, ref: string): Promise<boolean> {
-  try {
-    await run('git', ['-C', codeRoot, 'show-ref', '--verify', '--quiet', ref]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** where the branch already is; `none`: the agent creates it from origin/dev */
+/** where the branch already is; `none`: its worktree creates it from origin/base */
 export async function branchPlace(codeRoot: string, name: string): Promise<BranchPlace> {
   if (!isBranchName(name)) throw new ValidationError(`Некорректное имя ветки: ${name}`);
   if (await hasRef(codeRoot, `refs/heads/${name}`)) return 'local';

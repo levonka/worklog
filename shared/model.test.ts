@@ -614,8 +614,11 @@ test('agentPrompt holds the task, the chosen context, the extra text and the rul
   assert.match(prompt, /- «Разобрать обёртки» \(просил Олега\)/);
   assert.match(prompt, /### Ключи app\.\*\nобщий origin у US\nСсылки: libs\/x\.ts:4/);
   assert.match(prompt, /## Дополнительный контекст\nбез кода\n/);
-  assert.match(prompt, /переключись на ветку `feature\/APP-6120_WEB-3380`; если её нет ни локально, ни в origin — `git fetch origin dev` и создай её от `origin\/dev`/);
+  assert.match(prompt, /Сессия запущена в отдельном git worktree ветки `feature\/APP-6120_WEB-3380`/);
+  assert.match(prompt, /основную рабочую копию проекта не трогай/);
+  assert.doesNotMatch(prompt, /переключись/);
   assert.match(prompt, /незакоммиченные изменения, остановись и спроси меня/);
+  assert.doesNotMatch(prompt, /первого лица|упоминаний ИИ/);
   assert.match(prompt, /`~\/.local\/bin\/worklog note list --dir d1`/);
   assert.match(prompt, /`--dir d1`/);
   assert.match(prompt, /`~\/.local\/bin\/worklog agent done run1`\.\n$/);
@@ -638,11 +641,12 @@ test('agentPrompt for tabs sorts Chrome tabs by the skill and leaves git alone',
   assert.equal(suggestBranch([], 'tabs', TEST_PROFILE), baseBranch(TEST_PROFILE));
 });
 
-test('agentPrompt leaves out unchecked and empty parts; on dev it only switches', () => {
+test('agentPrompt leaves out unchecked and empty parts; on dev the worktree has no task branch', () => {
   const prompt = agentPrompt(agentState(), { template: 'question', todoId: 't4', include: ALL_PARTS, extra: 'Как устроен X?', branch: 'dev' }, 'r', TEST_PROFILE);
   assert.match(prompt, /Дело: «Без направления»\./);
   for (const heading of ['Тикеты', 'Ссылки', 'Последние события', 'Открытые дела', 'Заметки', 'Направление в Worklog']) assert.doesNotMatch(prompt, new RegExp(heading));
-  assert.match(prompt, /Затем переключись на `dev`\./);
+  assert.match(prompt, /Сессия запущена в отдельном git worktree от `origin\/dev`, без ветки задачи/);
+  assert.doesNotMatch(prompt, /переключись/);
   assert.doesNotMatch(prompt, /--dir/);
   const unchecked = agentPrompt(agentState(), { template: 'execute', directionId: 'd1', include: ['tickets'], extra: '', branch: 'dev' }, 'r', TEST_PROFILE);
   assert.match(unchecked, /## Тикеты/);
