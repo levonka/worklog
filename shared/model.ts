@@ -1861,6 +1861,38 @@ export function directionBranch(tickets: readonly Ticket[], profile: Profile | n
   return keys.length === 0 ? null : `${branch.prefix}${keys.join(branch.separator)}`;
 }
 
+/** a branch in origin next to the direction's one: `<base>_aliases`; never another direction's `<base>_WEB-2` or `<base>3` */
+export function isChildBranch(base: string, name: string): boolean {
+  if (!name.startsWith(base) || name.length < base.length + 2) return false;
+  const tail = name.slice(base.length);
+  return /^[^A-Za-z0-9]/.test(tail) && ticketKeysIn(tail).length === 0;
+}
+
+/** `_aliases` of a child branch, empty for the base */
+export function branchTail(base: string, name: string): string {
+  return name.startsWith(base) ? name.slice(base.length) : name;
+}
+
+export function mergeRequestTitle(id: number, base: string, branch: string): string {
+  const tail = branchTail(base, branch);
+  return tail === '' ? `MR !${id}` : `MR !${id} ${tail}`;
+}
+
+export interface DirectionBranch {
+  name: string;
+  /** the newest MR whose head is the branch's head */
+  mr: number | null;
+}
+
+/** what the server knows of the directions' branches in the code root; `enabled` false without a code root */
+export interface BranchesState {
+  enabled: boolean;
+  /** the branch checked out in the code root; null when detached */
+  current: string | null;
+  /** direction id → its base branch first, then the children found in origin */
+  directions: Record<string, DirectionBranch[]>;
+}
+
 /** the direction's branch; questions, reading docs and directions without one stay on the base branch */
 export function suggestBranch(tickets: readonly Ticket[], template: AgentTemplate, profile: Profile | null): string {
   if (BRANCHLESS_TEMPLATES.includes(template)) return baseBranch(profile);

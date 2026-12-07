@@ -1332,3 +1332,21 @@ test('isChatRoomId: от 17 букв и цифр', () => {
   assert.equal(isChatRoomId('olegs'), false);
   assert.equal(isChatRoomId('abcdefghijklmnop-'), false);
 });
+
+// --- the branches of a direction ---
+
+import { branchTail, isChildBranch, mergeRequestTitle } from './model.ts';
+
+test('isChildBranch: the base, a separator and a tail without ticket keys', () => {
+  const base = 'feature/APP-1';
+  for (const name of ['feature/APP-1_aliases', 'feature/APP-1-fix', 'feature/APP-1/x']) assert.equal(isChildBranch(base, name), true, name);
+  for (const name of ['feature/APP-1', 'feature/APP-12', 'feature/APP-1_WEB-2', 'feature/APP-1_', 'hotfix/APP-1_x']) assert.equal(isChildBranch(base, name), false, name);
+});
+
+test('branchTail and mergeRequestTitle tell a child branch by its tail', () => {
+  const base = 'feature/APP-1_WEB-2';
+  assert.equal(branchTail(base, `${base}_widget`), '_widget');
+  assert.equal(branchTail(base, base), '');
+  assert.equal(mergeRequestTitle(12, base, base), 'MR !12');
+  assert.equal(mergeRequestTitle(14, base, `${base}_widget`), 'MR !14 _widget');
+});
