@@ -66,7 +66,8 @@
       }
       @if (doneRoutine().length > 0) {
         <button type="button" class="tl__routine" [attr.aria-expanded]="routineExpanded()" (click)="routineExpanded.set(!routineExpanded())">
-          ↻ рутина <span class="tl__done-count">{{ doneRoutine().length }}</span>
+          <span class="tl__routine-icon" aria-hidden="true">↻</span>
+          <span class="tl__routine-label">рутина <span class="tl__done-count">{{ doneRoutine().length }}</span></span>
           <span class="tl__routine-names">{{ routineExpanded() ? 'свернуть' : routineNames() }}</span>
         </button>
         @if (routineExpanded()) {
