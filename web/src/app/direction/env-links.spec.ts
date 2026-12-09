@@ -227,7 +227,7 @@ describe('EnvLinks', () => {
       expect(dots()).toEqual(['el__dot_success', 'el__dot_building el__dot_running']);
       const eu = cells().find(cell => cell.getAttribute('href') === 'https://ci.example.com/7/');
       expect(eu?.title).toBe('Сборка #7: собрана');
-      expect(runs().map(item => item.getAttribute('aria-label'))).toEqual(['Запустить сборку App EU', 'Запустить сборку App US']);
+      expect(runs().map(item => item.getAttribute('aria-label'))).toEqual(['Запустить сборку App EU']);
     });
 
     it('без Jenkins — ни точек, ни кнопок, и больше не спрашивает', async () => {
@@ -260,12 +260,20 @@ describe('EnvLinks', () => {
       await flushBuilds([build('EU', 'building'), build('US', 'success')]);
     });
 
-    it('«Собрать все» запускает видимые сегменты, кроме стоящих в очереди', async () => {
-      await setup([ticket('APP-7301', ['EU'])]);
-      await flushBuilds([build('EU', 'success'), build('US', 'queued')]);
+    it('«Собрать все» запускает видимые сегменты, кроме идущих и стоящих в очереди', async () => {
+      await setup([ticket('APP-7301', ['EU', 'US'])]);
+      await flushBuilds([build('EU', 'success'), build('US', 'building')]);
 
       await click(button('▶ Собрать все'));
       expect(http.expectOne({ method: 'POST', url: '/api/builds' }).request.body).toEqual({ branch: B, cells: [{ platform: 'App', segment: 'EU' }] });
+    });
+
+    it('пока все сборки идут, «Собрать все» нет', async () => {
+      await setup([ticket('APP-7301', ['EU'])]);
+      await flushBuilds([build('EU', 'building'), build('US', 'queued')]);
+
+      expect(runs()).toEqual([]);
+      expect(Array.from(host.querySelectorAll('button')).some(item => text(item) === '▶ Собрать все')).toBe(false);
     });
 
     it('отказ Jenkins виден в сообщении', async () => {

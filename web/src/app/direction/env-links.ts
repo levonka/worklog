@@ -16,8 +16,8 @@ export const BUILDS_RUNNING_MS = 10_000;
 export const BUILDS_IDLE_MS = 60_000;
 const LINK_FORMS = { one: 'ссылка', few: 'ссылки', many: 'ссылок' };
 const BUILD_FORMS = { one: 'сборка', few: 'сборки', many: 'сборок' };
-/** no button: Jenkins is not connected for it, has no such job yet or has it queued already */
-const NOT_STARTABLE: readonly BuildCell['state'][] = ['off', 'missing', 'queued'];
+/** no button: Jenkins is not connected for it, has no such job yet, or a build of it is queued or running */
+const NOT_STARTABLE: readonly BuildCell['state'][] = ['off', 'missing', 'queued', 'building'];
 
 interface Cell {
   segment: string;

@@ -18,6 +18,8 @@
               >
               @if (canStart(build)) {
                 <button type="button" class="el__run" [title]="'Запустить сборку ' + group.platform + ' ' + cell.segment" [attr.aria-label]="'Запустить сборку ' + group.platform + ' ' + cell.segment" (click)="start([build])">▶</button>
+              } @else {
+                <span class="el__run-slot"></span>
               }
             </span>
           } @else {
