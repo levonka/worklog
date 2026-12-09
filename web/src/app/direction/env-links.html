@@ -13,14 +13,14 @@
         @if (cell.url; as url) {
           @if (cell.build; as build) {
             <span class="el__build">
-              <a class="el__cell" [class.el__cell_off]="cell.off" [href]="build.url ?? url" [title]="buildTitle(build)" target="_blank" rel="noopener" draggable="false"
-                ><span [class]="'el__dot el__dot_' + build.state" [class.el__dot_running]="running(build)" aria-hidden="true"></span>{{ cell.segment }}</a
-              >
-              @if (canStart(build)) {
-                <button type="button" class="el__run" [title]="'Запустить сборку ' + group.platform + ' ' + cell.segment" [attr.aria-label]="'Запустить сборку ' + group.platform + ' ' + cell.segment" (click)="start([build])">▶</button>
-              } @else {
-                <span class="el__run-slot"></span>
-              }
+              <span class="el__build-in">
+                <a class="el__cell el__cell_build" [class.el__cell_off]="cell.off" [href]="build.url ?? url" [title]="buildTitle(build)" target="_blank" rel="noopener" draggable="false"
+                  ><span [class]="'el__dot el__dot_' + build.state" [class.el__dot_running]="running(build)" aria-hidden="true"></span>{{ cell.segment }}</a
+                >
+                @if (canStart(build)) {
+                  <button type="button" class="el__run" [title]="'Запустить сборку ' + group.platform + ' ' + cell.segment" [attr.aria-label]="'Запустить сборку ' + group.platform + ' ' + cell.segment" (click)="start([build])">▶</button>
+                }
+              </span>
             </span>
           } @else {
             <a class="el__cell" [class.el__cell_off]="cell.off" [href]="url" [title]="url" target="_blank" rel="noopener" draggable="false">{{ cell.segment }}</a>
