@@ -17,3 +17,9 @@ test('styles.scss: поля ввода не полупрозрачные, тек
   const selectable = all.find(r => r.selectors.includes('.wl-selectable'));
   assert.match(selectable?.body ?? '', /user-select:\s*text/);
 });
+
+test('заметка коллеги растёт по тексту, а не прокручивается в маленьком поле', async () => {
+  const note = (await rules('../web/src/app/colleagues/colleague-card.scss')).filter(r => r.selectors.includes('.cc__note')).map(r => r.body).join('\n');
+  assert.match(note, /field-sizing:\s*content/);
+  assert.doesNotMatch(note, /max-height/);
+});

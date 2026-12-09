@@ -148,9 +148,12 @@
 }
 
 .cc__note {
+  // grows with its text: the whole card scrolls, not a small box inside it
+  min-height: calc(3lh + 12px);
   padding: 6px;
-  resize: vertical;
+  resize: none;
   line-height: 1.4;
+  field-sizing: content;
 }
 
 .cc__history {
