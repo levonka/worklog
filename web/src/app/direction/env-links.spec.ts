@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { BuildCell, Ticket } from '@worklog/model';
-import { envCopyText, envUrl, standsCopyText, storybookLinks, ticketFromKey } from '@worklog/model';
+import { envUrl, standsCopyText, storybookLinks, ticketFromKey } from '@worklog/model';
 import { TEST_PROFILE } from '@worklog/test-profile';
 import { ProfileStore } from '../core/profile-store';
 import { BUILDS_IDLE_MS, BUILDS_RUNNING_MS, EnvLinks } from './env-links';
@@ -142,19 +142,20 @@ describe('EnvLinks', () => {
     expect(Array.from(host.querySelectorAll('.el__row')).map(text)).toEqual(['Стенд']);
   });
 
-  it('the group header copies the visible columns as plain text', async () => {
+  it('заголовок платформы копирует только её стенды видимых сегментов, без сборок', async () => {
     await setup([ticket('APP-7301', ['EU']), ticket('WEB-4410', ['EU'])]);
     const header = button('App ⧉');
     expect(text(header)).not.toContain('скопировать');
 
     await click(header);
-    expect(writeText).toHaveBeenCalledWith(envCopyText('App', ['EU'], B, TEST_PROFILE));
-    expect(text(host.querySelector('.el__copied'))).toBe('Скопировано: App, 2 ссылки');
+    expect(writeText).toHaveBeenCalledWith(standsCopyText([{ platform: 'App', segments: ['EU'] }], B, TEST_PROFILE));
+    expect(writeText.mock.lastCall?.[0]).not.toContain('Сборки');
+    expect(text(host.querySelector('.el__copied'))).toBe('Скопировано: стенды App, 1 ссылка');
 
     await click(button('＋ US'));
     await click(button('App ⧉'));
-    expect(writeText).toHaveBeenLastCalledWith(envCopyText('App', ['EU', 'US'], B, TEST_PROFILE));
-    expect(text(host.querySelector('.el__copied'))).toBe('Скопировано: App, 4 ссылки');
+    expect(writeText).toHaveBeenLastCalledWith(standsCopyText([{ platform: 'App', segments: ['EU', 'US'] }], B, TEST_PROFILE));
+    expect(text(host.querySelector('.el__copied'))).toBe('Скопировано: стенды App, 2 ссылки');
 
     await vi.advanceTimersByTimeAsync(2000);
     await fixture.whenStable();

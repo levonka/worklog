@@ -1137,7 +1137,7 @@ export type EnvRow = (typeof ENV_ROWS)[number];
 
 export const ENV_ROW_LABELS: Record<EnvRow, string> = { stand: 'Стенд', build: 'Сборка' };
 
-const ENV_COPY_TITLES: Record<EnvRow, string> = { stand: 'Тестовые стенды', build: 'Сборки' };
+const STANDS_COPY_TITLE = 'Тестовые стенды';
 
 /** the colours of Jira statuses on ticket chips */
 export const JIRA_TONES = ['gray', 'purple', 'blue', 'yellow', 'orange', 'cyan', 'teal', 'green'] as const;
@@ -1191,21 +1191,12 @@ export function envSegments(tickets: readonly Ticket[], platform: string, profil
   return segments.filter(segment => values.includes(segment));
 }
 
-/** stands and builds of the platform as plain text, like the old generator's Plain Text; a row without templates is left out */
-export function envCopyText(platform: string, segments: readonly string[], branch: string, profile: Profile | null): string {
-  return ENV_ROWS.flatMap(row => {
-    if (envTemplates(platform, row, profile) === undefined) return [];
-    const urls = segments.flatMap(segment => envUrl(platform, row, segment, branch, profile) ?? []);
-    return [[`${ENV_COPY_TITLES[row]} ${platform}:`, '', ...urls].join('\n')];
-  }).join('\n\n');
-}
-
-/** the stands of several platforms, each with its own segments, as one text; builds are left out */
+/** the stands of the platforms, each with its own segments, as plain text, like the old generator's Plain Text; builds are left out */
 export function standsCopyText(groups: readonly { platform: string; segments: readonly string[] }[], branch: string, profile: Profile | null): string {
   return groups
     .flatMap(({ platform, segments }) => {
       const urls = segments.flatMap(segment => envUrl(platform, 'stand', segment, branch, profile) ?? []);
-      return urls.length === 0 ? [] : [[`${ENV_COPY_TITLES.stand} ${platform}:`, '', ...urls].join('\n')];
+      return urls.length === 0 ? [] : [[`${STANDS_COPY_TITLE} ${platform}:`, '', ...urls].join('\n')];
     })
     .join('\n\n');
 }

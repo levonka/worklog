@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { OnDestroy } from '@angular/core';
 import type { BuildCell, Ticket } from '@worklog/model';
-import { BUILD_STATE_LABELS, BUILD_STATES_RUNNING, ENV_ROW_LABELS, ENV_ROWS, envCopyText, envPlatforms, envSegments, envUrl, profileSegments, standsCopyText, storybookLinks } from '@worklog/model';
+import { BUILD_STATE_LABELS, BUILD_STATES_RUNNING, ENV_ROW_LABELS, ENV_ROWS, envPlatforms, envSegments, envUrl, profileSegments, standsCopyText, storybookLinks } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
 import { inBackground } from '../core/background';
@@ -71,6 +71,7 @@ export class EnvLinks implements OnDestroy {
   protected readonly groups = computed(() =>
     this.segmentsOf().map(({ platform, segments }) => ({
       platform,
+      hasStands: this.allSegments().some(segment => envUrl(platform, 'stand', segment, this.branch(), this.profile()) !== null),
       rows: ENV_ROWS.filter(row => this.allSegments().some(segment => envUrl(platform, row, segment, this.branch(), this.profile()) !== null)).map(row => ({
         row,
         label: ENV_ROW_LABELS[row],
@@ -112,14 +113,11 @@ export class EnvLinks implements OnDestroy {
   }
 
   protected copy(platform: string): void {
-    const segments = this.shownSegments().find(group => group.platform === platform)?.segments ?? [];
-    const count = ENV_ROWS.flatMap(row => segments.flatMap(segment => envUrl(platform, row, segment, this.branch(), this.profile()) ?? [])).length;
-    this.copyText(envCopyText(platform, segments, this.branch(), this.profile()), `Скопировано: ${platform}, ${count} ${plural(count, LINK_FORMS)}`);
+    this.copyStandsOf(this.shownSegments().filter(group => group.platform === platform), `стенды ${platform}`);
   }
 
   protected copyStands(): void {
-    const count = this.shownSegments().flatMap(({ platform, segments }) => segments.flatMap(segment => envUrl(platform, 'stand', segment, this.branch(), this.profile()) ?? [])).length;
-    this.copyText(this.standsText(), `Скопировано: стенды, ${count} ${plural(count, LINK_FORMS)}`);
+    this.copyStandsOf(this.shownSegments(), 'стенды');
   }
 
   protected canStart(cell: BuildCell): boolean {
@@ -189,8 +187,10 @@ export class EnvLinks implements OnDestroy {
     this.builds.update(map => new Map([...map, ...cells.map((cell): [string, BuildCell] => [cellKey(cell.platform, cell.segment), cell])]));
   }
 
-  private copyText(text: string, message: string): void {
-    inBackground(navigator.clipboard.writeText(text).then(() => this.show({ text: message, failed: false })));
+  private copyStandsOf(groups: readonly { platform: string; segments: readonly string[] }[], what: string): void {
+    const count = groups.flatMap(({ platform, segments }) => segments.flatMap(segment => envUrl(platform, 'stand', segment, this.branch(), this.profile()) ?? [])).length;
+    const text = standsCopyText(groups, this.branch(), this.profile());
+    inBackground(navigator.clipboard.writeText(text).then(() => this.show({ text: `Скопировано: ${what}, ${count} ${plural(count, LINK_FORMS)}`, failed: false })));
   }
 
   private show(notice: Notice): void {

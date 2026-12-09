@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Profile, Ticket } from './model.ts';
-import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envCopyText, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText } from './model.ts';
+import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText } from './model.ts';
 import { TEST_PROFILE } from './test-profile.ts';
 
 function profileWith(patch: Record<string, unknown>): Record<string, unknown> {
@@ -96,14 +96,6 @@ test('envSegments ignores a Jira segment outside the profile', () => {
 
 test('envSegments gives all profile segments while Jira is silent', () => {
   assert.deepEqual(envSegments([ticketFromKey('APP-1', TEST_PROFILE)], 'App', TEST_PROFILE), ['EU', 'US']);
-});
-
-test('envCopyText skips a row without templates', () => {
-  assert.equal(envCopyText('Web', ['EU'], 'feature/WEB-2', TEST_PROFILE), 'Тестовые стенды Web:\n\nhttps://feature-WEB-2.web.eu.example.com');
-  assert.equal(
-    envCopyText('App', ['EU'], 'feature/APP-1', TEST_PROFILE),
-    'Тестовые стенды App:\n\nhttps://feature-APP-1.app.eu.example.com\n\nСборки App:\n\nhttps://ci.example.com/job/App/job/feature%252FAPP-1',
-  );
 });
 
 test('standsCopyText: стенды всех платформ, каждая со своими сегментами, без сборок', () => {
