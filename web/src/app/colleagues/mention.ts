@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { BIRTHDAY_WHEN, birthdayMark, colleagueHistory, promisesOf } from '@worklog/model';
+import { BIRTHDAY_WHEN, birthdayMark, colleagueHistory, promisesOf, shownName } from '@worklog/model';
 import type { ColleagueHistoryEntry } from '@worklog/model';
 import { Clock } from '../core/clock';
 import { ColleagueNav } from '../core/colleague-nav';
@@ -50,7 +50,7 @@ export class Mention {
   readonly name = input.required<string>();
 
   protected readonly colleague = computed(() => this.store.colleagueById(this.colleagueId()));
-  protected readonly shownName = computed(() => this.colleague()?.name ?? this.name());
+  protected readonly shownName = computed(() => shownName(this.name(), this.colleague()?.name));
   protected readonly archived = computed(() => this.colleague()?.archivedAt !== undefined);
   protected readonly birthday = computed(() => {
     const colleague = this.colleague();

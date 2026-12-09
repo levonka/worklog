@@ -2244,7 +2244,7 @@ export type MentionStyle = (typeof MENTION_STYLES)[number];
 /** tokens → the current name: `plain` «Олег Смирнов», `at` «@Олег Смирнов» */
 export function renderMentions(text: string, colleagues: readonly Pick<Colleague, 'id' | 'name'>[], style: MentionStyle): string {
   return text.replace(MENTION_PATTERN, (_, name: string, id: string) => {
-    const current = colleagues.find(c => c.id === id)?.name ?? name;
+    const current = shownName(name, colleagues.find(c => c.id === id)?.name);
     return style === 'at' ? `@${current}` : current;
   });
 }
@@ -2260,13 +2260,40 @@ function sharesStem(word: string, nameWord: string): boolean {
   return common >= MIN_STEM && common >= Math.min(a.length, b.length) - ENDING_LETTERS;
 }
 
-/** a colleague's name, a declined form of one (ask which), or null: not about a colleague, plain text */
+/** «Анной Козловой» for «Анна Козлова»: as many words, each the same word with another ending */
+function isDeclinedForm(written: string, name: string): boolean {
+  const [words, nameWords] = [written.split(' '), name.split(' ')];
+  return words.length === nameWords.length && words.every((word, i) => sharesStem(word, nameWords[i]) && Math.abs(word.length - nameWords[i].length) <= ENDING_LETTERS + 1);
+}
+
+/** the written form while it still reads as the current name, else the current name; a gone colleague keeps the written one */
+export function shownName(written: string, current: string | undefined): string {
+  return current === undefined || isDeclinedForm(written, current) ? written : current;
+}
+
+/** the declined full name of exactly one colleague of two words or more, the most words winning */
+function declinedAt(rest: string, colleagues: readonly Colleague[]): { token: string; length: number } | null {
+  const words = /^[\p{L}\p{N}-]+(?: [\p{L}\p{N}-]+)*/u.exec(rest)?.[0].split(' ') ?? [];
+  const matches = colleagues.flatMap(c => {
+    const count = c.name.split(' ').length;
+    const written = words.slice(0, count).join(' ');
+    return count >= 2 && words.length >= count && isDeclinedForm(written, c.name) ? [{ c, count, written }] : [];
+  });
+  const most = Math.max(0, ...matches.map(m => m.count));
+  const best = matches.filter(m => m.count === most);
+  const [only] = best;
+  return best.length === 1 ? { token: `@[${only.written}](${only.c.id})`, length: only.written.length } : null;
+}
+
+/** a colleague's name, a declined full name of one, a declined or partial form (ask which), or null: not about a colleague, plain text */
 function mentionAt(rest: string, colleagues: readonly Colleague[]): MentionFound {
   const lower = rest.toLowerCase();
   const prefixes = colleagues.filter(c => lower.startsWith(c.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length);
   const longest = prefixes.at(0);
+  if (longest !== undefined && !WORD_CHAR.test(rest.charAt(longest.name.length))) return { token: mentionToken(longest), length: longest.name.length };
+  const declined = declinedAt(rest, colleagues);
+  if (declined !== null) return declined;
   if (longest !== undefined) {
-    if (!WORD_CHAR.test(rest.charAt(longest.name.length))) return { token: mentionToken(longest), length: longest.name.length };
     const tail = LEADING_WORD.exec(rest.slice(longest.name.length))?.[0] ?? '';
     return { candidates: prefixes, word: rest.slice(0, longest.name.length) + tail };
   }
@@ -2316,7 +2343,7 @@ export function mentionSegments(text: string, colleagues: readonly Pick<Colleagu
   for (const match of text.matchAll(MENTION_PATTERN)) {
     if (match.index > last) segments.push({ kind: 'text', text: text.slice(last, match.index) });
     const current = colleagues.find(c => c.id === match[2]);
-    segments.push({ kind: 'mention', id: match[2], name: current?.name ?? match[1], known: current !== undefined });
+    segments.push({ kind: 'mention', id: match[2], name: shownName(match[1], current?.name), known: current !== undefined });
     last = match.index + match[0].length;
   }
   if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) });

@@ -35,6 +35,11 @@ describe('MentionText', () => {
     expect(host.querySelectorAll('.wl-mention')).toHaveLength(1);
   });
 
+  it('склонённое имя в метке остаётся склонённым', async () => {
+    const host = await render('позвонить @[Олегу Смирнову](a2)', [OLEG]);
+    expect(host.textContent).toBe('позвонить Олегу Смирнову');
+  });
+
   it('клик по плашке открывает коллегу во вкладке «Коллеги»', async () => {
     const host = await render('@[Олег Смирнов](a2)', [OLEG]);
     host.querySelector<HTMLElement>('.wl-mention')?.click();

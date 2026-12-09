@@ -205,22 +205,32 @@ test('parseMentions: @ из кода и адресов — текст, если 
   }
 });
 
-test('parseMentions: склонённое полное имя — ошибка со списком, а не короткий коллега', () => {
-  const result = parseMentions('позвонить @Олег Смирнову', PEOPLE);
-  assert.ok('error' in result);
-  assert.match(result.error, /a2 Олег Смирнов/);
-  assert.doesNotMatch(result.error, /colleague add/);
+test('parseMentions: склонённое полное имя одного коллеги — метка с написанной формой', () => {
+  const people = [...PEOPLE, colleague('a4', 'Анна Козлова')];
+  assert.deepEqual(parseMentions('позвонить @Олегу Смирнову', people), { text: 'позвонить @[Олегу Смирнову](a2)' });
+  assert.deepEqual(parseMentions('позвонить @Олег Смирнову', people), { text: 'позвонить @[Олег Смирнову](a2)' });
+  assert.deepEqual(parseMentions('обсудил с @Анной Козловой формат', people), { text: 'обсудил с @[Анной Козловой](a4) формат' });
 });
 
-test('parseMentions: похожее имя — ошибка с кандидатами без совета завести', () => {
+test('parseMentions: неполное или похожее на нескольких имя — ошибка с кандидатами без совета завести', () => {
   const people = [...PEOPLE, colleague('a4', 'Анна Козлова')];
-  for (const text of ['@Анна ок', '@Анне Козловой', '@Олегу сказал']) {
+  for (const text of ['@Анна ок', '@Олегу сказал', '@Анне Орловой']) {
     const result = parseMentions(text, people);
     assert.ok('error' in result, text);
     assert.doesNotMatch(result.error, /colleague add/, text);
   }
-  const anna = parseMentions('@Анне Козловой', people);
-  assert.ok('error' in anna && /a4 Анна Козлова/.test(anna.error));
+  const twins = parseMentions('с @Анной Козловой', [...people, colleague('a5', 'Анна Козлова-Белая'), colleague('a6', 'Анна Козлова')].slice(0, 5));
+  assert.deepEqual(twins, { text: 'с @[Анной Козловой](a4)' });
+});
+
+test('renderMentions и mentionSegments: склонённая форма остаётся, пока похожа на текущее имя', () => {
+  const people = [...PEOPLE, colleague('a4', 'Анна Козлова')];
+  const text = 'обсудил с @[Анной Козловой](a4)';
+  assert.equal(renderMentions(text, people, 'plain'), 'обсудил с Анной Козловой');
+  assert.equal(renderMentions(text, people, 'at'), 'обсудил с @Анной Козловой');
+  assert.deepEqual(mentionSegments(text, people).at(-1), { kind: 'mention', id: 'a4', name: 'Анной Козловой', known: true });
+  const renamed = [{ ...colleague('a4', 'Анна Белова') }];
+  assert.equal(renderMentions(text, renamed, 'plain'), 'обсудил с Анна Белова');
 });
 
 test('mentionSegments: текст и плашки без пустых кусков', () => {
