@@ -235,3 +235,15 @@ test('saveChat: ошибки не называют токен', async t => {
   );
   assert.equal(await envText(env), '');
 });
+
+test('readIntegrations: Jenkins — строка на хост сборок, токен проверяется входом', async t => {
+  const { env, keychain } = await rig(t);
+  const none = (await readIntegrations(env)).jenkins;
+  assert.deepEqual(none, [{ host: 'ci.example.com', user: null, tokenPageUrl: 'https://ci.example.com/me/security/', state: 'none', detail: 'нет токена' }]);
+  keychain['worklog-jenkins-ci.example.com'] = 'dev:abc';
+  const jenkins = { states: async () => [], start: async () => [], whoAmI: async () => 'dev' };
+  assert.deepEqual((await readIntegrations({ ...env, jenkins })).jenkins[0], { host: 'ci.example.com', user: 'dev', tokenPageUrl: 'https://ci.example.com/me/security/', state: 'on', detail: 'вход как dev' });
+  const refused = { ...jenkins, whoAmI: async () => Promise.reject(new Error('ci.example.com не принял токен')) };
+  assert.equal((await readIntegrations({ ...env, jenkins: refused })).jenkins[0].state, 'error');
+  assert.deepEqual((await readIntegrations((await rig(t, null)).env)).jenkins, []);
+});

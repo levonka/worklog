@@ -38,7 +38,8 @@ import { keychainWriter } from './integration-secrets.ts';
 import { findBin } from './integrations.ts';
 import { launchRestart } from './server-process.ts';
 import { isErrorCode } from './fs-utils.ts';
-import { createJiraFetch, jiraConfig } from './jira.ts';
+import { createJiraFetch, jiraConfig, keychainPassword } from './jira.ts';
+import { companyTls, createJenkins } from './jenkins.ts';
 import { loadProfile } from './profile.ts';
 import { stopSummaryRuns } from './summarizer.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
@@ -47,6 +48,7 @@ const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
 if (profileError !== null) console.error(profileError);
 const profileJira = profile?.jira;
 const clone = gitIn(ROOT_DIR);
+const jenkins = createJenkins({ readPassword: keychainPassword, tls: companyTls(JIRA_FILES, keychainPassword) });
 
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
 function launchUpdate(startedAt: string): void {
@@ -103,6 +105,7 @@ try {
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
     recordings: { open: file => openWithSystem(file, 'запись') },
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },
+    builds: { jenkins, profile },
     appBundle: systemAppBundle(ROOT_DIR, appBundlePath(), app => openWithSystem(app, 'программа Worklog')),
     integrations: {
       env: () => ({
@@ -110,6 +113,7 @@ try {
         profile,
         envFile: ENV_FILE,
         jiraFiles: JIRA_FILES,
+        jenkins,
         terminalApps: defaultMachine(ROOT_DIR, ENV_FILE).apps.terminals,
         probes: { ...defaultProbes, findBin },
       }),

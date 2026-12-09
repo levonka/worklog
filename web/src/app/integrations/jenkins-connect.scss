@@ -1,0 +1,167 @@
+:host {
+  --jkc-fill: color-mix(in srgb, var(--wl-text) 6%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jkc__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jkc__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.jkc__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.jkc__sub {
+  margin: 2px 0 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.jkc__dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wl-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.jkc__dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wl-text-3);
+}
+
+.jkc__dot_on::before {
+  background: var(--wl-st-awaiting_release);
+}
+
+.jkc__dot_error::before {
+  background: var(--wl-danger);
+}
+
+.jkc__hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--wl-sep);
+  list-style: none;
+}
+
+.jkc__host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jkc__host-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.jkc__mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wl-text-3);
+}
+
+.jkc__mark_on {
+  background: var(--wl-st-awaiting_release);
+}
+
+.jkc__mark_error {
+  background: var(--wl-danger);
+}
+
+.jkc__host-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.jkc__note {
+  margin: 0;
+  color: var(--wl-text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.jkc__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+}
+
+.jkc__input {
+  width: 220px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--wl-sep);
+  border-radius: 6px;
+  outline: none;
+  background: var(--wl-bg);
+  color: var(--wl-text);
+  font-size: 12px;
+}
+
+.jkc__input_user {
+  width: 140px;
+}
+
+.jkc__input:focus {
+  border-color: var(--wl-accent);
+}
+
+/* a text field drawn as dots: Chrome offers to keep only real password fields */
+.jkc__secret {
+  -webkit-text-security: disc;
+}
+
+.jkc__button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--jkc-fill);
+  color: var(--wl-text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jkc__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.jkc__button_primary {
+  background: var(--wl-accent);
+  color: #fff;
+}
+
+.jkc__link {
+  color: var(--wl-accent);
+  font-size: 12px;
+  text-decoration: none;
+}

@@ -4,7 +4,7 @@ import { isRecord } from './guards.ts';
 import type { IntegrationSetting, SecretKind } from '../shared/model.ts';
 import { INTEGRATION_SETTINGS, SECRET_KINDS } from '../shared/model.ts';
 import type { IntegrationsEnv } from './integrations.ts';
-import { applyIntegrationSetting, readIntegrations, saveChat, saveTalk } from './integrations.ts';
+import { applyIntegrationSetting, readIntegrations, saveChat, saveJenkins, saveTalk } from './integrations.ts';
 import type { KeychainWrite } from './integration-secrets.ts';
 import { saveP12, secretProblem } from './integration-secrets.ts';
 import { ValidationError } from './store.ts';
@@ -140,6 +140,21 @@ export function createIntegrationRoutes(options: IntegrationRoutesOptions | unde
           throw new HttpError(FAILED, error instanceof Error ? error.message : 'Не сохранено');
         }
         return { status: OK, body: (await readIntegrations(opts.env())).chat };
+      },
+    },
+    {
+      method: 'PUT',
+      pattern: /^\/api\/integrations\/jenkins$/,
+      handler: async ctx => {
+        const { opts, env } = ready();
+        const raw = await body(ctx);
+        try {
+          await saveJenkins(env, stringField(raw, 'host'), stringField(raw, 'user').trim(), stringField(raw, 'token').trim(), opts.writeSecret);
+        } catch (error) {
+          if (error instanceof ValidationError) throw new HttpError(BAD_REQUEST, error.message);
+          throw new HttpError(FAILED, error instanceof Error ? error.message : 'Не сохранено');
+        }
+        return { status: OK, body: (await readIntegrations(opts.env())).jenkins };
       },
     },
     {

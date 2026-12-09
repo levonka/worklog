@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AppBundleState, Agreement, BranchesState, Call, CallTopic, ChecklistStage, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AppBundleState, Agreement, BranchesState, BuildCell, Call, CallTopic, ChecklistStage, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -285,6 +285,19 @@ export class ApiClient {
 
   saveChat(url: string, userId: string, token: string): Observable<IntegrationsView['chat']> {
     return this.http.put<IntegrationsView['chat']>('/api/integrations/chat', token === '' ? { url, userId } : { url, userId, token });
+  }
+
+  saveJenkins(host: string, user: string, token: string): Observable<IntegrationsView['jenkins']> {
+    return this.http.put<IntegrationsView['jenkins']>('/api/integrations/jenkins', { host, user, token });
+  }
+
+  /** the Jenkins builds of the platforms' branch in every segment */
+  builds(branch: string, platforms: readonly string[]): Observable<{ cells: BuildCell[] }> {
+    return this.http.get<{ cells: BuildCell[] }>('/api/builds', { params: { branch, platform: [...platforms] } });
+  }
+
+  startBuilds(branch: string, cells: readonly { platform: string; segment: string }[]): Observable<{ cells: BuildCell[] }> {
+    return this.http.post<{ cells: BuildCell[] }>('/api/builds', { branch, cells });
   }
 
   startAgent(request: AgentRequest): Observable<AgentRun> {

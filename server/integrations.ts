@@ -2,8 +2,8 @@ import { execFile } from 'node:child_process';
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
-import { AGENT_LABELS, AGENTS, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
+import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
@@ -18,6 +18,8 @@ import type { KeychainWrite } from './integration-secrets.ts';
 import { secretProblem } from './integration-secrets.ts';
 import { talkOrigin } from './talk.ts';
 import { chatOrigin } from './chat.ts';
+import type { Jenkins } from './jenkins.ts';
+import { jenkinsLogin, jenkinsService, jenkinsTokenPage } from './jenkins.ts';
 
 const run = promisify(execFile);
 
@@ -35,6 +37,8 @@ export interface IntegrationsEnv {
   chatOrigin: string | null;
   chatUser: string | null;
   chatService: string;
+  /** the client that checks the saved Jenkins tokens; none, they are not checked */
+  jenkins?: Jenkins;
   terminalApps: Record<Terminal, string>;
   probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
 }
@@ -203,9 +207,39 @@ export async function saveChat(env: IntegrationsEnv, url: string, userId: string
   await setEnvValue(env.envFile, 'WORKLOG_CHAT_USER', userId);
 }
 
+async function jenkinsLines(env: IntegrationsEnv): Promise<JenkinsLine[]> {
+  return Promise.all(
+    buildHosts(env.profile).map(async (host): Promise<JenkinsLine> => {
+      const user = jenkinsLogin(((await env.probes.readPassword(jenkinsService(host))) ?? '').trim());
+      const base = { host, user, tokenPageUrl: jenkinsTokenPage(host) };
+      if (user === null) return { ...base, state: 'none', detail: 'нет токена' };
+      if (env.jenkins === undefined) return { ...base, state: 'on', detail: `токен ${user} в связке ключей` };
+      try {
+        const name = await env.jenkins.whoAmI(host);
+        return { ...base, state: 'on', detail: `вход как ${name}` };
+      } catch (error) {
+        return { ...base, state: 'error', detail: error instanceof Error ? error.message : 'не проверить токен' };
+      }
+    }),
+  );
+}
+
+/** `<login>:<token>` for one Jenkins of the profile, in the keychain; the token is sent only to that host */
+export async function saveJenkins(env: IntegrationsEnv, host: string, user: string, token: string, writeSecret: KeychainWrite): Promise<void> {
+  if (!buildHosts(env.profile).includes(host)) throw new ValidationError(`В профиле нет сборок на ${host}`);
+  if (user === '' || user.includes(':') || /\s/.test(user)) throw new ValidationError('Логин Jenkins — тот, под которым входите, без пробелов и двоеточий');
+  const problem = secretProblem(token);
+  if (problem !== null) throw new ValidationError(`Токен не сохранён: ${problem}`);
+  try {
+    await writeSecret(jenkinsService(host), `${user}:${token}`);
+  } catch {
+    throw new Error(`Связка ключей не приняла значение (${jenkinsService(host)})`);
+  }
+}
+
 export async function readIntegrations(env: IntegrationsEnv): Promise<IntegrationsView> {
   const jira = env.profile?.jira;
-  const [jiraView, transcribe, secondAgent, terminals, editors, talk, chat] = await Promise.all([
+  const [jiraView, transcribe, secondAgent, terminals, editors, talk, chat, jenkins] = await Promise.all([
     jira === undefined ? Promise.resolve(null) : jiraLine(jira, env),
     transcribeCheck(env.transcribe, env.probes).then(lineOf),
     secondAgentLine(env),
@@ -213,6 +247,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     installedEditors(env),
     talkLine(env),
     chatLine(env),
+    jenkinsLines(env),
   ]);
   return {
     jira: jiraView,
@@ -222,6 +257,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     editor: { value: env.editor?.name ?? null, installed: editors },
     talk,
     chat,
+    jenkins,
   };
 }
 

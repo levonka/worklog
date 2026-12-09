@@ -21,6 +21,8 @@ import type { UpdateOptions } from './update-routes.ts';
 import { createUpdateRoutes, updateRunning } from './update-routes.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import { createIntegrationRoutes } from './integration-routes.ts';
+import type { BuildRoutesOptions } from './build-routes.ts';
+import { createBuildRoutes } from './build-routes.ts';
 import type { ChatAppOptions } from './chat-app.ts';
 import { createChatAppRoutes } from './chat-app.ts';
 import type { AppBundleOptions } from './app-bundle.ts';
@@ -59,11 +61,13 @@ export interface ApiOptions {
   /** the integrations page; none, it answers 503 */
   integrations?: IntegrationRoutesOptions;
   chatApp?: ChatAppOptions;
+  /** Jenkins builds of a branch; none, the list is empty and starting answers 503 */
+  builds?: BuildRoutesOptions;
   /** Worklog.app; none, its routes answer 503 */
   appBundle?: AppBundleOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, branches, update, onFocus, integrations, recordings, chatApp, appBundle }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -343,6 +347,8 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       return (await updateRunning(update)) ? 'Идёт обновление Worklog' : null;
     }),
     ...createChatAppRoutes(chatApp),
+    // outside history: a build started is not the user's data to undo
+    ...createBuildRoutes(builds),
     ...createAppBundleRoutes(appBundle),
     // outside history: a pomodoro is no change of the user's data, and undo must not stop or restart one
     route('POST', /^\/api\/focus$/, async ctx => {

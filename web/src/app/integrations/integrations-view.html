@@ -61,6 +61,12 @@
       <wl-chat-connect [chat]="view.chat" />
     </section>
 
+    @if (view.jenkins.length > 0) {
+      <section class="iv__group" aria-label="Jenkins">
+        <wl-jenkins-connect [jenkins]="view.jenkins" />
+      </section>
+    }
+
     @if (view.secondAgent; as agent) {
       <section class="iv__group" aria-label="Второй агент">
         <div class="iv__row">

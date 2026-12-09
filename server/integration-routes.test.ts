@@ -216,3 +216,26 @@ test('Rocket.Chat: отказ связки ключей не называет т
   assert.equal(answer.status, 500);
   assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
 });
+
+test('Jenkins: логин и токен в связку ключей под именем хоста, токен не в ответ', async t => {
+  const { base, written, restarts } = await rig(t);
+  const answer = await put(base, '/api/integrations/jenkins', { host: 'ci.example.com', user: ' dev ', token: ` ${SECRET} ` });
+  assert.equal(answer.status, 200);
+  const text = await answer.text();
+  assert.doesNotMatch(text, new RegExp(SECRET));
+  assert.deepEqual(JSON.parse(text)[0].host, 'ci.example.com');
+  assert.deepEqual(written, [{ service: 'worklog-jenkins-ci.example.com', secret: `dev:${SECRET}` }]);
+  assert.equal(restarts.count, 0);
+});
+
+test('Jenkins: чужой хост, пустой логин и отказ связки ключей', async t => {
+  const { base, written } = await rig(t);
+  assert.equal((await put(base, '/api/integrations/jenkins', { host: 'evil.example.com', user: 'dev', token: SECRET })).status, 400);
+  assert.equal((await put(base, '/api/integrations/jenkins', { host: 'ci.example.com', user: 'a:b', token: SECRET })).status, 400);
+  assert.equal((await put(base, '/api/integrations/jenkins', { host: 'ci.example.com', user: 'dev', token: '' })).status, 400);
+  assert.deepEqual(written, []);
+  const failing = await rig(t, { failWrite: true });
+  const answer = await put(failing.base, '/api/integrations/jenkins', { host: 'ci.example.com', user: 'dev', token: SECRET });
+  assert.equal(answer.status, 500);
+  assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
+});

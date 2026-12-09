@@ -141,6 +141,20 @@ export class IntegrationsStore {
     }
   }
 
+  /** the login and API token of one Jenkins; true once the keychain has them */
+  async saveJenkins(host: string, user: string, token: string): Promise<boolean> {
+    this.error.set(null);
+    try {
+      const jenkins = await firstValueFrom(this.api.saveJenkins(host, user, token));
+      const view = this.current();
+      if (view !== null) this.current.set({ ...view, jenkins });
+      return true;
+    } catch (error) {
+      this.error.set(messageOf(error, 'Не удалось сохранить токен Jenkins'));
+      return false;
+    }
+  }
+
   /** the agent in a terminal tab with the setup phrase; a second press while it works starts nothing */
   async start(task: IntegrationTask): Promise<void> {
     if (this.running().has(task)) return;

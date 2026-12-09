@@ -1200,6 +1200,99 @@ export function envCopyText(platform: string, segments: readonly string[], branc
   }).join('\n\n');
 }
 
+/** the stands of several platforms, each with its own segments, as one text; builds are left out */
+export function standsCopyText(groups: readonly { platform: string; segments: readonly string[] }[], branch: string, profile: Profile | null): string {
+  return groups
+    .flatMap(({ platform, segments }) => {
+      const urls = segments.flatMap(segment => envUrl(platform, 'stand', segment, branch, profile) ?? []);
+      return urls.length === 0 ? [] : [[`${ENV_COPY_TITLES.stand} ${platform}:`, '', ...urls].join('\n')];
+    })
+    .join('\n\n');
+}
+
+// --- builds started from the window ---
+
+export const BUILD_STATES = ['off', 'missing', 'idle', 'queued', 'building', 'success', 'failure', 'unstable', 'aborted', 'error'] as const;
+export type BuildState = (typeof BUILD_STATES)[number];
+
+export const BUILD_STATE_LABELS: Record<BuildState, string> = {
+  off: 'Jenkins не подключён',
+  missing: 'Jenkins ещё не знает ветку',
+  idle: 'ещё не собиралась',
+  queued: 'в очереди',
+  building: 'собирается',
+  success: 'собрана',
+  failure: 'упала',
+  unstable: 'нестабильна',
+  aborted: 'прервана',
+  error: 'ошибка',
+};
+
+/** the states that change by themselves: the window asks again soon */
+export const BUILD_STATES_RUNNING: readonly BuildState[] = ['queued', 'building'];
+
+export interface BuildJob {
+  platform: string;
+  segment: string;
+  url: string;
+}
+
+export interface BuildCell {
+  platform: string;
+  segment: string;
+  state: BuildState;
+  /** the last build's number and page */
+  number?: number;
+  url?: string;
+  /** why it is `error`, `off` or `missing`; never holds a secret */
+  detail?: string;
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+}
+
+/** the hosts of the profile's build templates, in its order: one token per host */
+export function buildHosts(profile: Profile | null): string[] {
+  const templates = profile?.env?.build?.templates;
+  if (templates === undefined) return [];
+  const hosts = Object.values(templates).flatMap(bySegment => Object.values(bySegment).flatMap(url => hostOf(url) ?? []));
+  return [...new Set(hosts)];
+}
+
+/** the build jobs of the platforms' branch in every segment with a template */
+export function buildJobs(branch: string, platforms: readonly string[], profile: Profile | null): BuildJob[] {
+  return platforms.flatMap(platform =>
+    profileSegments(profile).flatMap(segment => {
+      const url = envUrl(platform, 'build', segment, branch, profile);
+      return url === null ? [] : [{ platform, segment, url }];
+    }),
+  );
+}
+
+const BUILD_RESULTS: Readonly<Record<string, BuildState>> = { SUCCESS: 'success', FAILURE: 'failure', UNSTABLE: 'unstable', ABORTED: 'aborted', NOT_BUILT: 'aborted' };
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** a job's `api/json` (inQueue, lastBuild) as the cell's state; null for an answer it cannot read */
+export function buildStateOf(job: unknown): { state: BuildState; number?: number; url?: string } | null {
+  if (!isObject(job)) return null;
+  const last = job['lastBuild'];
+  if (last !== null && last !== undefined && !isObject(last)) return null;
+  const build = isObject(last) && typeof last['number'] === 'number' ? { number: last['number'], ...(typeof last['url'] === 'string' ? { url: last['url'] } : {}) } : {};
+  if (job['inQueue'] === true) return { state: 'queued', ...build };
+  if (!isObject(last)) return { state: 'idle' };
+  if (last['building'] === true) return { state: 'building', ...build };
+  const result = typeof last['result'] === 'string' ? ownValue(BUILD_RESULTS, last['result']) : undefined;
+  return result === undefined ? null : { state: result, ...build };
+}
+
 /** the colour of a Jira status from the profile; grey when it does not say */
 export function jiraTone(status: string, profile: Profile | null): JiraTone {
   const tones = profile?.jira?.tones;
@@ -2581,6 +2674,15 @@ export interface IntegrationsView {
   talk: IntegrationLine & { url: string | null };
   /** Rocket.Chat: the server's address, the user id and the personal token; conversations are read for the agent */
   chat: IntegrationLine & { url: string | null; userId: string | null };
+  /** one line per Jenkins of the profile's build templates; empty without them */
+  jenkins: JenkinsLine[];
+}
+
+/** a Jenkins the window starts builds on: the login and token saved for its host */
+export interface JenkinsLine extends IntegrationLine {
+  host: string;
+  user: string | null;
+  tokenPageUrl: string;
 }
 
 export function jiraStepsDone(steps: JiraSteps): boolean {

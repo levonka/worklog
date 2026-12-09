@@ -1,0 +1,34 @@
+<div class="jkc__row">
+  <div class="jkc__main">
+    <h2 class="jkc__name">Jenkins</h2>
+    <p class="jkc__sub">Статус и запуск сборок ветки прямо из «Стенды и сборки» направления</p>
+  </div>
+  <span [class]="'jkc__dot jkc__dot_' + state()">{{ stateLabels[state()] }}</span>
+</div>
+
+<ul class="jkc__hosts">
+  @for (line of jenkins(); track line.host) {
+    <li class="jkc__host">
+      <div class="jkc__host-row">
+        <span [class]="'jkc__mark jkc__mark_' + line.state" aria-hidden="true"></span>
+        <span class="jkc__host-name">{{ line.host }}</span>
+        <span class="jkc__note">{{ line.detail }}</span>
+        @if (line.state === 'on' && changing() !== line.host) {
+          <button type="button" class="jkc__button" (click)="changing.set(line.host)">Сменить токен</button>
+        }
+      </div>
+      @if (editing(line)) {
+        <div class="jkc__form">
+          <input #user class="jkc__input jkc__input_user" type="text" autocomplete="off" spellcheck="false" placeholder="логин" [attr.aria-label]="'Логин ' + line.host" [value]="line.user ?? knownUser()" />
+          <input #token class="jkc__input jkc__secret" type="text" autocomplete="off" spellcheck="false" placeholder="API токен" [attr.aria-label]="'Токен ' + line.host" (keydown.enter)="save(line.host, user, token)" />
+          <button type="button" class="jkc__button jkc__button_primary" [disabled]="sending()" (click)="save(line.host, user, token)">Сохранить</button>
+          @if (changing() === line.host) {
+            <button type="button" class="jkc__button" (click)="changing.set(null)">Отмена</button>
+          }
+          <a class="jkc__link" [href]="line.tokenPageUrl" target="_blank" rel="noopener">Выпустить токен</a>
+        </div>
+      }
+    </li>
+  }
+</ul>
+<p class="jkc__note">Токен — в Jenkins: аватар → Security → API Token → «Add new Token». Он уходит только в связку ключей и только на свой Jenkins; клиентский сертификат — тот же, что у Jira</p>

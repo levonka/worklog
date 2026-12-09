@@ -18,6 +18,8 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
   const { loadProfile } = await import('../server/profile.ts');
   const { defaultMachine, defaultProbes } = await import('../server/doctor.ts');
   const { findBin } = await import('../server/integrations.ts');
+  const { keychainPassword } = await import('../server/jira.ts');
+  const { companyTls, createJenkins } = await import('../server/jenkins.ts');
   const { profile, error } = await loadProfile(config.PROFILE_PATH);
   if (error !== null) throw new Error(error);
   return {
@@ -34,6 +36,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     chatOrigin: config.CHAT_ORIGIN,
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
+    jenkins: createJenkins({ readPassword: keychainPassword, tls: companyTls(config.JIRA_FILES, keychainPassword) }),
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals,
     probes: { ...defaultProbes, findBin },
   };
@@ -50,6 +53,7 @@ export function formatIntegrations(view: IntegrationsView): string {
     ...lineText('Расшифровка созвонов', view.transcribe),
     ...lineText('Толк', view.talk),
     ...lineText('Rocket.Chat', view.chat),
+    ...view.jenkins.flatMap(line => lineText(`Jenkins ${line.host}`, line)),
     ...(view.secondAgent === null ? [] : lineText(`Второй агент (${AGENT_LABELS[view.secondAgent.agent]})`, view.secondAgent)),
     `Терминал: ${TERMINAL_LABELS[view.terminal.value]} (установлены: ${view.terminal.installed.map(name => TERMINAL_LABELS[name]).join(', ') || 'нет'})`,
     `Редактор: ${view.editor.value === null ? 'нет' : EDITOR_LABELS[view.editor.value]} (установлены: ${view.editor.installed.map(name => EDITOR_LABELS[name]).join(', ') || 'нет'})`,

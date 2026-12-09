@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AgentConfig } from './agent-launch.ts';
 import { createApiRoutes } from './api.ts';
 import type { RecordingOpener } from './api.ts';
+import type { BuildRoutesOptions } from './build-routes.ts';
 import type { ChatAppOptions } from './chat-app.ts';
 import type { AppBundleOptions } from './app-bundle.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
@@ -74,6 +75,8 @@ export interface AppOptions {
   recordings?: RecordingOpener;
   /** links to the chat open in its desktop app; none, they open in the browser */
   chatApp?: ChatAppOptions;
+  /** Jenkins builds of a branch; none, the list is empty and starting answers 503 */
+  builds?: BuildRoutesOptions;
   appBundle?: AppBundleOptions;
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off */
   update?: {
@@ -135,7 +138,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle });
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {

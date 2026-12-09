@@ -99,6 +99,8 @@ describe('DirectionView', () => {
     vi.restoreAllMocks();
     localStorage.clear();
     try {
+      // the stands table asks for its builds by itself; env-links.spec checks them
+      http.match(req => req.url === '/api/builds');
       http.verify();
     } finally {
       TestBed.resetTestingModule();

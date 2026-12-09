@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Profile, Ticket } from './model.ts';
-import { detectLinkKind, envCopyText, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples } from './model.ts';
+import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envCopyText, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText } from './model.ts';
 import { TEST_PROFILE } from './test-profile.ts';
 
 function profileWith(patch: Record<string, unknown>): Record<string, unknown> {
@@ -104,6 +104,56 @@ test('envCopyText skips a row without templates', () => {
     envCopyText('App', ['EU'], 'feature/APP-1', TEST_PROFILE),
     'Тестовые стенды App:\n\nhttps://feature-APP-1.app.eu.example.com\n\nСборки App:\n\nhttps://ci.example.com/job/App/job/feature%252FAPP-1',
   );
+});
+
+test('standsCopyText: стенды всех платформ, каждая со своими сегментами, без сборок', () => {
+  assert.equal(
+    standsCopyText(
+      [
+        { platform: 'App', segments: ['EU'] },
+        { platform: 'Web', segments: ['EU', 'US'] },
+      ],
+      'feature/APP-1',
+      TEST_PROFILE,
+    ),
+    'Тестовые стенды App:\n\nhttps://feature-APP-1.app.eu.example.com\n\nТестовые стенды Web:\n\nhttps://feature-APP-1.web.eu.example.com\nhttps://feature-APP-1.web.us.example.com',
+  );
+});
+
+test('standsCopyText пропускает платформу без стендов и без сегментов', () => {
+  const noStands: Profile = { ...TEST_PROFILE, env: { build: TEST_PROFILE.env?.build } };
+  assert.equal(standsCopyText([{ platform: 'App', segments: ['EU'] }], 'feature/APP-1', noStands), '');
+  assert.equal(standsCopyText([{ platform: 'App', segments: [] }, { platform: 'Web', segments: ['US'] }], 'feature/APP-1', TEST_PROFILE), 'Тестовые стенды Web:\n\nhttps://feature-APP-1.web.us.example.com');
+});
+
+test('buildHosts: хосты сборок профиля по порядку, без повторов', () => {
+  const twoHosts: Profile = {
+    ...TEST_PROFILE,
+    env: { build: { replacements: [], templates: { App: { EU: 'https://ci.example.com/job/a/{b}', US: 'https://ci-us.example.com/job/a/{b}' }, Web: { EU: 'https://ci.example.com/job/w/{b}' } } } },
+  };
+  assert.deepEqual(buildHosts(twoHosts), ['ci.example.com', 'ci-us.example.com']);
+  assert.deepEqual(buildHosts(TEST_PROFILE), ['ci.example.com']);
+  assert.deepEqual(buildHosts(WITHOUT_ENV), []);
+  assert.deepEqual(buildHosts(null), []);
+});
+
+test('buildJobs: задачи сборки платформ по всем сегментам с шаблоном', () => {
+  assert.deepEqual(buildJobs('feature/APP-1', ['App', 'Web'], TEST_PROFILE), [
+    { platform: 'App', segment: 'EU', url: 'https://ci.example.com/job/App/job/feature%252FAPP-1' },
+    { platform: 'App', segment: 'US', url: 'https://ci.example.com/job/App-US/job/feature%252FAPP-1' },
+  ]);
+  assert.deepEqual(buildJobs('feature/APP-1', ['App'], null), []);
+});
+
+test('buildStateOf: ответ Jenkins о задаче в состояние ячейки', () => {
+  assert.deepEqual(buildStateOf({ inQueue: true, lastBuild: { number: 3, result: 'SUCCESS', building: false, url: 'https://ci.example.com/3/' } }), { state: 'queued', number: 3, url: 'https://ci.example.com/3/' });
+  assert.deepEqual(buildStateOf({ inQueue: false, lastBuild: { number: 4, result: null, building: true, url: 'u' } }), { state: 'building', number: 4, url: 'u' });
+  assert.deepEqual(buildStateOf({ inQueue: false, lastBuild: { number: 4, result: 'FAILURE', building: false, url: 'u' } }), { state: 'failure', number: 4, url: 'u' });
+  assert.deepEqual(buildStateOf({ inQueue: false, lastBuild: { number: 4, result: 'UNSTABLE', building: false, url: 'u' } }), { state: 'unstable', number: 4, url: 'u' });
+  assert.deepEqual(buildStateOf({ inQueue: false, lastBuild: { number: 4, result: 'ABORTED', building: false, url: 'u' } }), { state: 'aborted', number: 4, url: 'u' });
+  assert.deepEqual(buildStateOf({ inQueue: false, lastBuild: null }), { state: 'idle' });
+  assert.equal(buildStateOf({ lastBuild: 'x' }), null);
+  assert.equal(buildStateOf(null), null);
 });
 
 test('storybookLinks is empty without storybook in the profile', () => {

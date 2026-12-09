@@ -15,6 +15,7 @@ const VIEW: View = {
   editor: { value: null, installed: ['vscode'] },
   talk: { state: 'none', detail: 'нет адреса пространства и ключа', url: null },
   chat: { state: 'none', detail: 'нет адреса, нет user id, нет токена', url: null, userId: null },
+  jenkins: [],
 };
 
 function fakeIntegrations(view: View | null) {

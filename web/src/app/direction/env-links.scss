@@ -13,6 +13,10 @@
   gap: 1px 4px;
 }
 
+.el__grid_builds {
+  grid-template-columns: 76px repeat(var(--el-cols), 62px);
+}
+
 .el__col {
   font-size: 11px;
   text-align: center;
@@ -65,6 +69,16 @@
   color: color-mix(in srgb, var(--wl-accent) 50%, transparent);
 }
 
+.el__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.el__actions:empty {
+  display: none;
+}
+
 .el__more {
   padding: 0;
   border: 0;
@@ -90,4 +104,87 @@
   font-size: 11.5px;
   background: var(--wl-jira-green-bg);
   color: var(--wl-jira-green-fg);
+}
+
+.el__copied_failed {
+  background: color-mix(in srgb, var(--wl-danger) 12%, transparent);
+  color: var(--wl-danger);
+}
+
+.el__build {
+  display: flex;
+  align-items: center;
+}
+
+.el__build .el__cell {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.el__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--wl-text-3);
+}
+
+.el__dot_success {
+  background: var(--wl-jira-green-fg);
+  box-shadow: none;
+}
+
+.el__dot_failure,
+.el__dot_error {
+  background: var(--wl-danger);
+  box-shadow: none;
+}
+
+.el__dot_unstable {
+  background: var(--wl-warn);
+  box-shadow: none;
+}
+
+.el__dot_aborted {
+  background: var(--wl-text-3);
+  box-shadow: none;
+}
+
+.el__dot_running {
+  background: var(--wl-accent);
+  box-shadow: none;
+  animation: el-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes el-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el__dot_running {
+    animation: none;
+  }
+}
+
+.el__run {
+  flex: none;
+  width: 16px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  font-size: 9px;
+  line-height: 18px;
+  background: transparent;
+  color: color-mix(in srgb, var(--wl-accent) 70%, transparent);
+}
+
+.el__run:hover {
+  background: color-mix(in srgb, var(--wl-accent) 10%, transparent);
+  color: var(--wl-accent);
 }
