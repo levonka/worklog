@@ -133,7 +133,7 @@ test('fetchChatHistory: системные пропущены, цитата, ф�
       at: '2026-12-03T10:00:00.000Z',
       author: 'Анна Лебедева',
       text: 'да, согласен / и ещё / строка',
-      quotes: [{ author: 'Олег', text: 'пришли / отчёт' }],
+      quotes: [{ author: 'Олег', text: 'пришли / отчёт', id: 'm1' }],
       files: [],
       reply: false,
     },
@@ -320,7 +320,7 @@ test('fetchChatPerson: без имени и полей — логин, поля 
   await assert.rejects(fetchChatPerson('oleg', SPACE, refused.fetch), /Чат не принял токен/);
 });
 
-test('chatLines: цитаты строками перед сообщением, файлы в конце, ответ со стрелкой', () => {
+test('chatLines: цитаты строками перед сообщением, с id цитируемого, файлы в конце, ответ со стрелкой', () => {
   const at = new Date(2026, 11, 3, 9, 5, 0);
   const stamp = '2026-12-03 09:05';
   const messages: ChatMessage[] = [
@@ -330,14 +330,14 @@ test('chatLines: цитаты строками перед сообщением, 
       at: at.toISOString(),
       author: 'Олег',
       text: 'да',
-      quotes: [{ author: 'Анна', text: 'пришли отчёт' }, { author: 'Мария', text: 'и схему' }],
+      quotes: [{ author: 'Анна', text: 'пришли отчёт', id: 'q1' }, { author: 'Мария', text: 'и схему' }],
       files: ['report.pdf', 'scheme.png'],
       reply: true,
     },
   ];
   assert.equal(
     chatLines(messages),
-    [`${stamp} Анна [m1]: привет`, '  > Анна: пришли отчёт', '  > Мария: и схему', `${stamp} ↳ Олег [m2]: да [файл: report.pdf] [файл: scheme.png]`].join('\n'),
+    [`${stamp} Анна [m1]: привет`, '  > Анна [q1]: пришли отчёт', '  > Мария: и схему', `${stamp} ↳ Олег [m2]: да [файл: report.pdf] [файл: scheme.png]`].join('\n'),
   );
   assert.equal(chatLines([]), '');
 });

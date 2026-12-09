@@ -58,7 +58,8 @@ export interface ChatMessage {
   at: string;
   author: string;
   text: string;
-  quotes: { author: string; text: string }[];
+  /** `id` — the quoted message, when its link names one */
+  quotes: { author: string; text: string; id?: string }[];
   files: string[];
   reply: boolean;
 }
@@ -186,7 +187,11 @@ function toMessage(raw: Record<string, unknown>): ChatMessage | null {
   if (!isString(raw._id) || !isString(raw.ts) || raw.t !== undefined) return null;
   const user = isRecord(raw.u) ? raw.u : {};
   const attachments = Array.isArray(raw.attachments) ? raw.attachments.filter(isRecord) : [];
-  const quotes = attachments.filter(a => isString(a.message_link)).map(a => ({ author: nonBlank(a.author_name) ?? '', text: plain(isString(a.text) ? a.text : '') }));
+  const quotes = attachments.flatMap(a => {
+    if (!isString(a.message_link)) return [];
+    const id = chatMessageId(a.message_link);
+    return [{ author: nonBlank(a.author_name) ?? '', text: plain(isString(a.text) ? a.text : ''), ...(id === null ? {} : { id }) }];
+  });
   const fileName = isRecord(raw.file) ? nonBlank(raw.file.name) : null;
   const titles = attachments.flatMap(a => (isString(a.message_link) ? [] : [nonBlank(a.title)]));
   const files = fileName !== null ? [fileName] : titles.filter(title => title !== null);
@@ -282,7 +287,7 @@ function stamp(iso: string): string {
 export function chatLines(messages: ChatMessage[]): string {
   return messages
     .flatMap(m => [
-      ...m.quotes.map(q => `  > ${q.author}: ${q.text}`),
+      ...m.quotes.map(q => `  > ${q.author}${q.id === undefined ? '' : ` [${q.id}]`}: ${q.text}`),
       `${stamp(m.at)} ${m.reply ? '↳ ' : ''}${m.author} [${m.id}]: ${m.text}${m.files.map(file => ` [файл: ${file}]`).join('')}`,
     ])
     .join('\n');
