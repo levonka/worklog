@@ -54,6 +54,12 @@ describe('EnvLinks', () => {
     return found;
   }
 
+  function headingCopy(): HTMLButtonElement {
+    const found = host.querySelector('.el__heading-copy');
+    if (!(found instanceof HTMLButtonElement)) throw new Error('⧉ у заголовка не найдена');
+    return found;
+  }
+
   async function click(target: HTMLElement): Promise<void> {
     target.click();
     await vi.advanceTimersByTimeAsync(0);
@@ -126,7 +132,8 @@ describe('EnvLinks', () => {
 
     expect(columns()).toEqual(['EU', 'US']);
     expect(cells().length).toBe(6);
-    expect(Array.from(host.querySelectorAll('.el__more')).map(text)).toEqual(['Стенды App + Web ⧉']);
+    expect(host.querySelector('.el__heading-copy')?.getAttribute('title')).toBe('Скопировать стенды App + Web видимых сегментов');
+    expect(host.querySelector('.el__more')).toBeNull();
   });
 
   it('only platforms with tickets', async () => {
@@ -162,10 +169,10 @@ describe('EnvLinks', () => {
     expect(host.querySelector('.el__copied')).toBeNull();
   });
 
-  it('«Стенды App + Web» копирует только стенды видимых сегментов обеих платформ', async () => {
+  it('⧉ у заголовка копирует только стенды видимых сегментов обеих платформ', async () => {
     await setup([ticket('APP-7301', ['EU']), ticket('WEB-4410', ['EU'])]);
 
-    await click(button('Стенды App + Web ⧉'));
+    await click(headingCopy());
     expect(writeText).toHaveBeenLastCalledWith(
       standsCopyText(
         [
@@ -179,7 +186,7 @@ describe('EnvLinks', () => {
     expect(text(host.querySelector('.el__copied'))).toBe('Скопировано: стенды, 2 ссылки');
 
     await click(button('＋ US'));
-    await click(button('Стенды App + Web ⧉'));
+    await click(headingCopy());
     expect(writeText).toHaveBeenLastCalledWith(
       standsCopyText(
         [

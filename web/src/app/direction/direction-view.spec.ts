@@ -699,7 +699,8 @@ describe('DirectionView', () => {
       }),
     );
 
-    expect(Array.from(host.querySelectorAll('.dv__label'), text).slice(0, 2)).toEqual(['Дела', 'Стенды и сборки']);
+    expect(Array.from(host.querySelectorAll('.dv__label'), text).slice(0, 2)).toEqual(['Дела', 'Ссылки']);
+    expect(text(host.querySelector('.el__heading'))).toBe('Стенды и сборки ⧉');
     expect(Array.from(host.querySelectorAll('.dl__group'), text)).toEqual(['Confluence 2']);
     expect(Array.from(host.querySelectorAll('.dl__text'), text)).toEqual(['SRS', 'API', 'макет']);
 

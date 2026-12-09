@@ -1,3 +1,9 @@
+<h2 class="el__heading">
+  Стенды и сборки
+  @if (standsText() !== '') {
+    <button type="button" class="el__heading-copy" [title]="standsTitle()" [attr.aria-label]="standsTitle()" (click)="copyStands()">⧉</button>
+  }
+</h2>
 <div class="el__grid" [class.el__grid_builds]="buildsOn()" [style.--el-cols]="columns().length">
   <span></span>
   @for (segment of columns(); track segment) {
@@ -43,9 +49,6 @@
     } @else {
       <button type="button" class="el__more" (click)="expanded.set(true)">＋ {{ hidden().join(', ') }}</button>
     }
-  }
-  @if (standsText() !== '') {
-    <button type="button" class="el__more" title="Скопировать только стенды видимых сегментов" (click)="copyStands()">{{ standsLabel() }} ⧉</button>
   }
   @if (startable().length > 0) {
     <button type="button" class="el__more" [title]="'Запустить сборки видимых сегментов: ' + startable().length" (click)="start(startable())">▶ Собрать все</button>

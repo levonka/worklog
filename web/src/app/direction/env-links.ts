@@ -85,7 +85,7 @@ export class EnvLinks implements OnDestroy {
   );
   protected readonly storybook = computed(() => storybookLinks(this.branch(), this.profile()));
   protected readonly standsText = computed(() => standsCopyText(this.shownSegments(), this.branch(), this.profile()));
-  protected readonly standsLabel = computed(() => `Стенды ${this.shownSegments().map(group => group.platform).join(' + ')}`);
+  protected readonly standsTitle = computed(() => `Скопировать стенды ${this.shownSegments().map(group => group.platform).join(' + ')} видимых сегментов`);
   /** Jenkins knows at least one build here: the table gets the run buttons */
   protected readonly buildsOn = computed(() => [...this.builds().values()].some(cell => cell.state !== 'off'));
   /** the shown build cells that can start now */
