@@ -41,7 +41,7 @@ describe('EnvLinks', () => {
   }
 
   function columns(): string[] {
-    return Array.from(host.querySelectorAll('.el__col')).map(text);
+    return [...new Set(cells().map(text))];
   }
 
   function cells(): HTMLAnchorElement[] {

@@ -2,15 +2,21 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 10px;
   font-size: 12.5px;
+}
+
+.el__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .el__heading {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 0 0 -4px;
+  margin: 0;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -34,21 +40,29 @@
   color: var(--wl-text);
 }
 
+.el__build-all {
+  padding: 1px 8px;
+  border: 1px solid var(--wl-sep);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--wl-accent);
+}
+
+.el__build-all:hover {
+  background: color-mix(in srgb, var(--wl-accent) 10%, transparent);
+}
+
 .el__grid {
   display: grid;
   grid-template-columns: 76px repeat(var(--el-cols), 46px);
   align-items: center;
-  gap: 1px 4px;
+  gap: 3px 4px;
 }
 
 .el__grid_builds {
   grid-template-columns: 76px repeat(var(--el-cols), 72px);
-}
-
-.el__col {
-  font-size: 11px;
-  text-align: center;
-  color: var(--wl-text-3);
 }
 
 .el__group {
@@ -57,8 +71,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
-  padding: 2px 6px 2px 0;
+  margin-top: 12px;
+  padding: 0 6px 2px 0;
   border: 0;
   border-radius: 5px;
   font: inherit;
@@ -67,13 +81,17 @@
   color: var(--wl-text);
 }
 
+.el__group:first-child {
+  margin-top: 0;
+}
+
 .el__copy {
   font-weight: 400;
-  color: var(--wl-accent);
+  color: var(--wl-text-3);
 }
 
 .el__group:hover .el__copy {
-  text-decoration: underline;
+  color: var(--wl-accent);
 }
 
 .el__row {
@@ -82,7 +100,7 @@
 }
 
 .el__cell {
-  padding: 2px 0;
+  padding: 3px 0;
   border-radius: 5px;
   text-align: center;
   text-decoration: none;
@@ -97,23 +115,17 @@
   color: color-mix(in srgb, var(--wl-accent) 50%, transparent);
 }
 
-.el__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-
-.el__actions:empty {
-  display: none;
-}
-
 .el__more {
   padding: 0;
   border: 0;
   font: inherit;
   font-size: 12px;
   background: transparent;
-  color: var(--wl-accent);
+  color: var(--wl-text-2);
+}
+
+.el__more:hover {
+  color: var(--wl-text);
 }
 
 .el__storybook {
@@ -152,7 +164,7 @@
 .el__cell_build {
   position: relative;
   display: block;
-  padding: 2px 4px;
+  padding: 3px 4px;
 }
 
 .el__dot {

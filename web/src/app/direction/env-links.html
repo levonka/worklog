@@ -1,14 +1,15 @@
-<h2 class="el__heading">
-  Стенды и сборки
-  @if (standsText() !== '') {
-    <button type="button" class="el__heading-copy" [title]="standsTitle()" [attr.aria-label]="standsTitle()" (click)="copyStands()">⧉</button>
+<div class="el__head">
+  <h2 class="el__heading">
+    Стенды и сборки
+    @if (standsText() !== '') {
+      <button type="button" class="el__heading-copy" [title]="standsTitle()" [attr.aria-label]="standsTitle()" (click)="copyStands()">⧉</button>
+    }
+  </h2>
+  @if (startable().length > 0) {
+    <button type="button" class="el__build-all" [title]="'Запустить сборки видимых сегментов: ' + startable().length" (click)="start(startable())">▶ Собрать все</button>
   }
-</h2>
+</div>
 <div class="el__grid" [class.el__grid_builds]="buildsOn()" [style.--el-cols]="columns().length">
-  <span></span>
-  @for (segment of columns(); track segment) {
-    <span class="el__col">{{ segment }}</span>
-  }
   @for (group of groups(); track group.platform) {
     @if (group.hasStands) {
       <button type="button" class="el__group" [title]="'Скопировать стенды ' + group.platform" (click)="copy(group.platform)">
@@ -42,23 +43,20 @@
     }
   }
 </div>
-<div class="el__actions">
-  @if (hidden().length > 0) {
-    @if (expanded()) {
-      <button type="button" class="el__more" (click)="expanded.set(false)">− свернуть</button>
-    } @else {
-      <button type="button" class="el__more" (click)="expanded.set(true)">＋ {{ hidden().join(', ') }}</button>
+@if (hidden().length > 0) {
+  @if (expanded()) {
+    <button type="button" class="el__more" (click)="expanded.set(false)">− свернуть</button>
+  } @else {
+    <button type="button" class="el__more" [title]="'Показать сегменты ' + hidden().join(', ')" (click)="expanded.set(true)">＋ {{ hidden().join(', ') }}</button>
+  }
+}
+@if (storybook().length > 0) {
+  <div class="el__storybook">
+    @for (link of storybook(); track link.url) {
+      <a class="el__link" [href]="link.url" [title]="link.url" target="_blank" rel="noopener" draggable="false">{{ link.title }}</a>
     }
-  }
-  @if (startable().length > 0) {
-    <button type="button" class="el__more" [title]="'Запустить сборки видимых сегментов: ' + startable().length" (click)="start(startable())">▶ Собрать все</button>
-  }
-</div>
-<div class="el__storybook">
-  @for (link of storybook(); track link.url) {
-    <a class="el__link" [href]="link.url" [title]="link.url" target="_blank" rel="noopener" draggable="false">{{ link.title }}</a>
-  }
-</div>
+  </div>
+}
 @if (notice(); as message) {
   <span class="el__copied" [class.el__copied_failed]="message.failed" role="status">{{ message.text }}</span>
 }
