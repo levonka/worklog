@@ -190,3 +190,15 @@ test('colleague edit --note-append: дописывает строкой', async 
     assert.match(failed.stderr, /Нельзя одновременно --note-append и --note\/--no-note/);
   }
 });
+
+test('colleague edit --area-add: дописывает области к списку, повторы пропускает; с --area и --no-areas — ошибка', async t => {
+  const { dataDir } = await withPeople(t);
+  await ok(dataDir, 'colleague', 'edit', 'Олег Смирнов', '--area-add', 'бэк: выплаты', '--area-add', 'бэк: платежи');
+  const shown = parsed<{ colleague: Colleague }>(await ok(dataDir, 'colleague', 'show', 'Олег Смирнов', '--json'));
+  assert.deepEqual(shown.colleague.areas, ['бэк: платежи', 'бэк: выплаты']);
+  for (const other of [['--area', 'x'], ['--no-areas']]) {
+    const result = await runCli(['colleague', 'edit', 'Олег Смирнов', '--area-add', 'y', ...other], { dataDir });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Нельзя одновременно --area-add и --area\/--no-areas/);
+  }
+});

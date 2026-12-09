@@ -163,7 +163,7 @@ const USAGES = {
   'note check': 'note check',
   'colleague add': 'colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL] [--from-chat LOGIN]',
   'colleague edit':
-    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--from-chat LOGIN] [--archive|--unarchive]',
+    'colleague edit <ref> [--name T] [--position T|--no-position] [--team T|--no-team] [--area A]... [--area-add A]... [--no-areas] [--contact T|--no-contact] [--birthday D|--no-birthday] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--from-chat LOGIN] [--archive|--unarchive]',
   'colleague show': 'colleague show <ref> [--json]',
   'colleague list': 'colleague list [--search Q] [--json]',
   'colleague rm': 'colleague rm <ref>',
@@ -1061,6 +1061,7 @@ const COLLEAGUE_OPTIONS = {
   team: { type: 'string' },
   'no-team': { type: 'boolean' },
   area: { type: 'string', multiple: true },
+  'area-add': { type: 'string', multiple: true },
   'no-areas': { type: 'boolean' },
   contact: { type: 'string' },
   'no-contact': { type: 'boolean' },
@@ -1116,6 +1117,7 @@ async function colleagueEdit(args: string[], store: Store, env: Env): Promise<st
   const [ref] = positionalsOf(positionals, 'colleague edit');
   if (values.archive && values.unarchive) throw new Error('Нельзя одновременно --archive и --unarchive');
   if (values.area !== undefined && values['no-areas']) throw new Error('Нельзя одновременно --area и --no-areas');
+  if (values['area-add'] !== undefined && (values.area !== undefined || values['no-areas'])) throw new Error('Нельзя одновременно --area-add и --area/--no-areas');
   if (values['note-append'] !== undefined && (values.note !== undefined || values['no-note'])) throw new Error('Нельзя одновременно --note-append и --note/--no-note');
   const colleague = resolveColleague((await store.read()).colleagues, ref);
   const note = values['note-append'] === undefined ? setOrClear(values.note, values['no-note'], 'note') : [colleague.note, values['note-append']].filter(Boolean).join('\n');
@@ -1126,7 +1128,7 @@ async function colleagueEdit(args: string[], store: Store, env: Env): Promise<st
     name: values.name,
     position: fromChat(setOrClear(values.position, values['no-position'], 'position'), colleague.position, person?.position),
     team: fromChat(setOrClear(values.team, values['no-team'], 'team'), colleague.team, person?.team),
-    areas: values['no-areas'] ? [] : values.area,
+    areas: values['no-areas'] ? [] : values['area-add'] === undefined ? values.area : [...new Set([...colleague.areas, ...values['area-add']])],
     contact: setOrClear(values.contact, values['no-contact'], 'contact'),
     birthday: monthBirthday(setOrClear(values.birthday, values['no-birthday'], 'birthday')),
     note,
