@@ -70,7 +70,7 @@ import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcrib
 import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
 import type { ChatFetch, ChatSpace } from '../server/chat.ts';
-import { CHAT_TOKEN_SERVICE, chatLines, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
+import { CHAT_TOKEN_SERVICE, chatLines, chatPeople, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
 import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
@@ -1710,8 +1710,15 @@ async function chatHistory(args: string[], store: Store, env: Env): Promise<stri
   const from = localDate(new Date(first.at));
   const to = localDate(new Date(last.at));
   const messageLink = chatMessageLink(link ?? target, '<id>');
-  if (values.json) return json({ file, count: messages.length, from, to, messageLink, ...(marked ? { readAt: last.at } : {}) });
-  return [`Переписка: ${file}`, `Сообщений: ${messages.length}, с ${from} по ${to}`, `Ссылка на сообщение: ${messageLink}`, ...(marked ? [`Прочитано до: ${formatAt(last.at)}`] : [])].join('\n');
+  const unknown = withoutCard(chatPeople(messages), (await store.read()).colleagues, space.origin);
+  if (values.json) return json({ file, count: messages.length, from, to, messageLink, unknown, ...(marked ? { readAt: last.at } : {}) });
+  return [
+    `Переписка: ${file}`,
+    `Сообщений: ${messages.length}, с ${from} по ${to}`,
+    `Ссылка на сообщение: ${messageLink}`,
+    ...(marked ? [`Прочитано до: ${formatAt(last.at)}`] : []),
+    ...(unknown.length === 0 ? [] : [`${WITHOUT_CARD}${unknown.map(p => `${p.name} (${p.login})`).join(', ')} — colleague add --from-chat <логин>`]),
+  ].join('\n');
 }
 
 /** the room a colleague's chat link names: a room id or a login */
@@ -1723,6 +1730,13 @@ function chatLinkName(link: string | undefined, origin: string): string | null {
   } catch {
     return null;
   }
+}
+
+const WITHOUT_CARD = 'Без карточки: ';
+
+/** people of a conversation no colleague is: by the login in the colleague's chat link or by the same name */
+function withoutCard(people: { login: string; name: string }[], colleagues: readonly Colleague[], origin: string): { login: string; name: string }[] {
+  return people.filter(p => !colleagues.some(c => chatLinkName(c.chat, origin) === p.login || c.name.toLowerCase() === p.name.toLowerCase()));
 }
 
 /** every direct conversation with messages, the latest first, with the colleague it belongs to and whether there is anything after their mark */

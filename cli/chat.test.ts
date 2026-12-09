@@ -344,3 +344,17 @@ test('colleague add|edit --from-chat: аккаунт в чате отключё�
   assert.doesNotMatch(active, /отключён/);
   assert.equal(colleagueOf(await ok(env, 'colleague', 'show', 'Борис Белов', '--json')).archivedAt, undefined);
 });
+
+test('chat history: люди из переписки без карточки — строкой с логинами; свои сообщения и коллеги не в счёт', async t => {
+  const quoted = { message_link: `${ORIGIN}/direct/olegs?msg=q1`, author_name: 'Белова Анна', author_icon: '/avatar/belova_ab', text: 'цитата' };
+  const messages = [
+    { ...msg('m2', T2), attachments: [quoted, { message_link: `${ORIGIN}/direct/olegs?msg=q2`, author_name: 'Я Сам', author_icon: '/avatar/me', text: 'моё' }] },
+    { ...msg('m1', T1), u: { _id: 'uid1', username: 'me', name: 'Я Сам' } },
+  ];
+  const env = envOf(await tempDir(t), fakeChat(messages).fetch);
+  await ok(env, 'colleague', 'add', 'Олег Смирнов', '--chat', LINK);
+  const out = await ok(env, 'chat', 'history', 'Олег Смирнов');
+  assert.match(out, /^Без карточки: Анна Белова \(belova_ab\) — colleague add --from-chat <логин>$/m);
+  const data = JSON.parse(await ok(env, 'chat', 'history', LINK, '--json'));
+  assert.deepEqual(data.unknown, [{ login: 'belova_ab', name: 'Анна Белова' }]);
+});

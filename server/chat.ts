@@ -58,8 +58,12 @@ export interface ChatMessage {
   at: string;
   author: string;
   text: string;
-  /** `id` — the quoted message, when its link names one */
-  quotes: { author: string; text: string; id?: string }[];
+  /** the author's login */
+  login?: string;
+  /** written by the user who reads */
+  mine?: true;
+  /** `id` — the quoted message, when its link names one; `login` from the author's avatar */
+  quotes: { author: string; text: string; id?: string; login?: string; at?: string }[];
   files: string[];
   reply: boolean;
   /** only when someone reacted: an approval is often just :+1: */
@@ -187,14 +191,25 @@ function nonBlank(value: unknown): string | null {
   return isString(value) && value.trim() !== '' ? value.trim() : null;
 }
 
-function toMessage(raw: Record<string, unknown>): ChatMessage | null {
+const AVATAR = /^\/avatar\/([^/?#]+)/;
+
+function toMessage(raw: Record<string, unknown>, userId?: string): ChatMessage | null {
   if (!isString(raw._id) || !isString(raw.ts) || raw.t !== undefined) return null;
   const user = isRecord(raw.u) ? raw.u : {};
   const attachments = Array.isArray(raw.attachments) ? raw.attachments.filter(isRecord) : [];
   const quotes = attachments.flatMap(a => {
     if (!isString(a.message_link)) return [];
     const id = chatMessageId(a.message_link);
-    return [{ author: nonBlank(a.author_name) ?? '', text: plain(isString(a.text) ? a.text : ''), ...(id === null ? {} : { id }) }];
+    const login = isString(a.author_icon) ? AVATAR.exec(a.author_icon)?.[1] : undefined;
+    return [
+      {
+        author: nonBlank(a.author_name) ?? '',
+        text: plain(isString(a.text) ? a.text : ''),
+        ...(id === null ? {} : { id }),
+        ...(login === undefined ? {} : { login: decodeURIComponent(login) }),
+        ...(isString(a.ts) ? { at: a.ts } : {}),
+      },
+    ];
   });
   const fileName = isRecord(raw.file) ? nonBlank(raw.file.name) : null;
   const titles = attachments.flatMap(a => (isString(a.message_link) ? [] : [nonBlank(a.title)]));
@@ -210,6 +225,8 @@ function toMessage(raw: Record<string, unknown>): ChatMessage | null {
     id: raw._id,
     at: raw.ts,
     author: nonBlank(user.name) ?? nonBlank(user.username) ?? '',
+    ...(isString(user.username) ? { login: user.username } : {}),
+    ...(userId !== undefined && user._id === userId ? { mine: true } : {}),
     text: plain(isString(raw.msg) ? raw.msg : ''),
     quotes,
     files,
@@ -231,7 +248,7 @@ export async function fetchChatHistory(ref: ChatRoomRef, space: ChatSpace, fetch
     if (!Array.isArray(page.messages) || typeof page.total !== 'number') throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
     const raws = page.messages.filter(isRecord);
     for (const raw of raws) {
-      const message = toMessage(raw);
+      const message = toMessage(raw, space.userId);
       // new messages during a wait shift the offsets: a message can come twice
       if (message === null || seen.has(message.id)) continue;
       seen.add(message.id);
@@ -270,7 +287,7 @@ export async function fetchChatThread(messageId: string, space: ChatSpace, fetch
   const root = isString(pointed.tmid) ? await rawMessage(session, pointed.tmid) : pointed;
   const found = new Map<string, ChatMessage>();
   const keep = (raw: Record<string, unknown>): void => {
-    const message = toMessage(raw);
+    const message = toMessage(raw, space.userId);
     if (message !== null && isSince(message.at, cutoff)) found.set(message.id, message);
   };
   keep(root);
@@ -298,7 +315,7 @@ function stamp(iso: string): string {
 export function chatLines(messages: ChatMessage[]): string {
   return messages
     .flatMap(m => [
-      ...m.quotes.map(q => `  > ${q.author}${q.id === undefined ? '' : ` [${q.id}]`}: ${q.text}`),
+      ...m.quotes.map(q => `  > ${q.at === undefined ? '' : `${stamp(q.at)} `}${q.author}${q.id === undefined ? '' : ` [${q.id}]`}: ${q.text}`),
       `${stamp(m.at)} ${m.reply ? '↳ ' : ''}${m.author} [${m.id}]: ${m.text}${m.files.map(file => ` [файл: ${file}]`).join('')}${(m.reactions ?? []).map(r => ` [реакция ${r.emoji} ${r.by.join(', ')}]`).join('')}`,
     ])
     .join('\n');
@@ -379,4 +396,18 @@ export async function fetchChatDirects(space: ChatSpace, fetch: ChatFetch, optio
     if (page.ims.length === 0 || offset >= page.total) break;
   }
   return found.sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+}
+
+/** everyone who wrote or was quoted, by login, the user left out, names as «Имя Фамилия» */
+export function chatPeople(messages: readonly ChatMessage[]): { login: string; name: string }[] {
+  const mine = new Set(messages.flatMap(m => (m.mine && m.login !== undefined ? [m.login] : [])));
+  const people = new Map<string, string>();
+  const add = (login: string | undefined, name: string): void => {
+    if (login !== undefined && !mine.has(login) && !people.has(login)) people.set(login, chatPersonName(name || login, login));
+  };
+  for (const m of messages) {
+    if (!m.mine) add(m.login, m.author);
+    for (const q of m.quotes) add(q.login, q.author);
+  }
+  return [...people].map(([login, name]) => ({ login, name }));
 }

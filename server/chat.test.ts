@@ -114,7 +114,7 @@ test('fetchChatHistory: системные пропущены, цитата, ф�
     msg('m3', '2026-12-03T11:00:00.000Z', { tmid: 'm1', msg: 'в треде', u: { _id: 'u2', username: 'oleg' } }),
     msg('m2', '2026-12-03T10:00:00.000Z', {
       msg: `[ ](${ORIGIN}/direct/${ROOM_ID}?msg=m1) да,   согласен\nи ещё\n\nстрока`,
-      attachments: [{ message_link: `${ORIGIN}/direct/${ROOM_ID}?msg=m1`, author_name: 'Олег', text: 'пришли\nотчёт' }],
+      attachments: [{ message_link: `${ORIGIN}/direct/${ROOM_ID}?msg=m1`, author_name: 'Олег', author_icon: '/avatar/oleg', ts: '2026-12-03T09:00:00.000Z', text: 'пришли\nотчёт' }],
     }),
     msg('m1', '2026-12-03T09:00:00.000Z', {
       msg: '',
@@ -126,18 +126,19 @@ test('fetchChatHistory: системные пропущены, цитата, ф�
   const { fetch } = fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 100)(params) : undefined));
   const history = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch);
   assert.deepEqual(history, [
-    { id: 'm0', at: '2026-12-03T08:00:00.000Z', author: 'Анна Лебедева', text: 'смотри', quotes: [], files: ['scheme.png'], reply: false },
-    { id: 'm1', at: '2026-12-03T09:00:00.000Z', author: 'Анна Лебедева', text: '', quotes: [], files: ['report.pdf'], reply: false },
+    { id: 'm0', at: '2026-12-03T08:00:00.000Z', author: 'Анна Лебедева', login: 'anna', text: 'смотри', quotes: [], files: ['scheme.png'], reply: false },
+    { id: 'm1', at: '2026-12-03T09:00:00.000Z', author: 'Анна Лебедева', login: 'anna', text: '', quotes: [], files: ['report.pdf'], reply: false },
     {
       id: 'm2',
       at: '2026-12-03T10:00:00.000Z',
       author: 'Анна Лебедева',
+      login: 'anna',
       text: 'да, согласен / и ещё / строка',
-      quotes: [{ author: 'Олег', text: 'пришли / отчёт', id: 'm1' }],
+      quotes: [{ author: 'Олег', text: 'пришли / отчёт', id: 'm1', login: 'oleg', at: '2026-12-03T09:00:00.000Z' }],
       files: [],
       reply: false,
     },
-    { id: 'm3', at: '2026-12-03T11:00:00.000Z', author: 'oleg', text: 'в треде', quotes: [], files: [], reply: true },
+    { id: 'm3', at: '2026-12-03T11:00:00.000Z', author: 'oleg', login: 'oleg', text: 'в треде', quotes: [], files: [], reply: true },
   ]);
 });
 
@@ -330,14 +331,14 @@ test('chatLines: цитаты строками перед сообщением, 
       at: at.toISOString(),
       author: 'Олег',
       text: 'да',
-      quotes: [{ author: 'Анна', text: 'пришли отчёт', id: 'q1' }, { author: 'Мария', text: 'и схему' }],
+      quotes: [{ author: 'Анна', text: 'пришли отчёт', id: 'q1', at: at.toISOString() }, { author: 'Мария', text: 'и схему' }],
       files: ['report.pdf', 'scheme.png'],
       reply: true,
     },
   ];
   assert.equal(
     chatLines(messages),
-    [`${stamp} Анна [m1]: привет`, '  > Анна [q1]: пришли отчёт', '  > Мария: и схему', `${stamp} ↳ Олег [m2]: да [файл: report.pdf] [файл: scheme.png]`].join('\n'),
+    [`${stamp} Анна [m1]: привет`, `  > ${stamp} Анна [q1]: пришли отчёт`, '  > Мария: и схему', `${stamp} ↳ Олег [m2]: да [файл: report.pdf] [файл: scheme.png]`].join('\n'),
   );
   assert.equal(chatLines([]), '');
 });
