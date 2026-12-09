@@ -5,6 +5,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import type { AgentRun, Direction, Todo, WorklogState } from '@worklog/model';
 import { ticketFromKey } from '@worklog/model';
 import { AgentSheet } from '../core/agent-sheet';
+import { BranchesStore } from '../core/branches-store';
 import type { AgentLauncher } from '../core/api';
 import type { AgentTarget } from '../core/agent-sheet';
 import { ProfileStore } from '../core/profile-store';
@@ -246,6 +247,43 @@ describe('AgentSheetView', () => {
 
     expect(field('input[aria-label="Ветка"]', HTMLInputElement).value).toBe('feature/APP-6120_WEB-3380_x');
     await answerBranch('feature/APP-6120_WEB-3380_x', 'remote');
+  });
+
+  it('у направления с несколькими ветками под полем — плашки веток, клик подставляет ветку', async () => {
+    await useProfile();
+    const main = 'feature/APP-6120_WEB-3380';
+    const loading = TestBed.inject(BranchesStore).load();
+    http.expectOne({ method: 'GET', url: '/api/branches' }).flush({
+      enabled: true,
+      current: 'dev',
+      directions: { d1: [{ name: main, mr: 1 }, { name: `${main}_aliases`, mr: 2 }, { name: `${main}3`, mr: null }] },
+    });
+    await loading;
+    await open({ directionId: 'd1' });
+    await answerBranch(main, 'remote');
+
+    const picks = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.as__branch-pick'));
+    expect(picks().map(pick => [text(pick), pick.getAttribute('aria-pressed')])).toEqual([
+      ['APP-6120_WEB-3380', 'true'],
+      ['_aliases', 'false'],
+    ]);
+
+    picks()[1].click();
+    await fixture.whenStable();
+    expect(field('input[aria-label="Ветка"]', HTMLInputElement).value).toBe(`${main}_aliases`);
+    expect(picks()[1].getAttribute('aria-pressed')).toBe('true');
+    await answerBranch(`${main}_aliases`, 'remote');
+  });
+
+  it('у направления с одной веткой плашек нет', async () => {
+    await useProfile();
+    const loading = TestBed.inject(BranchesStore).load();
+    http.expectOne({ method: 'GET', url: '/api/branches' }).flush({ enabled: true, current: 'dev', directions: { d1: [{ name: 'feature/APP-6120_WEB-3380', mr: 1 }] } });
+    await loading;
+    await open({ directionId: 'd1' });
+    await answerBranch('feature/APP-6120_WEB-3380', 'remote');
+
+    expect(host.querySelector('.as__branch-picks')).toBeNull();
   });
 
   it('refuses a bad branch typed by hand and closes on Отмена', async () => {

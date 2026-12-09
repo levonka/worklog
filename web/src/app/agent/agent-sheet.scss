@@ -178,11 +178,43 @@
 }
 
 .as__branch {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: 12px;
   color: var(--wl-text-2);
+}
+
+.as__branch-row {
+  display: contents;
+}
+
+.as__branch-picks {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.as__branch-pick {
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: 0 0 0 0.5px var(--as-edge);
+  background: transparent;
+  font: 11.5px/1.4 "SF Mono", Menlo, monospace;
+  color: var(--wl-text-2);
+}
+
+.as__branch-pick:hover {
+  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+}
+
+.as__branch-pick_on {
+  box-shadow: 0 0 0 1px var(--wl-accent);
+  background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
+  color: var(--wl-text);
 }
 
 .as__branch-input {

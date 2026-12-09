@@ -54,20 +54,36 @@
     </div>
   }
 
-  <label class="as__branch">
-    Ветка
-    <input
-      #branchField
-      class="as__branch-input"
-      [class.as__branch-input_invalid]="!branchValid()"
-      aria-label="Ветка"
-      autocomplete="off"
-      spellcheck="false"
-      [value]="branch()"
-      (input)="setBranch(branchField.value)"
-    />
-    <span class="as__branch-hint" [class.as__branch-hint_bad]="!branchValid()">{{ branchHint() }}</span>
-  </label>
+  <div class="as__branch">
+    <label class="as__branch-row">
+      Ветка
+      <input
+        #branchField
+        class="as__branch-input"
+        [class.as__branch-input_invalid]="!branchValid()"
+        aria-label="Ветка"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="branch()"
+        (input)="setBranch(branchField.value)"
+      />
+      <span class="as__branch-hint" [class.as__branch-hint_bad]="!branchValid()">{{ branchHint() }}</span>
+    </label>
+    @if (branchPicks().length > 0) {
+      <div class="as__branch-picks" role="group" aria-label="Ветки направления">
+        @for (pick of branchPicks(); track pick.name) {
+          <button
+            type="button"
+            class="as__branch-pick"
+            [class.as__branch-pick_on]="pick.name === branch().trim()"
+            [attr.aria-pressed]="pick.name === branch().trim()"
+            [title]="pick.name"
+            (click)="setBranch(pick.name)"
+          >{{ pick.label }}</button>
+        }
+      </div>
+    }
+  </div>
 
   @if (failure(); as failure) {
     <p class="as__failure wl-selectable" role="alert">{{ failure }}</p>

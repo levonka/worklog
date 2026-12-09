@@ -1,9 +1,10 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import type { Agent, AgentContext, AgentContextPart, AgentSheetTemplate, BranchPlace } from '@worklog/model';
-import { AGENT_CONTEXT_PARTS, AGENT_LABELS, AGENT_TEMPLATE_LABELS, AGENTS, AGENT_SHEET_TEMPLATES, AGENT_TEMPLATES_NEEDING_EXTRA, agentContext, baseBranch, isBranchName, isExample, suggestBranch, TERMINAL_OPEN_LABELS } from '@worklog/model';
+import { AGENT_CONTEXT_PARTS, AGENT_LABELS, AGENT_TEMPLATE_LABELS, AGENTS, AGENT_SHEET_TEMPLATES, AGENT_TEMPLATES_NEEDING_EXTRA, agentContext, baseBranch, branchTail, directionBranch, isBranchName, isExample, ownBranches, suggestBranch, TERMINAL_OPEN_LABELS } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { AgentTarget } from '../core/agent-sheet';
 import { AgentSheet } from '../core/agent-sheet';
+import { BranchesStore } from '../core/branches-store';
 import type { AgentLauncher } from '../core/api';
 import { ApiClient } from '../core/api';
 import { messageOf } from '../core/error-message';
@@ -36,6 +37,11 @@ const BRANCH_HINTS: Record<BranchPlace, (base: string) => string> = {
 // the branch field is checked once typing pauses
 const BRANCH_CHECK_MS = 250;
 const SHOWN_ITEMS = 2;
+
+interface BranchPick {
+  name: string;
+  label: string;
+}
 
 interface PartRow {
   part: AgentContextPart;
@@ -80,6 +86,7 @@ export class AgentSheetView {
   private readonly api = inject(ApiClient);
   private readonly sheet = inject(AgentSheet);
   private readonly profiles = inject(ProfileStore);
+  private readonly branches = inject(BranchesStore);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly extraField = viewChild.required<ElementRef<HTMLTextAreaElement>>('extraField');
 
@@ -125,6 +132,16 @@ export class AgentSheetView {
     return launcher === null ? null : `Откроется ${TERMINAL_OPEN_LABELS[launcher.terminal]}, отдельный worktree рядом с ${launcher.codeRoot}`;
   });
   protected readonly branch = computed(() => this.typedBranch() ?? suggestBranch(this.context().tickets, this.template(), this.profiles.profile()));
+  /** the direction's own branch and its child branches in origin, when there is more than one */
+  protected readonly branchPicks = computed<BranchPick[]>(() => {
+    const direction = this.context().direction;
+    const main = direction === undefined ? null : directionBranch(direction.tickets, this.profiles.profile());
+    const state = this.branches.state();
+    if (direction === undefined || main === null || state?.enabled !== true) return [];
+    const children = ownBranches(main, state.directions[direction.id] ?? []).filter(item => item.name !== main);
+    if (children.length === 0) return [];
+    return [{ name: main, label: main.slice(main.lastIndexOf('/') + 1) }, ...children.map(item => ({ name: item.name, label: branchTail(main, item.name) }))];
+  });
   protected readonly branchValid = computed(() => isBranchName(this.branch().trim()));
   protected readonly branchHint = computed(() => {
     if (!this.branchValid()) return 'некорректное имя ветки';
