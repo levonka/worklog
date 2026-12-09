@@ -75,8 +75,11 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('colleague', 'add', 'Марина Соколова', '--position', 'QA', '--area', 'тестирование', '--area', 'оплата', '--birthday', monthDay);
   worklog('colleague', 'add', 'Вера Козлова', '--position', 'Дизайнер', '--area', 'дизайн', '--area', 'карта пунктов', '--birthday', '10', '--chat', 'https://chat.example.com/direct/vera.kozlova');
   worklog('colleague', 'add', 'Игорь Лебедев', '--position', 'Тимлид бэкенда', '--area', 'бэк');
+  // written before he left: the note asks to be checked
+  worklog('note', 'add', 'Кто перезапускает тестовый стенд', '--body', 'Стенд перезапускает @Игорь Лебедев — писать ему в личку с названием стенда.', '--dir', map);
   worklog('colleague', 'edit', 'Игорь Лебедев', '--archive');
   worklog('event', map, '@Марина Соколова подтвердила баг выдачи точек на стенде');
+  worklog('event', map, 'Обсудил с @Олегом Смирновым формат статуса заказа');
   worklog('todo', 'add', 'Прислать макет состояния ошибки', '--dir', map, '--from', '@Вера Козлова');
   worklog('agreement', 'add', 'Ошибку 409 на оплате показываем как «повторите позже»', '--with', 'Олег Смирнов', '--dir', map, '--link', 'https://chat.example.com/m/409');
   const transcriptDir = await mkdtemp(path.join(tmpdir(), 'worklog-demo-call-'));
