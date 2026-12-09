@@ -82,13 +82,13 @@ select {
 // interface chrome is not selectable; card texts and fields opt back in
 input,
 textarea,
+.wl-selectable {
+  user-select: text;
+}
+
 /* an agent mark from an earlier day: the agent has most likely finished */
 .wl-stale {
   opacity: 0.5;
-}
-
-.wl-selectable {
-  user-select: text;
 }
 
 // whatever a click acts on shows the hand; a disabled control keeps the arrow
