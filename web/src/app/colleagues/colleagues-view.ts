@@ -38,7 +38,7 @@ export class ColleaguesView {
     return this.store
       .colleagues()
       .filter(colleague => colleagueMatches(colleague, this.query()))
-      .map(colleague => ({ colleague, initials: initials(colleague.name), tone: toneOf(colleague.id), birthday: birthdayWhen(colleague, today), chatNew: unread.has(colleague.id) }));
+      .map(colleague => ({ colleague, initials: initials(colleague.name), tone: toneOf(colleague.id), birthday: birthdayWhen(colleague, today), chatNew: unread.has(colleague.id), areas: colleague.areas.join(' · ') }));
   });
   protected readonly selected = computed(() => {
     const rows = this.rows();

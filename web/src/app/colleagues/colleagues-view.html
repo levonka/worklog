@@ -48,7 +48,7 @@
               <span class="cv__chat-new" title="Новые сообщения в чате" aria-label="Новые сообщения в чате"></span>
             }</span
           >
-          <span class="cv__role">
+          <span class="cv__role" [title]="row.colleague.position ?? ''">
             @if (row.birthday; as when) {
               день рождения {{ when }}
             } @else if (row.colleague.archivedAt !== undefined) {
@@ -57,12 +57,8 @@
               {{ row.colleague.position ?? '' }}
             }
           </span>
-          @if (row.colleague.areas.length > 0) {
-            <span class="cv__areas">
-              @for (area of row.colleague.areas; track area) {
-                <span class="cv__area">{{ area }}</span>
-              }
-            </span>
+          @if (row.areas) {
+            <span class="cv__areas" [title]="row.areas">{{ row.areas }}</span>
           }
         </span>
       </button>

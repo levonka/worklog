@@ -72,6 +72,14 @@ describe('ColleaguesView', () => {
     expect(marked).toEqual(['Олег Смирнов']);
   });
 
+  it('зоны в списке — одной строкой через «·», полный список в подсказке', async () => {
+    await render({ colleagues: [{ ...OLEG, areas: ['бэк: платежи', 'бэк: профиль'] }, MARINA] });
+    const areasOf = (name: string) => [...host.querySelectorAll('.cv__row')].find(row => row.textContent?.includes(name))?.querySelector('.cv__areas');
+    expect(areasOf('Олег')?.textContent?.trim()).toBe('бэк: платежи · бэк: профиль');
+    expect(areasOf('Олег')?.getAttribute('title')).toBe('бэк: платежи · бэк: профиль');
+    expect(areasOf('Марина')).toBeNull();
+  });
+
   it('поиск по зоне оставляет одного', async () => {
     await render();
     const search = input('.cv__search');

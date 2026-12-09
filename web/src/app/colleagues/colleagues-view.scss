@@ -147,23 +147,21 @@
   vertical-align: middle;
 }
 
+.cv__role,
+.cv__areas {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .cv__role {
   color: var(--wl-text-2);
   font-size: 11.5px;
 }
 
+// all of them are in the card: the list keeps one line, the tooltip has the rest
 .cv__areas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 2px;
-}
-
-.cv__area {
-  padding: 0 5px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
-  color: var(--wl-accent);
+  color: var(--wl-text-3);
   font-size: 11px;
 }
 
