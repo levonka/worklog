@@ -3,7 +3,7 @@ import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
+import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
   MAX_CALL_FRAMES,
@@ -168,6 +168,8 @@ const USAGES = {
   'colleague list': 'colleague list [--search Q] [--json]',
   'colleague rm': 'colleague rm <ref>',
   'agreement add': 'agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]',
+  'agreement list': 'agreement list [--with REF] [--dir REF] [--search Q] [--json]',
+  'agreement edit': 'agreement edit <id> [--text T] [--with REF]... [--date YYYY-MM-DD] [--dir REF|--no-dir] [--link URL|--no-link]',
   'agreement rm': 'agreement rm <id>',
   'call add':
     'call add [--with REF]... [--guest NAME]... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--title T] [--absent] [--dir REF]... [--summary T] [--for-me T]... [--topic "[мм:сс] Заголовок — текст"]... [--promise "@Имя: что"]... [--outcome T]... [--open T]... [--next T]... [--recording FILE] [--frame "FILE[@мм:сс] подпись"]... [--transcript FILE]',
@@ -217,7 +219,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   tabs: tabsCommand,
   agent: { list: agentList, done: agentDone },
   colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
-  agreement: { add: agreementAdd, rm: agreementRm },
+  agreement: { add: agreementAdd, list: agreementList, edit: agreementEdit, rm: agreementRm },
   call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe, talk: callTalk },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
   chat: { history: chatHistory, list: chatList },
@@ -1190,9 +1192,51 @@ async function agreementAdd(args: string[], store: Store): Promise<string> {
     directionId: values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id,
     url: values.link,
   });
+  return `${agreement.id}\n${agreementText(state, agreement)}`;
+}
+
+/** «дата · с кем · направление: текст · ссылка», people as mentions the output turns into names */
+function agreementText(state: WorklogState, agreement: Agreement): string {
   const people = agreement.participantIds.map(id => `@[${state.colleagues.find(c => c.id === id)?.name ?? id}](${id})`).join(', ');
   const direction = agreement.directionId === undefined ? '' : ` · ${state.directions.find(d => d.id === agreement.directionId)?.title ?? ''}`;
-  return `${agreement.id}\n${agreement.date} · с ${people}${direction}: ${agreement.text}`;
+  return `${agreement.date} · с ${people}${direction}: ${agreement.text}${agreement.url === undefined ? '' : ` · ${agreement.url}`}`;
+}
+
+async function agreementList(args: string[], store: Store): Promise<string> {
+  const { values } = parseArgs({ args, options: { with: { type: 'string' }, dir: { type: 'string' }, search: { type: 'string' }, json: { type: 'boolean' } }, strict: true });
+  const state = await store.read();
+  const colleagueId = values.with === undefined ? undefined : resolveColleague(state.colleagues, values.with).id;
+  const directionId = values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id;
+  const needle = values.search?.trim().toLowerCase() ?? '';
+  const found = state.agreements
+    .filter(a => colleagueId === undefined || a.participantIds.includes(colleagueId))
+    .filter(a => directionId === undefined || a.directionId === directionId)
+    .filter(a => needle === '' || renderMentions(a.text, state.colleagues, 'plain').toLowerCase().includes(needle))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  if (values.json) return json(found);
+  if (found.length === 0) return 'Договорённостей нет';
+  return found.map(a => `${a.id}  ${agreementText(state, a)}`).join('\n');
+}
+
+async function agreementEdit(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { text: { type: 'string' }, with: { type: 'string', multiple: true }, date: { type: 'string' }, dir: { type: 'string' }, 'no-dir': { type: 'boolean' }, link: { type: 'string' }, 'no-link': { type: 'boolean' } },
+    allowPositionals: true,
+    strict: true,
+  });
+  const [id] = positionalsOf(positionals, 'agreement edit');
+  if (values.dir !== undefined && values['no-dir']) throw new Error('Нельзя одновременно --dir и --no-dir');
+  if (values.link !== undefined && values['no-link']) throw new Error('Нельзя одновременно --link и --no-link');
+  const state = await store.read();
+  const agreement = await store.updateAgreement(id, {
+    text: values.text === undefined ? undefined : withMentions(state, values.text),
+    participantIds: values.with === undefined ? undefined : participantIds(state, values.with, 'agreement edit'),
+    date: values.date,
+    directionId: values['no-dir'] ? null : values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id,
+    url: values['no-link'] ? null : values.link,
+  });
+  return `${agreement.id}  ${agreementText(await store.read(), agreement)}`;
 }
 
 async function agreementRm(args: string[], store: Store): Promise<string> {

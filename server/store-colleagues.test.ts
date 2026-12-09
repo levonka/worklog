@@ -172,3 +172,19 @@ test('зоны: запятая разделяет зоны — при запис
   const [marina] = (await new Store(dir).read()).colleagues;
   assert.deepEqual(marina.areas, ['QA: веб', 'мобильные', 'релизы']);
 });
+
+test('updateAgreement: текст, участники, дата, направление и ссылка; пустые участники и чужой id — ошибка', async t => {
+  const { store } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  const marina = await store.createColleague({ name: 'Марина Соколова' });
+  const direction = await store.createDirection({ title: 'Карта пунктов' });
+  const agreement = await store.addAgreement({ text: 'черновик', participantIds: [oleg.id], date: '2026-11-01', directionId: direction.id, url: 'https://chat.example.com/m/1' });
+  const edited = await store.updateAgreement(agreement.id, { text: ' 409 — повторите позже ', participantIds: [oleg.id, marina.id], date: '2026-11-02', directionId: null, url: null });
+  assert.deepEqual(
+    { text: edited.text, participantIds: edited.participantIds, date: edited.date, directionId: edited.directionId, url: edited.url },
+    { text: '409 — повторите позже', participantIds: [oleg.id, marina.id], date: '2026-11-02', directionId: undefined, url: undefined },
+  );
+  assert.equal((await store.updateAgreement(agreement.id, { url: 'chat.example.com/m/2' })).url, 'https://chat.example.com/m/2');
+  await assert.rejects(store.updateAgreement(agreement.id, { participantIds: [] }), ValidationError);
+  await assert.rejects(store.updateAgreement('nope', { text: 'x' }), /Договорённость не найдена/);
+});

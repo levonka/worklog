@@ -268,6 +268,14 @@ export interface AgreementInput {
   url?: string;
 }
 
+export interface AgreementPatch {
+  text?: string;
+  participantIds?: string[];
+  date?: string;
+  directionId?: string | null;
+  url?: string | null;
+}
+
 export type NewCallPromise = Omit<CallPromise, 'id' | 'doneAt'>;
 
 export interface CallInput {
@@ -731,6 +739,28 @@ export class Store {
         createdAt: nowIso(),
       };
       s.agreements.push(agreement);
+      return agreement;
+    });
+  }
+
+  async updateAgreement(id: string, patch: AgreementPatch): Promise<Agreement> {
+    const text = patch.text === undefined ? undefined : requireText(patch.text, 'Текст договорённости');
+    const date = patch.date === undefined ? undefined : requireDay(patch.date, 'Дата должна');
+    const url = patch.url === undefined || patch.url === null ? patch.url : requireUrl(patch.url);
+    return this.mutate(s => {
+      const agreement = findById(s.agreements, id, 'Договорённость не найдена');
+      if (patch.participantIds !== undefined) {
+        const participantIds = checkedParticipants(s, patch.participantIds);
+        requireSomeone(participantIds, []);
+        agreement.participantIds = participantIds;
+      }
+      if (patch.directionId !== undefined && patch.directionId !== null) findDirection(s, patch.directionId);
+      if (text !== undefined) agreement.text = text;
+      if (date !== undefined) agreement.date = date;
+      if (patch.directionId === null) delete agreement.directionId;
+      else if (patch.directionId !== undefined) agreement.directionId = patch.directionId;
+      if (url === null) delete agreement.url;
+      else if (url !== undefined) agreement.url = url;
       return agreement;
     });
   }

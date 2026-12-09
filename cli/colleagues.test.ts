@@ -107,7 +107,7 @@ test('созвон: запись с расшифровкой, показ, дел
 test('договорённость и карточка коллеги с историей', async t => {
   const { dataDir, oleg } = await withPeople(t);
   const [id, echo] = (await ok(dataDir, 'agreement', 'add', '409 показываем как «повторите позже»', '--with', 'Олег Смирнов', '--date', '2026-11-28', '--link', 'chat.example.com/m/1')).split('\n');
-  assert.equal(echo, '2026-11-28 · с @Олег Смирнов: 409 показываем как «повторите позже»');
+  assert.equal(echo, '2026-11-28 · с @Олег Смирнов: 409 показываем как «повторите позже» · https://chat.example.com/m/1');
   const withDir = await ok(dataDir, 'agreement', 'add', 'карта — в два этапа', '--with', 'Олег Смирнов', '--with', 'Марина Соколова', '--date', '2026-11-29', '--dir', 'карт');
   assert.match(withDir, /^[0-9a-z]+\n2026-11-29 · с @Олег Смирнов, @Марина Соколова · Карта пунктов: карта — в два этапа$/);
   await ok(dataDir, 'agreement', 'rm', withDir.split('\n')[0]);
@@ -205,4 +205,23 @@ test('colleague edit --area-add: дописывает области к спис
     assert.equal(result.code, 1);
     assert.match(result.stderr, /Нельзя одновременно --area-add и --area\/--no-areas/);
   }
+});
+
+test('agreement list: все строкой, фильтры по коллеге, направлению и тексту; agreement edit меняет и печатает строку', async t => {
+  const { dataDir } = await withPeople(t);
+  const first = (await ok(dataDir, 'agreement', 'add', '409 показываем как «повторите позже»', '--with', 'Олег Смирнов', '--date', '2026-11-28')).split('\n')[0];
+  const second = (await ok(dataDir, 'agreement', 'add', 'карта — в два этапа', '--with', 'Марина Соколова', '--date', '2026-11-29', '--dir', 'карт', '--link', 'https://chat.example.com/m/2')).split('\n')[0];
+  assert.equal(
+    await ok(dataDir, 'agreement', 'list'),
+    [`${second}  2026-11-29 · с @Марина Соколова · Карта пунктов: карта — в два этапа · https://chat.example.com/m/2`, `${first}  2026-11-28 · с @Олег Смирнов: 409 показываем как «повторите позже»`].join('\n'),
+  );
+  assert.match(await ok(dataDir, 'agreement', 'list', '--with', 'олег'), new RegExp(`^${first} `));
+  assert.match(await ok(dataDir, 'agreement', 'list', '--dir', 'карт'), new RegExp(`^${second} `));
+  assert.match(await ok(dataDir, 'agreement', 'list', '--search', '409'), new RegExp(`^${first} `));
+  assert.equal(await ok(dataDir, 'agreement', 'list', '--search', 'нет такого'), 'Договорённостей нет');
+  assert.equal(parsed<unknown[]>(await ok(dataDir, 'agreement', 'list', '--json')).length, 2);
+  const edited = await ok(dataDir, 'agreement', 'edit', second, '--text', 'карта — в три этапа', '--with', 'Марина Соколова', '--with', 'Олег Смирнов', '--no-dir', '--no-link', '--date', '2026-11-30');
+  assert.equal(edited, `${second}  2026-11-30 · с @Марина Соколова, @Олег Смирнов: карта — в три этапа`);
+  const both = await runCli(['agreement', 'edit', second, '--dir', 'карт', '--no-dir'], { dataDir });
+  assert.equal(both.code, 1);
 });
