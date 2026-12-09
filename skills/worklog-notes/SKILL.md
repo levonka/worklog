@@ -32,6 +32,6 @@ note add "Общие ключи в localStorage" --body "Сайт и админ�
 
 - `note list [--dir REF] [--search Q]` — newest first; «битых ссылок: N» means files that are gone.
 - `note edit <note> [--title] [--body] [--dir REF]... [--link L]... [--no-dirs] [--no-links]` — given `--dir`/`--link` replace the whole list, so pass every link that should stay (`note show` lists them).
-- `note rm <note>`, `note check` (every broken file link). `<note>` is an id or a part of the title only one note has.
+- `note rm <note>`, `note check` (every broken file link, and notes to check: not confirmed for half a year or mentioning a colleague who left). A note you checked against the code and found true: `note edit <note> --verified`; found wrong: fix it with `note edit --body`, then `--verified`. `<note>` is an id or a part of the title only one note has.
 
 Notes are for the user and for the coding agent, they never go into the daily; still write them plainly, without mentioning AI.

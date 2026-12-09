@@ -44,6 +44,7 @@ export function serializeNote(note: Note): string {
       ['files', note.files],
       ['urls', note.urls],
       ...(note.beforeStage === undefined ? [] : [['beforeStage', note.beforeStage] as const]),
+      ...(note.verifiedAt === undefined ? [] : [['verifiedAt', note.verifiedAt] as const]),
       ['createdAt', note.createdAt],
       ['updatedAt', note.updatedAt],
     ],
@@ -55,9 +56,9 @@ export function serializeNote(note: Note): string {
 export function parseNote(id: string, text: string): Note | null {
   const parsed = parseFrontMatter(text);
   if (parsed === null) return null;
-  const { title, directions, files, urls, beforeStage, createdAt, updatedAt } = parsed.meta;
+  const { title, directions, files, urls, beforeStage, verifiedAt, createdAt, updatedAt } = parsed.meta;
   if (typeof title !== 'string' || typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null;
   if (!isStringArray(directions) || !Array.isArray(files) || !files.every(isStoredNoteFile) || !Array.isArray(urls) || !urls.every(isNoteUrl)) return null;
   const stage = CHECKLIST_STAGES.find(item => item === beforeStage);
-  return { id, title, body: parsed.body, directionIds: directions, files, urls, ...(stage === undefined ? {} : { beforeStage: stage }), createdAt, updatedAt };
+  return { id, title, body: parsed.body, directionIds: directions, files, urls, ...(stage === undefined ? {} : { beforeStage: stage }), ...(typeof verifiedAt === 'string' ? { verifiedAt } : {}), createdAt, updatedAt };
 }

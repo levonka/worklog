@@ -20,6 +20,8 @@ test('serializeNote writes readable metadata and the body, and parseNote reads i
   assert.ok(text.endsWith('\n---\n\n`shop.example.com` и `/app` делят ключи.\n\n---\nПереименовывать нельзя.\n'));
   assert.deepEqual(parseNote('n1', text), NOTE);
   assert.deepEqual(parseNote('n1', serializeNote({ ...NOTE, body: '' })), { ...NOTE, body: '' });
+  const verified = { ...NOTE, verifiedAt: '2026-12-01T09:00:00.000Z' };
+  assert.deepEqual(parseNote('n1', serializeNote(verified)), verified);
 });
 
 test('parseNote accepts hand edits: CRLF, blank metadata lines, extra keys, trailing newlines', () => {

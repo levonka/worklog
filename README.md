@@ -102,11 +102,11 @@ worklog quicklink import
 worklog daily show [--json]
 worklog tabs [--json]
 worklog note add <title> [--body TEXT] [--dir REF]... [--link PATH[:LINE]|"URL [TITLE]"]...
-worklog note edit <note> [--title T] [--body TEXT] [--dir REF]... [--link L]... [--no-dirs] [--no-links]
+worklog note edit <note> [--title T] [--body TEXT] [--dir REF]... [--link L]... [--no-dirs] [--no-links] [--verified]   # --verified: заметка проверена, верна на сегодня
 worklog note show <note> [--json]
 worklog note list [--dir REF] [--search Q] [--json]
 worklog note rm <note>
-worklog note check
+worklog note check   # битые ссылки на файлы и заметки, которые пора проверить: не проверялись полгода или упомянутый коллега ушёл
 worklog colleague add <name> [--position T] [--team T] [--area A]... [--contact T] [--birthday MM|MM-DD|YYYY-MM-DD] [--note T] [--chat URL] [--from-chat ЛОГИН|ФАМИЛИЯ]   # с --from-chat имя можно не давать: оно из профиля в чате
 worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area A]... [--area-add A]... [--no-areas] [--note T|--note-append T|--no-note] [--chat URL|--no-chat] [--from-chat LOGIN] [--archive|--unarchive]
 worklog colleague show <ref> [--json]

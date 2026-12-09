@@ -503,17 +503,33 @@ test('note add, show, list, edit and rm work by id or title part', async t => {
   );
   assert.match((await runCli(['note', 'list', '--search', 'пуши'], env)).stdout, new RegExp(`^${id}  Общий origin · битых ссылок: 1\n$`));
   assert.equal((await runCli(['note', 'list', '--search', 'карта'], env)).stdout, 'Заметок нет\n');
-  assert.equal((await runCli(['note', 'check'], env)).stdout, `${id}  Общий origin\n  ✗ push.ts:42\n`);
+  assert.equal((await runCli(['note', 'check'], env)).stdout, `${id}  Общий origin\n  ✗ push.ts:42\nУстаревших заметок нет\n`);
   assert.match((await runCli(['dir', 'show', 'US'], env)).stdout, new RegExp(`Заметки \\(note show <id>\\):\n  ${id}  Общий origin`));
 
   assert.equal((await runCli(['note', 'edit', id, '--title', 'Origin', '--no-links', '--no-dirs'], env)).code, 0);
   const note = parsed<{ note: Note }>((await runCli(['note', 'show', id, '--json'], env)).stdout).note;
   assert.deepEqual({ title: note.title, files: note.files, urls: note.urls, directionIds: note.directionIds }, { title: 'Origin', files: [], urls: [], directionIds: [] });
-  assert.equal((await runCli(['note', 'check'], env)).stdout, 'Все ссылки на файлы живые\n');
+  assert.equal((await runCli(['note', 'check'], env)).stdout, 'Все ссылки на файлы живые\nУстаревших заметок нет\n');
 
   assert.match((await runCli(['note', 'add', 'x', '--link', '../etc'], env)).stderr, /Не понял ссылку/);
   assert.equal((await runCli(['note', 'rm', 'Origin'], env)).stdout, 'Удалена: Origin\n');
   assert.match((await runCli(['note', 'show', 'Origin'], env)).stderr, /Заметка не найдена/);
+});
+
+test('note check: заметка с ушедшим коллегой просит проверки; --verified снимает', async t => {
+  const env = { dataDir: await tempDir(t) };
+  await runCli(['colleague', 'add', 'Олег Смирнов'], env);
+  const id = (await runCli(['note', 'add', 'Кто чинит стенд', '--body', 'Стенд чинит @Олег Смирнов'], env)).stdout.trim();
+  assert.equal((await runCli(['note', 'check'], env)).stdout, 'Корень кода не задан — ссылки на файлы не проверены\nУстаревших заметок нет\n');
+  await runCli(['colleague', 'edit', 'Олег Смирнов', '--archive'], env);
+  const check = (await runCli(['note', 'check'], env)).stdout;
+  assert.match(check, new RegExp(`^Проверить актуальность \\(note edit <id> --verified\\):\n${id}  Кто чинит стенд · Олег Смирнов в архиве$`, 'm'));
+  assert.match((await runCli(['note', 'show', id], env)).stdout, /^Проверить: Олег Смирнов в архиве$/m);
+  assert.equal((await runCli(['note', 'edit', id, '--verified'], env)).stdout, 'Заметка: Кто чинит стенд\n');
+  assert.match((await runCli(['note', 'check'], env)).stdout, /Устаревших заметок нет/);
+  const note = parsed<{ note: Note }>((await runCli(['note', 'show', id, '--json'], env)).stdout).note;
+  assert.match(note.verifiedAt ?? '', /^\d{4}-/);
+  assert.match((await runCli(['note', 'show', id], env)).stdout, /^Верно на: \d{4}-\d{2}-\d{2}$/m);
 });
 
 test('link and quicklink descriptions are set, shown and cleared', async t => {

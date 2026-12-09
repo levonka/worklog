@@ -207,7 +207,8 @@ export interface NoteInput {
   beforeStage?: ChecklistStage | null;
 }
 
-export type NotePatch = Partial<NoteInput>;
+/** `verified`: the user confirmed the note is still true */
+export type NotePatch = Partial<NoteInput> & { verified?: true };
 
 export interface NewRepeatInput {
   text: string;
@@ -1210,6 +1211,7 @@ export class Store {
       if (patch.urls !== undefined) note.urls = checkedUrls(patch.urls);
       if (patch.beforeStage === null) delete note.beforeStage;
       else if (patch.beforeStage !== undefined) note.beforeStage = patch.beforeStage;
+      if (patch.verified === true) note.verifiedAt = nowIso();
       if (JSON.stringify(note) !== before) note.updatedAt = nowIso();
       return note;
     });

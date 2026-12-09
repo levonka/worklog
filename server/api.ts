@@ -577,6 +577,7 @@ function notePatch(body: Params): NotePatch {
     files: optionalList(body, 'files', 'список {path, line?}', isNoteFile),
     urls: optionalList(body, 'urls', 'список {url, title?}', isNoteUrl),
     beforeStage: body.beforeStage === null ? null : optionalOneOf(body, 'beforeStage', CHECKLIST_STAGES, 'неизвестный этап чек-листа'),
+    ...(body.verified === true ? { verified: true } : {}),
   };
 }
 

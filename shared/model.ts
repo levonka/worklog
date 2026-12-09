@@ -466,6 +466,8 @@ export interface Note {
   urls: NoteUrl[];
   /** a checklist: every direction about to reach this stage shows its lines */
   beforeStage?: ChecklistStage;
+  /** when the user last confirmed the note is still true; none — since it was written */
+  verifiedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -2795,4 +2797,28 @@ export function chatUnreadIds(directs: readonly ChatDirect[], colleagues: readon
     const colleague = directColleague(direct, colleagues, origin);
     return colleague !== undefined && colleague.archivedAt === undefined && isDirectUnread(direct, colleague) ? [colleague.id] : [];
   });
+}
+
+// --- notes that may be out of date ---
+
+/** a note not confirmed for this long asks to be checked */
+export const NOTE_STALE_DAYS = 180;
+
+/** the date the note is known to be true on */
+export function noteVerifiedAt(note: Pick<Note, 'verifiedAt' | 'createdAt'>): string {
+  return note.verifiedAt ?? note.createdAt;
+}
+
+/** why a note may be out of date: not confirmed for NOTE_STALE_DAYS, or a colleague it mentions left after it was confirmed; null — fine */
+export function noteStale(note: Note, colleagues: readonly Colleague[], now: Date): { old: boolean; archived: string[] } | null {
+  const since = new Date(noteVerifiedAt(note)).getTime();
+  const old = now.getTime() - since > NOTE_STALE_DAYS * DAY_MS;
+  const ids = new Set(mentionIds(note.body));
+  const archived = colleagues.filter(c => ids.has(c.id) && c.archivedAt !== undefined && new Date(c.archivedAt).getTime() > since).map(c => c.name);
+  return old || archived.length > 0 ? { old, archived } : null;
+}
+
+/** the reasons in words, for a tooltip or a line of the CLI */
+export function noteStaleText(stale: { old: boolean; archived: string[] }, verifiedAt: string): string {
+  return [...(stale.old ? [`не проверялась с ${verifiedAt.slice(0, 10)}`] : []), ...stale.archived.map(name => `${name} в архиве`)].join('; ');
 }

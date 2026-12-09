@@ -6,6 +6,9 @@ import { parseArgs } from 'node:util';
 import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
+  noteStale,
+  noteStaleText,
+  noteVerifiedAt,
   chatDirectName,
   directColleague,
   isDirectUnread,
@@ -159,7 +162,7 @@ const USAGES = {
   'daily show': 'daily show [--json]',
   tabs: 'tabs [--json]',
   'note add': 'note add <title> [--body TEXT] [--dir REF]... [--link PATH[:LINE]|URL [TITLE]]...',
-  'note edit': 'note edit <note> [--title T] [--body TEXT] [--dir REF]... [--link L]... [--no-dirs] [--no-links]',
+  'note edit': 'note edit <note> [--title T] [--body TEXT] [--dir REF]... [--link L]... [--no-dirs] [--no-links] [--verified]',
   'note show': 'note show <note> [--json]',
   'note list': 'note list [--dir REF] [--search Q] [--json]',
   'note rm': 'note rm <note>',
@@ -882,6 +885,7 @@ const NOTE_OPTIONS = {
   link: { type: 'string', multiple: true },
   'no-dirs': { type: 'boolean' },
   'no-links': { type: 'boolean' },
+  verified: { type: 'boolean' },
   json: { type: 'boolean' },
 } as const;
 
@@ -916,6 +920,9 @@ function noteText(note: Note, state: WorklogState, missing: ReadonlySet<string>)
   const lines = [note.title, `id: ${note.id}`];
   const directions = state.directions.filter(d => note.directionIds.includes(d.id));
   if (directions.length > 0) lines.push(`Направления: ${directions.map(d => d.title).join(', ')}`);
+  if (note.verifiedAt !== undefined) lines.push(`Верно на: ${localDate(new Date(note.verifiedAt))}`);
+  const stale = noteStale(note, state.colleagues, new Date());
+  if (stale !== null) lines.push(`Проверить: ${noteStaleText(stale, localDate(new Date(noteVerifiedAt(note))))}`);
   if (note.body !== '') lines.push('', note.body);
   const links = [...note.files.map(f => `${fileLabel(f)}${missing.has(f.path) ? `${SEPARATOR}✗ файла нет` : ''}`), ...noteLinkLines({ files: [], urls: note.urls })];
   if (links.length > 0) lines.push('', 'Ссылки:', ...links.map(l => `  ${l}`));
@@ -945,7 +952,7 @@ async function noteEdit(args: string[], store: Store): Promise<string> {
   const note = resolveNote(state.notes, ref);
   const directionIds = values['no-dirs'] ? [] : values.dir?.map(r => resolveDirection(state.directions, r).id);
   const links = values['no-links'] ? { files: [], urls: [] } : values.link === undefined ? {} : noteLinks(values.link);
-  const updated = await store.updateNote(note.id, { title: values.title, body: withMentions(state, values.body), directionIds, ...links });
+  const updated = await store.updateNote(note.id, { title: values.title, body: withMentions(state, values.body), directionIds, ...links, ...(values.verified ? { verified: true } : {}) });
   return `Заметка: ${updated.title}`;
 }
 
@@ -985,14 +992,20 @@ async function noteRm(args: string[], store: Store): Promise<string> {
 async function noteCheck(args: string[], store: Store, env: Env): Promise<string> {
   const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'note check');
-  if (env.codeRoot === undefined) throw new Error('Не задан корень кода');
-  const { notes } = await store.read();
-  const missing = await missingFor(env, notes);
-  if (missing.size === 0) return 'Все ссылки на файлы живые';
-  return notes
-    .filter(n => n.files.some(f => missing.has(f.path)))
-    .map(n => `${n.id}  ${n.title}\n${n.files.filter(f => missing.has(f.path)).map(f => `  ✗ ${fileLabel(f)}`).join('\n')}`)
-    .join('\n');
+  const { notes, colleagues } = await store.read();
+  const missing = env.codeRoot === undefined ? null : await missingFor(env, notes);
+  const links =
+    missing === null
+      ? ['Корень кода не задан — ссылки на файлы не проверены']
+      : missing.size === 0
+        ? ['Все ссылки на файлы живые']
+        : notes.filter(n => n.files.some(f => missing.has(f.path))).map(n => `${n.id}  ${n.title}\n${n.files.filter(f => missing.has(f.path)).map(f => `  ✗ ${fileLabel(f)}`).join('\n')}`);
+  const now = new Date();
+  const stale = notes.flatMap(n => {
+    const why = noteStale(n, colleagues, now);
+    return why === null ? [] : [`${n.id}  ${n.title}${SEPARATOR}${noteStaleText(why, localDate(new Date(noteVerifiedAt(n))))}`];
+  });
+  return [...links, ...(stale.length === 0 ? ['Устаревших заметок нет'] : ['Проверить актуальность (note edit <id> --verified):', ...stale])].join('\n');
 }
 
 function findGroup(state: WorklogState, title: string) {

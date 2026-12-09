@@ -725,6 +725,10 @@ test('notes: create, patch, delete, with undo; bad links are refused', async t =
   const patched = await json<Note>(await call(base, 'PATCH', `/api/notes/${note.id}`, { title: 'Origin', files: [] }));
   assert.equal(patched.title, 'Origin');
   assert.deepEqual(patched.files, []);
+  assert.equal(patched.verifiedAt, undefined);
+  const verified = await json<Note>(await call(base, 'PATCH', `/api/notes/${note.id}`, { verified: true }));
+  assert.match(verified.verifiedAt ?? '', /^\d{4}-/);
+  assert.equal((await call(base, 'POST', '/api/undo')).status, 200);
   assert.equal((await call(base, 'POST', '/api/undo')).status, 200);
   assert.equal((await json<WorklogState>(await call(base, 'GET', '/api/state'))).notes[0].title, 'Общий origin');
 
