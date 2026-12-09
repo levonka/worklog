@@ -1089,6 +1089,8 @@ function setOrClear(value: string | undefined, clear: boolean | undefined, name:
   return clear ? null : value;
 }
 
+const CHAT_INACTIVE = 'Аккаунт в чате отключён — коллега в архиве';
+
 async function colleagueAdd(args: string[], store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({
     args,
@@ -1109,7 +1111,9 @@ async function colleagueAdd(args: string[], store: Store, env: Env): Promise<str
     note: values.note,
     chat: values.chat ?? (person === null ? undefined : person.link),
   });
-  return colleague.id;
+  if (!person?.inactive) return colleague.id;
+  await store.updateColleague(colleague.id, { archived: true });
+  return `${colleague.id}\n${CHAT_INACTIVE}`;
 }
 
 async function colleagueEdit(args: string[], store: Store, env: Env): Promise<string> {
@@ -1133,9 +1137,10 @@ async function colleagueEdit(args: string[], store: Store, env: Env): Promise<st
     birthday: monthBirthday(setOrClear(values.birthday, values['no-birthday'], 'birthday')),
     note,
     chat: fromChat(setOrClear(values.chat, values['no-chat'], 'chat'), colleague.chat, person?.link),
-    archived: values.archive ? true : values.unarchive ? false : undefined,
+    archived: values.archive ? true : values.unarchive ? false : person?.inactive ? true : undefined,
   });
-  return `Изменено: ${colleagueLine(updated, new Date())}`;
+  const inactive = person?.inactive && !values.unarchive ? `\n${CHAT_INACTIVE}` : '';
+  return `Изменено: ${colleagueLine(updated, new Date())}${inactive}`;
 }
 
 async function colleagueShow(args: string[], store: Store): Promise<string> {
@@ -1622,7 +1627,7 @@ async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFet
 }
 
 /** the chat profile of a login and the link to talk to them */
-async function chatPersonOf(login: string, env: Env): Promise<{ name: string; position?: string; team?: string; link: string }> {
+async function chatPersonOf(login: string, env: Env): Promise<{ name: string; position?: string; team?: string; inactive?: true; link: string }> {
   const { space, fetch } = await chatSpaceOf(env);
   const person = await fetchChatPerson(login, space, fetch, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
   return { ...person, link: `${space.origin}/direct/${login}` };

@@ -71,6 +71,8 @@ export interface ChatPerson {
   name: string;
   position?: string;
   team?: string;
+  /** the account is switched off in the chat: as a rule, the person has left */
+  inactive?: true;
 }
 
 const notAConversation = (origin: string): string => `Нужна ссылка на переписку в чате: ${origin}/direct/<id>, /channel/<имя> или /group/<имя>`;
@@ -345,6 +347,7 @@ export async function fetchChatPerson(username: string, space: ChatSpace, fetch:
     name: chatPersonName(nonBlank(user.name) ?? username, username),
     ...(position === undefined ? {} : { position }),
     ...(team === undefined ? {} : { team }),
+    ...(user.active === false ? { inactive: true } : {}),
   };
 }
 

@@ -43,6 +43,9 @@ function fakeChat(messages: Record<string, unknown>[] = ALL, pageSize = 100, thr
       const replies = thread.filter(m => m.tmid === params.get('tmid'));
       status = 200;
       body = { success: true, messages: replies.slice(offset, offset + pageSize), count: pageSize, offset, total: replies.length };
+    } else if (parsed.pathname === '/api/v1/users.info' && params.get('username') === 'left_ab') {
+      status = 200;
+      body = { success: true, user: { name: 'Анна Белова', username: 'left_ab', active: false } };
     } else if (parsed.pathname === '/api/v1/users.info' && params.get('username') === 'smirnov_ol') {
       status = 200;
       body = { success: true, user: { name: 'Смирнов Олег', username: 'smirnov_ol' } };
@@ -326,4 +329,18 @@ test('colleague add --from-chat: «Фамилия Имя» из чата зап�
   const env = envOf(await tempDir(t), fakeChat().fetch);
   const id = await ok(env, 'colleague', 'add', '--from-chat', 'smirnov_ol');
   assert.equal(colleagueOf(await ok(env, 'colleague', 'show', id, '--json')).name, 'Олег Смирнов');
+});
+
+test('colleague add|edit --from-chat: аккаунт в чате отключён — карточка в архиве, об этом сказано', async t => {
+  const env = envOf(await tempDir(t), fakeChat().fetch);
+  const added = await ok(env, 'colleague', 'add', '--from-chat', 'left_ab');
+  const [id, said] = added.split('\n');
+  assert.equal(said, 'Аккаунт в чате отключён — коллега в архиве');
+  assert.ok(colleagueOf(await ok(env, 'colleague', 'show', id, '--json')).archivedAt);
+  await ok(env, 'colleague', 'add', 'Борис Белов');
+  const edited = await ok(env, 'colleague', 'edit', 'Борис Белов', '--from-chat', 'left_ab');
+  assert.match(edited, /^Изменено: .*в архиве\nАккаунт в чате отключён — коллега в архиве$/);
+  const active = await ok(env, 'colleague', 'edit', 'Борис Белов', '--from-chat', 'olegs', '--unarchive');
+  assert.doesNotMatch(active, /отключён/);
+  assert.equal(colleagueOf(await ok(env, 'colleague', 'show', 'Борис Белов', '--json')).archivedAt, undefined);
 });
