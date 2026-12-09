@@ -1185,7 +1185,9 @@ async function agreementAdd(args: string[], store: Store): Promise<string> {
     directionId: values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id,
     url: values.link,
   });
-  return agreement.id;
+  const people = agreement.participantIds.map(id => `@[${state.colleagues.find(c => c.id === id)?.name ?? id}](${id})`).join(', ');
+  const direction = agreement.directionId === undefined ? '' : ` · ${state.directions.find(d => d.id === agreement.directionId)?.title ?? ''}`;
+  return `${agreement.id}\n${agreement.date} · с ${people}${direction}: ${agreement.text}`;
 }
 
 async function agreementRm(args: string[], store: Store): Promise<string> {

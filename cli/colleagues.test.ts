@@ -106,7 +106,11 @@ test('созвон: запись с расшифровкой, показ, дел
 
 test('договорённость и карточка коллеги с историей', async t => {
   const { dataDir, oleg } = await withPeople(t);
-  const id = await ok(dataDir, 'agreement', 'add', '409 показываем как «повторите позже»', '--with', 'Олег Смирнов', '--date', '2026-11-28', '--link', 'chat.example.com/m/1');
+  const [id, echo] = (await ok(dataDir, 'agreement', 'add', '409 показываем как «повторите позже»', '--with', 'Олег Смирнов', '--date', '2026-11-28', '--link', 'chat.example.com/m/1')).split('\n');
+  assert.equal(echo, '2026-11-28 · с @Олег Смирнов: 409 показываем как «повторите позже»');
+  const withDir = await ok(dataDir, 'agreement', 'add', 'карта — в два этапа', '--with', 'Олег Смирнов', '--with', 'Марина Соколова', '--date', '2026-11-29', '--dir', 'карт');
+  assert.match(withDir, /^[0-9a-z]+\n2026-11-29 · с @Олег Смирнов, @Марина Соколова · Карта пунктов: карта — в два этапа$/);
+  await ok(dataDir, 'agreement', 'rm', withDir.split('\n')[0]);
   const card = await ok(dataDir, 'colleague', 'show', 'олег');
   assert.match(card, /^Олег Смирнов\nid: /);
   assert.match(card, /Зоны: бэк: платежи/);

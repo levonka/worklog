@@ -112,7 +112,7 @@ worklog colleague edit <ref> [--name T] [--position T|--no-position] … [--area
 worklog colleague show <ref> [--json]
 worklog colleague list [--search Q] [--json]
 worklog colleague rm <ref>
-worklog agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]
+worklog agreement add <text> --with REF... [--date YYYY-MM-DD] [--dir REF] [--link URL]   # печатает id и строку записанного: дата · с кем · направление: текст
 worklog agreement rm <id>
 worklog call add [--with REF]... [--guest NAME]... --at "YYYY-MM-DD HH:MM" [--duration MIN] [--title T] [--absent] [--dir REF]... [--summary T] [--for-me T]... [--topic "[мм:сс] Заголовок — текст"]... [--promise "@Имя: что"]... [--outcome T]... [--open T]... [--next T]... [--recording FILE] [--frame "FILE[@мм:сс] подпись"]... [--transcript FILE]
 worklog call edit <id> [флаги call add] [--attended] [--no-title] [--no-dir] [--no-guest] [--no-for-me] [--no-topic] [--no-promise] [--no-outcome] [--no-open] [--no-next] [--no-recording] [--no-frame] [--read | --unread] [--promise-done N]... [--promise-undo N]...
