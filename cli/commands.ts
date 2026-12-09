@@ -70,7 +70,7 @@ import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcrib
 import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
 import type { ChatFetch, ChatSpace } from '../server/chat.ts';
-import { CHAT_TOKEN_SERVICE, chatLines, chatPeople, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
+import { CHAT_TOKEN_SERVICE, chatLines, chatPeople, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, findChatLogin, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
 import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
@@ -1671,9 +1671,12 @@ async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFet
 }
 
 /** the chat profile of a login and the link to talk to them */
-async function chatPersonOf(login: string, env: Env): Promise<{ name: string; position?: string; team?: string; inactive?: true; link: string }> {
+async function chatPersonOf(loginOrName: string, env: Env): Promise<{ name: string; position?: string; team?: string; inactive?: true; link: string }> {
   const { space, fetch } = await chatSpaceOf(env);
-  const person = await fetchChatPerson(login, space, fetch, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
+  const options = { sleep: env.chatSleep, onProgress: chatProgressOf(env) };
+  // a login is Latin; anything else is a name to look up
+  const login = /^[a-z0-9._-]+$/i.test(loginOrName.trim()) ? loginOrName.trim() : await findChatLogin(loginOrName.trim(), space, fetch, options);
+  const person = await fetchChatPerson(login, space, fetch, options);
   return { ...person, link: `${space.origin}/direct/${login}` };
 }
 

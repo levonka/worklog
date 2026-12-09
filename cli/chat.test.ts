@@ -43,6 +43,11 @@ function fakeChat(messages: Record<string, unknown>[] = ALL, pageSize = 100, thr
       const replies = thread.filter(m => m.tmid === params.get('tmid'));
       status = 200;
       body = { success: true, messages: replies.slice(offset, offset + pageSize), count: pageSize, offset, total: replies.length };
+    } else if (parsed.pathname === '/api/v1/users.autocomplete') {
+      const term = JSON.parse(params.get('selector') ?? '{}').term;
+      const all = [{ username: 'smirnov_ol', name: 'Смирнов Олег' }, { username: 'belova_ab', name: 'Белова Анна' }, { username: 'belova_ak', name: 'Белова Алла' }];
+      status = 200;
+      body = { success: true, items: all.filter(u => u.name.toLowerCase().includes(String(term).toLowerCase())) };
     } else if (parsed.pathname === '/api/v1/users.info' && params.get('username') === 'left_ab') {
       status = 200;
       body = { success: true, user: { name: 'Анна Белова', username: 'left_ab', active: false } };
@@ -357,4 +362,16 @@ test('chat history: люди из переписки без карточки —
   assert.match(out, /^Без карточки: Анна Белова \(belova_ab\) — colleague add --from-chat <логин>$/m);
   const data = JSON.parse(await ok(env, 'chat', 'history', LINK, '--json'));
   assert.deepEqual(data.unknown, [{ login: 'belova_ab', name: 'Анна Белова' }]);
+});
+
+test('colleague add --from-chat <имя>: один найденный — его логин; несколько или никого — ошибка с вариантами', async t => {
+  const env = envOf(await tempDir(t), fakeChat().fetch);
+  const id = await ok(env, 'colleague', 'add', '--from-chat', 'Смирнов');
+  const colleague = colleagueOf(await ok(env, 'colleague', 'show', id, '--json'));
+  assert.deepEqual([colleague.name, colleague.chat], ['Олег Смирнов', `${ORIGIN}/direct/smirnov_ol`]);
+  const many = await runCli(['colleague', 'add', '--from-chat', 'Белова'], env);
+  assert.equal(many.code, 1);
+  assert.match(many.stderr, /В чате несколько: belova_ab Белова Анна; belova_ak Белова Алла/);
+  const none = await runCli(['colleague', 'add', '--from-chat', 'Никтоев'], env);
+  assert.match(none.stderr, /В чате не найдено: Никтоев/);
 });

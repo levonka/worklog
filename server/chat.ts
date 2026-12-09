@@ -411,3 +411,13 @@ export function chatPeople(messages: readonly ChatMessage[]): { login: string; n
   }
   return [...people].map(([login, name]) => ({ login, name }));
 }
+
+/** the login of the one chat user whose name has `term`; several or none is an error naming them */
+export async function findChatLogin(term: string, space: ChatSpace, fetch: ChatFetch, options: ChatOptions = {}): Promise<string> {
+  const answer = await get({ space, fetch, options }, `users.autocomplete?${query({ selector: JSON.stringify({ term }) })}`, term, 'person');
+  const items = Array.isArray(answer.items) ? answer.items.filter(isRecord).flatMap(u => (isString(u.username) ? [{ login: u.username, name: nonBlank(u.name) ?? u.username }] : [])) : [];
+  const [only] = items;
+  if (items.length === 1) return only.login;
+  if (items.length === 0) throw new Error(`В чате не найдено: ${term}`);
+  throw new Error(`В чате несколько: ${items.map(u => `${u.login} ${u.name}`).join('; ')} — укажите логин`);
+}
