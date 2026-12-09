@@ -1,3 +1,4 @@
+import type { ChatDirect } from '../shared/model.ts';
 import { isChatRoomId } from '../shared/model.ts';
 import { isRecord, isString, oneOf } from './guards.ts';
 
@@ -368,12 +369,6 @@ export async function fetchChatPerson(username: string, space: ChatSpace, fetch:
   };
 }
 
-export interface ChatDirect {
-  roomId: string;
-  login: string;
-  messages: number;
-  lastAt?: string;
-}
 
 /** the user's own direct conversations with one other person that have messages, the latest first */
 export async function fetchChatDirects(space: ChatSpace, fetch: ChatFetch, options: ChatOptions = {}): Promise<ChatDirect[]> {

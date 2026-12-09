@@ -6,6 +6,9 @@ import { parseArgs } from 'node:util';
 import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
+  chatDirectName,
+  directColleague,
+  isDirectUnread,
   MAX_CALL_FRAMES,
   callMatches,
   formatPromiseLine,
@@ -1724,22 +1727,11 @@ async function chatHistory(args: string[], store: Store, env: Env): Promise<stri
   ].join('\n');
 }
 
-/** the room a colleague's chat link names: a room id or a login */
-function chatLinkName(link: string | undefined, origin: string): string | null {
-  if (!link) return null;
-  try {
-    const ref = chatRoomRef(link, origin);
-    return ref.path === 'direct' ? ref.name : null;
-  } catch {
-    return null;
-  }
-}
-
 const WITHOUT_CARD = 'Без карточки: ';
 
 /** people of a conversation no colleague is: by the login in the colleague's chat link or by the same name */
 function withoutCard(people: { login: string; name: string }[], colleagues: readonly Colleague[], origin: string): { login: string; name: string }[] {
-  return people.filter(p => !colleagues.some(c => chatLinkName(c.chat, origin) === p.login || c.name.toLowerCase() === p.name.toLowerCase()));
+  return people.filter(p => !colleagues.some(c => chatDirectName(c.chat, origin) === p.login || c.name.toLowerCase() === p.name.toLowerCase()));
 }
 
 /** every direct conversation with messages, the latest first, with the colleague it belongs to and whether there is anything after their mark */
@@ -1750,12 +1742,8 @@ async function chatList(args: string[], store: Store, env: Env): Promise<string>
   const directs = await fetchChatDirects(space, fetch, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
   const colleagues = (await store.read()).colleagues;
   const rows = directs.map(direct => {
-    const colleague = colleagues.find(c => {
-      const name = chatLinkName(c.chat, space.origin);
-      return name !== null && (name === direct.roomId || name === direct.login);
-    });
-    const unread = colleague !== undefined && direct.lastAt !== undefined && (colleague.chatReadAt === undefined || new Date(direct.lastAt).getTime() > new Date(colleague.chatReadAt).getTime());
-    return { ...direct, link: `${space.origin}/direct/${direct.roomId}`, ...(colleague === undefined ? {} : { colleague: colleague.name, unread }) };
+    const colleague = directColleague(direct, colleagues, space.origin);
+    return { ...direct, link: `${space.origin}/direct/${direct.roomId}`, ...(colleague === undefined ? {} : { colleague: colleague.name, unread: isDirectUnread(direct, colleague) }) };
   });
   if (values.json) return json(rows);
   if (rows.length === 0) return 'Личных переписок нет';

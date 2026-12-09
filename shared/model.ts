@@ -2742,3 +2742,49 @@ export function chatAppLink(link: string, origin: string): string | null {
     return null;
   }
 }
+
+// --- direct conversations in the chat ---
+
+/** a direct conversation of the user with one other person, as the chat lists it */
+export interface ChatDirect {
+  roomId: string;
+  /** the other person's login */
+  login: string;
+  messages: number;
+  /** the last message */
+  lastAt?: string;
+}
+
+/** the room id or login a link to a direct conversation of the chat at `origin` names; null for anything else */
+export function chatDirectName(link: string | undefined, origin: string): string | null {
+  if (!link) return null;
+  try {
+    const url = new URL(link.trim());
+    const name = /^\/direct\/([^/]+)/.exec(url.pathname)?.[1];
+    return url.origin === origin && name !== undefined ? decodeURIComponent(name) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** the colleague whose chat link names this conversation, by its room id or the person's login */
+export function directColleague<T extends Pick<Colleague, 'chat'>>(direct: ChatDirect, colleagues: readonly T[], origin: string): T | undefined {
+  return colleagues.find(c => {
+    const name = chatDirectName(c.chat, origin);
+    return name !== null && (name === direct.roomId || name === direct.login);
+  });
+}
+
+/** whether the last message of the conversation is after the colleague's «прочитано до» mark, or there is no mark */
+export function isDirectUnread(direct: ChatDirect, colleague: Pick<Colleague, 'chatReadAt'>): boolean {
+  return direct.lastAt !== undefined && (colleague.chatReadAt === undefined || new Date(direct.lastAt).getTime() > new Date(colleague.chatReadAt).getTime());
+}
+
+/** colleagues not in the archive with something new in their direct conversation */
+export function chatUnreadIds(directs: readonly ChatDirect[], colleagues: readonly Colleague[], origin: string | null): string[] {
+  if (origin === null) return [];
+  return directs.flatMap(direct => {
+    const colleague = directColleague(direct, colleagues, origin);
+    return colleague !== undefined && colleague.archivedAt === undefined && isDirectUnread(direct, colleague) ? [colleague.id] : [];
+  });
+}
