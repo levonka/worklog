@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentRequest, AgentRun, Agreement, AppBundleState, BranchesState, BranchPlace, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Daily, DailyDraft, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentRequest, AgentRun, Agreement, AppBundleState, BranchesState, BranchPlace, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -100,16 +100,6 @@ export interface NewQuickLink {
 /** applied is false when there was nothing to undo or redo */
 export interface HistoryAnswer {
   applied: boolean;
-}
-
-export interface DailyText {
-  periodStart: string;
-  text: string | null;
-}
-
-export interface HeldDaily {
-  periodStart: string;
-  text: string;
 }
 
 function directionUrl(id: string): string {
@@ -404,34 +394,6 @@ export class ApiClient {
 
   redo(): Observable<HistoryAnswer> {
     return this.http.post<HistoryAnswer>('/api/redo', null);
-  }
-
-  setDailyText(body: DailyText): Observable<DailyDraft> {
-    return this.http.put<DailyDraft>('/api/daily/text', body);
-  }
-
-  startSummary(): Observable<{ started: boolean }> {
-    return this.http.post<{ started: boolean }>('/api/daily/summary', null);
-  }
-
-  removeSummaryItem(id: string): Observable<void> {
-    return this.http.delete<void>(`/api/daily/items/${encodeURIComponent(id)}`);
-  }
-
-  setSummaryItemDirection(id: string, directionId: string | null): Observable<SummaryItem> {
-    return this.http.patch<SummaryItem>(`/api/daily/items/${encodeURIComponent(id)}`, { directionId });
-  }
-
-  acceptCandidate(id: string): Observable<Todo> {
-    return this.http.post<Todo>(`/api/daily/candidates/${encodeURIComponent(id)}/accept`, null);
-  }
-
-  dismissCandidate(id: string): Observable<void> {
-    return this.http.delete<void>(`/api/daily/candidates/${encodeURIComponent(id)}`);
-  }
-
-  holdDaily(body: HeldDaily): Observable<Daily> {
-    return this.http.post<Daily>('/api/daily/held', body);
   }
 
   removeQuickLink(groupId: string, url: string): Observable<void> {

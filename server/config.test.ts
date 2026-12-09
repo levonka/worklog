@@ -5,14 +5,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
-test('summary timeout above the stale limit is refused', () => {
-  const script = "await import('./server/config.ts')";
-  const env = { ...process.env, WORKLOG_SUMMARY_TIMEOUT_MS: '400000' };
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: path.resolve(import.meta.dirname, '..'), env, encoding: 'utf8' });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Некорректное значение WORKLOG_SUMMARY_TIMEOUT_MS: 400000/);
-});
-
 test('Jira files and the profile default to ~/.config/worklog', () => {
   const script = "const c = await import('./server/config.ts'); console.log(JSON.stringify({ ...c.JIRA_FILES, pollMs: c.JIRA_POLL_MS, profile: c.PROFILE_PATH }))";
   const env = Object.fromEntries(Object.entries({ ...process.env, HOME: '/Users/someone' }).filter(([name]) => !name.startsWith('WORKLOG_JIRA_') && name !== 'WORKLOG_PROFILE' && name !== 'WORKLOG_ENV_FILE'));

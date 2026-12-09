@@ -35,7 +35,7 @@ Run the CLI exactly as `~/.local/bin/worklog <command>`, one command per Bash ca
 
 | Session result | Item |
 |---|---|
-| work done: a fix, a feature, an MR, an analysis, a finding, a conversation outcome | event — one or two per direction, at the level of the daily report, not per file or step |
+| work done: a fix, a feature, an MR, an analysis, a finding, a conversation outcome | event — one or two per direction, at the level of a stand-up report, not per file or step |
 | a colleague's request or an agreed follow-up not done in the session | `todo add` with `--dir` and `--from` |
 | an open todo the session finished (ids from `dir show` / `todo list`) | `todo done <id>` — it writes its own event, do not add a second one |
 | waiting for someone, parked, or no longer waiting | `dir status … wait --waiting WHO` / `parked`, `dir unmark` |
@@ -49,5 +49,5 @@ Not on the list: reading code, failed attempts that left nothing, routine comman
 
 ## Rules
 
-- Events go into the daily the user reads to their manager: first person singular, the user's own work, no mention of AI, Claude, an agent or a session; ticket keys and MR numbers only from the conversation.
+- Events are the user's work log, retold at stand-ups and to the manager: first person singular, the user's own work, no mention of AI, Claude, an agent or a session; ticket keys and MR numbers only from the conversation.
 - Never invent results, names or statuses. If it is unclear whether something got done (an MR merged, a colleague answered), ask in the list instead of guessing: «7. MR !3901 влит? — если да, статус → Ждёт релиза» (for a direction whose stage is not from Jira).

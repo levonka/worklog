@@ -1,14 +1,12 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import type { Agent, BranchesState, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
-import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES, summaryRunState } from '../shared/model.ts';
+import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
 import type { CodeConfig } from './code-files.ts';
 import { missingFiles, openInEditor } from './code-files.ts';
-import type { SummaryConfig } from './daily.ts';
-import { startSummary } from './daily.ts';
 import { isNoteFile, isNoteUrl, isRecord } from './guards.ts';
 import type { History, HistoryResult } from './history.ts';
 import type { Branches } from './branches.ts';
@@ -32,10 +30,8 @@ import { createAppBundleRoutes } from './app-bundle.ts';
 const OK = 200;
 const CREATED = 201;
 const NO_CONTENT = 204;
-const ACCEPTED = 202;
 const CONFLICT = 409;
 const UNAVAILABLE = 503;
-const DAILY_TEXT = /^\/api\/daily\/text$/;
 const UNKNOWN_STATUS = 'неизвестный статус';
 const BRANCHES_OFF: BranchesState = { enabled: false, current: null, directions: {} };
 const JIRA_OFF: JiraHealth = { state: 'off', message: 'Jira не настроена', checkedAt: null, polling: false };
@@ -49,7 +45,6 @@ export interface RecordingOpener {
 export interface ApiOptions {
   /** opens a call's video in the system player; none, the button answers 503 */
   recordings?: RecordingOpener;
-  summary?: SummaryConfig;
   code?: CodeConfig;
   agent?: AgentConfig;
   jira?: JiraPoller;
@@ -69,7 +64,7 @@ export interface ApiOptions {
   appBundle?: AppBundleOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -307,47 +302,12 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       return { status: NO_CONTENT };
     }),
 
-    route('PUT', DAILY_TEXT, async ctx => {
-      const body = await readObject(ctx);
-      const text = body.text === null ? null : requiredString(body, 'text');
-      return { status: OK, body: await store.setDraftText(requiredString(body, 'periodStart'), text) };
-    }),
-    route('DELETE', /^\/api\/daily\/items\/([^/]+)$/, async ctx => {
-      await store.removeSummaryItem(ctx.params[0]);
-      return { status: NO_CONTENT };
-    }),
-    route('PATCH', /^\/api\/daily\/items\/([^/]+)$/, async ctx => {
-      const body = await readObject(ctx);
-      const directionId = body.directionId === null ? null : requiredString(body, 'directionId');
-      return { status: OK, body: await store.setSummaryItemDirection(ctx.params[0], directionId) };
-    }),
-    route('POST', /^\/api\/daily\/candidates\/([^/]+)\/accept$/, async ctx => ({ status: CREATED, body: await store.acceptCandidate(ctx.params[0]) })),
-    route('DELETE', /^\/api\/daily\/candidates\/([^/]+)$/, async ctx => {
-      await store.dismissCandidate(ctx.params[0]);
-      return { status: NO_CONTENT };
-    }),
     route('POST', /^\/api\/agent\/runs\/([^/]+)\/finish$/, async ctx => ({ status: OK, body: await store.finishRun(ctx.params[0]) })),
-    route('POST', /^\/api\/daily\/held$/, async ctx => {
-      const body = await readObject(ctx);
-      const daily = await store.holdDaily({ periodStart: requiredString(body, 'periodStart'), text: requiredString(body, 'text') });
-      return { status: CREATED, body: daily };
-    }),
   ];
   return [
-    ...routes.map(item => route(item.method, item.pattern, ctx => history.track(() => item.handler(ctx), item.pattern === DAILY_TEXT ? 'daily-text' : null))),
-    // outside history: undo must not take back the «running» mark of a run still in progress
-    route('POST', /^\/api\/daily\/summary$/, async () => {
-      if (summary === undefined) throw new HttpError(UNAVAILABLE, 'Выжимка из сессий не настроена');
-      // the restart at the end of an update would cut the agent off
-      if (await updateRunning(update)) throw new HttpError(CONFLICT, 'Идёт обновление Worklog');
-      await startSummary(store, summary);
-      return { status: ACCEPTED, body: { started: true } };
-    }),
-    ...createUpdateRoutes(update, async () => summaryRunState((await store.read()).draft?.run ?? null, new Date()) === 'running'),
-    ...createIntegrationRoutes(integrations, async () => {
-      if (summaryRunState((await store.read()).draft?.run ?? null, new Date()) === 'running') return 'Идёт сборка дейлика из сессий — поменяйте после неё';
-      return (await updateRunning(update)) ? 'Идёт обновление Worklog' : null;
-    }),
+    ...routes.map(item => route(item.method, item.pattern, ctx => history.track(() => item.handler(ctx)))),
+    ...createUpdateRoutes(update),
+    ...createIntegrationRoutes(integrations, async () => ((await updateRunning(update)) ? 'Идёт обновление Worklog' : null)),
     ...createChatAppRoutes(chatApp),
     // outside history: a build started is not the user's data to undo
     ...createBuildRoutes(builds),

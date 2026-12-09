@@ -616,103 +616,7 @@ test('favicon without a url gives 400', async t => {
   assert.equal((await fetch(base + '/api/favicon')).status, 400);
 });
 
-// --- daily ---
-
 import { chmod } from 'node:fs/promises';
-import type { Daily, DailyDraft } from '../shared/model.ts';
-import { currentPeriodStart } from '../shared/model.ts';
-
-function period(): string {
-  return currentPeriodStart(new Date(), []);
-}
-
-async function startDailyApp(t: TestContext, extra: Partial<AppOptions> = {}): Promise<string> {
-  const dir = await tempDir(t, 'worklog-api-daily-');
-  const projectsDir = path.join(dir, 'projects');
-  await mkdir(path.join(projectsDir, 'p'), { recursive: true });
-  const record = { type: 'user', timestamp: new Date(Date.now() - 60_000).toISOString(), sessionId: 's1', message: { role: 'user', content: 'вопрос' } };
-  await writeFile(path.join(projectsDir, 'p', 's1.jsonl'), `${JSON.stringify(record)}\n`);
-  const bin = path.join(dir, 'claude');
-  const answer = JSON.stringify({ is_error: false, structured_output: { sessions: [], todoCandidates: [], prose: '' } });
-  await writeFile(bin, `#!${process.execPath}\nprocess.stdin.resume();\nprocess.stdin.on('end', () => setTimeout(() => process.stdout.write(${JSON.stringify(answer)}), 300));\n`);
-  await chmod(bin, 0o755);
-  const app = await createApp({
-    dataDir: path.join(dir, 'data'),
-    port: 0,
-    staticDir: path.join(dir, 'missing'),
-    idleMs: IDLE_MS,
-    summary: { claudeProjectsDir: projectsDir, agent: { agent: 'claude', bin, model: 'sonnet', cwd: dir, timeoutMs: 5000 } },
-    ...extra,
-  });
-  t.after(() => app.close());
-  return app.url;
-}
-
-async function waitForRunEnd(base: string): Promise<DailyDraft | null> {
-  for (;;) {
-    const { draft } = await json<WorklogState>(await call(base, 'GET', '/api/state'));
-    if (draft?.run?.status !== 'running') return draft;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-}
-
-test('PUT /api/daily/text saves the draft shown in state', async t => {
-  const base = await startApp(t);
-  const response = await call(base, 'PUT', '/api/daily/text', { periodStart: period(), text: 'Касаемо задачи по сео' });
-  assert.equal(response.status, 200);
-  const { draft } = await json<WorklogState>(await call(base, 'GET', '/api/state'));
-  assert.equal(draft?.text, 'Касаемо задачи по сео');
-  const stale = await call(base, 'PUT', '/api/daily/text', { periodStart: '2020-01-01T00:00:00.000Z', text: 'x' });
-  assert.equal(stale.status, 400);
-});
-
-test('POST /api/daily/summary starts a run, a second one at once is 409', async t => {
-  const base = await startDailyApp(t);
-  const first = await call(base, 'POST', '/api/daily/summary');
-  assert.equal(first.status, 202);
-  assert.deepEqual(await json(first), { started: true });
-  assert.equal((await call(base, 'POST', '/api/daily/summary')).status, 409);
-  const draft = await waitForRunEnd(base);
-  assert.equal(draft?.run, null);
-  assert.equal(draft?.summary?.sessionCount, 1);
-});
-
-test('POST /api/daily/held saves the daily into state', async t => {
-  const base = await startApp(t);
-  const response = await call(base, 'POST', '/api/daily/held', { periodStart: period(), text: 'Дейлик' });
-  assert.equal(response.status, 201);
-  const daily = await json<Daily>(response);
-  const state = await json<WorklogState>(await call(base, 'GET', '/api/state'));
-  assert.deepEqual(state.dailies, [daily]);
-});
-
-test('undo after held restores draft and removes the daily', async t => {
-  const base = await startApp(t);
-  await call(base, 'PUT', '/api/daily/text', { periodStart: period(), text: 'черновик' });
-  await call(base, 'POST', '/api/daily/held', { periodStart: period(), text: 'черновик' });
-  assert.deepEqual(await json(await call(base, 'POST', '/api/undo')), { applied: true });
-  const state = await json<WorklogState>(await call(base, 'GET', '/api/state'));
-  assert.deepEqual(state.dailies, []);
-  assert.equal(state.draft?.text, 'черновик');
-});
-
-test('summary items and candidates of a missing draft are 404', async t => {
-  const base = await startApp(t);
-  assert.equal((await call(base, 'DELETE', '/api/daily/items/x')).status, 404);
-  assert.equal((await call(base, 'PATCH', '/api/daily/items/x', { directionId: null })).status, 404);
-  assert.equal((await call(base, 'POST', '/api/daily/candidates/x/accept')).status, 404);
-  assert.equal((await call(base, 'DELETE', '/api/daily/candidates/x')).status, 404);
-});
-
-test('a run left running by a stopped server shows as failed after start', async t => {
-  const dataDir = await tempDir(t, 'worklog-api-data-');
-  const store = new Store(dataDir);
-  await store.beginSummaryRun();
-  const app = await createApp({ dataDir, port: 0, staticDir: path.join(dataDir, 'missing'), idleMs: IDLE_MS });
-  t.after(() => app.close());
-  const { draft } = await json<WorklogState>(await call(app.url, 'GET', '/api/state'));
-  assert.equal(draft?.run?.status, 'failed');
-});
 
 test('notes: create, patch, delete, with undo; bad links are refused', async t => {
   const base = await startApp(t);
@@ -995,7 +899,6 @@ const BEHIND: UpdateFacts = { ahead: 0, behind: 1, dirty: false };
 async function startUpdateApp(
   t: TestContext,
   facts: () => Promise<UpdateFacts | null>,
-  daily = false,
   extra: Partial<NonNullable<AppOptions['update']>> = {},
 ): Promise<UpdateApp> {
   const dir = await tempDir(t, 'worklog-api-update-');
@@ -1014,7 +917,7 @@ async function startUpdateApp(
     alive: () => true,
     ...extra,
   };
-  const base = daily ? await startDailyApp(t, { update }) : await startAppWith(t, dir, update);
+  const base = await startAppWith(t, dir, update);
   return { base, runFile, launches: () => launches, setFacts: next => (current = next) };
 }
 
@@ -1062,7 +965,7 @@ test('POST /api/update starts once and refuses a second click', async t => {
 
 test('POST /api/update stamps the start when the click arrives, not after asking GitHub', async t => {
   let clock = new Date('2026-11-13T09:00:00.000Z');
-  const app = await startUpdateApp(t, async () => BEHIND, false, { now: () => clock });
+  const app = await startUpdateApp(t, async () => BEHIND, { now: () => clock });
   await waitForCheck(app.base, 'available');
   app.setFacts(async () => {
     clock = new Date('2026-11-13T09:00:05.000Z');
@@ -1075,7 +978,7 @@ test('POST /api/update stamps the start when the click arrives, not after asking
   assert.equal((await json<{ run: { startedAt: string } }>(answer)).run.startedAt, '2026-11-13T09:00:00.000Z');
 });
 
-test('POST /api/update refuses without a new version, with local changes and during a summary', async t => {
+test('POST /api/update refuses without a new version and with local changes', async t => {
   const none = await startUpdateApp(t, async () => null);
   await waitForCheck(none.base, 'none');
   assert.deepEqual(await errorOf(await call(none.base, 'POST', '/api/update')), [409, 'Новой версии нет']);
@@ -1083,13 +986,6 @@ test('POST /api/update refuses without a new version, with local changes and dur
   const own = await startUpdateApp(t, async () => ({ ahead: 1, behind: 1, dirty: false }));
   await waitForCheck(own.base, 'local-changes');
   assert.deepEqual(await errorOf(await call(own.base, 'POST', '/api/update')), [409, 'В папке Worklog есть свои правки — обновите её через git']);
-
-  const daily = await startUpdateApp(t, async () => BEHIND, true);
-  await waitForCheck(daily.base, 'available');
-  assert.equal((await call(daily.base, 'POST', '/api/daily/summary')).status, 202);
-  assert.deepEqual(await errorOf(await call(daily.base, 'POST', '/api/update')), [409, 'Идёт сборка дейлика из сессий — обновите после неё']);
-  assert.equal(daily.launches(), 0);
-  await waitForRunEnd(daily.base);
 });
 
 test('a running update older than 15 minutes reads as interrupted and can be started again', async t => {
@@ -1103,12 +999,11 @@ test('a running update older than 15 minutes reads as interrupted and can be sta
   assert.equal((await call(app.base, 'POST', '/api/update')).status, 202);
 });
 
-test('DELETE /api/update/run clears a failed run; the summary waits for a running update', async t => {
-  const app = await startUpdateApp(t, async () => BEHIND, true);
+test('DELETE /api/update/run clears a failed run', async t => {
+  const app = await startUpdateApp(t, async () => BEHIND);
   await waitForCheck(app.base, 'available');
   assert.equal((await call(app.base, 'POST', '/api/update')).status, 202);
 
-  assert.deepEqual(await errorOf(await call(app.base, 'POST', '/api/daily/summary')), [409, 'Идёт обновление Worklog']);
   assert.equal((await call(app.base, 'DELETE', '/api/update/run')).status, 204);
   assert.equal((await updateStatus(app.base)).run?.phase, 'running');
 
@@ -1241,7 +1136,7 @@ test('a corrupt run file reads as no run and can be cleared', async t => {
 
 test('a running update is judged by its process: gone reads as interrupted, alive stays running however long', async t => {
   let alive = false;
-  const app = await startUpdateApp(t, async () => BEHIND, false, { alive: () => alive });
+  const app = await startUpdateApp(t, async () => BEHIND, { alive: () => alive });
   await mkdir(path.dirname(app.runFile), { recursive: true });
   const startedAt = new Date(Date.now() - 20 * 60_000).toISOString();
   await writeFile(app.runFile, JSON.stringify({ phase: 'running', startedAt, pid: 99 }));
@@ -1252,7 +1147,7 @@ test('a running update is judged by its process: gone reads as interrupted, aliv
 });
 
 test('a launch that fails answers 500 and records nothing', async t => {
-  const app = await startUpdateApp(t, async () => BEHIND, false, {
+  const app = await startUpdateApp(t, async () => BEHIND, {
     launch: () => {
       throw new Error('нет node');
     },

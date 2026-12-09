@@ -1,7 +1,7 @@
 import type { Agent } from '../shared/model.ts';
 import { AGENTS } from '../shared/model.ts';
 
-/** the main agent writes the daily text and is the default for handed tasks; an agent is installed when its path is set */
+/** the main agent is the default for handed tasks; an agent is installed when its path is set */
 export interface AgentSetup {
   main: Agent;
   bins: Partial<Record<Agent, string>>;

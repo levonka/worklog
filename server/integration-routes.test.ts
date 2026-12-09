@@ -125,15 +125,15 @@ test('with Jira on, a new secret or certificate restarts the server', async t =>
   assert.equal((await put(base, '/api/integrations/jira/cert', { p12: 'not base64!' })).status, 400);
 });
 
-test('while the daily is being built a setting is refused without a write or a restart', async t => {
+test('while Worklog updates a setting is refused without a write or a restart', async t => {
   const { options, restarts } = await rig(t);
-  const routes = createIntegrationRoutes(options, async () => 'Идёт сборка дейлика из сессий — поменяйте после неё');
+  const routes = createIntegrationRoutes(options, async () => 'Идёт обновление Worklog');
   const match = matchRoute(routes, 'PUT', '/api/integrations/editor');
   assert.ok(match !== null);
   await assert.rejects(match.route.handler({ params: match.params, query: new URLSearchParams(), readBody: async () => ({ value: 'none' }) }), (error: unknown) => {
     assert.ok(error instanceof HttpError);
     assert.equal(error.status, 409);
-    assert.match(error.message, /сборка дейлика/);
+    assert.match(error.message, /Идёт обновление/);
     return true;
   });
   assert.equal(restarts.count, 0);
@@ -147,13 +147,13 @@ test('with Jira on, the answer is ready before the restart: the old server must 
   assert.ok(restarts.jiraAskedBefore[0] > 0, 'the view is read before the restart');
 });
 
-test('with Jira on and the daily being built, a secret is refused before it is written', async t => {
+test('with Jira on and an update running, a secret is refused before it is written', async t => {
   const { options, written, restarts } = await rig(t, { jiraOn: true });
-  const routes = createIntegrationRoutes(options, async () => 'Идёт сборка дейлика из сессий — поменяйте после неё');
+  const routes = createIntegrationRoutes(options, async () => 'Идёт обновление Worklog');
   for (const [route, body] of [['/api/integrations/jira/secret', { kind: 'token', value: SECRET }], ['/api/integrations/jira/cert', { p12: 'Y2VydA==' }]] as const) {
     const match = matchRoute(routes, 'PUT', route);
     assert.ok(match !== null);
-    await assert.rejects(match.route.handler({ params: match.params, query: new URLSearchParams(), readBody: async () => body }), /сборка дейлика/);
+    await assert.rejects(match.route.handler({ params: match.params, query: new URLSearchParams(), readBody: async () => body }), /Идёт обновление/);
   }
   assert.deepEqual(written, []);
   assert.equal(restarts.count, 0);

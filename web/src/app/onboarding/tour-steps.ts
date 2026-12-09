@@ -1,9 +1,9 @@
 import type { OnboardingPrompts } from '@worklog/model';
 
-export const TOUR_STEP_IDS = ['welcome', 'board', 'add', 'chrome-tabs', 'card', 'todos', 'drag', 'direction', 'events', 'agent', 'menu', 'tabs', 'daily', 'safety'] as const;
+export const TOUR_STEP_IDS = ['welcome', 'board', 'add', 'chrome-tabs', 'card', 'todos', 'drag', 'direction', 'events', 'agent', 'menu', 'tabs', 'safety'] as const;
 export type TourStepId = (typeof TOUR_STEP_IDS)[number];
 
-export type TourScreen = 'board' | 'todos' | 'daily' | 'direction';
+export type TourScreen = 'board' | 'todos' | 'direction';
 export const TOUR_DEMOS = ['todo-card', 'tab-split'] as const;
 export type TourDemoKind = (typeof TOUR_DEMOS)[number];
 
@@ -29,7 +29,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     screen: null,
     target: null,
     title: 'Это Worklog',
-    text: 'Здесь живёт ваша работа: направления с тикетами, ссылками и лентой событий, дела и текст к дейлику. Главный путь — короткие фразы агенту в любой сессии, он сам раскладывает их сюда; кнопки окна — запасной путь.',
+    text: 'Здесь живёт ваша работа: направления с тикетами, ссылками и лентой событий, дела, созвоны и коллеги. Главный путь — короткие фразы агенту в любой сессии, он сам раскладывает их сюда; кнопки окна — запасной путь.',
   },
   {
     id: 'board',
@@ -92,7 +92,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     screen: 'direction',
     target: 'event-input',
     title: 'Лента',
-    text: 'Лента — что произошло по направлению. Запишите событие в поле «Что произошло?» или скажите агенту; события попадают в дейлик.',
+    text: 'Лента — что произошло по направлению. Запишите событие в поле «Что произошло?» или скажите агенту; события попадают и в Историю.',
     prompts: ['event'],
   },
   {
@@ -116,13 +116,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: 'Два экрана рядом',
     text: 'Перетащите вкладку в правую треть окна — она откроется рядом с текущей. ⌘W закрывает вкладку, ⇧⌘T возвращает закрытую.',
     demo: 'tab-split',
-  },
-  {
-    id: 'daily',
-    screen: 'daily',
-    target: 'daily-summary',
-    title: 'Дейлик',
-    text: 'Текст к дейлику собирается из событий в лентах. «✦ Собрать из сессий» — по желанию: агент найдёт сделанное в сессиях, это тратит его токены. «Дейлик прошёл» переносит текст в Историю.',
   },
   {
     id: 'safety',

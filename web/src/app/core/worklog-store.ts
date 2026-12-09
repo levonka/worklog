@@ -1,7 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import type { AgentRequest, AgentRun, BoardStatus, Colleague, DailyDraft, Direction, FocusAction, Note, NoteFile, Onboarding, OnboardingPatch, PeriodDigest, RepeatDay, Status, WorklogState } from '@worklog/model';
+import type { AgentRequest, AgentRun, BoardStatus, Colleague, Direction, FocusAction, Note, NoteFile, Onboarding, OnboardingPatch, RepeatDay, Status, WorklogState } from '@worklog/model';
 import {
-  activeDraft,
   birthdayMark,
   isCallUnread,
   parseMentions,
@@ -13,15 +12,11 @@ import {
   ownDirections,
   clampIndex,
   compareText,
-  countEventsAfter,
-  currentPeriodStart,
   directionStage,
   EMPTY_STATE,
   localDate,
   moveInList,
-  periodDigest,
   placeDirection,
-  templateText,
 } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
@@ -94,20 +89,6 @@ export class WorklogStore {
       stats.set(todo.directionId, entry);
     }
     return stats;
-  });
-
-  /** recomputed at midnight and when a daily is held: the default start depends only on the date */
-  readonly periodStart = computed(() => {
-    this.clock.today();
-    return currentPeriodStart(new Date(), this.state().dailies);
-  });
-  readonly draft = computed<DailyDraft | null>(() => activeDraft(this.state(), this.periodStart()));
-  readonly digest = computed<PeriodDigest>(() => periodDigest(this.state(), this.periodStart(), this.draft()?.summary ?? null, localDate(this.clock.today())));
-  readonly textIsTemplate = computed(() => (this.draft()?.text ?? null) === null);
-  readonly dailyText = computed(() => this.draft()?.text ?? templateText(this.digest()));
-  readonly newEventsAfterText = computed(() => {
-    const textAt = this.draft()?.textAt ?? null;
-    return this.textIsTemplate() || textAt === null ? 0 : countEventsAfter(this.state(), this.periodStart(), textAt);
   });
 
   /** newest first */
@@ -365,35 +346,6 @@ export class WorklogStore {
 
   removeQuickLink(groupId: string, url: string): Promise<void> {
     return this.send(this.api.removeQuickLink(groupId, url));
-  }
-
-  /** `periodStart`: the period the text was written for; a stale one is refused by the server */
-  setDailyText(text: string | null, periodStart: string = this.periodStart()): Promise<void> {
-    return this.send(this.api.setDailyText({ periodStart, text }));
-  }
-
-  startSummary(): Promise<void> {
-    return this.send(this.api.startSummary());
-  }
-
-  removeSummaryItem(id: string): Promise<void> {
-    return this.send(this.api.removeSummaryItem(id));
-  }
-
-  setSummaryItemDirection(id: string, directionId: string | null): Promise<void> {
-    return this.send(this.api.setSummaryItemDirection(id, directionId));
-  }
-
-  acceptCandidate(id: string): Promise<void> {
-    return this.send(this.api.acceptCandidate(id));
-  }
-
-  dismissCandidate(id: string): Promise<void> {
-    return this.send(this.api.dismissCandidate(id));
-  }
-
-  holdDaily(text: string): Promise<void> {
-    return this.send(this.api.holdDaily({ periodStart: this.periodStart(), text }));
   }
 
   // never rejects: a refusal goes to actionError

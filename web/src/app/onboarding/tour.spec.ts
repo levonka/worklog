@@ -17,7 +17,7 @@ function direction(id: string, status: Status, order: number, fields: Partial<Di
 }
 
 function worklog(fields: Partial<WorklogState>): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [], ...fields };
 }
 
 const EXAMPLE = direction('ex', 'in_progress', 5, { title: 'Пример: карта пунктов выдачи', example: true });
@@ -129,8 +129,7 @@ describe('Tour', () => {
     goTo('events');
     expect(tabs.layout().tabs).toContain('direction:ex');
     expect([tabs.layout().active, tabs.layout().split]).toContain('direction:ex');
-    goTo('daily');
-    expect(tabs.layout().active).toBe('daily');
+    goTo('safety');
 
     tour.close();
     expect(tour.current()).toBeNull();
@@ -158,7 +157,7 @@ describe('Tour', () => {
   it('shows the board where it is open for the drag step, also in the right pane behind other tabs', async () => {
     const state = worklog({ directions: [EXAMPLE] });
     await load(state);
-    tabs.replaceLayout({ tabs: ['daily', 'board'], active: 'daily', split: 'board', ratio: 0.5 });
+    tabs.replaceLayout({ tabs: ['history', 'board'], active: 'history', split: 'board', ratio: 0.5 });
 
     tour.start();
     goTo('drag');

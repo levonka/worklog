@@ -398,22 +398,6 @@ test('bin/worklog state runs', async t => {
   assert.ok(stdout.length > 0);
 });
 
-test('daily show prints period and template text', async t => {
-  const dataDir = await tempDir(t);
-  await runCli(['dir', 'add', 'Фильтры', '--ticket', 'APP-6120'], { dataDir });
-  await runCli(['event', 'APP-6120', 'Разобрал localStorage'], { dataDir });
-  await runCli(['dir', 'add', 'Сертификат', '--status', 'wait', '--waiting', 'девопсы'], { dataDir });
-  const shown = await runCli(['daily', 'show'], { dataDir });
-  assert.equal(shown.code, 0);
-  const [head, blank, ...rest] = shown.stdout.trimEnd().split('\n');
-  assert.match(head, /^Дейлик · период с \d\d\.\d\d 11:30$/);
-  assert.equal(blank, '');
-  assert.deepEqual(rest, ['Касаемо задачи «Фильтры»: Разобрал localStorage.', '1. APP-6120', '', 'Жду: Сертификат — девопсы']);
-  const asJson = parsed<{ periodStart: string; text: string; waiting: { title: string; waitingFor: string | null }[] }>((await runCli(['daily', 'show', '--json'], { dataDir })).stdout);
-  assert.equal(asJson.text, 'Касаемо задачи «Фильтры»: Разобрал localStorage.\n1. APP-6120');
-  assert.deepEqual(asJson.waiting.map(w => [w.title, w.waitingFor]), [['Сертификат', 'девопсы']]);
-});
-
 async function chromeWithTabs(t: TestContext, tabs: Parameters<typeof snss>[0]): Promise<string> {
   const chromeDir = await tempDir(t);
   const sessions = path.join(chromeDir, 'Default', 'Sessions');

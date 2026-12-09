@@ -74,6 +74,6 @@ export class WhatsNewStore {
   private usedBefore(): boolean {
     const state = this.worklog.state();
     const onboarding = this.worklog.onboarding();
-    return onboarding.tourClosedAt !== undefined || onboarding.stepsHidden === true || state.dailies.length > 0 || state.directions.some(direction => !isExample(direction));
+    return onboarding.tourClosedAt !== undefined || onboarding.stepsHidden === true || state.directions.some(direction => !isExample(direction));
   }
 }

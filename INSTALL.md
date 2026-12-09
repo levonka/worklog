@@ -77,7 +77,7 @@ What is not part of the install. The window's «Интеграции» page show
 
 - Ask before installing anything or editing a file you did not create, as in the install. Run `doctor` after each change.
 - **Never type a secret.** The Jira certificate password and token are entered on the «Интеграции» page only; when the colleague wants Jira, send them there. The same for the Talk key and the Rocket.Chat token (avatar → «Учетная запись» → «Токены для личного доступа» → «Добавить»; the user id is shown with the token): the colleague types them on the page, never to you.
-- A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: a running Worklog writes it and restarts by itself (while it builds the daily or updates, it refuses — try again after). After `worklog config set` the running Worklog keeps the old values until `~/.local/bin/worklog integration restart`.
+- A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: a running Worklog writes it and restarts by itself (while it updates, it refuses — try again after). After `worklog config set` the running Worklog keeps the old values until `~/.local/bin/worklog integration restart`.
 
 **«подключи расшифровку созвонов в worklog».** Local transcription of call recordings: ffmpeg, whisper.cpp and a model; nothing leaves the machine.
 1. `brew install ffmpeg whisper-cpp`, after the colleague agrees. If brew cannot write as this user (another user owns Homebrew), say so and stop: the colleague installs them and says when it is done.
@@ -89,7 +89,7 @@ What is not part of the install. The window's «Интеграции» page show
 
 **«удали расшифровку созвонов из worklog».** `worklog config set <NAME> ''` for `WORKLOG_WHISPER_BIN`, `WORKLOG_WHISPER_MODEL`, `WORKLOG_WHISPER_LANG`, `WORKLOG_FFMPEG_BIN`; remove the model file after asking; `brew uninstall whisper-cpp` and `ffmpeg` only on a separate yes — other programs may use ffmpeg.
 
-**«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Finish with `~/.local/bin/worklog integration restart`: then the window offers both agents and the daily reads the sessions of both. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
+**«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Finish with `~/.local/bin/worklog integration restart`: then the window offers both agents. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
 
 **«подключи jira в worklog».** Send the colleague to the «Интеграции» page: the certificate file, its password and the token are entered there, and the page turns Jira on when every step passes. Without the page: nothing — the agent never types the secrets.
 

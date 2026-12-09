@@ -3,7 +3,6 @@ import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, Elemen
 import type { AfterRenderRef } from '@angular/core';
 import { EMPTY_STATE } from '@worklog/model';
 import { Board } from '../board/board';
-import { DailyView } from '../daily/daily-view';
 import { DoneView } from '../done/done-view';
 import { HistoryView } from '../history/history-view';
 import { KnowledgeView } from '../knowledge/knowledge-view';
@@ -20,7 +19,7 @@ import { restoreScroll, takeScroll } from '../update/scroll-keep';
 
 @Component({
   selector: 'wl-pane',
-  imports: [NgTemplateOutlet, Board, TodoList, DirectionView, DailyView, HistoryView, DoneView, KnowledgeView, ColleaguesView, CallsView, IntegrationsView],
+  imports: [NgTemplateOutlet, Board, TodoList, DirectionView, HistoryView, DoneView, KnowledgeView, ColleaguesView, CallsView, IntegrationsView],
   templateUrl: './pane.html',
   styleUrl: './pane.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,7 +36,7 @@ export class Pane {
   protected readonly view = computed(() => this.tabs.view(this.tabId()));
   protected readonly kind = computed(() => {
     const id = this.tabId();
-    return id === 'board' || id === 'todos' || id === 'daily' || id === 'history' || id === 'done' || id === 'knowledge' || id === 'colleagues' || id === 'calls' || id === 'integrations' ? id : 'direction';
+    return id === 'board' || id === 'todos' || id === 'history' || id === 'done' || id === 'knowledge' || id === 'colleagues' || id === 'calls' || id === 'integrations' ? id : 'direction';
   });
   /** the one direction of a direction tab, as a list to key its view by */
   protected readonly directionIds = computed(() => {

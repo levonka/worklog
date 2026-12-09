@@ -52,8 +52,6 @@ const STATE: WorklogState = {
   ],
   repeats: [],
   linkGroups: [], colleagues: [], calls: [], agreements: [],
-  dailies: [],
-  draft: null,
   notes: [],
   runs: [],
 };

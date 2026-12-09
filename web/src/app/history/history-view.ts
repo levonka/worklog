@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import type { DailyItem } from '@worklog/model';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
@@ -48,10 +47,6 @@ export class HistoryView {
 
   protected dot(entry: HistoryEntry): string | null {
     return entry.direction === null ? null : statusDot(entry.direction.status);
-  }
-
-  protected itemLabel(item: DailyItem): string {
-    return item.directionTitle ?? 'Не привязано';
   }
 
   protected search(value: string): void {

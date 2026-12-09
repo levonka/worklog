@@ -58,7 +58,7 @@ async function status(update: UpdateOptions | undefined): Promise<UpdateStatus> 
 }
 
 /** all outside the undo history: an update is no change of the user's data */
-export function createUpdateRoutes(update: UpdateOptions | undefined, summaryRunning: () => Promise<boolean>): Route[] {
+export function createUpdateRoutes(update: UpdateOptions | undefined): Route[] {
   // a second click arriving while the first still reads the run file
   let starting = false;
   return [
@@ -89,7 +89,6 @@ export function createUpdateRoutes(update: UpdateOptions | undefined, summaryRun
           if (check === 'unreachable') throw new HttpError(CONFLICT, 'Нет связи с GitHub — попробуйте позже');
           if (check === 'none') throw new HttpError(CONFLICT, 'Новой версии нет');
           if (check === 'local-changes') throw new HttpError(CONFLICT, 'В папке Worklog есть свои правки — обновите её через git');
-          if (await summaryRunning()) throw new HttpError(CONFLICT, 'Идёт сборка дейлика из сессий — обновите после неё');
           // written before the launch: the update process writes after it, its pid first and its result last
           const run: UpdateRun = { phase: 'running', startedAt };
           await writeJsonAtomic(update.runFile, run);

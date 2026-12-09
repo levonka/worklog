@@ -126,8 +126,8 @@ describe('tabs layout', () => {
     expect(splitRight(single, 'board')).toBe(single);
   });
 
-  it('isTabId accepts daily and history', () => {
-    expect(isTabId('daily')).toBe(true);
+  it('isTabId accepts the fixed tabs and no longer the daily', () => {
+    expect(isTabId('daily')).toBe(false);
     expect(isTabId('integrations')).toBe(true);
     expect(isTabId('history')).toBe(true);
     expect(isTabId('dailies')).toBe(false);

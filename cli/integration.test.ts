@@ -110,10 +110,10 @@ test('integration set asks a running Worklog, which writes and restarts in its o
 
 test('integration set passes on the refusal of a busy Worklog', async t => {
   const { env } = await rig(t);
-  const worklog = await fakeWorklog(t, 409, { error: 'Идёт сборка дейлика из сессий — поменяйте после неё' });
+  const worklog = await fakeWorklog(t, 409, { error: 'Идёт обновление Worklog' });
   const set = await runBin(['integration', 'set', 'editor', 'none'], { ...env, WORKLOG_PORT: worklog.port });
   assert.equal(set.code, 1);
-  assert.match(set.stderr, /Идёт сборка дейлика/);
+  assert.match(set.stderr, /Идёт обновление Worklog/);
 });
 
 test('integration restart asks a running Worklog and does nothing without one', async t => {

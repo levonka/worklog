@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { AGENTS, EDITORS, SUMMARY_STALE_MS, TERMINALS } from '../shared/model.ts';
+import { AGENTS, EDITORS, TERMINALS } from '../shared/model.ts';
 import { errorMessage, isErrorCode, writeTextAtomic } from './fs-utils.ts';
 import { oneOf } from './guards.ts';
 
@@ -13,7 +13,6 @@ export const SETTINGS = [
   'WORKLOG_AGENT',
   'WORKLOG_CLAUDE_BIN',
   'WORKLOG_CODEX_BIN',
-  'WORKLOG_CODEX_SESSIONS_DIR',
   'WORKLOG_TERMINAL',
   'WORKLOG_EDITOR',
   'WORKLOG_EDITOR_BIN',
@@ -24,12 +23,9 @@ export const SETTINGS = [
   'WORKLOG_PORT',
   'WORKLOG_IDLE_MS',
   'WORKLOG_CHROME_DIR',
-  'WORKLOG_CLAUDE_PROJECTS_DIR',
   'WORKLOG_WARP_TAB_DIR',
   'WORKLOG_OPEN_BIN',
   'WORKLOG_OSASCRIPT_BIN',
-  'WORKLOG_SUMMARY_MODEL',
-  'WORKLOG_SUMMARY_TIMEOUT_MS',
   'WORKLOG_JIRA',
   'WORKLOG_JIRA_P12',
   'WORKLOG_JIRA_CA',
@@ -52,8 +48,6 @@ export type SettingName = (typeof SETTINGS)[number];
 
 export const isSettingName = oneOf(SETTINGS);
 
-// a longer summary run would look stale to the screen and a second one could start beside it
-export const MAX_SUMMARY_TIMEOUT_MS = SUMMARY_STALE_MS - 60_000;
 /** WORKLOG_EDITOR=none: no editor, note file links do not open */
 export const NO_EDITOR = 'none';
 /** WORKLOG_JIRA=off: Jira is put off, nothing polls it */
@@ -70,7 +64,6 @@ const CHOICES: Partial<Record<SettingName, readonly string[]>> = {
 const NUMBERS: Partial<Record<SettingName, number>> = {
   WORKLOG_PORT: 65535,
   WORKLOG_IDLE_MS: Number.MAX_SAFE_INTEGER,
-  WORKLOG_SUMMARY_TIMEOUT_MS: MAX_SUMMARY_TIMEOUT_MS,
   WORKLOG_JIRA_POLL_MS: Number.MAX_SAFE_INTEGER,
 };
 

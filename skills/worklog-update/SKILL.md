@@ -1,6 +1,6 @@
 ---
 name: worklog-update
-description: Use when the user asks to record something in Worklog, their personal tracker of work directions — an event in a direction («по сео: Олег подтвердил баг бэка»), a link or ticket («добавь к карте ссылку на BRD»), a new direction («заведи направление»), a status change («сео на тестировании», «жду девопсов по сертификату»), a todo or a colleague's request («аналитик попросил завести задачу на бэк»), a sidebar link, a description of a link («к КЭДО допиши, что там подписываю отпуска»), a colleague («Олег Смирнов — бэкенд, платежи»), who does what («кто у нас по бэку?», «что мы решали с Олегом»), an agreement with a colleague («договорились с Олегом, что…»), a colleague updated from the Rocket.Chat conversation («обнови Олега по переписке», a link to a direct chat), or «подготовь дейлик». Knowledge notes («запиши в базу») are the `worklog-notes` skill; call recordings are `worklog-calls`.
+description: Use when the user asks to record something in Worklog, their personal tracker of work directions — an event in a direction («по сео: Олег подтвердил баг бэка»), a link or ticket («добавь к карте ссылку на BRD»), a new direction («заведи направление»), a status change («сео на тестировании», «жду девопсов по сертификату»), a todo or a colleague's request («аналитик попросил завести задачу на бэк»), a sidebar link, a description of a link («к КЭДО допиши, что там подписываю отпуска»), a colleague («Олег Смирнов — бэкенд, платежи»), who does what («кто у нас по бэку?», «что мы решали с Олегом»), an agreement with a colleague («договорились с Олегом, что…»), a colleague updated from the Rocket.Chat conversation («обнови Олега по переписке», a link to a direct chat). Knowledge notes («запиши в базу») are the `worklog-notes` skill; call recordings are `worklog-calls`.
 ---
 
 # Worklog: record by phrase
@@ -52,17 +52,16 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | «разбери новые переписки», «у кого новые сообщения» | `chat unread --mark-read` — every colleague's new messages in one file, a section `=== @Имя · ссылка ===` each; handle each section as in «Rocket.Chat conversation» steps 2–4; «Без карточки» — `colleague add --from-chat <логин>` (skip bots) |
 | «разбери все личные чаты» | `chat list` — every direct conversation with messages: login, count, date of the last one, the colleague whose card links it and «есть непрочитанное»; «нет карточки» — `colleague add --from-chat <логин>` (skip bots), then each one as in «Rocket.Chat conversation» |
 | the agent's work in this session is finished (the starting prompt names the run id) | `agent done <id>`; `agent list` shows the running ones |
-| «подготовь дейлик» | see below |
 
 - A status change and a finished todo write their own event: do not add a second event that says the same.
 - The stage of a direction with tickets in the company profile's projects comes from Jira (`dir show` says `Этап: … (Jira)`). When the user names a stage for it («сео на тестировании»), change nothing and answer in one line: «этап берётся из Jira, сейчас: <этап>». «Жду» and «Отложено» work for every direction.
-- A link description replaces the old one: to add a line, read the current text first (`dir show <ref>` or `state --json`) and send the whole new text. It is for the user only, not the daily: write it as a short reference («Кадровый ЭДО: отпуска, справки, подпись документов. Вход — корпоративный логин»), never put passwords in it.
+- A link description replaces the old one: to add a line, read the current text first (`dir show <ref>` or `state --json`) and send the whole new text. It is for the user only: write it as a short reference («Кадровый ЭДО: отпуска, справки, подпись документов. Вход — корпоративный логин»), never put passwords in it.
 - Do not invent facts, names or numbers the user did not give; take URLs and keys only from the user or the open conversation.
 
 ## Colleagues and mentions
 
 - Before writing any text about people, run `colleague list --json` once per conversation.
-- A colleague in a text is written as `@Полное Имя` in the nominative, exactly as in the list, and the sentence is built so the nominative reads right in the daily («@Олег Смирнов подтвердил…», «созвонился, @Олег Смирнов…»): «Обсудил с @Олег Смирнов формат статуса», `--from "@Марина Соколова"`, `dir status <ref> wait --waiting "@Олег Смирнов"`. Turn the user's form («с Олегом», «Марине», «от Олега») into it yourself; the app shows it as a name chip and links it to the colleague's card. A full name declined to fit the sentence also works when it is clearly one colleague: «Обсудил с @Олегом Смирновым формат» keeps «Олегом Смирновым» in the text and links it; a first name alone («@Олегу») still has to be the full name.
+- A colleague in a text is written as `@Полное Имя` in the nominative, exactly as in the list, and the sentence is built so the nominative reads right («@Олег Смирнов подтвердил…», «созвонился, @Олег Смирнов…»): «Обсудил с @Олег Смирнов формат статуса», `--from "@Марина Соколова"`, `dir status <ref> wait --waiting "@Олег Смирнов"`. Turn the user's form («с Олегом», «Марине», «от Олега») into it yourself; the app shows it as a name chip and links it to the colleague's card. A full name declined to fit the sentence also works when it is clearly one colleague: «Обсудил с @Олегом Смирновым формат» keeps «Олегом Смирновым» in the text and links it; a first name alone («@Олегу») still has to be the full name.
 - Two colleagues fit the name — ask which one. Nobody fits — say so and offer to add them (`colleague add`), then write. A name without `@` stays plain text, and so does `@word` like no colleague (`@angular/core`); a declined or partial name of a colleague is refused with the candidates — rewrite it as `@Полное Имя`.
 - The CLI prints mentions as `@Полное Имя`; text read with `show` can be sent back as it is.
 
@@ -82,14 +81,8 @@ For «обнови Олега по переписке» or a link to a conversat
 
 ## Event texts
 
-Events go into the daily report the user reads to their manager. Hard rules:
+Events are the user's work log: History shows them, and the user retells them at stand-ups and to the manager. Hard rules:
 - First person singular, past or present tense, as the user would say it: «@Олег Соколов подтвердил: это баг бэка, договорились завести задачу на фикс», «Создал задачу девопсам через их дашборд (INFRA-2208), жду реакции».
 - Never mention AI, Claude, an agent, a session or generation — the work is the user's own.
 - One or two short sentences, no Markdown. Keep the user's own wording when it is already fine; add ticket keys when they matter.
 - Text that starts with `-` goes after `--`: `event <ref> -- "-5 багов"`.
-
-## «Подготовь дейлик»
-
-1. Run `daily show`: the period, the current daily text (the app's draft — the template from events, or the session summary if the user built it) and whom the user is waiting for.
-2. If this conversation contains work that is not in the text, offer to record it as events first; after recording, run `daily show` again. If the user already edited the text in the app, it is not rebuilt: say that the app shows «появились новые события — пересобрать?».
-3. Show the text as it is. For a fuller version from all sessions, the user presses «✦ Собрать из сессий» on the Дейлик screen. Editing the text and «Дейлик прошёл» happen in the app.

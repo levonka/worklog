@@ -80,7 +80,7 @@ test('EMPTY_STATE cannot be changed by a consumer', () => {
   assert.throws(() => {
     EMPTY_STATE.todos = [];
   }, TypeError);
-  assert.deepEqual(EMPTY_STATE, { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] });
+  assert.deepEqual(EMPTY_STATE, { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [] });
 });
 
 test('moveInList with an index outside the list returns an unchanged copy', () => {
@@ -139,29 +139,14 @@ test('withScheme adds https to a bare host and keeps other schemes', () => {
   assert.equal(withScheme('tel:+79990000000'), 'tel:+79990000000');
 });
 
-// --- daily ---
+// --- events ---
 
-import type { Daily, DailyDraft, SessionSummary, Todo, WorkEvent, WorklogState } from './model.ts';
-import {
-  activeDraft,
-  countEventsAfter,
-  doneDateOf,
-  currentPeriodStart,
-  dailyItems,
-  defaultPeriodStart,
-  periodDigest,
-  statusOfEvent,
-  summaryRunState,
-  upcomingDailyAt,
-} from './model.ts';
+import type { Todo, WorkEvent, WorklogState } from './model.ts';
+import { doneDateOf, statusOfEvent } from './model.ts';
 
 // 5 November 2026 is a Thursday
 const at = (day: number, hour: number, minute = 0): Date => new Date(2026, 10, day, hour, minute);
 const iso = (day: number, hour: number, minute = 0): string => at(day, hour, minute).toISOString();
-
-function held(heldAt: string): Daily {
-  return { id: heldAt, heldAt, periodStart: heldAt, text: 'x', items: [] };
-}
 
 function event(id: string, when: string, text: string, kind: WorkEvent['kind'] = 'note'): WorkEvent {
   return { id, at: when, text, source: kind === 'note' ? 'manual' : 'system', kind };
@@ -176,48 +161,8 @@ function todo(id: string, patch: Partial<Todo> = {}): Todo {
 }
 
 function state(patch: Partial<WorklogState> = {}): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...patch };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [], ...patch };
 }
-
-test('EMPTY_STATE has no dailies and no draft', () => {
-  assert.deepEqual(EMPTY_STATE.dailies, []);
-  assert.equal(EMPTY_STATE.draft, null);
-});
-
-test('defaultPeriodStart is 11:30 of the previous working day', () => {
-  assert.equal(defaultPeriodStart(at(5, 10)).getTime(), at(4, 11, 30).getTime());
-  assert.equal(defaultPeriodStart(at(5, 15)).getTime(), at(4, 11, 30).getTime());
-  assert.equal(defaultPeriodStart(at(9, 9)).getTime(), at(6, 11, 30).getTime());
-  assert.equal(defaultPeriodStart(at(7, 12)).getTime(), at(6, 11, 30).getTime());
-  assert.equal(defaultPeriodStart(at(8, 12)).getTime(), at(6, 11, 30).getTime());
-});
-
-test('currentPeriodStart takes the later of the default start and the last held daily', () => {
-  const dailies = [held(iso(5, 11, 50))];
-  assert.equal(currentPeriodStart(at(6, 10), dailies), iso(5, 11, 50));
-  assert.equal(currentPeriodStart(at(9, 10), dailies), iso(6, 11, 30));
-  assert.equal(currentPeriodStart(at(5, 11, 40), dailies), iso(4, 11, 30));
-});
-
-test('upcomingDailyAt is today on a working day, else the next working day', () => {
-  assert.equal(upcomingDailyAt(at(5, 10)).getTime(), at(5, 11, 30).getTime());
-  assert.equal(upcomingDailyAt(at(5, 15)).getTime(), at(5, 11, 30).getTime());
-  assert.equal(upcomingDailyAt(at(7, 10)).getTime(), at(9, 11, 30).getTime());
-});
-
-test('activeDraft ignores a draft of another period', () => {
-  const draft: DailyDraft = { periodStart: iso(4, 11, 30), text: 'старый', textAt: iso(4, 12), summary: null, run: null };
-  assert.equal(activeDraft(state({ draft }), iso(5, 11, 30)), null);
-  assert.equal(activeDraft(state({ draft }), iso(4, 11, 30)), draft);
-});
-
-test('summaryRunState treats a long running run as failed', () => {
-  const now = at(5, 12);
-  assert.equal(summaryRunState({ status: 'running', startedAt: iso(5, 11, 59), baseTextAt: null }, now), 'running');
-  assert.equal(summaryRunState({ status: 'running', startedAt: iso(5, 11, 53), baseTextAt: null }, now), 'failed');
-  assert.equal(summaryRunState({ status: 'failed', at: iso(5, 11), error: 'x' }, now), 'failed');
-  assert.equal(summaryRunState(null, now), 'idle');
-});
 
 test('statusOfEvent reads status events', () => {
   assert.equal(statusOfEvent(event('e', iso(5, 9), 'Статус: Жду · девопсы', 'status')), 'waiting');
@@ -241,181 +186,6 @@ test('doneDateOf falls back to the last «Статус: Готово» event, th
   ];
   assert.equal(doneDateOf(dir('d', { status: 'done', events })), iso(5, 9));
   assert.equal(doneDateOf(dir('d', { status: 'done', updatedAt: iso(3, 12) })), iso(3, 12));
-});
-
-test('periodDigest groups events of the period by direction in order of first activity', () => {
-  const start = iso(4, 11, 30);
-  const a = dir('a', { events: [event('a0', iso(4, 10), 'до периода'), event('a1', iso(5, 9), 'позже')] });
-  const b = dir('b', { events: [event('b1', iso(4, 15), 'раньше')] });
-  const digest = periodDigest(state({ directions: [a, b] }), start, null, '2026-11-05');
-  assert.deepEqual(digest.groups.map(g => g.direction.id), ['b', 'a']);
-  assert.deepEqual(digest.groups[1].events.map(e => e.id), ['a1']);
-  assert.equal(digest.eventCount, 2);
-});
-
-test('periodDigest puts summary items of unknown directions into unbound', () => {
-  const summary: SessionSummary = {
-    ranAt: iso(5, 10),
-    sessionCount: 2,
-    items: [
-      { id: 'i1', sessionId: 's1', at: iso(5, 9), directionId: 'a', text: 'разобрал фильтры' },
-      { id: 'i2', sessionId: 's2', at: iso(5, 9), directionId: 'gone', text: 'что-то' },
-      { id: 'i3', sessionId: 's3', at: iso(5, 9), directionId: null, text: 'без направления' },
-    ],
-    candidates: [],
-  };
-  const digest = periodDigest(state({ directions: [dir('a')] }), iso(4, 11, 30), summary, '2026-11-05');
-  assert.deepEqual(digest.groups.map(g => g.items.map(i => i.id)), [['i1']]);
-  assert.deepEqual(digest.unbound.map(i => i.id), ['i2', 'i3']);
-});
-
-test('periodDigest waiting entries take since from the status event', () => {
-  const w = dir('w', { status: 'waiting', waitingFor: 'девопсы', updatedAt: iso(5, 9), events: [event('s', iso(3, 14), 'Статус: Жду · девопсы', 'status')] });
-  const digest = periodDigest(state({ directions: [w] }), iso(4, 11, 30), null, '2026-11-05');
-  assert.equal(digest.waiting.length, 1);
-  assert.equal(digest.waiting[0].since, iso(3, 14));
-});
-
-test('periodDigest today lists idle in-progress directions and todos due by today', () => {
-  const busy = dir('busy', { events: [event('e', iso(5, 9), 'сделал')] });
-  const idle = dir('idle');
-  const todos = [
-    todo('overdue', { due: '2026-11-04' }),
-    todo('today', { due: '2026-11-05' }),
-    todo('tomorrow', { due: '2026-11-06' }),
-    todo('done', { due: '2026-11-05', done: true, doneAt: iso(5, 9) }),
-    todo('nodue'),
-    todo('repeat', { due: '2026-11-05', repeatId: 'r1' }),
-  ];
-  const digest = periodDigest(state({ directions: [busy, idle], todos }), iso(4, 11, 30), null, '2026-11-05');
-  assert.deepEqual(digest.today.directions.map(d => d.id), ['idle']);
-  assert.deepEqual(digest.today.todos.map(t => t.id), ['overdue', 'today']);
-});
-
-test('dailyItems lists events, summary items and unbound items', () => {
-  const a = dir('a', { title: 'Фильтры', events: [event('e', iso(5, 9), 'взял')] });
-  const summary: SessionSummary = {
-    ranAt: iso(5, 10),
-    sessionCount: 1,
-    items: [
-      { id: 'i1', sessionId: 's1', at: iso(5, 9, 30), directionId: 'a', text: 'разобрал' },
-      { id: 'i2', sessionId: 's1', at: iso(5, 9, 30), directionId: null, text: 'вне' },
-    ],
-    candidates: [],
-  };
-  const items = dailyItems(periodDigest(state({ directions: [a] }), iso(4, 11, 30), summary, '2026-11-05'));
-  assert.deepEqual(items, [
-    { directionId: 'a', directionTitle: 'Фильтры', text: 'взял', origin: 'event', eventSource: 'manual' },
-    { directionId: 'a', directionTitle: 'Фильтры', text: 'разобрал', origin: 'summary' },
-    { directionId: null, directionTitle: null, text: 'вне', origin: 'summary' },
-  ]);
-});
-
-test('countEventsAfter counts events of the period after a moment', () => {
-  const a = dir('a', { events: [event('1', iso(4, 9), 'до'), event('2', iso(5, 9), 'раньше'), event('3', iso(5, 11), 'после')] });
-  assert.equal(countEventsAfter(state({ directions: [a] }), iso(4, 11, 30), iso(5, 10)), 1);
-});
-
-// --- daily text ---
-
-import { findAiMentions, templateText } from './model.ts';
-
-function withTickets(id: string, title: string, keys: string[], patch: Partial<Direction>): Direction {
-  return dir(id, { title, tickets: keys.map(key => ticketFromKey(key, TEST_PROFILE)), ...patch });
-}
-
-test('templateText renders paragraphs, ticket lines and today', () => {
-  const seo = withTickets('seo', 'SEO-текст на страницах товаров', ['APP-7301', 'WEB-4410'], {
-    status: 'waiting',
-    waitingFor: 'бэк (Олег Соколов)',
-    events: [event('s1', iso(4, 14), 'Олег Соколов подтвердил: бэк не отдаёт данные'), event('s2', iso(4, 14, 5), 'Статус: Жду · бэк (Олег Соколов)', 'status')],
-  });
-  const redirect = withTickets('red', 'Сертификат для стенда', ['SHOP-5233', 'INFRA-2208'], {
-    status: 'waiting',
-    waitingFor: 'девопсы',
-    events: [event('r1', iso(4, 16), 'Создал задачу девопсам через их дашборд')],
-  });
-  const stores = withTickets('st', 'Фильтры каталога', ['APP-6120', 'WEB-3380'], { events: [event('b1', iso(5, 9), 'Статус: В работе', 'status')] });
-  const captcha = dir('cap', { title: 'Карта-2', order: 1 });
-  const todos = [todo('t', { text: 'Завести задачу бэку', requestedBy: 'Олега', due: '2026-11-05' })];
-  const digest = periodDigest(state({ directions: [seo, redirect, stores, captcha], todos }), iso(4, 11, 30), null, '2026-11-05');
-  assert.equal(
-    templateText(digest),
-    [
-      'Касаемо задачи «SEO-текст на страницах товаров»: Олег Соколов подтвердил: бэк не отдаёт данные. Жду: бэк (Олег Соколов).',
-      '1. APP-7301  2. WEB-4410',
-      '',
-      'Касаемо задачи «Сертификат для стенда»: Создал задачу девопсам через их дашборд.',
-      '1. SHOP-5233  2. INFRA-2208',
-      '',
-      'Взял в работу задачу «Фильтры каталога».',
-      '1. APP-6120  2. WEB-3380',
-      '',
-      'Сегодня: продолжаю задачу «Карта-2»; завести задачу бэку (от Олега).',
-    ].join('\n'),
-  );
-});
-
-test('templateText renders todo-done as "Сделал: …" and maps statuses', () => {
-  const d = dir('d', {
-    title: 'Тоглы',
-    status: 'testing',
-    events: [event('1', iso(5, 9), 'Удалить тогл (от Олега)', 'todo-done'), event('2', iso(5, 10), 'Статус: Тестирование', 'status')],
-  });
-  const digest = periodDigest(state({ directions: [d] }), iso(4, 11, 30), null, '2026-11-05');
-  assert.equal(templateText(digest), 'Касаемо задачи «Тоглы»: Сделал: удалить тогл (от Олега). Передал в тестирование.');
-});
-
-test('templateText says the MR went to review for the in_review status', () => {
-  const d = dir('d', { title: 'SEO', status: 'in_review', events: [event('1', iso(5, 9), 'Статус: В мерж реквесте', 'status')] });
-  const digest = periodDigest(state({ directions: [d] }), iso(4, 11, 30), null, '2026-11-05');
-  assert.equal(templateText(digest), 'Касаемо задачи «SEO»: Отправил мерж реквест на ревью.');
-});
-
-test('templateText keeps summary items of a direction and leaves unbound items out', () => {
-  const d = dir('d', { title: 'Фильтры', status: 'waiting' });
-  const summary: SessionSummary = {
-    ranAt: iso(5, 10),
-    sessionCount: 2,
-    items: [
-      { id: 'i1', sessionId: 's1', at: iso(5, 9), directionId: 'd', text: 'разобрал, как приложение работает с localStorage' },
-      { id: 'i2', sessionId: 's2', at: iso(5, 9), directionId: null, text: 'придумывал worklog' },
-    ],
-    candidates: [],
-  };
-  const digest = periodDigest(state({ directions: [d] }), iso(4, 11, 30), summary, '2026-11-05');
-  assert.equal(templateText(digest), 'Касаемо задачи «Фильтры»: Разобрал, как приложение работает с localStorage.');
-});
-
-test('templateText of an empty digest is empty', () => {
-  assert.equal(templateText(periodDigest(state(), iso(4, 11, 30), null, '2026-11-05')), '');
-});
-
-test('findAiMentions finds AI words with Cyrillic word boundaries', () => {
-  assert.deepEqual(findAiMentions('Спросил у Claude, агент ответил, Claude молодец'), ['claude', 'агент']);
-  assert.deepEqual(findAiMentions('Пообщался с Олегом'), []);
-  assert.deepEqual(findAiMentions('ИИ-помощник'), ['ии']);
-  assert.deepEqual(findAiMentions('аидентификация и отдаём AI-ответ'), ['ai']);
-  assert.deepEqual(findAiMentions('в прошлой сессии сгенерировал'), ['сессии', 'сгенерировал']);
-});
-
-test('a daily held before 11:30 starts the next period itself', () => {
-  const early = [held(iso(5, 11, 20))];
-  assert.equal(currentPeriodStart(at(6, 10), early), iso(5, 11, 20));
-  assert.equal(currentPeriodStart(at(9, 10), [held(iso(6, 11, 20))]), iso(6, 11, 20));
-  // held two working days ago: the default start of the previous working day wins
-  assert.equal(currentPeriodStart(at(6, 10), [held(iso(4, 11, 20))]), iso(5, 11, 30));
-});
-
-test('upcomingDailyAt moves to the next working day once today is held', () => {
-  assert.equal(upcomingDailyAt(at(5, 15), [held(iso(5, 11, 40))]).getTime(), at(6, 11, 30).getTime());
-  assert.equal(upcomingDailyAt(at(6, 15), [held(iso(6, 11, 40))]).getTime(), at(9, 11, 30).getTime());
-  assert.equal(upcomingDailyAt(at(5, 15), [held(iso(4, 11, 40))]).getTime(), at(5, 11, 30).getTime());
-});
-
-test('findAiMentions ignores a word after a hyphen', () => {
-  assert.deepEqual(findAiMentions('сертификат по юзер-агенту'), []);
-  assert.deepEqual(findAiMentions('ИИ-помощник и «агент»'), ['ии', 'агент']);
 });
 
 test('ticketKeysIn finds keys in titles, query strings and branch names, each once', () => {
@@ -827,7 +597,7 @@ test('dropIntent: a Jira-led direction keeps its stage column, takes marks and l
   assert.equal(dropIntent(ledWaiting, 'parked'), 'move');
 });
 
-// --- daily and prompt texts for the stage ---
+// --- prompt texts for the stage ---
 
 import type { Status } from './model.ts';
 import { markClearedText } from './model.ts';
@@ -843,36 +613,6 @@ test('markClearedText', () => {
   assert.equal(markClearedText('parked', undefined), 'Вернул из отложенных');
 });
 
-test('templateText puts the neutral stage phrase before ticket lines', () => {
-  const d = withTickets('u', 'Переезд', ['APP-1'], {
-    events: [jiraEvent('1', iso(5, 9), 'Статус: В работе', 'status'), jiraEvent('2', iso(5, 9), 'APP-1: In QA → Ready For Dev', 'jira-status')],
-  });
-  const digest = periodDigest(state({ directions: [d] }), iso(4, 11, 30), null, '2026-11-05');
-  assert.equal(templateText(digest), 'Касаемо задачи «Переезд»: Вернулась в работу. APP-1: In QA → Ready For Dev.\n1. APP-1');
-});
-
-test('templateText: Jira stage phrases are neutral, a lone Jira «В работе» is not «Взял в работу задачу»', () => {
-  const stages: [Status, string][] = [
-    ['in_review', 'В мерж реквесте'],
-    ['testing', 'Тестирование'],
-    ['awaiting_release', 'Ждёт релиза'],
-    ['done', 'Готово'],
-    ['in_progress', 'В работе'],
-  ];
-  const directions = stages.map(([status, label], order) => dir(status, { title: label, status, order, events: [jiraEvent(status, iso(5, 9 + order), `Статус: ${label}`, 'status')] }));
-  const digest = periodDigest(state({ directions }), iso(4, 11, 30), null, '2026-11-05');
-  assert.equal(
-    templateText(digest),
-    [
-      'Касаемо задачи «В мерж реквесте»: Ушла на код-ревью.',
-      'Касаемо задачи «Тестирование»: Ушла в тестирование.',
-      'Касаемо задачи «Ждёт релиза»: Ждёт релиза.',
-      'Касаемо задачи «Готово»: Закрыта.',
-      'Касаемо задачи «В работе»: Вернулась в работу.',
-    ].join('\n\n'),
-  );
-});
-
 test('agentPrompt names the stage under a mark', () => {
   const base = agentState();
   const marked = state({ directions: base.directions.map(d => (d.id === 'd1' ? { ...d, stage: 'testing' } : d)) });
@@ -882,7 +622,7 @@ test('agentPrompt names the stage under a mark', () => {
   assert.match(agentPrompt(plain, { template: 'question', directionId: 'd3', include: [], extra: '', branch: 'dev' }, 'r', TEST_PROFILE), /статус «Тестирование»\.\n/);
 });
 
-import { countEventsAfter as countAfter, exampleData, firstStepsDone, jiraTicketKeys as jiraKeys, onboardingPrompts, periodDigest as digestOf } from './model.ts';
+import { exampleData, firstStepsDone, jiraTicketKeys as jiraKeys, onboardingPrompts } from './model.ts';
 
 const AT = '2026-11-13T09:00:00.000Z';
 
@@ -908,6 +648,12 @@ test('exampleData builds a marked direction with fake tickets, links, events, a 
   assert.ok(todo.requestedBy);
   assert.deepEqual(note.directionIds, [direction.id]);
   assert.equal(new Set([direction.id, todo.id, note.id, ...direction.events.map(e => e.id)]).size, 3 + direction.events.length);
+});
+
+test('jiraTicketKeys leaves the example out', () => {
+  let n = 0;
+  const { direction } = exampleData(TEST_PROFILE, AT, () => `e${n++}`);
+  assert.deepEqual(jiraKeys(onboardingState([direction]).directions), []);
 });
 
 test('exampleData without a profile uses neutral keys', () => {
@@ -953,22 +699,6 @@ test('onboardingPrompts take the prefixes from the profile and the name of the f
   assert.equal(own.link, 'добавь в worklog к направлению «Тёмная тема» ссылку на макет: <ссылка>');
 
   assert.equal(onboardingPrompts(null, []).direction, 'заведи в worklog направление по задачам PROJ-1234 и PROJ-567');
-});
-
-test('periodDigest, countEventsAfter and jiraTicketKeys leave the example out', () => {
-  let n = 0;
-  const { direction, todo } = exampleData(TEST_PROFILE, AT, () => `e${n++}`);
-  const waiting = { ...direction, id: 'waiting-example', status: 'waiting' as const, waitingFor: 'дизайнер' };
-  const due = { ...todo, due: '2026-11-13' };
-  const state = onboardingState([direction, waiting], [due]);
-  const digest = digestOf(state, '2026-11-01T00:00:00.000Z', null, '2026-11-13');
-  assert.deepEqual(digest.groups, []);
-  assert.deepEqual(digest.waiting, []);
-  assert.deepEqual(digest.today.directions, []);
-  assert.deepEqual(digest.today.todos, []);
-  assert.equal(digest.eventCount, 0);
-  assert.equal(countAfter(state, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'), 0);
-  assert.deepEqual(jiraKeys(state.directions), []);
 });
 
 test('updateCheckOf tells a new version from local work', () => {

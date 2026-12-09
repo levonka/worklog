@@ -1,6 +1,6 @@
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { BIRTHDAY_WHEN, BOARD_STATUSES, DAILY_HOUR, DAILY_MINUTE, birthdayMark, withScheme } from '@worklog/model';
+import { BIRTHDAY_WHEN, BOARD_STATUSES, birthdayMark, withScheme } from '@worklog/model';
 import type { UpdateCheckResult } from '@worklog/model';
 import type { TabId } from '../core/tabs-layout';
 import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
@@ -17,9 +17,8 @@ import { inBackground } from '../core/background';
 
 export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706', '#db2777', '#64748b', '#0ea5e9'] as const;
 
-const NAV_TABS = ['todos', 'board', 'daily', 'history', 'done', 'knowledge', 'colleagues', 'calls'] as const;
+const NAV_TABS = ['todos', 'board', 'history', 'done', 'knowledge', 'colleagues', 'calls'] as const;
 type NavTab = (typeof NAV_TABS)[number];
-const DAILY_LABEL = `${DAILY_HOUR}:${String(DAILY_MINUTE).padStart(2, '0')}`;
 const CHECK_RESULTS: Record<UpdateCheckResult, string> = {
   none: 'Новой версии нет',
   unreachable: 'Не удалось проверить',
@@ -83,7 +82,6 @@ export class Sidebar {
     const counts: Record<NavTab, number> = {
       todos: this.worklog.openTodos().length,
       board: BOARD_STATUSES.reduce((sum, status) => sum + columns[status].length, 0),
-      daily: 0,
       history: 0,
       done: 0,
       knowledge: 0,
@@ -94,10 +92,9 @@ export class Sidebar {
     const today = this.clock.today();
     return NAV_TABS.map(id => {
       const view = this.tabs.view(id);
-      const title = id === 'daily' ? `${view.title} · ${DAILY_LABEL}` : view.title;
       const birthday = id === 'colleagues' && birthdays.length > 0 ? `День рождения: ${birthdays.map(c => `${c.name} — ${BIRTHDAY_WHEN[birthdayMark(c.birthday, today) ?? 'today']}`).join(', ')}` : null;
       const countTitle = id === 'colleagues' ? 'С новыми сообщениями в чате' : null;
-      return { id, ...view, title, count: counts[id], countTitle, open: open.includes(id), birthday };
+      return { id, ...view, count: counts[id], countTitle, open: open.includes(id), birthday };
     });
   });
 

@@ -1,4 +1,4 @@
-import type { Daily, Direction, EventKind, EventSource, WorklogState } from '@worklog/model';
+import type { Direction, EventKind, EventSource, WorklogState } from '@worklog/model';
 import { compareText, localDate, ownDirections, todoLabel } from '@worklog/model';
 
 export interface HistoryEntry {
@@ -13,7 +13,6 @@ export interface HistoryEntry {
 export interface HistoryDay {
   /** local date, YYYY-MM-DD */
   date: string;
-  dailies: Daily[];
   entries: HistoryEntry[];
 }
 
@@ -27,7 +26,7 @@ export function buildHistory(state: WorklogState): HistoryDay[] {
     const date = localDate(new Date(iso));
     let found = days.get(date);
     if (found === undefined) {
-      found = { date, dailies: [], entries: [] };
+      found = { date, entries: [] };
       days.set(date, found);
     }
     return found;
@@ -44,13 +43,9 @@ export function buildHistory(state: WorklogState): HistoryDay[] {
     if (!todo.done || todo.doneAt === undefined || todo.directionId !== undefined) continue;
     day(todo.doneAt).entries.push({ kind: 'todo', at: todo.doneAt, text: todoLabel(todo), direction: null, source: null, eventKind: null });
   }
-  for (const daily of state.dailies) day(daily.heldAt).dailies.push(daily);
 
   const result = [...days.values()].sort((a, b) => compareText(b.date, a.date));
-  for (const item of result) {
-    item.entries.sort(newestFirst);
-    item.dailies.sort((a, b) => compareText(a.heldAt, b.heldAt));
-  }
+  for (const item of result) item.entries.sort(newestFirst);
   return result;
 }
 
@@ -67,9 +62,8 @@ export function filterHistory(days: HistoryDay[], query: string): HistoryDay[] {
   if (needle === '') return days;
   const result: HistoryDay[] = [];
   for (const day of days) {
-    const dailies = day.dailies.filter(d => matches([d.text, ...d.items.flatMap(i => [i.text, i.directionTitle])], needle));
     const entries = day.entries.filter(e => matches([e.text, ...directionTexts(e.direction)], needle));
-    if (dailies.length > 0 || entries.length > 0) result.push({ date: day.date, dailies, entries });
+    if (entries.length > 0) result.push({ date: day.date, entries });
   }
   return result;
 }

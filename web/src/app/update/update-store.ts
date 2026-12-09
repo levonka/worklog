@@ -14,9 +14,9 @@ export const UPDATE_POLL_MS = 2_000;
 const TYPING = 'input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable]:not([contenteditable="false"])';
 const EDITING = `${TYPING}, select`;
 
-/** typed into and not sent yet: still on screen and not empty; a field that saves itself is marked `data-autosave` */
+/** typed into and not sent yet: still on screen and not empty */
 function unsent(field: Element): boolean {
-  if (!field.isConnected || field.closest('[data-autosave]') !== null) return false;
+  if (!field.isConnected) return false;
   const text = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : (field.textContent ?? '');
   return text.trim() !== '';
 }

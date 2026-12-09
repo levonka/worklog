@@ -30,8 +30,6 @@ const STATE: WorklogState = {
   todos: [{ id: 't1', text: 'Уточнить текст ошибки', done: false, createdAt: AT }],
   repeats: [],
   linkGroups: [], colleagues: [], calls: [], agreements: [],
-  dailies: [],
-  draft: null,
   notes: [],
   runs: [],
 };

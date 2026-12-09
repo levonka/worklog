@@ -4,7 +4,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { LOCK_DIR_NAMES, TMP_MARKER, isErrorCode } from './fs-utils.ts';
 import { quietGitEnv } from './git-env.ts';
-import { DRAFT_FILE } from './store.ts';
 
 const run = promisify(execFile);
 
@@ -12,8 +11,8 @@ const run = promisify(execFile);
 const DATA_REPO_STATES = ['own', 'none', 'shared'] as const;
 export type DataRepoState = (typeof DATA_REPO_STATES)[number];
 
-/** what the store writes besides the data: its locks, half-written files and the daily draft */
-export const DATA_GITIGNORE = `${[...LOCK_DIR_NAMES.map(name => `${name}/`), `*${TMP_MARKER}*`, DRAFT_FILE].join('\n')}\n`;
+/** what the store writes besides the data: its locks and half-written files */
+export const DATA_GITIGNORE = `${[...LOCK_DIR_NAMES.map(name => `${name}/`), `*${TMP_MARKER}*`].join('\n')}\n`;
 
 // snapshots of data are no one's work, and the machine may have no git identity
 const IDENTITY = ['-c', 'user.name=Worklog', '-c', 'user.email=worklog@localhost'];

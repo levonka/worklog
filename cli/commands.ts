@@ -29,9 +29,7 @@ import {
   LINK_KINDS,
   STATUS_ALIASES,
   STATUS_LABELS,
-  activeDraft,
   compareText,
-  currentPeriodStart,
   directionStage,
   fileLabel,
   isJiraLed,
@@ -42,11 +40,9 @@ import {
   noteMatches,
   parseNoteLink,
   parseRepeatDays,
-  periodDigest,
   profileQuickLinks,
   repeatLabel,
   statusFromAlias,
-  templateText,
   withScheme,
   isExample,
   PROFILE_VERSION,
@@ -159,7 +155,6 @@ const USAGES = {
   'quicklink rm': 'quicklink rm <groupTitle> <url>',
   'quicklink group-rm': 'quicklink group-rm <groupTitle>',
   'quicklink import': 'quicklink import',
-  'daily show': 'daily show [--json]',
   tabs: 'tabs [--json]',
   'note add': 'note add <title> [--body TEXT] [--dir REF]... [--link PATH[:LINE]|URL [TITLE]]...',
   'note edit': 'note edit <note> [--title T] [--body TEXT] [--dir REF]... [--link L]... [--no-dirs] [--no-links] [--verified]',
@@ -222,7 +217,6 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   repeat: { add: repeatAdd, edit: repeatEdit, list: repeatList, rm: repeatRm },
   quicklink: { add: quicklinkAdd, desc: quicklinkDesc, rm: quicklinkRm, 'group-rm': quicklinkGroupRm, import: quicklinkImport },
   note: { add: noteAdd, edit: noteEdit, show: noteShow, list: noteList, rm: noteRm, check: noteCheck },
-  daily: { show: dailyShow },
   tabs: tabsCommand,
   agent: { list: agentList, done: agentDone },
   colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
@@ -830,22 +824,6 @@ async function dataCommit(args: string[], _store: Store, env: Env): Promise<stri
   positionalsOf(positionals, 'data commit');
   const hash = await commitData(env.dataDir, values.message ?? `Снимок данных ${localStamp(new Date().toISOString())}`);
   return hash === null ? 'Нечего коммитить: данные не менялись' : `Данные закоммичены: ${hash}`;
-}
-
-async function dailyShow(args: string[], store: Store): Promise<string> {
-  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
-  positionalsOf(positionals, 'daily show');
-  const state = await store.read();
-  const now = new Date();
-  const periodStart = currentPeriodStart(now, state.dailies);
-  const draft = activeDraft(state, periodStart);
-  const digest = periodDigest(state, periodStart, draft?.summary ?? null, localDate(now));
-  const text = draft?.text ?? templateText(digest);
-  const waiting = digest.waiting.map(w => ({ title: w.direction.title, waitingFor: w.direction.waitingFor ?? null, since: w.since }));
-  if (values.json) return json({ periodStart, text, waiting });
-  const lines = [`Дейлик · период с ${localStamp(periodStart)}`, '', text];
-  if (waiting.length > 0) lines.push('', ...waiting.map(w => `Жду: ${w.title}${w.waitingFor ? ` — ${w.waitingFor}` : ''}`));
-  return lines.join('\n');
 }
 
 async function tabsCommand(args: string[], store: Store, env: Env): Promise<string> {

@@ -7,7 +7,7 @@ import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { SettingName } from './env-file.ts';
-import { MAX_SUMMARY_TIMEOUT_MS, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
+import { envFilePath, readEnvFile, settingProblem } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 import { TALK_TOKEN_SERVICE, talkOrigin } from './talk.ts';
@@ -35,7 +35,6 @@ export const PORT = intSetting('WORKLOG_PORT', 4317);
 export const IDLE_MS = intSetting('WORKLOG_IDLE_MS', 180_000);
 export const CHROME_DIR = path.resolve(setting('WORKLOG_CHROME_DIR') || path.join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome'));
 export const STATIC_DIR = path.join(ROOT_DIR, 'web', 'dist', 'web', 'browser');
-export const CLAUDE_PROJECTS_DIR = path.resolve(setting('WORKLOG_CLAUDE_PROJECTS_DIR') || path.join(homedir(), '.claude', 'projects'));
 const codeRoot = setting('WORKLOG_CODE_ROOT');
 /** the work project; none, opening files, the agent and MR links are off */
 export const CODE_ROOT = codeRoot === undefined ? undefined : path.resolve(codeRoot);
@@ -94,10 +93,6 @@ export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || '/usr/bin/open';
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
-export const CODEX_SESSIONS_DIR = path.resolve(setting('WORKLOG_CODEX_SESSIONS_DIR') || path.join(homedir(), '.codex', 'sessions'));
-/** none: Claude takes sonnet, Codex its own default */
-export const SUMMARY_MODEL = setting('WORKLOG_SUMMARY_MODEL');
-export const SUMMARY_TIMEOUT_MS = intSetting('WORKLOG_SUMMARY_TIMEOUT_MS', MAX_SUMMARY_TIMEOUT_MS);
 
 export const PROFILE_PATH = path.resolve(setting('WORKLOG_PROFILE') || path.join(CONFIG_DIR, 'profile.json'));
 /** where the profile was fetched from: a GitLab file link or a full path */

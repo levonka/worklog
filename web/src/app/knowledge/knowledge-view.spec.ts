@@ -26,8 +26,6 @@ const STATE: WorklogState = {
   todos: [],
   repeats: [],
   linkGroups: [], colleagues: [], calls: [], agreements: [],
-  dailies: [],
-  draft: null,
   notes: [
     note('old', 'Карта: дока API', '2026-11-01T09:00:00.000Z', { urls: [{ url: 'https://wiki.test/captcha' }] }),
     note('new', 'Общий origin', '2026-11-05T09:00:00.000Z', {

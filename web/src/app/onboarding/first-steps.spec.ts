@@ -22,7 +22,7 @@ function event(id: string): WorkEvent {
 }
 
 function worklog(fields: Partial<WorklogState>): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [], ...fields };
 }
 
 const EXAMPLE = direction('ex', { title: 'Пример: карта пунктов выдачи', example: true, events: [event('e0')] });

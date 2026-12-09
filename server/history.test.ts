@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { currentPeriodStart } from '../shared/model.ts';
 import { History } from './history.ts';
 import { Store } from './store.ts';
 
@@ -166,31 +165,4 @@ test('history keeps only the latest 100 steps', async t => {
 
   assert.equal(undone, 100);
   assert.equal((await store.read()).todos[0].text, 'v1');
-});
-
-test('consecutive saves with one merge key are one undo step', async t => {
-  const { store, history } = await setup(t);
-  const period = currentPeriodStart(new Date(), []);
-  await history.track(() => store.createDirection({ title: 'Сео' }));
-  await history.track(() => store.setDraftText(period, 'раз'), 'daily-text');
-  await history.track(() => store.setDraftText(period, 'раз два'), 'daily-text');
-  await history.track(() => store.setDraftText(period, 'раз два три'), 'daily-text');
-
-  assert.equal(await history.undo(store), 'applied');
-  const state = await store.read();
-  assert.equal(state.draft, null);
-  assert.equal(state.directions.length, 1);
-
-  assert.equal(await history.redo(store), 'applied');
-  assert.equal((await store.read()).draft?.text, 'раз два три');
-});
-
-test('a change in between splits text saves into two steps', async t => {
-  const { store, history } = await setup(t);
-  const period = currentPeriodStart(new Date(), []);
-  await history.track(() => store.setDraftText(period, 'раз'), 'daily-text');
-  await history.track(() => store.createDirection({ title: 'Сео' }));
-  await history.track(() => store.setDraftText(period, 'раз два'), 'daily-text');
-  await history.undo(store);
-  assert.equal((await store.read()).draft?.text, 'раз');
 });

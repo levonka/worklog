@@ -23,7 +23,7 @@ const VIEW: IntegrationsView = {
 };
 
 function worklog(runs: AgentRun[]): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs };
 }
 
 function run(finishedAt?: string): AgentRun {
@@ -167,7 +167,7 @@ describe('IntegrationsStore', () => {
   it('a refused setting answers false', async () => {
     await load();
     const setting = store.set('editor', 'vscode');
-    http.expectOne({ method: 'PUT', url: '/api/integrations/editor' }).flush({ error: 'Идёт сборка дейлика из сессий — поменяйте после неё' }, { status: 409, statusText: 'Conflict' });
+    http.expectOne({ method: 'PUT', url: '/api/integrations/editor' }).flush({ error: 'Идёт обновление Worklog' }, { status: 409, statusText: 'Conflict' });
     expect(await setting).toBe(false);
     expect(store.restarting()).toBe(false);
   });

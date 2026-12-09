@@ -14,8 +14,6 @@ import type {
   AgentRun,
   Profile,
   ProfileLinkGroup,
-  Daily,
-  DailyDraft,
   Direction,
   EventSource,
   Link,
@@ -27,15 +25,11 @@ import type {
   QuickLinkGroup,
   RepeatDay,
   RepeatRule,
-  SessionSummary,
   Stage,
   Status,
-  SummaryItem,
-  SummaryRun,
   Ticket,
   TicketJira,
   Todo,
-  TodoCandidate,
   WorkEvent,
   WorklogState,
   Onboarding,
@@ -57,7 +51,6 @@ import {
   AGENT_TEMPLATE_LABELS,
   AGENT_TEMPLATES_NEEDING_EXTRA,
   DIRECTIONLESS_TEMPLATES,
-  DAILY_ITEM_ORIGINS,
   EVENT_KINDS,
   EVENT_SOURCES,
   LINK_KINDS,
@@ -65,14 +58,10 @@ import {
   STAGES,
   STATUSES,
   STATUS_LABELS,
-  activeDraft,
   agentContext,
   agentPrompt,
   agentRunTitle,
   clampIndex,
-  compareText,
-  currentPeriodStart,
-  dailyItems,
   detectLinkKind,
   directionBranch,
   isChildBranch,
@@ -96,18 +85,16 @@ import {
   renderMentions,
   unlinkMentions,
   parseTime,
-  periodDigest,
   placeDirection,
   repeatDayOf,
   stageOf,
-  summaryRunState,
   ticketFromKey,
   todoLabel,
   withScheme,
 } from '../shared/model.ts';
 import { DataError, isErrorCode, readdirIfExists, readJsonFile, withLock, writeJsonAtomic, writeTextAtomic } from './fs-utils.ts';
 import type { Guard } from './guards.ts';
-import { arrayOf, isLineNumber, isNullableString, isOptionalString, isRecord, isString, isStringArray, oneOf } from './guards.ts';
+import { arrayOf, isLineNumber, isOptionalString, isRecord, isString, isStringArray, oneOf } from './guards.ts';
 import { parseNote, serializeNote } from './note-file.ts';
 import { parseCall, serializeCall } from './call-file.ts';
 
@@ -115,8 +102,8 @@ const DIRECTIONS_DIR = 'directions';
 const TODOS_FILE = 'todos.json';
 const REPEATS_FILE = 'repeats.json';
 const LINKS_FILE = 'links.json';
-const DAILIES_DIR = 'dailies';
-export const DRAFT_FILE = 'daily-draft.json';
+/** what earlier versions kept for the daily */
+const OLD_DAILY_PATHS = ['dailies', 'daily-draft.json'] as const;
 const ONBOARDING_FILE = 'onboarding.json';
 const FOCUS_FILE = 'focus.json';
 const FOCUS_REFUSALS: Record<FocusAction, string> = {
@@ -189,8 +176,6 @@ export interface NewTodoInput {
   callId?: string;
   note?: string;
 }
-
-export type SummaryOutcome = { summary: SessionSummary; prose: string | null } | { error: string };
 
 export interface DirectionPatch {
   title?: string;
@@ -581,7 +566,7 @@ export class Store {
   async seedExample(now: Date = new Date()): Promise<boolean> {
     return this.mutate(s => {
       const onboarding = s.onboarding ?? {};
-      if (onboarding.exampleCreatedAt !== undefined || s.directions.length > 0 || s.todos.length > 0 || s.notes.length > 0 || s.dailies.length > 0) return false;
+      if (onboarding.exampleCreatedAt !== undefined || s.directions.length > 0 || s.todos.length > 0 || s.notes.length > 0) return false;
       const at = now.toISOString();
       const { direction, todo, note } = exampleData(this.profile, at, () => newId());
       s.directions.push(direction);
@@ -878,6 +863,12 @@ export class Store {
   }
 
   /** on start, when undo has nothing left to bring back: folders of deleted calls and frames no call lists; a fresh file may be a frame the CLI is adding right now */
+  async dropDailies(): Promise<void> {
+    await withLock(this.dataDir, async () => {
+      for (const name of OLD_DAILY_PATHS) await rm(path.join(this.dataDir, name), { recursive: true, force: true });
+    });
+  }
+
   async pruneCallFolders(): Promise<void> {
     const calls = new Map((await this.read()).calls.map(c => [c.id, new Set(c.frames.map(f => f.file))]));
     const entries = await readdir(path.join(this.dataDir, CALLS_DIR), { withFileTypes: true }).catch(() => []);
@@ -1231,109 +1222,6 @@ export class Store {
     });
   }
 
-  async setDraftText(periodStart: string, text: string | null, now: Date = new Date()): Promise<DailyDraft> {
-    return this.mutate(s => {
-      const draft = currentDraft(s, periodStart, now);
-      draft.text = text;
-      draft.textAt = text === null ? null : now.toISOString();
-      return draft;
-    });
-  }
-
-  async removeSummaryItem(id: string, now: Date = new Date()): Promise<void> {
-    return this.mutate(s => {
-      const summary = activeSummary(s, now);
-      findSummaryItem(summary, id);
-      summary.items = summary.items.filter(item => item.id !== id);
-    });
-  }
-
-  async setSummaryItemDirection(id: string, directionId: string | null, now: Date = new Date()): Promise<SummaryItem> {
-    return this.mutate(s => {
-      const item = findSummaryItem(activeSummary(s, now), id);
-      if (directionId !== null) findDirection(s, directionId);
-      item.directionId = directionId;
-      return item;
-    });
-  }
-
-  async acceptCandidate(id: string, now: Date = new Date()): Promise<Todo> {
-    return this.mutate(s => {
-      const summary = activeSummary(s, now);
-      const candidate = findCandidate(summary, id);
-      summary.candidates = summary.candidates.filter(c => c.id !== id);
-      const directionId = candidate.directionId !== null && s.directions.some(d => d.id === candidate.directionId) ? candidate.directionId : undefined;
-      return insertTodo(s, { text: candidate.text, directionId, requestedBy: candidate.requestedBy ?? undefined });
-    });
-  }
-
-  async dismissCandidate(id: string, now: Date = new Date()): Promise<void> {
-    return this.mutate(s => {
-      const summary = activeSummary(s, now);
-      findCandidate(summary, id);
-      summary.candidates = summary.candidates.filter(c => c.id !== id);
-    });
-  }
-
-  async beginSummaryRun(now: Date = new Date()): Promise<{ periodStart: string }> {
-    return this.mutate(s => {
-      // checked before the draft is replaced: a run of yesterday's period may still be going after midnight
-      if (summaryRunState(s.draft?.run ?? null, now) === 'running') throw new ConflictError('Сборка из сессий уже идёт');
-      const periodStart = currentPeriodStart(now, s.dailies);
-      const draft = currentDraft(s, periodStart, now);
-      draft.run = { status: 'running', startedAt: now.toISOString(), baseTextAt: draft.textAt };
-      return { periodStart };
-    });
-  }
-
-  /** a run left «running» by a server that stopped will never finish */
-  async abandonSummaryRun(now: Date = new Date()): Promise<void> {
-    return this.mutate(s => {
-      if (s.draft?.run?.status !== 'running') return;
-      s.draft.run = { status: 'failed', at: now.toISOString(), error: 'сборка прервалась: сервер перезапускался' };
-    });
-  }
-
-  async finishSummaryRun(periodStart: string, outcome: SummaryOutcome, now: Date = new Date()): Promise<void> {
-    return this.mutate(s => {
-      const draft = activeDraft(s, periodStart);
-      // the daily was held or the period rolled over while claude was working
-      if (draft === null || currentPeriodStart(now, s.dailies) !== periodStart) return;
-      if ('error' in outcome) {
-        draft.run = { status: 'failed', at: now.toISOString(), error: outcome.error };
-        return;
-      }
-      const textUntouched = draft.run?.status === 'running' && draft.run.baseTextAt === draft.textAt;
-      draft.summary = outcome.summary;
-      draft.run = null;
-      if (textUntouched && outcome.prose !== null && outcome.prose.trim() !== '') {
-        draft.text = outcome.prose;
-        draft.textAt = outcome.summary.ranAt;
-      }
-    });
-  }
-
-  async holdDaily(input: { periodStart: string; text: string }, now: Date = new Date()): Promise<Daily> {
-    const text = requireText(input.text, 'Текст дейлика');
-    return this.mutate(s => {
-      requirePeriod(s, input.periodStart, now);
-      const summary = activeDraft(s, input.periodStart)?.summary ?? null;
-      const digest = periodDigest(s, input.periodStart, summary, localDate(now));
-      // the digest holds copies with plain names: the items go into the stored directions
-      for (const group of digest.groups) {
-        const direction = findDirection(s, group.direction.id);
-        for (const item of group.items) {
-          insertByTime(direction.events, { id: newId(), at: item.at, text: item.text, source: 'session-summary', kind: 'note' });
-          direction.updatedAt = now.toISOString();
-        }
-      }
-      const daily: Daily = { id: newId(), heldAt: now.toISOString(), periodStart: input.periodStart, text, items: dailyItems(digest) };
-      s.dailies.push(daily);
-      s.draft = null;
-      return daily;
-    });
-  }
-
   /** the run with the prompt built from the state it was started in */
   async startRun(request: AgentRequest, now: Date = new Date()): Promise<{ run: AgentRun; prompt: string }> {
     const branch = request.branch.trim();
@@ -1530,39 +1418,11 @@ function insertTodo(state: WorklogState, input: { text: string; directionId?: st
   return todo;
 }
 
-function requirePeriod(state: WorklogState, periodStart: string, now: Date): void {
-  if (currentPeriodStart(now, state.dailies) !== periodStart) throw new ValidationError('Период дейлика сменился — обновите экран');
-}
-
-// the draft of the period, replacing a draft left from an earlier one
-function currentDraft(state: WorklogState, periodStart: string, now: Date): DailyDraft {
-  requirePeriod(state, periodStart, now);
-  const existing = activeDraft(state, periodStart);
-  if (existing !== null) return existing;
-  const draft: DailyDraft = { periodStart, text: null, textAt: null, summary: null, run: null };
-  state.draft = draft;
-  return draft;
-}
-
-function activeSummary(state: WorklogState, now: Date): SessionSummary {
-  const summary = activeDraft(state, currentPeriodStart(now, state.dailies))?.summary;
-  if (!summary) throw new NotFoundError('Выжимки из сессий за этот период нет');
-  return summary;
-}
-
 /** `missing` is the message head, such as «Дело не найдено» */
 function findById<T extends { id: string }>(list: readonly T[], id: string, missing: string): T {
   const found = list.find(item => item.id === id);
   if (!found) throw new NotFoundError(`${missing}: ${id}`);
   return found;
-}
-
-function findSummaryItem(summary: SessionSummary, id: string): SummaryItem {
-  return findById(summary.items, id, 'Пункт выжимки не найден');
-}
-
-function findCandidate(summary: SessionSummary, id: string): TodoCandidate {
-  return findById(summary.candidates, id, 'Кандидат в дела не найден');
 }
 
 function findColleague(state: WorklogState, id: string): Colleague {
@@ -1817,13 +1677,11 @@ function assignOptional(target: Partial<Record<TodoOptionalField, string>>, fiel
 }
 
 async function readState(dataDir: string): Promise<WorklogState> {
-  const [directions, todos, repeats, linkGroups, dailies, draft, notes, runs, onboarding, focus, colleagues, calls, agreements] = await Promise.all([
+  const [directions, todos, repeats, linkGroups, notes, runs, onboarding, focus, colleagues, calls, agreements] = await Promise.all([
     readRecords(path.join(dataDir, DIRECTIONS_DIR), JSON_EXT, jsonRecord(isDirection)),
     readTodos(dataDir),
     readRepeats(dataDir),
     readJsonFile<QuickLinkGroup[]>(path.join(dataDir, LINKS_FILE), [], isLinkGroupList),
-    readRecords(path.join(dataDir, DAILIES_DIR), JSON_EXT, jsonRecord(isDaily)),
-    readJsonFile<DailyDraft | null>(path.join(dataDir, DRAFT_FILE), null, isDailyDraft),
     readRecords(path.join(dataDir, NOTES_DIR), NOTE_EXT, parseNote),
     readRecords(path.join(dataDir, RUNS_DIR), JSON_EXT, jsonRecord(isAgentRun)),
     readJsonFile<Onboarding>(path.join(dataDir, ONBOARDING_FILE), {}, isOnboarding),
@@ -1832,15 +1690,12 @@ async function readState(dataDir: string): Promise<WorklogState> {
     readRecords(path.join(dataDir, CALLS_DIR), NOTE_EXT, parseCall),
     readJsonFile<Agreement[]>(path.join(dataDir, AGREEMENTS_FILE), [], arrayOf(isAgreement)),
   ]);
-  dailies.sort((a, b) => compareText(a.heldAt, b.heldAt));
   // no onboarding yet reads as the state did before it existed
   return {
     directions,
     todos,
     repeats,
     linkGroups,
-    dailies,
-    draft,
     notes,
     runs,
     colleagues: colleagues.map(colleague => ({ ...colleague, areas: checkedAreas(colleague.areas) })),
@@ -1910,8 +1765,6 @@ function fileTexts(dataDir: string, state: WorklogState): Map<string, string> {
   texts.set(path.join(dataDir, TODOS_FILE), JSON.stringify(state.todos));
   if (state.repeats.length > 0) texts.set(path.join(dataDir, REPEATS_FILE), JSON.stringify(state.repeats));
   texts.set(path.join(dataDir, LINKS_FILE), JSON.stringify(state.linkGroups));
-  for (const daily of state.dailies) record(DAILIES_DIR, daily);
-  if (state.draft !== null) texts.set(path.join(dataDir, DRAFT_FILE), JSON.stringify(state.draft));
   for (const run of state.runs) record(RUNS_DIR, run);
   for (const note of state.notes) texts.set(path.join(dataDir, NOTES_DIR, `${note.id}${NOTE_EXT}`), serializeNote(note));
   for (const call of state.calls) texts.set(path.join(dataDir, CALLS_DIR, `${call.id}${NOTE_EXT}`), serializeCall(call));
@@ -1937,7 +1790,6 @@ const isStage = oneOf(STAGES);
 const isLinkKind = oneOf(LINK_KINDS);
 const isEventSource = oneOf(EVENT_SOURCES);
 const isEventKind = oneOf(EVENT_KINDS);
-const isDailyItemOrigin = oneOf(DAILY_ITEM_ORIGINS);
 const isAgentTemplate = oneOf(AGENT_TEMPLATES);
 const isIntegrationTask = oneOf(INTEGRATION_TASKS);
 const isAgent = oneOf(AGENTS);
@@ -2093,50 +1945,6 @@ function isQuickLink(v: unknown): v is QuickLink {
 
 function isQuickLinkGroup(v: unknown): v is QuickLinkGroup {
   return isRecord(v) && isString(v.id) && isString(v.title) && arrayOf(isQuickLink)(v.links);
-}
-
-function isSummaryItem(v: unknown): v is SummaryItem {
-  return isRecord(v) && isString(v.id) && isString(v.sessionId) && isString(v.at) && isNullableString(v.directionId) && isString(v.text);
-}
-
-function isTodoCandidate(v: unknown): v is TodoCandidate {
-  return isRecord(v) && isString(v.id) && isString(v.sessionId) && isString(v.text) && isNullableString(v.requestedBy) && isNullableString(v.directionId);
-}
-
-function isSessionSummary(v: unknown): v is SessionSummary {
-  return isRecord(v) && isString(v.ranAt) && typeof v.sessionCount === 'number' && arrayOf(isSummaryItem)(v.items) && arrayOf(isTodoCandidate)(v.candidates);
-}
-
-function isSummaryRun(v: unknown): v is SummaryRun {
-  if (!isRecord(v)) return false;
-  if (v.status === 'running') return isString(v.startedAt) && isNullableString(v.baseTextAt);
-  return v.status === 'failed' && isString(v.at) && isString(v.error);
-}
-
-function isDailyDraft(v: unknown): v is DailyDraft {
-  return (
-    isRecord(v) &&
-    isString(v.periodStart) &&
-    isNullableString(v.text) &&
-    isNullableString(v.textAt) &&
-    (v.summary === null || isSessionSummary(v.summary)) &&
-    (v.run === null || isSummaryRun(v.run))
-  );
-}
-
-function isDailyItem(v: unknown): v is Daily['items'][number] {
-  return (
-    isRecord(v) &&
-    isNullableString(v.directionId) &&
-    isNullableString(v.directionTitle) &&
-    isString(v.text) &&
-    isDailyItemOrigin(v.origin) &&
-    (v.eventSource === undefined || isEventSource(v.eventSource))
-  );
-}
-
-function isDaily(v: unknown): v is Daily {
-  return isRecord(v) && isString(v.id) && isString(v.heldAt) && isString(v.periodStart) && isString(v.text) && arrayOf(isDailyItem)(v.items);
 }
 
 function isAgentRun(v: unknown): v is AgentRun {

@@ -20,8 +20,6 @@ const STATE: WorklogState = {
     { id: 'g1', title: 'Каждый день', links: [{ title: 'Почта', url: 'https://mail.test' }, { title: 'почтовый ящик', url: 'https://box.test' }] },
     { id: 'g2', title: 'Разработка', links: [{ title: 'Jenkins', url: 'https://ci.test' }] },
   ],
-  dailies: [],
-  draft: null,
   notes: [],
   runs: [],
   colleagues: [],
@@ -94,7 +92,6 @@ describe('Sidebar', () => {
     expect(items.map(item => [item.textContent?.trim(), item.classList.contains('sb__item_open')])).toEqual([
       ['☑︎Дела', true],
       ['▦Доска', false],
-      ['🗒︎Дейлик · 11:30', false],
       ['🕘︎История', false],
       ['✓︎Сделано', false],
       ['📖︎Знания', false],
@@ -109,17 +106,13 @@ describe('Sidebar', () => {
     expect(host.querySelector('.sb__item:nth-child(2)')?.classList.contains('sb__item_open')).toBe(true);
   });
 
-  it('nav lists Дейлик · 11:30, История and Сделано and opens their tabs', async () => {
+  it('nav lists История and Сделано and opens their tabs', async () => {
     query('.sb__item:nth-child(3)', HTMLButtonElement).click();
     await fixture.whenStable();
-    expect(TestBed.inject(TabsStore).layout().active).toBe('daily');
+    expect(TestBed.inject(TabsStore).layout().active).toBe('history');
     query('.sb__item:nth-child(4)', HTMLButtonElement).click();
     await fixture.whenStable();
-    expect(TestBed.inject(TabsStore).layout().active).toBe('history');
-    query('.sb__item:nth-child(5)', HTMLButtonElement).click();
-    await fixture.whenStable();
     expect(TestBed.inject(TabsStore).layout().active).toBe('done');
-    expect(TestBed.inject(TabsStore).view('daily').title).toBe('Дейлик');
   });
 
   it('shows links with a letter icon whose colour depends only on the title', () => {

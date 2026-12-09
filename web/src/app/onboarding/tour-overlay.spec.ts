@@ -27,7 +27,7 @@ const EXAMPLE: Direction = {
   updatedAt: AT,
 };
 
-const STATE: WorklogState = { directions: [EXAMPLE], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [] };
+const STATE: WorklogState = { directions: [EXAMPLE], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [] };
 
 describe('tourBubblePlace', () => {
   const view = { width: 1000, height: 700 };
@@ -94,12 +94,12 @@ describe('TourOverlay', () => {
 
   /** marks every step's target on the page except the ones named; each has a box, as on screen */
   function targets(...missing: TourStepId[]): void {
-    const marks = ['board-columns', 'board-add', 'sidebar-tabs', 'todo-input', 'tab-bar', 'daily-summary'];
+    const marks = ['board-columns', 'board-add', 'sidebar-tabs', 'todo-input', 'tab-bar'];
     page.innerHTML =
       marks.map(mark => `<div data-tour="${mark}"></div>`).join('') +
       '<div data-direction-id="ex"></div>' +
       '<div data-direction-view="ex"><div data-tour="direction-links"></div><input data-tour="event-input" /><button data-tour="agent-button"></button><button data-tour="direction-menu"></button></div>';
-    const of: Partial<Record<TourStepId, string>> = { board: 'board-columns', add: 'board-add', 'chrome-tabs': 'sidebar-tabs', todos: 'todo-input', tabs: 'tab-bar', daily: 'daily-summary' };
+    const of: Partial<Record<TourStepId, string>> = { board: 'board-columns', add: 'board-add', 'chrome-tabs': 'sidebar-tabs', todos: 'todo-input', tabs: 'tab-bar' };
     for (const id of missing) page.querySelector(`[data-tour="${of[id] ?? id}"]`)?.remove();
     page.querySelectorAll<HTMLElement>('[data-tour], [data-direction-id]').forEach((element, index) => sized(element, new DOMRect(20, 20 + index * 40, 160, 32)));
   }

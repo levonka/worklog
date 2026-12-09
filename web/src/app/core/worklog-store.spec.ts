@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { testCall } from '../calls/call.fixture';
-import type { DailyDraft, Direction, Status, Todo, WorkEvent, WorklogState } from '@worklog/model';
+import type { Direction, Status, Todo, WorkEvent, WorklogState } from '@worklog/model';
 import { WorklogStore } from './worklog-store';
 
 const CREATED_AT = '2026-11-01T09:00:00.000Z';
@@ -17,7 +17,7 @@ function todo(id: string, fields: Partial<Todo> = {}): Todo {
 }
 
 function worklog(fields: Partial<WorklogState>): WorklogState {
-  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], dailies: [], draft: null, notes: [], runs: [], ...fields };
+  return { directions: [], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [], ...fields };
 }
 
 function ids(items: readonly { id: string }[]): string[] {
@@ -402,88 +402,6 @@ describe('WorklogStore', () => {
 
     await expect(undoing).resolves.toBeUndefined();
     expect(store.actionError()).toBe('Нельзя отменить: эти данные изменились после этого');
-  });
-
-  describe('daily', () => {
-    // Thursday 5 November 2026 at noon; the period starts on Wednesday at 11:30
-    const NOW = new Date(2026, 10, 5, 12);
-    const PERIOD = new Date(2026, 10, 4, 11, 30).toISOString();
-    const at = (hour: number): string => new Date(2026, 10, 5, hour).toISOString();
-
-    function withEvents(...events: WorkEvent[]): WorklogState {
-      return worklog({ directions: [{ ...direction('a', 'waiting', 0), title: 'Фильтры', events }] });
-    }
-
-    function note(id: string, when: string, text: string): WorkEvent {
-      return { id, at: when, text, source: 'manual', kind: 'note' };
-    }
-
-    // only the date is faked: the requests below wait on real timers
-    function restartAtDate(now: Date): void {
-      TestBed.resetTestingModule();
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(now);
-      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
-      store = TestBed.inject(WorklogStore);
-      http = TestBed.inject(HttpTestingController);
-    }
-
-    function draft(fields: Partial<DailyDraft>): DailyDraft {
-      return { periodStart: PERIOD, text: null, textAt: null, summary: null, run: null, ...fields };
-    }
-
-    it('dailyText follows the template until text is set', async () => {
-      restartAt(NOW);
-      await load(withEvents(note('e', at(9), 'Разобрал localStorage')));
-      expect(store.periodStart()).toBe(PERIOD);
-      expect(store.dailyText()).toBe('Касаемо задачи «Фильтры»: Разобрал localStorage.');
-      expect(store.textIsTemplate()).toBe(true);
-      await load({ ...withEvents(note('e', at(9), 'Разобрал localStorage')), draft: draft({ text: 'Своё', textAt: at(10) }) });
-      expect(store.dailyText()).toBe('Своё');
-      expect(store.textIsTemplate()).toBe(false);
-    });
-
-    it('draft of an old period is ignored', async () => {
-      restartAt(NOW);
-      await load({ ...withEvents(), draft: draft({ periodStart: new Date(2026, 10, 3, 11, 30).toISOString(), text: 'Вчерашнее' }) });
-      expect(store.draft()).toBeNull();
-      expect(store.dailyText()).toBe('');
-    });
-
-    it('newEventsAfterText counts events after textAt', async () => {
-      restartAt(NOW);
-      const state = withEvents(note('1', at(9), 'до'), note('2', at(11), 'после'));
-      await load(state);
-      expect(store.newEventsAfterText()).toBe(0);
-      await load({ ...state, draft: draft({ text: 'Своё', textAt: at(10) }) });
-      expect(store.newEventsAfterText()).toBe(1);
-    });
-
-    it('holdDaily posts the shown text with periodStart', async () => {
-      restartAtDate(NOW);
-      await load(withEvents());
-      const holding = store.holdDaily('Текст');
-      const request = http.expectOne({ method: 'POST', url: '/api/daily/held' });
-      expect(request.request.body).toEqual({ periodStart: PERIOD, text: 'Текст' });
-      request.flush({});
-      await answerRefresh(withEvents());
-      await holding;
-    });
-
-    it('setDailyText and startSummary call their routes', async () => {
-      restartAtDate(NOW);
-      await load(withEvents());
-      const saving = store.setDailyText(null);
-      const put = http.expectOne({ method: 'PUT', url: '/api/daily/text' });
-      expect(put.request.body).toEqual({ periodStart: PERIOD, text: null });
-      put.flush({});
-      await answerRefresh(withEvents());
-      await saving;
-      const starting = store.startSummary();
-      http.expectOne({ method: 'POST', url: '/api/daily/summary' }).flush({ started: true });
-      await answerRefresh(withEvents());
-      await starting;
-    });
   });
 
   it('созвон: PATCH блоков, прочитано, обещание и счётчик непрочитанных', async () => {

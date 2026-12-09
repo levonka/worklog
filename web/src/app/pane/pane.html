@@ -60,11 +60,6 @@
         <p class="pn__error">Не удалось загрузить страницу: Worklog обновился. Нажмите ⌘R.</p>
       }
     }
-    @case ('daily') {
-      <wl-daily-view>
-        <ng-container [ngTemplateOutlet]="paneActions" />
-      </wl-daily-view>
-    }
     @case ('direction') {
       <!-- a fresh view for every direction: text typed for one must not end up in another -->
       @for (id of directionIds(); track id) {

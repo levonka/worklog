@@ -54,7 +54,7 @@ export function statusFromAlias(raw: string): Status | undefined {
   return Object.entries(STATUS_ALIASES).find(([alias]) => alias === raw)?.[1];
 }
 
-export const EVENT_SOURCES = ['manual', 'claude', 'session-summary', 'system', 'jira'] as const;
+export const EVENT_SOURCES = ['manual', 'claude', 'system', 'jira'] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
 export const EVENT_KINDS = ['note', 'status', 'todo-done', 'jira-status'] as const;
@@ -119,7 +119,7 @@ export interface Direction {
   updatedAt: string;
   /** when it became done, ISO */
   doneAt?: string;
-  /** the onboarding example: kept out of the daily, Jira, MR lookups and agent runs */
+  /** the onboarding example: kept out of History, Jira, MR lookups and agent runs */
   example?: true;
 }
 
@@ -384,68 +384,6 @@ export interface QuickLinkGroup {
   links: QuickLink[];
 }
 
-export const DAILY_HOUR = 11;
-export const DAILY_MINUTE = 30;
-/** a run marked running for longer than this was interrupted (the server timeout is shorter) */
-export const SUMMARY_STALE_MS = 360_000;
-
-export const SUMMARY_LIMITS = { messageChars: 1500, sessionChars: 20_000, totalChars: 300_000 } as const;
-
-export interface SummaryItem {
-  id: string;
-  sessionId: string;
-  /** the last message of the session in the period */
-  at: string;
-  directionId: string | null;
-  text: string;
-}
-
-export interface TodoCandidate {
-  id: string;
-  sessionId: string;
-  text: string;
-  requestedBy: string | null;
-  directionId: string | null;
-}
-
-export interface SessionSummary {
-  ranAt: string;
-  sessionCount: number;
-  items: SummaryItem[];
-  candidates: TodoCandidate[];
-}
-
-/** `baseTextAt`: the text's `textAt` when the run started; a text changed since is the user's and stays */
-export type SummaryRun = { status: 'running'; startedAt: string; baseTextAt: string | null } | { status: 'failed'; at: string; error: string };
-
-export interface DailyDraft {
-  periodStart: string;
-  /** null: the screen shows the live template */
-  text: string | null;
-  textAt: string | null;
-  summary: SessionSummary | null;
-  run: SummaryRun | null;
-}
-
-export const DAILY_ITEM_ORIGINS = ['event', 'summary'] as const;
-export type DailyItemOrigin = (typeof DAILY_ITEM_ORIGINS)[number];
-
-export interface DailyItem {
-  directionId: string | null;
-  directionTitle: string | null;
-  text: string;
-  origin: DailyItemOrigin;
-  eventSource?: EventSource;
-}
-
-export interface Daily {
-  id: string;
-  heldAt: string;
-  periodStart: string;
-  text: string;
-  items: DailyItem[];
-}
-
 /** a path relative to the code root (the project repository) */
 export interface NoteFile {
   path: string;
@@ -636,8 +574,6 @@ export interface WorklogState {
   todos: Todo[];
   repeats: RepeatRule[];
   linkGroups: QuickLinkGroup[];
-  dailies: Daily[];
-  draft: DailyDraft | null;
   notes: Note[];
   runs: AgentRun[];
   colleagues: Colleague[];
@@ -655,8 +591,6 @@ export const EMPTY_STATE: WorklogState = frozen({
   todos: frozen([]),
   repeats: frozen([]),
   linkGroups: frozen([]),
-  dailies: frozen([]),
-  draft: null,
   notes: frozen([]),
   runs: frozen([]),
   colleagues: frozen([]),
@@ -842,7 +776,7 @@ function tidyTodoText(input: string, parts: readonly TodoInputPart[]): string {
   return text;
 }
 
-/** the todo as its done event and the daily name it */
+/** the todo as its done event and History name it */
 export function todoLabel(todo: Pick<Todo, 'text' | 'requestedBy'>): string {
   return todo.requestedBy ? `${todo.text} (от ${todo.requestedBy})` : todo.text;
 }
@@ -1545,58 +1479,6 @@ export function placeDirection(directions: Direction[], id: string, status: Stat
   return directions.map(d => renumbered.get(d.id) ?? d);
 }
 
-const SATURDAY = 6;
-const SUNDAY = 0;
-
-function isWorkday(date: Date): boolean {
-  const day = date.getDay();
-  return day !== SATURDAY && day !== SUNDAY;
-}
-
-function dailyTimeOn(date: Date, dayShift: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + dayShift, DAILY_HOUR, DAILY_MINUTE);
-}
-
-export function defaultPeriodStart(now: Date): Date {
-  let shift = -1;
-  while (!isWorkday(dailyTimeOn(now, shift))) shift--;
-  return dailyTimeOn(now, shift);
-}
-
-/** the last held daily starts the period, unless it was before the previous working day */
-export function currentPeriodStart(now: Date, dailies: readonly Daily[]): string {
-  const fallback = defaultPeriodStart(now);
-  const earliestHeld = new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate()).toISOString();
-  const nowIso = now.toISOString();
-  let held: string | null = null;
-  for (const daily of dailies) {
-    if (daily.heldAt <= nowIso && (held === null || daily.heldAt > held)) held = daily.heldAt;
-  }
-  return held !== null && held >= earliestHeld ? held : fallback.toISOString();
-}
-
-/** today's daily, or the next working day's once today's is held */
-export function upcomingDailyAt(now: Date, dailies: readonly Daily[] = []): Date {
-  const today = dailyTimeOn(now, 0);
-  const heldToday = dailies.some(d => {
-    const held = new Date(d.heldAt);
-    return held <= now && held.getFullYear() === today.getFullYear() && held.getMonth() === today.getMonth() && held.getDate() === today.getDate();
-  });
-  let shift = heldToday ? 1 : 0;
-  while (!isWorkday(dailyTimeOn(now, shift))) shift++;
-  return dailyTimeOn(now, shift);
-}
-
-export function activeDraft(state: WorklogState, periodStart: string): DailyDraft | null {
-  return state.draft !== null && state.draft.periodStart === periodStart ? state.draft : null;
-}
-
-export function summaryRunState(run: SummaryRun | null, now: Date): 'idle' | 'running' | 'failed' {
-  if (run === null) return 'idle';
-  if (run.status === 'failed') return 'failed';
-  return now.getTime() - new Date(run.startedAt).getTime() > SUMMARY_STALE_MS ? 'failed' : 'running';
-}
-
 export const UPDATE_CHECKS = ['none', 'available', 'local-changes'] as const;
 /** what the window learns about a newer Worklog on GitHub */
 export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
@@ -1686,32 +1568,8 @@ export function doneDateOf(direction: Direction): string {
   return done?.at ?? direction.updatedAt;
 }
 
-export interface DigestGroup {
-  direction: Direction;
-  events: WorkEvent[];
-  items: SummaryItem[];
-}
-
-export interface WaitingEntry {
-  direction: Direction;
-  since: string;
-}
-
-export interface PeriodDigest {
-  groups: DigestGroup[];
-  unbound: SummaryItem[];
-  waiting: WaitingEntry[];
-  today: { directions: Direction[]; todos: Todo[] };
-  eventCount: number;
-}
-
 function byTime<T extends { at: string }>(a: T, b: T): number {
   return compareText(a.at, b.at);
-}
-
-function firstActivity(group: DigestGroup): string {
-  const times = [...group.events, ...group.items].map(x => x.at).sort();
-  return times[0] ?? '';
 }
 
 /** when the direction last went to «Жду»; data without that event falls back to `updatedAt` */
@@ -1720,154 +1578,9 @@ export function waitingSince(direction: Direction): string {
   return entered?.at ?? direction.updatedAt;
 }
 
-/** `today` is the local date, YYYY-MM-DD */
-export function periodDigest(state: WorklogState, periodStart: string, summary: SessionSummary | null, today: string): PeriodDigest {
-  // the daily is for other people: mentions become plain names
-  const plain = (text: string): string => renderMentions(text, state.colleagues, 'plain');
-  // the onboarding example never reaches the daily
-  const directions = ownDirections(state.directions).map(d => ({
-    ...d,
-    ...(d.waitingFor === undefined ? {} : { waitingFor: plain(d.waitingFor) }),
-    events: d.events.map(e => ({ ...e, text: plain(e.text) })),
-  }));
-  const examples = new Set(state.directions.filter(isExample).map(d => d.id));
-  const known = new Set(directions.map(d => d.id));
-  const items = summary?.items ?? [];
-  const groups: DigestGroup[] = [];
-  let eventCount = 0;
-  for (const direction of directions) {
-    const events = direction.events.filter(e => e.at >= periodStart).sort(byTime);
-    const own = items.filter(item => item.directionId === direction.id).sort(byTime);
-    eventCount += events.length;
-    if (events.length > 0 || own.length > 0) groups.push({ direction, events, items: own });
-  }
-  groups.sort((a, b) => compareText(firstActivity(a), firstActivity(b)));
-  const grouped = new Set(groups.map(g => g.direction.id));
-  const waiting = directions
-    .filter(d => d.status === 'waiting')
-    .map(direction => ({ direction, since: waitingSince(direction) }))
-    .sort((a, b) => compareText(a.since, b.since));
-  return {
-    groups,
-    unbound: items.filter(item => item.directionId === null || !known.has(item.directionId)),
-    waiting,
-    today: {
-      directions: directions.filter(d => d.status === 'in_progress' && !grouped.has(d.id)).sort((a, b) => a.order - b.order),
-      // repeating todos are routine, not news for the daily
-      todos: state.todos
-        .filter(t => !t.done && t.repeatId === undefined && t.due !== undefined && t.due <= today && (t.directionId === undefined || !examples.has(t.directionId)))
-        .map(t => ({ ...t, text: plain(t.text), ...(t.requestedBy === undefined ? {} : { requestedBy: plain(t.requestedBy) }) })),
-    },
-    eventCount,
-  };
-}
-
-export function dailyItems(digest: PeriodDigest): DailyItem[] {
-  const result: DailyItem[] = [];
-  for (const { direction, events, items } of digest.groups) {
-    const bound = { directionId: direction.id, directionTitle: direction.title };
-    for (const e of events) result.push({ ...bound, text: e.text, origin: 'event', eventSource: e.source });
-    for (const item of items) result.push({ ...bound, text: item.text, origin: 'summary' });
-  }
-  for (const item of digest.unbound) result.push({ directionId: null, directionTitle: null, text: item.text, origin: 'summary' });
-  return result;
-}
-
-export function countEventsAfter(state: WorklogState, periodStart: string, after: string): number {
-  let count = 0;
-  for (const direction of ownDirections(state.directions)) {
-    for (const e of direction.events) if (e.at >= periodStart && e.at > after) count++;
-  }
-  return count;
-}
-
-const STATUS_PHRASES: Record<Status, string> = {
-  in_progress: 'Взял в работу',
-  waiting: 'Жду',
-  in_review: 'Отправил мерж реквест на ревью',
-  testing: 'Передал в тестирование',
-  awaiting_release: 'Жду релиза',
-  parked: 'Отложил',
-  done: 'Закрыл',
-};
-
-function upperFirst(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1);
-}
-
-function sentence(text: string): string {
-  const trimmed = text.trim();
-  return /[.!?]$/.test(trimmed) ? upperFirst(trimmed) : `${upperFirst(trimmed)}.`;
-}
-
-/** a stage change made in Jira: someone else may have made it, so no first person */
-const JIRA_STAGE_PHRASES: Record<Stage, string> = {
-  in_progress: 'Вернулась в работу',
-  in_review: 'Ушла на код-ревью',
-  testing: 'Ушла в тестирование',
-  awaiting_release: 'Ждёт релиза',
-  done: 'Закрыта',
-};
-
 export function markClearedText(mark: Mark, waitingFor: string | undefined): string {
   if (mark === 'parked') return 'Вернул из отложенных';
   return waitingFor === undefined ? 'Больше не жду' : `Больше не жду: ${waitingFor}`;
-}
-
-export function eventSentence(event: WorkEvent): string {
-  if (event.kind === 'todo-done') return `Сделал: ${lowerFirst(event.text)}`;
-  const status = statusOfEvent(event);
-  if (status === null) return event.text;
-  const stage = event.source === 'jira' ? stageOf(status) : null;
-  if (stage !== null) return JIRA_STAGE_PHRASES[stage];
-  const detail = event.text.split(' · ').slice(1).join(' · ');
-  return status === 'waiting' && detail !== '' ? `Жду: ${detail}` : STATUS_PHRASES[status];
-}
-
-function ticketLine(direction: Direction): string | null {
-  if (direction.tickets.length === 0) return null;
-  return direction.tickets.map((ticket, index) => `${index + 1}. ${ticket.key}`).join('  ');
-}
-
-function groupParagraph({ direction, events, items }: DigestGroup): string {
-  const onlyTaken = items.length === 0 && events.length === 1 && events[0].source !== 'jira' && statusOfEvent(events[0]) === 'in_progress';
-  const body = onlyTaken
-    ? `Взял в работу задачу «${direction.title}».`
-    : `Касаемо задачи «${direction.title}»: ${[...events.map(eventSentence), ...items.map(item => item.text)].map(sentence).join(' ')}`;
-  const tickets = ticketLine(direction);
-  return tickets === null ? body : `${body}\n${tickets}`;
-}
-
-function todayParagraph(today: PeriodDigest['today']): string | null {
-  const parts = [
-    ...today.directions.map(d => `продолжаю задачу «${d.title}»`),
-    ...today.todos.map(t => lowerFirst(todoLabel(t))),
-  ];
-  return parts.length === 0 ? null : `Сегодня: ${parts.join('; ')}.`;
-}
-
-export function templateText(digest: PeriodDigest): string {
-  const paragraphs = digest.groups.map(groupParagraph);
-  const today = todayParagraph(digest.today);
-  if (today !== null) paragraphs.push(today);
-  return paragraphs.join('\n\n');
-}
-
-// «юзер-агент» is not about AI: a word after a hyphen does not count
-const AI_WORDS = /(?<![\p{L}\p{N}]|[\p{L}\p{N}]-)(claude|ai|llm|gpt|ии|(?:клод|агент|нейросет|сесси|сгенерир|ассистент)\p{L}*)(?![\p{L}\p{N}])/giu;
-
-/** words that give away AI in a text meant for other people */
-export function findAiMentions(text: string): string[] {
-  const found: string[] = [];
-  for (const match of text.matchAll(AI_WORDS)) {
-    const word = match[1].toLowerCase();
-    if (!found.includes(word)) found.push(word);
-  }
-  return found;
 }
 
 const WEB_ADDRESS = /^https?:\/\//i;
@@ -1922,7 +1635,7 @@ export function noteMatches(note: Note, query: string, directions: readonly Dire
   return words.every(word => haystack.includes(word));
 }
 
-/** coding agents Worklog works with: skills, session summaries, handing tasks over */
+/** coding agents Worklog works with: skills, handing tasks over */
 export const AGENTS = ['claude', 'codex'] as const;
 export type Agent = (typeof AGENTS)[number];
 export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude', codex: 'Codex' };

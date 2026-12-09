@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Direction, QuickLinkGroup, Todo } from '../shared/model.ts';
-import { EMPTY_STATE, currentPeriodStart } from '../shared/model.ts';
+import { EMPTY_STATE } from '../shared/model.ts';
 import { DataError } from './fs-utils.ts';
 import type { NewDirectionInput } from './store.ts';
 import { Store, ValidationError } from './store.ts';
@@ -61,8 +61,6 @@ test('mutate persists direction, todos and link groups', async t => {
     todos: [todo('t1'), todo('t2')],
     repeats: [],
     linkGroups: [linkGroup('g1')],
-    dailies: [],
-    draft: null,
     notes: [],
     runs: [],
     colleagues: [],
@@ -102,6 +100,22 @@ test('corrupt direction file raises error naming the file and is not overwritten
   assert.equal(await readFile(file, 'utf8'), '{');
   await assert.rejects(access(path.join(dataDir, 'directions', 'd1.json')), { code: 'ENOENT' });
   await assert.rejects(access(path.join(dataDir, '.lock')), { code: 'ENOENT' });
+});
+
+test('dropDailies removes the dailies and the daily draft of earlier versions', async t => {
+  const dataDir = await tempDataDir(t);
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  await store.addTodo({ text: 'Дело' });
+  await mkdir(path.join(dataDir, 'dailies'));
+  await writeFile(path.join(dataDir, 'dailies', 'd1.json'), '{"id":"d1"}');
+  await writeFile(path.join(dataDir, 'daily-draft.json'), '{}');
+
+  await store.dropDailies();
+  await store.dropDailies();
+
+  await assert.rejects(access(path.join(dataDir, 'dailies')), { code: 'ENOENT' });
+  await assert.rejects(access(path.join(dataDir, 'daily-draft.json')), { code: 'ENOENT' });
+  assert.equal((await store.read()).todos.length, 1);
 });
 
 test('deleting a direction removes its file', async t => {
@@ -1016,15 +1030,13 @@ test('seedExample fills empty data once and never again, even after the example 
   assert.deepEqual((await store.read()).directions, []);
 });
 
-test('seedExample leaves data with only todos, notes or dailies alone', async t => {
+test('seedExample leaves data with only todos or notes alone', async t => {
   const withTodo = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   await withTodo.addTodo({ text: 'Дело' });
   const withNote = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   await withNote.createNote({ title: 'Заметка' });
-  const withDaily = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
-  await withDaily.holdDaily({ periodStart: currentPeriodStart(new Date(), []), text: 'Дейлик' });
 
-  for (const store of [withTodo, withNote, withDaily]) {
+  for (const store of [withTodo, withNote]) {
     assert.equal(await store.seedExample(), false);
     assert.deepEqual((await store.read()).directions, []);
   }

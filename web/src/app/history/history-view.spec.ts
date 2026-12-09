@@ -25,8 +25,6 @@ const STATE: WorklogState = {
   todos: [],
   repeats: [],
   linkGroups: [], colleagues: [], calls: [], agreements: [],
-  dailies: [{ id: 'd', heldAt: at(20, 11), periodStart: at(19, 11), text: 'Касаемо задачи по сео', items: [] }],
-  draft: null,
   notes: [],
   runs: [],
 };
@@ -72,10 +70,6 @@ describe('HistoryView', () => {
     await fixture.whenStable();
     expect(host.querySelectorAll('.hv__day')).toHaveLength(20);
     expect(host.querySelector('.hv__more')).toBeNull();
-  });
-
-  it('shows a daily card with its text', () => {
-    expect(texts('.hv__daily-text')).toEqual(['Касаемо задачи по сео']);
   });
 
   it('search narrows the feed', async () => {

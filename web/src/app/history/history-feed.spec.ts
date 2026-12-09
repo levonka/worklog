@@ -1,4 +1,4 @@
-import type { Daily, Direction, Todo, WorkEvent, WorklogState } from '@worklog/model';
+import type { Direction, Todo, WorkEvent, WorklogState } from '@worklog/model';
 import { ticketFromKey } from '@worklog/model';
 import { buildHistory, filterHistory } from './history-feed';
 import { TEST_PROFILE } from '@worklog/test-profile';
@@ -17,14 +17,6 @@ function todo(id: string, fields: Partial<Todo> = {}): Todo {
   return { id, text: id, done: false, createdAt: at(1, 9), ...fields };
 }
 
-const DAILY: Daily = {
-  id: 'd1',
-  heldAt: at(5, 11, 40),
-  periodStart: at(4, 11, 30),
-  text: 'Касаемо задачи по сео - пообщался с Олегом',
-  items: [{ directionId: null, directionTitle: null, text: 'Придумывал worklog', origin: 'summary' }],
-};
-
 function state(): WorklogState {
   return {
     directions: [
@@ -42,18 +34,15 @@ function state(): WorklogState {
     ],
     repeats: [],
     linkGroups: [], colleagues: [], calls: [], agreements: [],
-    dailies: [DAILY],
-    draft: null,
     notes: [],
     runs: [],
   };
 }
 
 describe('history feed', () => {
-  it('groups events, todos and dailies by local day, newest first', () => {
+  it('groups events and todos by local day, newest first', () => {
     const days = buildHistory(state());
     expect(days.map(d => d.date)).toEqual(['2026-11-05', '2026-11-04']);
-    expect(days[0].dailies).toEqual([DAILY]);
     expect(days[0].entries.map(e => [e.kind, e.text, e.direction?.id ?? null])).toEqual([
       ['event', 'Создал задачу девопсам', 'red'],
       ['event', 'Завести задачу бэку (от Олега)', 'seo'],
@@ -80,18 +69,17 @@ describe('history feed', () => {
 
   it('filter by ticket key finds events of that direction', () => {
     const days = filterHistory(buildHistory(state()), ' app-7301 ');
-    expect(days.map(d => [d.date, d.dailies.length, d.entries.map(e => e.direction?.id)])).toEqual([
-      ['2026-11-05', 0, ['seo']],
-      ['2026-11-04', 0, ['seo']],
+    expect(days.map(d => [d.date, d.entries.map(e => e.direction?.id)])).toEqual([
+      ['2026-11-05', ['seo']],
+      ['2026-11-04', ['seo']],
     ]);
   });
 
-  it('filter by name finds daily text and items', () => {
-    expect(filterHistory(buildHistory(state()), 'олег').map(d => [d.date, d.dailies.length, d.entries.length])).toEqual([
-      ['2026-11-05', 1, 1],
-      ['2026-11-04', 0, 1],
+  it('filter by name finds events and todos', () => {
+    expect(filterHistory(buildHistory(state()), 'олег').map(d => [d.date, d.entries.length])).toEqual([
+      ['2026-11-05', 1],
+      ['2026-11-04', 1],
     ]);
-    expect(filterHistory(buildHistory(state()), 'worklog').map(d => [d.date, d.dailies.length, d.entries.length])).toEqual([['2026-11-05', 1, 0]]);
   });
 
   it('empty query keeps everything', () => {

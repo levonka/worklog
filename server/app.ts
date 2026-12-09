@@ -8,7 +8,6 @@ import type { ChatAppOptions } from './chat-app.ts';
 import type { AppBundleOptions } from './app-bundle.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import type { CodeConfig } from './code-files.ts';
-import type { SummaryConfig } from './daily.ts';
 import { snapshotData } from './data-git.ts';
 import { STATUS_NOT_FOUND, assertLocalHost, assertSameOrigin, matchRoute, readJsonBody, sendError, sendJson, sendText } from './http.ts';
 import type { Route } from './http.ts';
@@ -55,8 +54,6 @@ export interface AppOptions {
   onIdle?: () => void;
   /** Chrome profile whose favicon cache gives the links their icons; none, no icons */
   chromeProfileDir?: string;
-  /** where sessions come from and how claude runs; none, the summary button answers 503 */
-  summary?: SummaryConfig;
   /** the code the notes link to and the editor that opens it; none, files neither open nor get checked */
   code?: CodeConfig;
   /** how an agent's Warp tab is opened; none, launching answers 503 */
@@ -143,7 +140,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds });
+  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
@@ -173,8 +170,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   }
 
   port = address.port;
-  // only once the port is ours: a second server started by mistake must not touch the live one's run
-  await store.abandonSummaryRun().catch(() => undefined);
+  store.dropDailies().catch(error => console.error('Старые дейлики:', error));
   const applyRepeats = (): void => {
     store.applyRepeats().catch(error => console.error('Повторяющиеся дела:', error));
   };

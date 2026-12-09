@@ -6,6 +6,8 @@ import { closeTab, DEFAULT_LAYOUT, directionIdOf, isTabId, openTab, reorderTabs,
 import { WorklogStore } from './worklog-store';
 
 const STORAGE_KEY = 'worklog.layout.v1';
+/** tabs of screens that are gone: closed when a saved layout is read */
+const GONE_TABS: readonly unknown[] = ['daily'];
 const MAX_CLOSED = 20;
 
 export interface TabView {
@@ -130,7 +132,6 @@ export class TabsStore {
   view(id: TabId): TabView {
     if (id === 'board') return { title: 'Доска', icon: '▦', status: null };
     if (id === 'todos') return { title: 'Дела', icon: '☑︎', status: null };
-    if (id === 'daily') return { title: 'Дейлик', icon: '🗒︎', status: null };
     if (id === 'history') return { title: 'История', icon: '🕘︎', status: null };
     if (id === 'done') return { title: 'Сделано', icon: '✓︎', status: null };
     if (id === 'knowledge') return { title: 'Знания', icon: '📖︎', status: null };
@@ -183,7 +184,15 @@ function load(): Saved {
 function parseSaved(value: unknown): Saved | null {
   if (typeof value !== 'object' || value === null) return null;
   if (!('tabs' in value) || !('active' in value) || !('split' in value) || !('ratio' in value)) return null;
-  const { tabs, active, split, ratio } = value;
+  const { tabs: savedTabs, ratio } = value;
+  let { active, split } = value;
+  const tabs = Array.isArray(savedTabs) ? savedTabs.filter(tab => !GONE_TABS.includes(tab)) : savedTabs;
+  if (GONE_TABS.includes(split)) split = null;
+  if (GONE_TABS.includes(active) && Array.isArray(tabs)) {
+    // as closing it would: a neighbour takes the left pane, or the right pane's tab takes the whole window
+    active = tabs.find(tab => tab !== split) ?? split ?? null;
+    if (active === split) split = null;
+  }
   if (!Array.isArray(tabs) || !tabs.every(isTabId) || new Set(tabs).size !== tabs.length) return null;
   if (!isOpenOrNull(active, tabs) || !isOpenOrNull(split, tabs)) return null;
   // a tab is shown in at most one pane, and the right pane needs a left one

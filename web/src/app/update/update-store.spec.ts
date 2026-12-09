@@ -150,15 +150,11 @@ describe('UpdateStore', () => {
     expect(updates.reloadWaiting()).toBe(true);
     expect(sessionStorage.getItem(SCROLL_KEY)).toBeNull();
 
-    // sent and emptied, or saving itself, or gone: nothing to lose
+    // sent and emptied, or gone: nothing to lose
     note.value = '';
-    const daily = document.createElement('textarea');
-    daily.setAttribute('data-autosave', '');
-    daily.value = 'Текст дейлика';
-    document.body.append(daily);
     const closed = document.createElement('input');
     closed.value = 'закрытая форма';
-    expect(canReloadNow(document, [note, daily, closed])).toBe(true);
+    expect(canReloadNow(document, [note, closed])).toBe(true);
     note.value = 'Черновик заметки';
     expect(canReloadNow(document, [note])).toBe(false);
 

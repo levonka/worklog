@@ -6,8 +6,6 @@ import { UPDATE_CHECK_MS } from '../shared/model.ts';
 import {
   CHROME_DIR,
   AGENT_SETUP,
-  CODEX_SESSIONS_DIR,
-  CLAUDE_PROJECTS_DIR,
   CODE_ROOT,
   DATA_DIR,
   EDITOR,
@@ -24,8 +22,6 @@ import {
   PROFILE_PATH,
   ROOT_DIR,
   STATIC_DIR,
-  SUMMARY_MODEL,
-  SUMMARY_TIMEOUT_MS,
   TERMINAL,
   UPDATE_CHECK_ON,
   UPDATE_RUN_FILE,
@@ -43,7 +39,6 @@ import { isErrorCode } from './fs-utils.ts';
 import { createJiraFetch, jiraConfig, keychainPassword } from './jira.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
 import { loadProfile } from './profile.ts';
-import { stopSummaryRuns } from './summarizer.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
 
 const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
@@ -77,17 +72,8 @@ try {
     port: PORT,
     staticDir: STATIC_DIR,
     idleMs: IDLE_MS,
-    onIdle: () => {
-      stopSummaryRuns();
-      process.exit(0);
-    },
+    onIdle: () => process.exit(0),
     chromeProfileDir: await chromeProfileDir(CHROME_DIR),
-    // run from worklog: the project folder has SessionStart hooks
-    summary: {
-      ...(AGENT_SETUP.bins.claude === undefined ? {} : { claudeProjectsDir: CLAUDE_PROJECTS_DIR }),
-      ...(AGENT_SETUP.bins.codex === undefined ? {} : { codexSessionsDir: CODEX_SESSIONS_DIR }),
-      agent: { agent: AGENT_SETUP.main, bin: AGENT_SETUP.bins[AGENT_SETUP.main] ?? AGENT_SETUP.main, model: SUMMARY_MODEL, cwd: ROOT_DIR, timeoutMs: SUMMARY_TIMEOUT_MS },
-    },
     ...(CODE_ROOT === undefined
       ? {}
       : {
