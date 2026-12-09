@@ -25,6 +25,31 @@
   color: var(--wl-accent);
 }
 
+.nc__stale {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--wl-jira-orange-fg);
+  background: var(--wl-jira-orange-bg);
+}
+
+.nc__verify {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 11px;
+  color: var(--wl-text-2);
+  cursor: pointer;
+}
+
+.nc__verify:hover {
+  color: var(--wl-text);
+  background: var(--nc-fill);
+}
+
 .nc__title {
   flex: 1;
   min-width: 0;

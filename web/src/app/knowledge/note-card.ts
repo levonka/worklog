@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { Note, NoteFile } from '@worklog/model';
-import { fileLabel, STATUS_LABELS } from '@worklog/model';
+import { fileLabel, localDate, noteStale, noteStaleText, noteVerifiedAt, STATUS_LABELS } from '@worklog/model';
 import { inBackground } from '../core/background';
+import { Clock } from '../core/clock';
 import { CodeFiles } from '../core/code-files';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
@@ -39,6 +40,7 @@ export class NoteCard {
   private readonly store = inject(WorklogStore);
   private readonly tabs = inject(TabsStore);
   private readonly codeFiles = inject(CodeFiles);
+  private readonly clock = inject(Clock);
 
   readonly note = input.required<Note>();
   protected readonly checklist = computed(() => {
@@ -47,6 +49,14 @@ export class NoteCard {
   });
   /** off inside a direction: the note is already shown under it */
   readonly showDirections = input(true);
+
+  /** why the note may be out of date, or null */
+  protected readonly stale = computed(() => {
+    this.clock.today();
+    const note = this.note();
+    const why = noteStale(note, this.store.state().colleagues, new Date());
+    return why === null ? null : noteStaleText(why, localDate(new Date(noteVerifiedAt(note))));
+  });
 
   protected readonly editing = signal(false);
   protected readonly directions = computed(() => this.store.state().directions.filter(d => this.note().directionIds.includes(d.id)));
@@ -58,6 +68,10 @@ export class NoteCard {
 
   protected open(file: NoteFile): void {
     inBackground(this.store.openFile(file));
+  }
+
+  protected verify(): void {
+    inBackground(this.store.updateNote(this.note().id, { verified: true }));
   }
 
   protected openDirection(id: string): void {

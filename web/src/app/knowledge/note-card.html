@@ -7,6 +7,10 @@
       @if (checklist()) {
         <span class="nc__checklist" title="Чек-лист: его пункты видны в направлениях, которые подходят к этому этапу">{{ checklist() }}</span>
       }
+      @if (stale(); as why) {
+        <span class="nc__stale" [title]="'Проверить: ' + why">проверить</span>
+        <button type="button" class="nc__verify" title="Заметка верна на сегодня" (click)="verify()">Проверено</button>
+      }
       <button type="button" class="nc__edit" title="Изменить" [attr.aria-label]="'Изменить ' + note().title" (click)="editing.set(true)">✎</button>
     </header>
     @if (note().body) {

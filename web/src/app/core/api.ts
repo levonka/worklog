@@ -36,6 +36,8 @@ export interface NoteBody {
   urls?: NoteUrl[];
   /** null makes a checklist a plain note again */
   beforeStage?: ChecklistStage | null;
+  /** the user confirmed the note is still true */
+  verified?: true;
 }
 
 export interface NewTodo {

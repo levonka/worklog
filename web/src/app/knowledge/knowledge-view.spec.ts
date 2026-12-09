@@ -117,6 +117,25 @@ describe('KnowledgeView', () => {
     expect(TestBed.inject(TabsStore).layout().active).toBe('direction:by');
   });
 
+  it('заметка с ушедшим коллегой — «проверить» с причиной; «Проверено» отправляет отметку', async () => {
+    const gone = { id: 'a1', name: 'Олег Смирнов', areas: [], archivedAt: '2026-11-20T09:00:00.000Z', createdAt: AT, updatedAt: AT };
+    const stale = note('st', 'Кто чинит стенд', AT, { body: 'Стенд чинит @[Олег Смирнов](a1)' });
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, colleagues: [gone], notes: [stale] });
+    await loading;
+    await answerMissing();
+    const mark = query('.nc__stale', HTMLElement);
+    expect(mark.textContent?.trim()).toBe('проверить');
+    expect(mark.getAttribute('title')).toBe('Проверить: Олег Смирнов в архиве');
+    query('.nc__verify', HTMLButtonElement).click();
+    await settle();
+    const request = http.expectOne({ method: 'PATCH', url: '/api/notes/st' });
+    expect(request.request.body).toEqual({ verified: true });
+    request.flush({ ...stale, verifiedAt: '2026-12-01T09:00:00.000Z' });
+    await answerRefresh({ ...STATE, colleagues: [gone], notes: [{ ...stale, verifiedAt: '2026-12-01T09:00:00.000Z' }] });
+    expect(host.querySelector('.nc__stale')).toBeNull();
+  });
+
   it('searches by words, files and the tickets of directions', async () => {
     const search = query('.kv__search', HTMLInputElement);
     for (const [text, expected] of [
