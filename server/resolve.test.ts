@@ -89,3 +89,11 @@ test('resolveDirection finds the example only by id', () => {
   assert.throws(() => resolveDirection([example, own], 'пример'), NotFoundError);
   assert.equal(resolveDirection([example, own], 'example').id, 'example');
 });
+
+test('кириллица в запросе находит латинское название: «сео» — SEO', () => {
+  const list = [direction('x1', 'SEO-блок на товарах'), direction('x2', 'Карта пунктов')];
+  assert.equal(resolveDirection(list, 'сео').id, 'x1');
+  assert.equal(resolveDirection(list, 'СЕО').id, 'x1');
+  assert.equal(resolveDirection(list, 'карт').id, 'x2');
+  assert.throws(() => resolveDirection(list, 'сеть'), NotFoundError);
+});

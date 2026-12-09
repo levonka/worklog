@@ -16,7 +16,7 @@ export function resolveDirection(directions: Direction[], ref: string): Directio
   }
 
   const needle = query.toLowerCase();
-  const byTitle = needle === '' ? [] : own.filter(d => d.title.toLowerCase().includes(needle));
+  const byTitle = needle === '' ? [] : titled(own, needle);
   if (byTitle.length === 0) throw new NotFoundError(`Направление не найдено: ${ref}`);
   return single(byTitle, ref);
 }
@@ -28,4 +28,17 @@ function single(candidates: Direction[], ref: string): Direction {
   const [first] = pool;
   if (pool.length === 1) return first;
   throw new ValidationError(`Неоднозначно: ${ref} — ${pool.map(d => `${d.title} (${d.id})`).join('; ')}`);
+}
+
+const LATIN: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u',
+  ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+// «сео» is how a Latin title is said: tried only when the words themselves match nothing
+function titled(directions: Direction[], needle: string): Direction[] {
+  const found = directions.filter(d => d.title.toLowerCase().includes(needle));
+  if (found.length > 0) return found;
+  const latin = [...needle].map(letter => LATIN[letter] ?? letter).join('');
+  return latin === needle ? [] : directions.filter(d => d.title.toLowerCase().includes(latin));
 }
