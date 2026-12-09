@@ -1,6 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { BranchesStore } from './branches-store';
 import { ChatApp } from './chat-app';
+import { ChatDirectsStore } from './chat-directs';
 import { JiraHealthStore } from './jira-health';
 import { ProfileStore } from './profile-store';
 import { WorklogStore } from './worklog-store';
@@ -17,6 +18,7 @@ export class LiveUpdates {
   private readonly branches = inject(BranchesStore);
   private readonly profiles = inject(ProfileStore);
   private readonly chatApp = inject(ChatApp);
+  private readonly chatDirects = inject(ChatDirectsStore);
   private readonly updates = inject(UpdateStore);
   private readonly integrations = inject(IntegrationsStore);
   private readonly isConnected = signal(true);
@@ -57,5 +59,6 @@ export class LiveUpdates {
     inBackground(this.jira.load());
     inBackground(this.branches.load());
     inBackground(this.updates.load());
+    inBackground(this.chatDirects.load());
   }
 }

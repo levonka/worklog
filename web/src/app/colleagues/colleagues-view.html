@@ -43,7 +43,11 @@
       >
         <span class="cv__avatar" [style.background]="'var(--wl-jira-' + row.tone + '-bg)'" [style.color]="'var(--wl-jira-' + row.tone + '-fg)'">{{ row.initials }}</span>
         <span class="cv__row-main">
-          <span class="cv__name">{{ row.colleague.name }}@if (row.birthday) { 🎂}</span>
+          <span class="cv__name"
+            >{{ row.colleague.name }}@if (row.birthday) { 🎂}@if (row.chatNew) {
+              <span class="cv__chat-new" title="Новые сообщения в чате" aria-label="Новые сообщения в чате"></span>
+            }</span
+          >
           <span class="cv__role">
             @if (row.birthday; as when) {
               день рождения {{ when }}

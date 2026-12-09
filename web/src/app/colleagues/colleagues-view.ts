@@ -5,6 +5,7 @@ import { inBackground } from '../core/background';
 import { Clock } from '../core/clock';
 import { ColleagueNav } from '../core/colleague-nav';
 import { WorklogStore } from '../core/worklog-store';
+import { ChatDirectsStore } from '../core/chat-directs';
 import { ColleagueCard } from './colleague-card';
 import { birthdayWhen, initials, toneOf } from './colleague-look';
 
@@ -21,6 +22,7 @@ export class ColleaguesView {
   private readonly store = inject(WorklogStore);
   private readonly nav = inject(ColleagueNav);
   private readonly clock = inject(Clock);
+  private readonly chatDirects = inject(ChatDirectsStore);
 
   private readonly searchInput = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
   private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
@@ -32,10 +34,11 @@ export class ColleaguesView {
   protected readonly count = computed(() => this.store.colleagues().filter(c => c.archivedAt === undefined).length);
   protected readonly rows = computed(() => {
     const today = this.clock.today();
+    const unread = this.chatDirects.unread();
     return this.store
       .colleagues()
       .filter(colleague => colleagueMatches(colleague, this.query()))
-      .map(colleague => ({ colleague, initials: initials(colleague.name), tone: toneOf(colleague.id), birthday: birthdayWhen(colleague, today) }));
+      .map(colleague => ({ colleague, initials: initials(colleague.name), tone: toneOf(colleague.id), birthday: birthdayWhen(colleague, today), chatNew: unread.has(colleague.id) }));
   });
   protected readonly selected = computed(() => {
     const rows = this.rows();

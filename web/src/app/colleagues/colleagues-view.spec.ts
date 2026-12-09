@@ -5,6 +5,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import type { Agreement, Colleague, WorklogState } from '@worklog/model';
 import { EMPTY_STATE, localDate } from '@worklog/model';
 import { WorklogStore } from '../core/worklog-store';
+import { ChatDirectsStore } from '../core/chat-directs';
 import { ColleaguesView } from './colleagues-view';
 
 const AT = '2026-11-01T09:00:00.000Z';
@@ -58,6 +59,17 @@ describe('ColleaguesView', () => {
     expect(rows[0].classList.contains('cv__row_birthday')).toBe(true);
     expect(rows[2].classList.contains('cv__row_archived')).toBe(true);
     expect(rows[2].classList.contains('cv__row_birthday')).toBe(false);
+  });
+
+  it('у коллеги с новыми сообщениями в чате — метка', async () => {
+    const origin = 'https://chat.example.com';
+    await render({ colleagues: [{ ...OLEG, chat: `${origin}/direct/olegs`, chatReadAt: AT }, MARINA] });
+    const loading = TestBed.inject(ChatDirectsStore).load();
+    http.expectOne('/api/chat/directs').flush({ origin, directs: [{ roomId: 'r1', login: 'olegs', messages: 2, lastAt: '2026-11-02T09:00:00.000Z' }], checkedAt: AT, error: null });
+    await loading;
+    await fixture.whenStable();
+    const marked = [...host.querySelectorAll('.cv__row')].filter(row => row.querySelector('.cv__chat-new') !== null).map(row => row.querySelector('.cv__name')?.textContent?.trim());
+    expect(marked).toEqual(['Олег Смирнов']);
   });
 
   it('поиск по зоне оставляет одного', async () => {

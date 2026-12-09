@@ -6,7 +6,7 @@
       @if (item.birthday; as birthday) {
         <span class="sb__birthday" [title]="birthday" [attr.aria-label]="birthday">🎂</span>
       } @else if (item.count > 0) {
-        <span class="sb__count">{{ item.count }}</span>
+        <span class="sb__count" [attr.title]="item.countTitle">{{ item.count }}</span>
       }
     </button>
   }

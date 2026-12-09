@@ -137,6 +137,16 @@
   font-weight: 500;
 }
 
+.cv__chat-new {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--wl-accent);
+  vertical-align: middle;
+}
+
 .cv__role {
   color: var(--wl-text-2);
   font-size: 11.5px;

@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { WorklogState } from '@worklog/model';
 import { TabsStore } from '../core/tabs-store';
+import { ChatDirectsStore } from '../core/chat-directs';
 import { WorklogStore } from '../core/worklog-store';
 import { Tour } from '../onboarding/tour';
 import { WhatsNewStore } from '../whats-new/whats-new-store';
@@ -406,5 +407,43 @@ describe('Sidebar: созвоны', () => {
 
   it('без непрочитанных счётчика нет', async () => {
     expect(await countOf([testCall()])).toBeNull();
+  });
+});
+
+describe('Sidebar: переписки', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('у пункта «Коллеги» — число коллег с новыми сообщениями в чате', async () => {
+    const origin = 'https://chat.example.com';
+    const at = '2026-12-01T10:00:00.000Z';
+    TestBed.configureTestingModule({ imports: [Sidebar], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush({
+      ...STATE,
+      colleagues: [
+        { id: 'a1', name: 'Олег Смирнов', areas: [], chat: `${origin}/direct/olegs`, chatReadAt: at, createdAt: at, updatedAt: at },
+        { id: 'a2', name: 'Вера Котова', areas: [], chat: `${origin}/direct/vera`, chatReadAt: at, createdAt: at, updatedAt: at },
+      ],
+    });
+    await loading;
+    const directs = TestBed.inject(ChatDirectsStore).load();
+    http.expectOne({ method: 'GET', url: '/api/chat/directs' }).flush({
+      origin,
+      directs: [
+        { roomId: 'r1', login: 'olegs', messages: 2, lastAt: '2026-12-02T10:00:00.000Z' },
+        { roomId: 'r2', login: 'vera', messages: 2, lastAt: at },
+      ],
+      checkedAt: at,
+      error: null,
+    });
+    await directs;
+    const fixture = TestBed.createComponent(Sidebar);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const item = Array.from(host.querySelectorAll<HTMLElement>('.sb__item')).find(el => el.textContent?.includes('Коллеги'));
+    const count = item?.querySelector('.sb__count');
+    expect(count?.textContent).toBe('1');
+    expect(count?.getAttribute('title')).toBe('С новыми сообщениями в чате');
   });
 });

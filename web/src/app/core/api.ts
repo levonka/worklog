@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AppBundleState, Agreement, BranchesState, BuildCell, Call, CallTopic, ChecklistStage, Colleague, AgentRequest, AgentRun, IntegrationSetting, IntegrationsView, SecretKind, BranchPlace, Daily, DailyDraft, Direction, FocusAction, FocusData, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentRequest, AgentRun, Agreement, AppBundleState, BranchesState, BranchPlace, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Daily, DailyDraft, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, SummaryItem, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -302,6 +302,10 @@ export class ApiClient {
 
   startAgent(request: AgentRequest): Observable<AgentRun> {
     return this.http.post<AgentRun>('/api/agent/runs', request);
+  }
+
+  getChatDirects(): Observable<ChatDirects> {
+    return this.http.get<ChatDirects>('/api/chat/directs');
   }
 
   getJira(): Observable<JiraHealth> {

@@ -10,6 +10,8 @@ const PROFILE_REQUEST = { method: 'GET', url: '/api/profile' };
 const CHAT_APP_REQUEST = { method: 'GET', url: '/api/chat-app' };
 const JIRA_OK = { state: 'ok', message: null, checkedAt: null, polling: false };
 const UPDATE_REQUEST = { method: 'GET', url: '/api/update' };
+const CHAT_DIRECTS_REQUEST = { method: 'GET', url: '/api/chat/directs' };
+const CHAT_DIRECTS_OFF = { origin: null, directs: [], checkedAt: null, error: null };
 const BRANCHES_REQUEST = { method: 'GET', url: '/api/branches' };
 const BRANCHES_OFF = { enabled: false, current: null, directions: {} };
 const UPDATE_NONE = { check: 'none', version: null, run: null };
@@ -74,6 +76,7 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
+    http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
@@ -86,6 +89,7 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
+    http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
     expect(http.match(PROFILE_REQUEST)).toEqual([]);
     expect(http.match(CHAT_APP_REQUEST)).toEqual([]);
 
@@ -94,6 +98,7 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
+    http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
@@ -105,6 +110,7 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
+    http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
   });
 
   it('a stream the browser gave up on is replaced after 3 s', () => {
@@ -129,6 +135,7 @@ describe('LiveUpdates', () => {
     http.expectOne(JIRA_REQUEST).flush(JIRA_OK);
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
+    http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });

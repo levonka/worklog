@@ -7,6 +7,7 @@ import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
 import { Clock } from '../core/clock';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
+import { ChatDirectsStore } from '../core/chat-directs';
 import { Favicon } from '../favicon/favicon';
 import { LinkDescription } from '../link-description/link-description';
 import { Tour } from '../onboarding/tour';
@@ -32,6 +33,8 @@ interface NavItem {
   title: string;
   icon: string | null;
   count: number;
+  /** what the count is, when it is not plain */
+  countTitle: string | null;
   open: boolean;
   /** the colleagues whose birthday it is, for the 🎂 mark */
   birthday: string | null;
@@ -62,6 +65,7 @@ export class Sidebar {
   protected readonly whatsNew = inject(WhatsNewStore);
   protected readonly updates = inject(UpdateStore);
   private readonly clock = inject(Clock);
+  private readonly chatDirects = inject(ChatDirectsStore);
 
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('linkTitle');
   protected readonly addingTo = signal<string | null>(null);
@@ -83,7 +87,7 @@ export class Sidebar {
       history: 0,
       done: 0,
       knowledge: 0,
-      colleagues: 0,
+      colleagues: this.chatDirects.unread().size,
       calls: this.worklog.unreadCalls(),
     };
     const birthdays = this.worklog.birthdaysToday();
@@ -92,7 +96,8 @@ export class Sidebar {
       const view = this.tabs.view(id);
       const title = id === 'daily' ? `${view.title} · ${DAILY_LABEL}` : view.title;
       const birthday = id === 'colleagues' && birthdays.length > 0 ? `День рождения: ${birthdays.map(c => `${c.name} — ${BIRTHDAY_WHEN[birthdayMark(c.birthday, today) ?? 'today']}`).join(', ')}` : null;
-      return { id, ...view, title, count: counts[id], open: open.includes(id), birthday };
+      const countTitle = id === 'colleagues' ? 'С новыми сообщениями в чате' : null;
+      return { id, ...view, title, count: counts[id], countTitle, open: open.includes(id), birthday };
     });
   });
 
