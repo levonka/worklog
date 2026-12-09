@@ -1576,8 +1576,9 @@ function setColleagueText(colleague: Colleague, field: ColleagueTextField, value
   else colleague[field] = value;
 }
 
+/** a comma separates areas everywhere: in the window's field, in the CLI and in old data */
 function checkedAreas(areas: readonly string[]): string[] {
-  return [...new Set(areas.map(area => area.trim()).filter(area => area !== ''))];
+  return [...new Set(areas.flatMap(area => area.split(',')).map(area => area.trim()).filter(area => area !== ''))];
 }
 
 function checkedOutcomes(outcomes: readonly string[]): string[] {
@@ -1810,7 +1811,7 @@ async function readState(dataDir: string): Promise<WorklogState> {
     draft,
     notes,
     runs,
-    colleagues,
+    colleagues: colleagues.map(colleague => ({ ...colleague, areas: checkedAreas(colleague.areas) })),
     calls,
     agreements,
     ...(Object.keys(onboarding).length > 0 ? { onboarding } : {}),

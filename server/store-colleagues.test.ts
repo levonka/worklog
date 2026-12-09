@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { mentionToken } from '../shared/model.ts';
@@ -161,4 +161,14 @@ test('день рождения месяцем: хранится как ММ', a
   assert.equal(oleg.birthday, '10');
   await assert.rejects(store.updateColleague(oleg.id, { birthday: '3' }), ValidationError);
   await assert.rejects(store.updateColleague(oleg.id, { birthday: '13' }), ValidationError);
+});
+
+test('зоны: запятая разделяет зоны — при записи и в старых данных', async t => {
+  const { store, dir } = await tempStore(t);
+  const oleg = await store.createColleague({ name: 'Олег Смирнов', areas: ['бэк: платежи, выплаты', 'бэк: платежи'] });
+  assert.deepEqual(oleg.areas, ['бэк: платежи', 'выплаты']);
+  const at = '2026-12-01T10:00:00.000Z';
+  await writeFile(path.join(dir, 'colleagues.json'), JSON.stringify([{ id: 'm1', name: 'Марина Соколова', areas: ['QA: веб, мобильные', 'релизы'], createdAt: at, updatedAt: at }]));
+  const [marina] = (await new Store(dir).read()).colleagues;
+  assert.deepEqual(marina.areas, ['QA: веб', 'мобильные', 'релизы']);
 });
