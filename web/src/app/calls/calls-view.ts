@@ -3,6 +3,7 @@ import type { ElementRef } from '@angular/core';
 import type { Call } from '@worklog/model';
 import { callMatches, callTitle, compareText, isCallUnread } from '@worklog/model';
 import { CallNav } from '../core/call-nav';
+import { scrollToChosenOnce } from '../core/scroll-to-chosen';
 import { WorklogStore } from '../core/worklog-store';
 import { CallCard, callWhen } from './call-card';
 
@@ -93,6 +94,7 @@ export class CallsView {
   private readonly selectedId = computed(() => this.selected()?.id ?? null);
 
   constructor() {
+    scrollToChosenOnce(() => this.selectedId(), '.csv__row_on');
     effect(() => {
       const id = this.selectedId();
       untracked(() => {

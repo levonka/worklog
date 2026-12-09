@@ -4,6 +4,7 @@ import { colleagueMatches } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { Clock } from '../core/clock';
 import { ColleagueNav } from '../core/colleague-nav';
+import { scrollToChosenOnce } from '../core/scroll-to-chosen';
 import { WorklogStore } from '../core/worklog-store';
 import { ChatDirectsStore } from '../core/chat-directs';
 import { ColleagueCard } from './colleague-card';
@@ -48,6 +49,7 @@ export class ColleaguesView {
 
   constructor() {
     effect(() => this.nameField()?.nativeElement.focus());
+    scrollToChosenOnce(() => this.selected(), '.cv__row_on');
   }
 
   protected select(id: string): void {
