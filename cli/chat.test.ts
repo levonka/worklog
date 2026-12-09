@@ -283,6 +283,7 @@ const IMS = [
   im('room-empty', ['me', 'empty'], ['uid1', 'uid3'], 0),
   im('room-vera', ['me', 'vera.k'], ['uid4', 'uid1'], 12, T2),
   im('room-self', ['me'], ['uid1'], 5, T1),
+  im('room-bot', ['rocket.bot', 'me'], ['bot1', 'uid1'], 50, T1),
 ];
 
 function fakeDirects(ims: Record<string, unknown>[], pageSize: number): { fetch: ChatFetch; seen: string[] } {
@@ -306,7 +307,7 @@ test('chat list: личные переписки с сообщениями, но
   await ok(env, 'colleague', 'add', 'Олег Смирнов', '--chat', `${ORIGIN}/direct/olegs`);
   await ok(env, 'colleague', 'add', 'Вера Котова', '--chat', `${ORIGIN}/direct/room-vera`);
   const data = JSON.parse(await ok(env, 'chat', 'list', '--json'));
-  assert.equal(directs.seen.filter(url => url.includes('/im.list')).length, 2);
+  assert.equal(directs.seen.filter(url => url.includes('/im.list')).length, 3);
   assert.deepEqual(
     data.map((d: Record<string, unknown>) => [d.login, d.messages, d.lastAt, d.colleague, d.unread, d.link]),
     [
@@ -325,7 +326,7 @@ test('chat list: человек без карточки — подсказка �
   const out = await ok(env, 'chat', 'list');
   assert.match(out, /^2026-12-03 {2}olegs {2}3 сообщ\. {2}нет карточки$/m);
   assert.match(out, /^2026-12-02 {2}vera\.k {2}12 сообщ\. {2}нет карточки$/m);
-  assert.doesNotMatch(out, /empty|room-self/);
+  assert.doesNotMatch(out, /empty|room-self|rocket\.bot/);
   const off = await runCli(['chat', 'list'], { ...env, chatOrigin: null });
   assert.match(off.stderr, /Чат не подключён/);
 });
@@ -374,4 +375,25 @@ test('colleague add --from-chat <имя>: один найденный — его
   assert.match(many.stderr, /В чате несколько: belova_ab Белова Анна; belova_ak Белова Алла/);
   const none = await runCli(['colleague', 'add', '--from-chat', 'Никтоев'], env);
   assert.match(none.stderr, /В чате не найдено: Никтоев/);
+});
+
+test('chat unread: непрочитанные переписки коллег одним файлом; без карточки — логины; --mark-read двигает отметки', async t => {
+  const directs = fakeDirects([im('uid1uid2', ['me', 'olegs'], ['uid1', 'uid2'], 3, T3), im('room-vera', ['me', 'vera.k'], ['uid1', 'uid4'], 12, T2)], 100);
+  const messages = fakeChat();
+  const fetch: ChatFetch = async (url, init) => (/\/(im\.list|me)\b/.test(url) ? directs.fetch(url, init) : messages.fetch(url, init));
+  const env = envOf(await tempDir(t), fetch);
+  await ok(env, 'colleague', 'add', 'Олег Смирнов', '--chat', LINK);
+  const out = await ok(env, 'chat', 'unread', '--mark-read');
+  const file = /^Переписки: (\S+)$/m.exec(out)?.[1] ?? '';
+  assert.match(out, new RegExp(`^@Олег Смирнов: 3 сообщ\\., с 2026-12-01 по 2026-12-03 · ${LINK}\\?msg=<id>$`, 'm'));
+  assert.match(out, /^Без карточки: vera\.k \(12 сообщ\.\) — colleague add --from-chat <логин>$/m);
+  assert.match(out, /^Прочитано до: отмечено у 1$/m);
+  const text = await readFile(file, 'utf8');
+  assert.match(text, new RegExp(`^=== @Олег Смирнов · ${LINK} ===$`, 'm'));
+  assert.match(text, /\[m3\]: текст m3/);
+  assert.equal(colleagueOf(await ok(env, 'colleague', 'show', 'Олег Смирнов', '--json')).chatReadAt, T3);
+  const again = await ok(env, 'chat', 'unread');
+  assert.match(again, /^Новых сообщений нет$/m);
+  const data = JSON.parse(await ok(env, 'chat', 'unread', '--json'));
+  assert.deepEqual(data, { file: null, colleagues: [], unknown: [{ login: 'vera.k', messages: 12 }] });
 });

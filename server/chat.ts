@@ -5,6 +5,8 @@ import { isRecord, isString, oneOf } from './guards.ts';
 /** the personal token from Учетная запись → Токены для личного доступа, kept in the keychain under this name */
 export const CHAT_TOKEN_SERVICE = 'worklog-chat-token';
 const PAGE_SIZE = 100;
+/** the chat's own bot: its notices are no conversation */
+const CHAT_BOT = 'rocket.bot';
 const STATUS_OK = 200;
 const STATUS_UNAUTHORIZED = 401;
 const STATUS_FORBIDDEN = 403;
@@ -384,7 +386,7 @@ export async function fetchChatDirects(space: ChatSpace, fetch: ChatFetch, optio
       const others = logins.filter(login => login !== me.username);
       const login = logins.length === 2 && others.length === 1 ? others[0] : undefined;
       const messages = typeof raw.msgs === 'number' ? raw.msgs : 0;
-      if (!isString(raw._id) || login === undefined || messages === 0) continue;
+      if (!isString(raw._id) || login === undefined || login === CHAT_BOT || messages === 0) continue;
       found.push({ roomId: raw._id, login, messages, ...(isString(raw.lm) ? { lastAt: raw.lm } : {}) });
     }
     offset += page.ims.length;

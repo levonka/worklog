@@ -186,6 +186,7 @@ const USAGES = {
   'call talk': 'call talk <ссылка на запись Толка> [--json]',
   'chat history': 'chat history <ссылка на переписку|ссылка на сообщение (тред)|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]',
   'chat list': 'chat list [--json]',
+  'chat unread': 'chat unread [--mark-read] [--json]',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -225,7 +226,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   agreement: { add: agreementAdd, list: agreementList, edit: agreementEdit, rm: agreementRm },
   call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe, talk: callTalk },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
-  chat: { history: chatHistory, list: chatList },
+  chat: { history: chatHistory, list: chatList, unread: chatUnread },
   data: { init: dataInit, commit: dataCommit },
 };
 
@@ -1753,6 +1754,44 @@ async function chatList(args: string[], store: Store, env: Env): Promise<string>
       return `${row.lastAt === undefined ? '—' : localDate(new Date(row.lastAt))}  ${row.login}  ${row.messages} сообщ.  ${who}`;
     })
     .join('\n');
+}
+
+/** every colleague's conversation with something after their mark, in one file; people with messages and no card by login */
+async function chatUnread(args: string[], store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { 'mark-read': { type: 'boolean' }, json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  positionalsOf(positionals, 'chat unread');
+  const { space, fetch } = await chatSpaceOf(env);
+  const options = { sleep: env.chatSleep, onProgress: chatProgressOf(env) };
+  const directs = await fetchChatDirects(space, fetch, options);
+  const colleagues = (await store.read()).colleagues;
+  const sections: { colleague: Colleague; link: string; messages: Awaited<ReturnType<typeof fetchChatHistory>> }[] = [];
+  const unknown: ({ login: string; messages: number } | { login: string; name: string })[] = [];
+  for (const direct of directs) {
+    const colleague = directColleague(direct, colleagues, space.origin);
+    if (colleague === undefined) unknown.push({ login: direct.login, messages: direct.messages });
+    if (colleague === undefined || colleague.archivedAt !== undefined || !colleague.chat || !isDirectUnread(direct, colleague)) continue;
+    const messages = await fetchChatHistory(chatRoomRef(colleague.chat, space.origin), space, fetch, colleague.chatReadAt, options);
+    if (messages.length > 0) sections.push({ colleague, link: colleague.chat, messages });
+  }
+  const known = new Set(unknown.map(u => u.login));
+  for (const person of withoutCard(chatPeople(sections.flatMap(s => s.messages)), colleagues, space.origin)) if (!known.has(person.login)) unknown.push(person);
+  const rows = sections.map(({ colleague, link, messages }) => ({ colleague: colleague.name, count: messages.length, from: localDate(new Date(messages[0].at)), to: localDate(new Date(messages[messages.length - 1].at)), messageLink: chatMessageLink(link, '<id>') }));
+  let file: string | null = null;
+  if (sections.length > 0) {
+    const dir = await mkdtemp(path.join(env.transcribe?.tmpDir ?? tmpdir(), 'worklog-chat-'));
+    file = path.join(dir, 'chats.txt');
+    await writeFile(file, sections.map(s => `=== @${s.colleague.name} · ${s.link} ===\n${chatLines(s.messages)}\n`).join('\n'));
+  }
+  if (values['mark-read']) for (const s of sections) await store.updateColleague(s.colleague.id, { chatReadAt: s.messages[s.messages.length - 1].at });
+  if (values.json) return json({ file, colleagues: rows, unknown });
+  const unknownLine = unknown.length === 0 ? [] : [`${WITHOUT_CARD}${unknown.map(u => ('messages' in u ? `${u.login} (${u.messages} сообщ.)` : `${u.name} (${u.login})`)).join(', ')} — colleague add --from-chat <логин>`];
+  if (file === null) return ['Новых сообщений нет', ...unknownLine].join('\n');
+  return [
+    `Переписки: ${file}`,
+    ...rows.map(r => `@${r.colleague}: ${r.count} сообщ., с ${r.from} по ${r.to} · ${r.messageLink}`),
+    ...unknownLine,
+    ...(values['mark-read'] ? [`Прочитано до: отмечено у ${sections.length}`] : []),
+  ].join('\n');
 }
 
 async function callTranscribe(args: string[], _store: Store, env: Env): Promise<string> {
