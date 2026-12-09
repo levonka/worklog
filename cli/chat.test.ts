@@ -43,6 +43,9 @@ function fakeChat(messages: Record<string, unknown>[] = ALL, pageSize = 100, thr
       const replies = thread.filter(m => m.tmid === params.get('tmid'));
       status = 200;
       body = { success: true, messages: replies.slice(offset, offset + pageSize), count: pageSize, offset, total: replies.length };
+    } else if (parsed.pathname === '/api/v1/users.info' && params.get('username') === 'smirnov_ol') {
+      status = 200;
+      body = { success: true, user: { name: 'Смирнов Олег', username: 'smirnov_ol' } };
     } else if (parsed.pathname === '/api/v1/users.info' && params.get('username') === 'olegs') {
       status = 200;
       body = { success: true, user: { name: 'Олег Смирнов', username: 'olegs', customFields: { title: 'Бэкенд', department: 'Платежи' } } };
@@ -317,4 +320,10 @@ test('chat list: человек без карточки — подсказка �
   assert.doesNotMatch(out, /empty|room-self/);
   const off = await runCli(['chat', 'list'], { ...env, chatOrigin: null });
   assert.match(off.stderr, /Чат не подключён/);
+});
+
+test('colleague add --from-chat: «Фамилия Имя» из чата записывается как «Имя Фамилия»', async t => {
+  const env = envOf(await tempDir(t), fakeChat().fetch);
+  const id = await ok(env, 'colleague', 'add', '--from-chat', 'smirnov_ol');
+  assert.equal(colleagueOf(await ok(env, 'colleague', 'show', id, '--json')).name, 'Олег Смирнов');
 });

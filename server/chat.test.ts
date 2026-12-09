@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatLines, chatMessageLink, chatOrigin, chatRoomRef, fetchChatHistory, fetchChatPerson } from './chat.ts';
+import { chatLines, chatMessageLink, chatOrigin, chatPersonName, chatRoomRef, fetchChatHistory, fetchChatPerson } from './chat.ts';
 import type { ChatFetch, ChatMessage } from './chat.ts';
 
 const ORIGIN = 'https://chat.example.com';
@@ -340,4 +340,31 @@ test('chatLines: цитаты строками перед сообщением, 
     [`${stamp} Анна [m1]: привет`, '  > Анна: пришли отчёт', '  > Мария: и схему', `${stamp} ↳ Олег [m2]: да [файл: report.pdf] [файл: scheme.png]`].join('\n'),
   );
   assert.equal(chatLines([]), '');
+});
+
+test('chatPersonName: «Фамилия Имя», где фамилия — начало логина, становится «Имя Фамилия»', () => {
+  const swapped = [
+    ['Смирнов Олег', 'smirnov_ol'],
+    ['Пёстрова Нина', 'pyostrova_nk'],
+    ['Сухарев Илья', 'sukharev_ia'],
+    ['Хоботов Лев', 'hobotov_lm'],
+    ['Звонский Пётр', 'zvonskij_pa'],
+    ['Лесовский Иван', 'lesovskii_ia'],
+    ['Беловский Глеб', 'belovskiy_gs'],
+    ['Воробьёва Ольга', 'vorobyova_oa'],
+    ['Цветков Антон', 'tsvetkov_ap'],
+    ['Ясенев Олег', 'yasenev_ok'],
+    ['Котова Вера', 'kotova.vs'],
+  ];
+  for (const [name, login] of swapped) assert.equal(chatPersonName(name, login), name.split(' ').reverse().join(' '), login);
+  const kept = [
+    ['Олег Смирнов', 'smirnov_ol'],
+    ['Олег Смирнов', 'olegs'],
+    ['Деж. инженер', 'dej_engineer'],
+    ['Смирнов Олег Ильич', 'smirnov_oi'],
+    ['Смирнов', 'smirnov'],
+    ['Смирнов Олег', 'smirnov_o'],
+    ['Анна Лебедева', 'anna.l'],
+  ];
+  for (const [name, login] of kept) assert.equal(chatPersonName(name, login), name, login);
 });

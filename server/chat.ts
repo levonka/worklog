@@ -298,6 +298,26 @@ function customField(fields: Record<string, unknown>, keys: string[]): string | 
   return undefined;
 }
 
+const LATIN_OF: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v|w', г: 'g', д: 'd', е: 'e|ye|je', ё: 'e|yo|jo|io', ж: 'zh|j|z', з: 'z', и: 'i|y', й: 'i|y|j|', к: 'k|c', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u',
+  ф: 'f', х: 'h|kh|x', ц: 'ts|c|tz', ч: 'ch', ш: 'sh', щ: 'shch|sch|sh', ъ: "'|", ы: 'y|i', ь: "'|y|", э: 'e', ю: 'yu|iu|ju|u', я: 'ya|ia|ja|a',
+};
+
+/** a Cyrillic word against a Latin login part, allowing the usual transliterations */
+function spellsAs(word: string, latin: string): boolean {
+  const letters = [...word.toLowerCase()];
+  if (letters.some(letter => LATIN_OF[letter] === undefined)) return false;
+  return new RegExp(`^${letters.map(letter => `(?:${LATIN_OF[letter]})`).join('')}$`).test(latin.toLowerCase());
+}
+
+/** «Фамилия Имя» from the chat as «Имя Фамилия», when the login is the first word and initials: `smirnov_ol`, not `anna.l` */
+export function chatPersonName(name: string, login: string): string {
+  const words = name.trim().split(/\s+/);
+  const [base, rest] = login.split(/[._]/, 2);
+  if (words.length !== 2 || base === undefined || rest === undefined || !/^[a-z]{2,3}$/i.test(rest) || !spellsAs(words[0], base) || spellsAs(words[1], base)) return name;
+  return `${words[1]} ${words[0]}`;
+}
+
 /** the name, position and team from the user's profile in the chat */
 export async function fetchChatPerson(username: string, space: ChatSpace, fetch: ChatFetch, options: ChatOptions = {}): Promise<ChatPerson> {
   const answer = await get({ space, fetch, options }, `users.info?${query({ username })}`, username, 'person');
@@ -308,7 +328,7 @@ export async function fetchChatPerson(username: string, space: ChatSpace, fetch:
   const team = customField(fields, TEAM_KEYS);
   return {
     username,
-    name: nonBlank(user.name) ?? username,
+    name: chatPersonName(nonBlank(user.name) ?? username, username),
     ...(position === undefined ? {} : { position }),
     ...(team === undefined ? {} : { team }),
   };
