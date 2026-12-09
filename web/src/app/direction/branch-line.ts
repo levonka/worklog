@@ -3,7 +3,6 @@ import type { OnDestroy } from '@angular/core';
 import type { AgentRun } from '@worklog/model';
 import { branchTail, isBranchName, mergeRequestUrl, ownBranches } from '@worklog/model';
 import { isStaleRun, runSince, STALE_RUN_TITLE } from '../agent/run-since';
-import { AgentSheet } from '../core/agent-sheet';
 import { Clock } from '../core/clock';
 import { WorklogStore } from '../core/worklog-store';
 import { BranchesStore } from '../core/branches-store';
@@ -27,7 +26,7 @@ interface Row {
   agentStale: boolean;
 }
 
-/** «Ветка feature/APP-1_WEB-2 ⧉» and its child branches, each with its MR, «Перейти» and the agent */
+/** «Ветка feature/APP-1_WEB-2 ⧉» and its child branches, each with «Перейти», its MR and the agent */
 @Component({
   selector: 'wl-branch-line',
   imports: [Favicon],
@@ -41,14 +40,11 @@ export class BranchLine implements OnDestroy {
   private readonly profiles = inject(ProfileStore);
   private readonly store = inject(WorklogStore);
   private readonly clock = inject(Clock);
-  private readonly agentSheet = inject(AgentSheet);
 
   readonly branch = input.required<string>();
   readonly directionId = input.required<string>();
   /** the direction's running agent */
   readonly run = input<AgentRun | undefined>(undefined);
-  /** the onboarding example: no tasks for an agent */
-  readonly example = input(false);
 
   protected readonly copied = signal<string | null>(null);
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -95,10 +91,6 @@ export class BranchLine implements OnDestroy {
 
   protected readonly staleTitle = STALE_RUN_TITLE;
   protected readonly mrIcon = LINK_ICONS.mr.icon;
-
-  protected giveTask(branch: string): void {
-    this.agentSheet.open({ directionId: this.directionId(), branch });
-  }
 
   protected finishAgent(id: string): void {
     inBackground(this.store.finishAgent(id));

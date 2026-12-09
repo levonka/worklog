@@ -3,13 +3,7 @@
     <div class="bl__line">
       <span class="bl__label">{{ row.child ? '' : 'Ветка' }}</span>
       <code class="bl__name wl-selectable" [class.bl__name_child]="row.child" [title]="row.name">{{ row.label }}</code>
-      @if (row.mr; as mr) {
-        <a class="bl__mr" [href]="mr.url" target="_blank" rel="noopener"
-          ><wl-favicon [url]="mr.url"><span class="bl__mr-fallback">{{ mrIcon }}</span></wl-favicon>MR !{{ mr.id }}</a
-        >
-      } @else {
-        <span></span>
-      }
+      <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
       @if (row.here) {
         <span class="bl__here">сейчас здесь</span>
       } @else if (!row.switchable) {
@@ -23,7 +17,13 @@
           (click)="checkout(row.name)"
         >{{ branches.switching() === row.name ? 'Переход…' : 'Перейти' }}</button>
       }
-      <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
+      @if (row.mr; as mr) {
+        <a class="bl__mr" [href]="mr.url" target="_blank" rel="noopener"
+          ><wl-favicon [url]="mr.url"><span class="bl__mr-fallback">{{ mrIcon }}</span></wl-favicon>MR !{{ mr.id }}</a
+        >
+      } @else {
+        <span></span>
+      }
       @if (row.agentSince; as since) {
         <span class="bl__agent-cell">
           <span class="bl__agent" [class.wl-stale]="row.agentStale" [title]="row.agentStale ? staleTitle : 'Агент работает на ветке ' + row.name">✦ агент {{ since }}</span>
@@ -31,8 +31,6 @@
             <button type="button" class="bl__agent-finish" title="Снять отметку агента: если вкладку закрыли раньше, чем агент закончил" (click)="finishAgent(run.id)">Снять</button>
           }
         </span>
-      } @else if (!example()) {
-        <button type="button" class="bl__task" title="Поручить агенту на этой ветке" aria-label="Поручить агенту на этой ветке" (click)="giveTask(row.name)">✦</button>
       } @else {
         <span></span>
       }

@@ -121,24 +121,3 @@
 .bl__agent-finish:hover {
   background: color-mix(in srgb, var(--wl-text) 6%, transparent);
 }
-
-.bl__task {
-  justify-self: start;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 5px;
-  font-size: 12px;
-  background: transparent;
-  color: light-dark(#6a2fe0, #b18cff);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-
-.bl__row:hover .bl__task,
-.bl__task:focus-visible {
-  opacity: 1;
-}
-
-.bl__task:hover {
-  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
-}
