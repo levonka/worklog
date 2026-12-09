@@ -62,6 +62,8 @@ export interface ChatMessage {
   quotes: { author: string; text: string; id?: string }[];
   files: string[];
   reply: boolean;
+  /** only when someone reacted: an approval is often just :+1: */
+  reactions?: { emoji: string; by: string[] }[];
 }
 
 export interface ChatPerson {
@@ -195,7 +197,14 @@ function toMessage(raw: Record<string, unknown>): ChatMessage | null {
   const fileName = isRecord(raw.file) ? nonBlank(raw.file.name) : null;
   const titles = attachments.flatMap(a => (isString(a.message_link) ? [] : [nonBlank(a.title)]));
   const files = fileName !== null ? [fileName] : titles.filter(title => title !== null);
+  const reactions = isRecord(raw.reactions)
+    ? Object.entries(raw.reactions).flatMap(([emoji, value]) => {
+        const by = isRecord(value) && Array.isArray(value.usernames) ? value.usernames.filter(isString) : [];
+        return by.length === 0 ? [] : [{ emoji, by }];
+      })
+    : [];
   return {
+    ...(reactions.length === 0 ? {} : { reactions }),
     id: raw._id,
     at: raw.ts,
     author: nonBlank(user.name) ?? nonBlank(user.username) ?? '',
@@ -288,7 +297,7 @@ export function chatLines(messages: ChatMessage[]): string {
   return messages
     .flatMap(m => [
       ...m.quotes.map(q => `  > ${q.author}${q.id === undefined ? '' : ` [${q.id}]`}: ${q.text}`),
-      `${stamp(m.at)} ${m.reply ? '↳ ' : ''}${m.author} [${m.id}]: ${m.text}${m.files.map(file => ` [файл: ${file}]`).join('')}`,
+      `${stamp(m.at)} ${m.reply ? '↳ ' : ''}${m.author} [${m.id}]: ${m.text}${m.files.map(file => ` [файл: ${file}]`).join('')}${(m.reactions ?? []).map(r => ` [реакция ${r.emoji} ${r.by.join(', ')}]`).join('')}`,
     ])
     .join('\n');
 }

@@ -368,3 +368,11 @@ test('chatPersonName: «Фамилия Имя», где фамилия — на�
   ];
   for (const [name, login] of kept) assert.equal(chatPersonName(name, login), name, login);
 });
+
+test('fetchChatHistory и chatLines: реакции с логинами — в конце строки сообщения', async () => {
+  const all = [msg('m1', '2026-12-03T09:00:00.000Z', { msg: 'так и делаем?', reactions: { ':+1:': { usernames: ['oleg', 'anna'] }, ':eyes:': { usernames: [] } } })];
+  const { fetch } = fakeChat((path, params) => (path === '/api/v1/im.messages' ? pagesOf(all, 100)(params) : undefined));
+  const [message] = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch);
+  assert.deepEqual(message.reactions, [{ emoji: ':+1:', by: ['oleg', 'anna'] }]);
+  assert.match(chatLines([message]), /\[m1\]: так и делаем\? \[реакция :\+1: oleg, anna\]$/);
+});
