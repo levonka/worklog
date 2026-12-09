@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
 import type { Colleague, ColleagueHistoryEntry, HistoryFilter } from '@worklog/model';
 import { callTitle, colleagueHistory, HISTORY_FILTERS, historyEntriesFor, localDate } from '@worklog/model';
 import type { ColleagueChange } from '../core/api';
@@ -39,6 +40,12 @@ export class ColleagueCard {
   protected readonly day = historyDay;
   protected readonly filter = signal<HistoryFilter>('all');
 
+  private readonly noteField = viewChild.required<ElementRef<HTMLTextAreaElement>>('noteField');
+  /** a long note is folded to a few lines; editing or the button unfolds it, another colleague folds it again */
+  protected readonly noteOpen = linkedSignal({ source: () => this.colleague().id, computation: () => false });
+  /** the folded note hides some of its text; kept while it is unfolded, so «Свернуть» stays */
+  protected readonly noteLong = signal(false);
+
   protected readonly initials = computed(() => initials(this.colleague().name));
   protected readonly tone = computed(() => toneOf(this.colleague().id));
   protected readonly birthday = computed(() => birthdayWhen(this.colleague(), this.clock.today()));
@@ -54,6 +61,15 @@ export class ColleagueCard {
       promise: entry.kind === 'promise' ? this.promiseOf(entry.id) : null,
     })),
   );
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.colleague();
+      if (this.noteOpen()) return;
+      const field = this.noteField().nativeElement;
+      this.noteLong.set(field.scrollHeight > field.clientHeight + 1);
+    });
+  }
 
   protected saveName(field: HTMLInputElement): void {
     const name = field.value.trim();

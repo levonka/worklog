@@ -125,6 +125,21 @@ describe('ColleaguesView', () => {
     http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG, MARINA, IGOR] });
   });
 
+  it('заметка свёрнута; фокус для правки разворачивает её, другой коллега — снова свёрнута', async () => {
+    await render();
+    const rows = () => host.querySelectorAll<HTMLButtonElement>('.cv__row');
+    rows()[1].click();
+    await fixture.whenStable();
+    const note = () => host.querySelector<HTMLTextAreaElement>('textarea.cc__note');
+    expect(note()?.classList.contains('cc__note_folded')).toBe(true);
+    note()?.dispatchEvent(new Event('focus'));
+    await fixture.whenStable();
+    expect(note()?.classList.contains('cc__note_folded')).toBe(false);
+    rows()[0].click();
+    await fixture.whenStable();
+    expect(note()?.classList.contains('cc__note_folded')).toBe(true);
+  });
+
   it('созвон без направления — в истории участника, раскрывается там же', async () => {
     const call = { id: 'k1', startedAt: '2026-12-01T12:00:00.000Z', participantIds: ['a2'], guests: [], directionIds: [], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: 'один на один', outcomes: ['созвон по пятницам'], transcript: '', createdAt: AT, updatedAt: AT };
     await render({ calls: [call] });

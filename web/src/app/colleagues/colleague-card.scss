@@ -170,6 +170,28 @@
   field-sizing: content;
 }
 
+.cc__note_folded {
+  max-height: calc(6lh + 12px);
+  overflow: hidden;
+}
+
+.cc__note_fade {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2lh), transparent);
+}
+
+.cc__note-toggle {
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: -4px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--wl-accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .cc__history {
   display: flex;
   flex-direction: column;

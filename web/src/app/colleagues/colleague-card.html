@@ -62,13 +62,19 @@
 <textarea
   #noteField
   class="cc__note"
+  [class.cc__note_folded]="!noteOpen()"
+  [class.cc__note_fade]="!noteOpen() && noteLong()"
   rows="3"
   placeholder="Заметка: чем помогает, как с ним лучше работать"
   aria-label="Заметка"
   [value]="c.note ?? ''"
   (keydown.escape)="revert(noteField, c.note ?? '')"
+  (focus)="noteOpen.set(true)"
   (blur)="saveText('note', noteField.value)"
 ></textarea>
+@if (noteLong()) {
+  <button type="button" class="cc__note-toggle" (click)="noteOpen.set(!noteOpen())">{{ noteOpen() ? 'Свернуть' : 'Показать полностью' }}</button>
+}
 
 <section class="cc__history" aria-label="История">
   <div class="cc__filters" role="tablist">
