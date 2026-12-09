@@ -13,6 +13,7 @@ import { isNoteFile, isNoteUrl, isRecord } from './guards.ts';
 import type { History, HistoryResult } from './history.ts';
 import type { Branches } from './branches.ts';
 import type { JiraPoller } from './jira-poller.ts';
+import type { ChatPoller } from './chat-poller.ts';
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
 import type { ColleaguePatch, NewCallPromise, NotePatch, TodoPatch } from './store.ts';
@@ -52,6 +53,7 @@ export interface ApiOptions {
   code?: CodeConfig;
   agent?: AgentConfig;
   jira?: JiraPoller;
+  chat?: ChatPoller;
   /** the directions' branches: scanned along with the Jira refresh, checked out by the button */
   branches?: Branches;
   /** the update by the button; none, it is off */
@@ -67,7 +69,7 @@ export interface ApiOptions {
   appBundle?: AppBundleOptions;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { summary, code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount() } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -412,6 +414,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       status: OK,
       body: { missing: code === undefined ? [] : await missingFiles(code.root, (await store.read()).notes), openable: code !== undefined && code.editor !== null },
     })),
+    route('GET', /^\/api\/chat\/directs$/, async () => ({ status: OK, body: chat?.current() ?? { origin: null, directs: [], checkedAt: null, error: null } })),
     route('GET', /^\/api\/jira$/, async () => ({ status: OK, body: jira?.health() ?? JIRA_OFF })),
     // outside history: statuses from Jira are not the user's change to take back
     route('POST', /^\/api\/jira\/refresh$/, async () => {

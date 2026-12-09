@@ -73,7 +73,7 @@ import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcrib
 import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
 import type { ChatFetch, ChatSpace } from '../server/chat.ts';
-import { CHAT_TOKEN_SERVICE, chatLines, chatPeople, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, findChatLogin, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
+import { CHAT_TOKEN_SERVICE, chatFetch, chatLines, chatPeople, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, findChatLogin, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
 import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
@@ -1662,7 +1662,6 @@ const NO_CHAT = 'Чат не подключён: на странице «Инт�
 
 const chatProgressOf = (env: Env): ((text: string) => void) => env.chatProgress ?? (text => void process.stderr.write(`${text}\n`));
 
-const defaultChatFetch: ChatFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
 
 /** the chat's address, the user id and the personal token: all three or the chat is not connected */
 async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFetch }> {
@@ -1671,7 +1670,7 @@ async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFet
   if (origin === null || userId === '') throw new Error(NO_CHAT);
   const token = await (env.chatToken ?? (() => keychainPassword(env.chatService ?? CHAT_TOKEN_SERVICE)))();
   if (token === null || token === '') throw new Error(NO_CHAT);
-  return { space: { origin, userId, token }, fetch: env.chatFetch ?? defaultChatFetch };
+  return { space: { origin, userId, token }, fetch: env.chatFetch ?? chatFetch };
 }
 
 /** the chat profile of a login and the link to talk to them */

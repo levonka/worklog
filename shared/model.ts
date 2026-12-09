@@ -2755,6 +2755,14 @@ export interface ChatDirect {
   lastAt?: string;
 }
 
+/** what the server last learned of the user's direct conversations; origin null — the chat is not connected */
+export interface ChatDirects {
+  origin: string | null;
+  directs: ChatDirect[];
+  checkedAt: string | null;
+  error: string | null;
+}
+
 /** the room id or login a link to a direct conversation of the chat at `origin` names; null for anything else */
 export function chatDirectName(link: string | undefined, origin: string): string | null {
   if (!link) return null;

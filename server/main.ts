@@ -17,6 +17,7 @@ import {
   JIRA_FILES,
   JIRA_ON,
   JIRA_POLL_MS,
+  CHAT_POLL_MS,
   OPEN_BIN,
   OSASCRIPT_BIN,
   PORT,
@@ -32,6 +33,7 @@ import {
 } from './config.ts';
 import { appBundlePath, systemAppBundle } from './app-bundle.ts';
 import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
+import { chatFetch } from './chat.ts';
 import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
 import { keychainWriter } from './integration-secrets.ts';
@@ -103,6 +105,16 @@ try {
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
+    chat: {
+      // the settings as they are now: a chat connected on «Интеграции» is polled without a restart
+      connect: async () => {
+        const { chatOrigin, chatUser, chatService } = integrationSettings();
+        if (chatOrigin === null || chatUser === null) return null;
+        const token = await keychainPassword(chatService);
+        return token === null || token === '' ? null : { space: { origin: chatOrigin, userId: chatUser, token }, fetch: chatFetch };
+      },
+      pollMs: CHAT_POLL_MS,
+    },
     recordings: { open: file => openWithSystem(file, 'запись') },
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },
     builds: { jenkins, profile },

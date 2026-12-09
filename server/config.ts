@@ -110,6 +110,7 @@ export const JIRA_FILES: JiraFiles = {
   tokenService: setting('WORKLOG_JIRA_TOKEN_KEYCHAIN') || 'worklog-jira-token',
 };
 export const JIRA_POLL_MS = intSetting('WORKLOG_JIRA_POLL_MS', 300_000);
+export const CHAT_POLL_MS = intSetting('WORKLOG_CHAT_POLL_MS', 300_000);
 export const JIRA_ON = START.jiraOn;
 export const UPDATE_CHECK_ON = setting('WORKLOG_UPDATE_CHECK') !== 'off';
 export const TRANSCRIBE: TranscribeConfig = START.transcribe;

@@ -868,6 +868,31 @@ test('agent runs without an agent config answer 503', async t => {
   assert.equal((await call(base, 'GET', '/api/agent/launcher')).status, 503);
 });
 
+// --- chat ---
+
+test('GET /api/chat/directs: без чата — пусто; с чатом — личные переписки после опроса', async t => {
+  const base = await startApp(t);
+  assert.deepEqual(await json(await call(base, 'GET', '/api/chat/directs')), { origin: null, directs: [], checkedAt: null, error: null });
+  const chatFetch = async (url: string) => ({
+    status: 200,
+    text: async () => JSON.stringify(url.includes('/me') ? { _id: 'u1', username: 'me' } : { ims: [{ _id: 'r1', usernames: ['me', 'olegs'], msgs: 3, lm: '2026-12-09T08:00:00.000Z' }], total: 1 }),
+  });
+  const app = await createApp({
+    dataDir: await tempDir(t, 'worklog-api-data-'),
+    port: 0,
+    staticDir: path.join(await tempDir(t, 'worklog-api-static-'), 'missing'),
+    idleMs: IDLE_MS,
+    chat: { connect: async () => ({ space: { origin: 'https://chat.example.com', userId: 'u1', token: 't' }, fetch: chatFetch }), pollMs: 3_600_000 },
+  });
+  t.after(() => app.close());
+  let body: { directs: unknown[] } = { directs: [] };
+  for (let i = 0; i < 100 && body.directs.length === 0; i++) {
+    body = await json(await call(app.url, 'GET', '/api/chat/directs'));
+    if (body.directs.length === 0) await sleep(10);
+  }
+  assert.deepEqual(body.directs, [{ roomId: 'r1', login: 'olegs', messages: 3, lastAt: '2026-12-09T08:00:00.000Z' }]);
+});
+
 // --- Jira ---
 
 test('GET /api/jira without jira options answers off', async t => {

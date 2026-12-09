@@ -20,6 +20,8 @@ import type { Profile } from '../shared/model.ts';
 import { localDate, nextFocusChange } from '../shared/model.ts';
 import type { JiraFetch } from './jira.ts';
 import { createJiraPoller } from './jira-poller.ts';
+import type { ChatPollerOptions } from './chat-poller.ts';
+import { createChatPoller } from './chat-poller.ts';
 import { createBranches } from './branches.ts';
 import type { LsRemote } from './merge-requests.ts';
 import { createLiveHub } from './live.ts';
@@ -63,6 +65,8 @@ export interface AppOptions {
   snapshotCheckMs?: number;
   /** how to build the Jira client and how often to poll; none, Jira is off */
   jira?: { connect: () => Promise<JiraFetch | string>; pollMs: number };
+  /** the list of direct conversations for «new messages» marks; none, it is not polled */
+  chat?: Pick<ChatPollerOptions, 'connect' | 'pollMs'>;
   /** where the directions' branches and their merge requests are looked up and checked out; none, only the base branch shows */
   branches?: { codeRoot: string; pollMs: number; lsRemote?: LsRemote };
   /** the company profile; none, no Jira, branches, stands or platforms */
@@ -105,6 +109,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const history = new History();
   const store = new Store(opts.dataDir, { onCommit: changes => history.record(changes), profile: opts.profile ?? null });
   const jira = opts.jira === undefined ? undefined : createJiraPoller({ store, connect: opts.jira.connect, pollMs: opts.jira.pollMs, onHealth: live.notify });
+  const chat = opts.chat === undefined ? undefined : createChatPoller({ connect: opts.chat.connect, pollMs: opts.chat.pollMs, onChange: live.notify });
   const branches = opts.branches === undefined ? undefined : createBranches({ store, codeRoot: opts.branches.codeRoot, lsRemote: opts.branches.lsRemote, onChange: live.notify });
   // a change of what the check found reaches the windows like a change of data
   const checker = opts.update === undefined ? undefined : createUpdateChecker({ facts: opts.update.facts, intervalMs: opts.update.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) });
@@ -138,7 +143,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds });
+  const routes = createApiRoutes(store, history, live.clientCount, { summary: opts.summary, code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
@@ -188,6 +193,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const snapshotTimer = setInterval(snapshot, opts.snapshotCheckMs ?? SNAPSHOT_CHECK_MS);
   snapshotTimer.unref();
   jira?.start();
+  chat?.start();
   checker?.start();
   let branchTimer: NodeJS.Timeout | undefined;
   if (opts.branches !== undefined && branches !== undefined) {
@@ -204,6 +210,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       clearTimeout(focusTimer);
       clearInterval(snapshotTimer);
       jira?.close();
+      chat?.close();
       checker?.close();
       clearInterval(branchTimer);
       await new Promise<void>((resolve, reject) => {

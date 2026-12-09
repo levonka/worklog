@@ -29,6 +29,11 @@ const TOKEN_REFUSED = 'Чат не принял токен: создайте н�
 
 export type ChatFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>;
 
+const CHAT_TIMEOUT_MS = 30_000;
+
+/** the real requests: no redirects, so the token goes to the chat's origin only */
+export const chatFetch: ChatFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) });
+
 export interface ChatOptions {
   /** the wait for the rate limit; tests give a recorder */
   sleep?: (ms: number) => Promise<void>;
