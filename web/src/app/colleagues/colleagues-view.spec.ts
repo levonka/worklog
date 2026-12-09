@@ -106,6 +106,25 @@ describe('ColleaguesView', () => {
     expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ archived: true });
   });
 
+  it('должность, команда, зоны и контакт — многострочные поля: Enter сохраняет, перенос строки в зонах — как запятая', async () => {
+    await render();
+    host.querySelectorAll<HTMLButtonElement>('.cv__row')[1].click();
+    await fixture.whenStable();
+    const wrapped = [...host.querySelectorAll<HTMLTextAreaElement>('textarea.cc__field')];
+    expect(wrapped.length).toBe(4);
+    const areas = wrapped[2];
+    areas.focus();
+    areas.value = 'бэк: платежи\nвозвраты';
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    areas.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' });
+    expect(patch.request.body).toEqual({ areas: ['бэк: платежи', 'возвраты'] });
+    patch.flush(OLEG);
+    await new Promise(resolve => setTimeout(resolve));
+    http.expectOne('/api/state').flush({ ...EMPTY_STATE, colleagues: [OLEG, MARINA, IGOR] });
+  });
+
   it('созвон без направления — в истории участника, раскрывается там же', async () => {
     const call = { id: 'k1', startedAt: '2026-12-01T12:00:00.000Z', participantIds: ['a2'], guests: [], directionIds: [], attended: true, forMe: [], topics: [], promises: [], open: [], next: [], frames: [], summary: 'один на один', outcomes: ['созвон по пятницам'], transcript: '', createdAt: AT, updatedAt: AT };
     await render({ calls: [call] });

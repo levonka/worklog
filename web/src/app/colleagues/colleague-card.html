@@ -32,19 +32,19 @@
 <dl class="cc__fields">
   <dt class="cc__label">Должность</dt>
   <dd class="cc__value">
-    <input #position class="cc__field" placeholder="—" autocomplete="off" [value]="c.position ?? ''" (keydown.enter)="position.blur()" (keydown.escape)="revert(position, c.position ?? '')" (blur)="saveText('position', position.value)" />
+    <textarea #position class="cc__field cc__field_wrap" rows="1" placeholder="—" autocomplete="off" [value]="c.position ?? ''" (keydown.enter)="$event.preventDefault(); position.blur()" (keydown.escape)="revert(position, c.position ?? '')" (blur)="saveText('position', position.value)"></textarea>
   </dd>
   <dt class="cc__label">Команда</dt>
   <dd class="cc__value">
-    <input #team class="cc__field" placeholder="—" autocomplete="off" [value]="c.team ?? ''" (keydown.enter)="team.blur()" (keydown.escape)="revert(team, c.team ?? '')" (blur)="saveText('team', team.value)" />
+    <textarea #team class="cc__field cc__field_wrap" rows="1" placeholder="—" autocomplete="off" [value]="c.team ?? ''" (keydown.enter)="$event.preventDefault(); team.blur()" (keydown.escape)="revert(team, c.team ?? '')" (blur)="saveText('team', team.value)"></textarea>
   </dd>
   <dt class="cc__label">Зоны</dt>
   <dd class="cc__value">
-    <input #areas class="cc__field" placeholder="через запятую: бэк, платежи" autocomplete="off" [value]="c.areas.join(', ')" (keydown.enter)="areas.blur()" (keydown.escape)="revert(areas, c.areas.join(', '))" (blur)="saveAreas(areas.value)" />
+    <textarea #areas class="cc__field cc__field_wrap" rows="1" placeholder="через запятую: бэк, платежи" autocomplete="off" [value]="c.areas.join(', ')" (keydown.enter)="$event.preventDefault(); areas.blur()" (keydown.escape)="revert(areas, c.areas.join(', '))" (blur)="saveAreas(areas.value)"></textarea>
   </dd>
   <dt class="cc__label">Контакт</dt>
   <dd class="cc__value cc__value_contact">
-    <input #contact class="cc__field" placeholder="—" autocomplete="off" [value]="c.contact ?? ''" (keydown.enter)="contact.blur()" (keydown.escape)="revert(contact, c.contact ?? '')" (blur)="saveText('contact', contact.value)" />
+    <textarea #contact class="cc__field cc__field_wrap" rows="1" placeholder="—" autocomplete="off" [value]="c.contact ?? ''" (keydown.enter)="$event.preventDefault(); contact.blur()" (keydown.escape)="revert(contact, c.contact ?? '')" (blur)="saveText('contact', contact.value)"></textarea>
     @if (c.chat; as chat) {
       <a class="cc__chat" [href]="chat" target="_blank" rel="noopener">Переписка</a>
     }

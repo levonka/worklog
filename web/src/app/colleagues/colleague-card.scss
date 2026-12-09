@@ -70,12 +70,13 @@
 
 .cc__value_contact {
   display: flex;
-  align-items: center;
+  align-items: start;
   gap: 8px;
 }
 
 .cc__chat {
   flex-shrink: 0;
+  line-height: 24px;
   padding-right: 6px;
   color: var(--wl-accent);
   font-size: 12px;
@@ -105,7 +106,8 @@
 .cc__fields {
   display: grid;
   grid-template-columns: 110px 1fr;
-  align-items: center;
+  // a label stays by the first line of a value that wraps
+  align-items: start;
   gap: 2px 8px;
   margin: 0;
 }
@@ -113,6 +115,7 @@
 .cc__label {
   color: var(--wl-text-2);
   font-size: 12px;
+  line-height: 24px;
   text-align: right;
 }
 
@@ -136,6 +139,17 @@
 .cc__field {
   height: 24px;
   padding: 0 6px;
+}
+
+// long values wrap instead of being cut: the field grows with its text
+.cc__field_wrap {
+  display: block;
+  height: auto;
+  min-height: 24px;
+  padding: 3px 6px;
+  line-height: 18px;
+  resize: none;
+  field-sizing: content;
 }
 
 .cc__field:hover,

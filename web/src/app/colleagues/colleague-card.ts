@@ -65,14 +65,15 @@ export class ColleagueCard {
   }
 
   protected saveText(field: TextField, raw: string): void {
-    const value = raw.trim();
+    // a pasted line break is no part of a one-line value
+    const value = raw.replace(/\s*\n\s*/g, ' ').trim();
     if (value === (this.colleague()[field] ?? '')) return;
     this.change({ [field]: value === '' ? null : value });
   }
 
   protected saveAreas(raw: string): void {
     const areas = raw
-      .split(',')
+      .split(/[,\n]/)
       .map(area => area.trim())
       .filter(area => area !== '');
     if (areas.join(', ') === this.colleague().areas.join(', ')) return;
