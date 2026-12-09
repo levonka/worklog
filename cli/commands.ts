@@ -670,7 +670,7 @@ async function repeatAdd(args: string[], store: Store): Promise<string> {
   const directionId = values.dir === undefined ? undefined : resolveDirection(state.directions, values.dir).id;
   const rule = await store.addRepeat({ text: withMentions(state, text), days, directionId, requestedBy: withMentions(state, values.from), time: values.time, url: values.link });
   const made = (await store.applyRepeats()) > 0;
-  return `${rule.id}  ${rule.text} · ${repeatLabel(rule.days)}${made ? ' · дело на сегодня добавлено' : ''}`;
+  return `${rule.id}  ${repeatLine(rule, await store.read())}${made ? ' · дело на сегодня добавлено' : ''}`;
 }
 
 async function repeatEdit(args: string[], store: Store): Promise<string> {

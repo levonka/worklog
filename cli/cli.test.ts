@@ -554,6 +554,9 @@ test('repeat add makes today\'s todo at once; list, state and rm', async t => {
   assert.equal(added.code, 0, added.stderr);
   assert.match(added.stdout, /Проверить почту · каждый день · дело на сегодня добавлено/);
   const [id] = added.stdout.split(' ');
+  const timed = await runCli(['repeat', 'add', 'Созвон', '--every', 'sat', '--time', '16:00', '--link', 'https://example.com/call'], { dataDir });
+  assert.match(timed.stdout, /^\S+  Созвон · по субботам · в 16:00 · https:\/\/example\.com\/call/);
+  await runCli(['repeat', 'rm', timed.stdout.split(' ')[0]], { dataDir });
 
   const state = await runCli(['state'], { dataDir });
   assert.match(state.stdout, /Проверить почту · до \d{4}-\d{2}-\d{2} · ↻ каждый день/);
