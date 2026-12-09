@@ -265,3 +265,56 @@ test('colleague edit --from-chat: заполняет только пустое, 
   colleague = colleagueOf(await ok(env, 'colleague', 'show', 'Олег Смирнов', '--json'));
   assert.deepEqual([colleague.team, colleague.chat], ['Склад', `${ORIGIN}/direct/other`]);
 });
+
+const im = (id: string, logins: string[], uids: string[], msgs: number, lm?: string): Record<string, unknown> => ({ _id: id, t: 'd', usernames: logins, uids, usersCount: logins.length, msgs, ...(lm === undefined ? {} : { lm }) });
+const IMS = [
+  im('uid1uid2', ['me', 'olegs'], ['uid1', 'uid2'], 3, T3),
+  im('room-empty', ['me', 'empty'], ['uid1', 'uid3'], 0),
+  im('room-vera', ['me', 'vera.k'], ['uid4', 'uid1'], 12, T2),
+  im('room-self', ['me'], ['uid1'], 5, T1),
+];
+
+function fakeDirects(ims: Record<string, unknown>[], pageSize: number): { fetch: ChatFetch; seen: string[] } {
+  const seen: string[] = [];
+  const fetch: ChatFetch = async url => {
+    seen.push(url);
+    const parsed = new URL(url);
+    if (parsed.pathname === '/api/v1/me') return { status: 200, text: async () => JSON.stringify({ success: true, _id: 'uid1', username: 'me' }) };
+    if (parsed.pathname !== '/api/v1/im.list') return { status: 404, text: async () => '{"success":false}' };
+    const offset = Number(parsed.searchParams.get('offset'));
+    return { status: 200, text: async () => JSON.stringify({ success: true, ims: ims.slice(offset, offset + pageSize), offset, count: pageSize, total: ims.length }) };
+  };
+  return { fetch, seen };
+}
+
+test('chat list: личные переписки с сообщениями, новые сверху; коллега по ссылке — с отметкой «новые»', async t => {
+  const directs = fakeDirects(IMS, 2);
+  const messages = fakeChat();
+  const fetch: ChatFetch = async (url, init) => (/\/(im\.list|me)\b/.test(url) ? directs.fetch(url, init) : messages.fetch(url, init));
+  const env = envOf(await tempDir(t), fetch);
+  await ok(env, 'colleague', 'add', 'Олег Смирнов', '--chat', `${ORIGIN}/direct/olegs`);
+  await ok(env, 'colleague', 'add', 'Вера Котова', '--chat', `${ORIGIN}/direct/room-vera`);
+  const data = JSON.parse(await ok(env, 'chat', 'list', '--json'));
+  assert.equal(directs.seen.filter(url => url.includes('/im.list')).length, 2);
+  assert.deepEqual(
+    data.map((d: Record<string, unknown>) => [d.login, d.messages, d.lastAt, d.colleague, d.unread, d.link]),
+    [
+      ['olegs', 3, T3, 'Олег Смирнов', true, `${ORIGIN}/direct/uid1uid2`],
+      ['vera.k', 12, T2, 'Вера Котова', true, `${ORIGIN}/direct/room-vera`],
+    ],
+  );
+  await ok(env, 'chat', 'history', 'Олег Смирнов', '--mark-read');
+  const out = await ok(env, 'chat', 'list');
+  assert.match(out, /^2026-12-03 {2}olegs {2}3 сообщ\. {2}@Олег Смирнов$/m);
+  assert.match(out, /^2026-12-02 {2}vera\.k {2}12 сообщ\. {2}@Вера Котова, есть непрочитанное$/m);
+});
+
+test('chat list: человек без карточки — подсказка с логином; не подключено — ошибка', async t => {
+  const env = envOf(await tempDir(t), fakeDirects(IMS, 100).fetch);
+  const out = await ok(env, 'chat', 'list');
+  assert.match(out, /^2026-12-03 {2}olegs {2}3 сообщ\. {2}нет карточки$/m);
+  assert.match(out, /^2026-12-02 {2}vera\.k {2}12 сообщ\. {2}нет карточки$/m);
+  assert.doesNotMatch(out, /empty|room-self/);
+  const off = await runCli(['chat', 'list'], { ...env, chatOrigin: null });
+  assert.match(off.stderr, /Чат не подключён/);
+});

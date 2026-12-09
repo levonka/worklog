@@ -48,6 +48,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | an agreement with a colleague, in a chat or anywhere: «договорились с Олегом, что 409 показываем как „повторите позже“» | `agreement add "<what was agreed>" --with "<Полное Имя>"... [--dir <ref>] [--date YYYY-MM-DD] [--link <url of the message>]` — only to remember, it has no state of being done |
 | a colleague from the chat: «добавь Веру, логин в чате vera.k» | `colleague add [<name>] --from-chat <логин>` — name, position, team and the link to the conversation come from the chat profile; `colleague edit <ref> --from-chat <логин>` fills only what is empty |
 | «обнови коллегу по переписке», a link to a direct chat | see «Rocket.Chat conversation» below |
+| «разбери все личные чаты», «у кого новые сообщения» | `chat list` — every direct conversation with messages: login, count, date of the last one, the colleague whose card links it and «есть непрочитанное»; «нет карточки» — `colleague add --from-chat <логин>` (skip bots), then each one as in «Rocket.Chat conversation» |
 | the agent's work in this session is finished (the starting prompt names the run id) | `agent done <id>`; `agent list` shows the running ones |
 | «подготовь дейлик» | see below |
 

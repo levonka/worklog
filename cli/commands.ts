@@ -70,7 +70,7 @@ import { TRANSCRIBE_NOT_SET, spawnRunner, transcribe } from '../server/transcrib
 import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
 import type { ChatFetch, ChatSpace } from '../server/chat.ts';
-import { CHAT_TOKEN_SERVICE, chatLines, chatMessageId, chatMessageLink, chatRoomRef, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
+import { CHAT_TOKEN_SERVICE, chatLines, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
 import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
@@ -180,6 +180,7 @@ const USAGES = {
   'call transcribe': 'call transcribe <video> [--json]',
   'call talk': 'call talk <ссылка на запись Толка> [--json]',
   'chat history': 'chat history <ссылка на переписку|ссылка на сообщение (тред)|коллега> [--since YYYY-MM-DD] [--mark-read] [--json]',
+  'chat list': 'chat list [--json]',
   'agent list': 'agent list [--json]',
   'agent done': 'agent done <id>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
@@ -219,7 +220,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   agreement: { add: agreementAdd, rm: agreementRm },
   call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe, talk: callTalk },
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
-  chat: { history: chatHistory },
+  chat: { history: chatHistory, list: chatList },
   data: { init: dataInit, commit: dataCommit },
 };
 
@@ -1658,6 +1659,42 @@ async function chatHistory(args: string[], store: Store, env: Env): Promise<stri
   const messageLink = chatMessageLink(link ?? target, '<id>');
   if (values.json) return json({ file, count: messages.length, from, to, messageLink, ...(marked ? { readAt: last.at } : {}) });
   return [`Переписка: ${file}`, `Сообщений: ${messages.length}, с ${from} по ${to}`, `Ссылка на сообщение: ${messageLink}`, ...(marked ? [`Прочитано до: ${formatAt(last.at)}`] : [])].join('\n');
+}
+
+/** the room a colleague's chat link names: a room id or a login */
+function chatLinkName(link: string | undefined, origin: string): string | null {
+  if (!link) return null;
+  try {
+    const ref = chatRoomRef(link, origin);
+    return ref.path === 'direct' ? ref.name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** every direct conversation with messages, the latest first, with the colleague it belongs to and whether there is anything after their mark */
+async function chatList(args: string[], store: Store, env: Env): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  positionalsOf(positionals, 'chat list');
+  const { space, fetch } = await chatSpaceOf(env);
+  const directs = await fetchChatDirects(space, fetch, { sleep: env.chatSleep, onProgress: chatProgressOf(env) });
+  const colleagues = (await store.read()).colleagues;
+  const rows = directs.map(direct => {
+    const colleague = colleagues.find(c => {
+      const name = chatLinkName(c.chat, space.origin);
+      return name !== null && (name === direct.roomId || name === direct.login);
+    });
+    const unread = colleague !== undefined && direct.lastAt !== undefined && (colleague.chatReadAt === undefined || new Date(direct.lastAt).getTime() > new Date(colleague.chatReadAt).getTime());
+    return { ...direct, link: `${space.origin}/direct/${direct.roomId}`, ...(colleague === undefined ? {} : { colleague: colleague.name, unread }) };
+  });
+  if (values.json) return json(rows);
+  if (rows.length === 0) return 'Личных переписок нет';
+  return rows
+    .map(row => {
+      const who = row.colleague === undefined ? 'нет карточки' : `@${row.colleague}${row.unread ? ', есть непрочитанное' : ''}`;
+      return `${row.lastAt === undefined ? '—' : localDate(new Date(row.lastAt))}  ${row.login}  ${row.messages} сообщ.  ${who}`;
+    })
+    .join('\n');
 }
 
 async function callTranscribe(args: string[], _store: Store, env: Env): Promise<string> {

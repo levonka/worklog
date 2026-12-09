@@ -313,3 +313,33 @@ export async function fetchChatPerson(username: string, space: ChatSpace, fetch:
     ...(team === undefined ? {} : { team }),
   };
 }
+
+export interface ChatDirect {
+  roomId: string;
+  login: string;
+  messages: number;
+  lastAt?: string;
+}
+
+/** the user's own direct conversations with one other person that have messages, the latest first */
+export async function fetchChatDirects(space: ChatSpace, fetch: ChatFetch, options: ChatOptions = {}): Promise<ChatDirect[]> {
+  const session = { space, fetch, options };
+  const me = await get(session, 'me', 'свой профиль', 'person');
+  if (!isString(me.username)) throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
+  const found: ChatDirect[] = [];
+  for (let offset = 0; ; ) {
+    const page = await get(session, `im.list?${query({ count: String(PAGE_SIZE), offset: String(offset) })}`, 'личные переписки', 'page');
+    if (!Array.isArray(page.ims) || typeof page.total !== 'number') throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
+    for (const raw of page.ims.filter(isRecord)) {
+      const logins = Array.isArray(raw.usernames) ? raw.usernames.filter(isString) : [];
+      const others = logins.filter(login => login !== me.username);
+      const login = logins.length === 2 && others.length === 1 ? others[0] : undefined;
+      const messages = typeof raw.msgs === 'number' ? raw.msgs : 0;
+      if (!isString(raw._id) || login === undefined || messages === 0) continue;
+      found.push({ roomId: raw._id, login, messages, ...(isString(raw.lm) ? { lastAt: raw.lm } : {}) });
+    }
+    offset += page.ims.length;
+    if (page.ims.length === 0 || offset >= page.total) break;
+  }
+  return found.sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+}
