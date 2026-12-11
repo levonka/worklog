@@ -923,12 +923,11 @@ export class Store {
       if (input.directionId !== undefined) findDirection(s, input.directionId);
       if (input.callId !== undefined) findCall(s, input.callId);
       const todo = insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time, note: optionalText(input.note), callId: input.callId });
-      if (input.onDay === true && due !== undefined) {
-        todo.onDay = true;
-        // typed for today or earlier: it is already on top
-        if (due <= localDate(new Date())) todo.liftedOn = due;
-      }
-      return todo;
+      if (input.onDay !== true || due === undefined) return todo;
+      todo.onDay = true;
+      // for today or earlier: under the routine at once, as the server would lift it
+      s.todos = liftDayTodos(s.todos, localDate(new Date())) ?? s.todos;
+      return findTodo(s, todo.id);
     });
   }
 

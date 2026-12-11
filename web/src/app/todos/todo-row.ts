@@ -40,15 +40,17 @@ interface Due {
   label: string;
   /** today or overdue */
   late: boolean;
+  /** before today */
+  overdue: boolean;
 }
 
 /** `due` is a local YYYY-MM-DD date; anything else is shown as it is */
 export function dueOf(due: string, today: Date): Due {
   const [year, month, day] = due.split('-').map(Number);
   const date = new Date(year, month - 1, day);
-  if (!DUE_PATTERN.test(due) || date.getMonth() !== month - 1 || date.getDate() !== day) return { label: due, late: false };
+  if (!DUE_PATTERN.test(due) || date.getMonth() !== month - 1 || date.getDate() !== day) return { label: due, late: false, overdue: false };
   const days = daysBetween(today, date);
-  return { label: dueLabel(days, date), late: days <= 0 };
+  return { label: dueLabel(days, date), late: days <= 0, overdue: days < 0 };
 }
 
 function dueLabel(days: number, date: Date): string {
@@ -111,6 +113,8 @@ export class TodoRow {
   protected readonly typedRequester = computed(() => this.store.typed(this.todo().requestedBy ?? ''));
   /** off inside a direction's own card, where every todo has that direction */
   readonly showDirection = input(true);
+  /** false for rows outside the drop list: no grip */
+  readonly draggable = input(true);
 
   /** the direction of the card dragged over this row */
   protected readonly dropTitle = computed(() => {
@@ -127,7 +131,8 @@ export class TodoRow {
     if (todo.due === undefined) return null;
     const due = dueOf(todo.due, this.clock.today());
     // a repeating todo's due date is its day, not a deadline
-    return todo.onDay || todo.repeatId !== undefined ? due : { ...due, label: `до ${due.label}` };
+    // and a missed deadline reads as its date: «до вчера» says nothing
+    return todo.onDay || todo.repeatId !== undefined || due.overdue ? due : { ...due, label: `до ${due.label}` };
   });
   protected readonly rule = computed(() => {
     const id = this.todo().repeatId;
@@ -148,7 +153,7 @@ export class TodoRow {
     const today = this.clock.today();
     const to = nextWorkday(localDate(today));
     const tomorrow = localDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
-    return { to, label: to === tomorrow ? 'Отложить до завтра' : 'Отложить до понедельника' };
+    return { to, label: to === tomorrow ? 'Отложить на завтра' : 'Отложить на понедельник' };
   });
   protected readonly isCurrent = computed(() => this.focus.view()?.todo.id === this.todo().id);
   protected readonly pomodoros = computed(() => this.store.state().focus?.counts[this.todo().id] ?? 0);

@@ -78,8 +78,12 @@ export class WorklogStore {
   private readonly todayKey = computed(() => localDate(this.clock.today()));
   /** open todos in the list's order, without the todos «в день» still to come */
   readonly nowTodos = computed(() => this.openTodos().filter(todo => todoWhen(todo, this.todayKey()) === 'now'));
-  /** todos «в день» of the next workday: shown at the end of the list */
-  readonly soonTodos = computed(() => this.openTodos().filter(todo => todoWhen(todo, this.todayKey()) === 'soon'));
+  /** todos «в день» up to the next workday: at the end of the list, by date */
+  readonly soonTodos = computed(() =>
+    this.openTodos()
+      .filter(todo => todoWhen(todo, this.todayKey()) === 'soon')
+      .sort((a, b) => compareText(a.due ?? '', b.due ?? '')),
+  );
   /** hidden under «Позже», by date */
   readonly laterTodos = computed(() =>
     this.openTodos()

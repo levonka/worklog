@@ -1184,11 +1184,14 @@ test('a todo «в день» keeps its kind, loses it with the due date, and nee
   await assert.rejects(store.addTodo({ text: 'Без срока', onDay: true }), ValidationError);
 });
 
-test('a todo «в день» added for today stays where it was typed', async t => {
+test('a todo «в день» added for today goes under the open routine, as a lifted one', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
-  const today = new Date();
-  const due = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const due = localDate(new Date());
+  await store.addTodo({ text: 'Обычное' });
+  await store.addRepeat({ text: 'Почта', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] });
+  await store.applyRepeats();
   assert.equal((await store.addTodo({ text: 'Сегодня', due, onDay: true })).liftedOn, due);
+  assert.deepEqual((await store.read()).todos.map(todo => todo.text), ['Почта', 'Сегодня', 'Обычное']);
 });
 
 test('applyRepeats lifts a todo «в день» on its day under the routine, once', async t => {

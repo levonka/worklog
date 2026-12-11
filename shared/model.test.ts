@@ -738,7 +738,7 @@ test('a running run with its update process is judged by that process, not by it
 });
 
 import type { TodoInputKind } from './model.ts';
-import { nextWorkday, parseTodoInput } from './model.ts';
+import { liftDayTodos, nextWorkday, parseTodoInput, todoWhen } from './model.ts';
 
 // Monday
 const INPUT_TODAY = new Date(2026, 10, 30);
@@ -1097,7 +1097,6 @@ test('checklistsFor gives the notes for the stage right after the direction’s 
   assert.deepEqual(checklistsFor({ ...base, example: true }, notes), []);
 });
 
-import { liftDayTodos, todoWhen } from './model.ts';
 
 function dayTodo(id: string, fields: Partial<Todo> = {}): Todo {
   return { id, text: id, done: false, createdAt: '2026-12-01T09:00:00.000Z', ...fields };

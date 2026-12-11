@@ -1,4 +1,4 @@
-@if (todo().done) {
+@if (todo().done || !draggable()) {
   <span class="tr__grip"></span>
 } @else {
   <span class="tr__grip" cdkDragHandle title="Перетащить в списке или на карточку направления">

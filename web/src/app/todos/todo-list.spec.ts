@@ -335,7 +335,7 @@ describe('TodoList', () => {
 
     expect(text(due(MR))).toBe('до сегодня');
     expect(due(MR).classList).toContain('tr__due_late');
-    expect(text(due(SEO_TASK))).toBe('до 3 нояб');
+    expect(text(due(SEO_TASK))).toBe('3 нояб');
     expect(due(SEO_TASK).classList).toContain('tr__due_late');
     expect(text(due(SEO_ADMIN))).toBe('до пн');
     expect(due(SEO_ADMIN).classList).not.toContain('tr__due_late');
@@ -378,8 +378,8 @@ describe('TodoList', () => {
   });
 
   it('a malformed due date is shown as it is', async () => {
-    expect(dueOf('2026-02-30', new Date(2026, 10, 5))).toEqual({ label: '2026-02-30', late: false });
-    expect(dueOf('когда-нибудь', new Date(2026, 10, 5))).toEqual({ label: 'когда-нибудь', late: false });
+    expect(dueOf('2026-02-30', new Date(2026, 10, 5))).toEqual({ label: '2026-02-30', late: false, overdue: false });
+    expect(dueOf('когда-нибудь', new Date(2026, 10, 5))).toEqual({ label: 'когда-нибудь', late: false, overdue: false });
 
     const loading = TestBed.inject(WorklogStore).refresh();
     http.expectOne({ method: 'GET', url: '/api/state' }).flush(withTodo('t3', { due: 'когда-нибудь' }));
@@ -482,6 +482,47 @@ describe('TodoList', () => {
     expect(request.request.body).toStrictEqual({ index: 2 });
     request.flush(null, { status: 204, statusText: 'No Content' });
     await answerRefresh();
+  });
+
+  it('со спрятанными делами место берётся по делу, на которое бросили', async () => {
+    await reload(withTodo('t2', { due: '2026-12-01', onDay: true }));
+    // visible [t1, t3, t4] are [0, 3, 5] in the whole list
+    drop('t4', 2, 1, true);
+    await fixture.whenStable();
+
+    expect(openTexts()).toEqual([SEO_TASK, SEO_ADMIN, TRANSLATE]);
+    const request = http.expectOne({ method: 'POST', url: '/api/todos/t4/move' });
+    expect(request.request.body).toStrictEqual({ index: 3 });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await answerRefresh();
+  });
+
+  it('дела «скоро» и «позже» не перетаскиваются и без ручки', async () => {
+    await reload({
+      ...STATE,
+      todos: STATE.todos.map(item =>
+        item.id === 't3' ? { ...item, due: '2026-11-06', onDay: true } : item.id === 't2' ? { ...item, due: '2026-12-01', onDay: true } : item,
+      ),
+    });
+    query('.tl__later-toggle', HTMLButtonElement).click();
+    await fixture.whenStable();
+    const dragged = fixture.debugElement.queryAll(By.directive(CdkDrag)).map(element => element.injector.get(CdkDrag).data);
+    expect(dragged).toEqual(['t1', 't4']);
+    expect(row(TRANSLATE).querySelector('.tr__grip svg')).toBeNull();
+    expect(row(MR).querySelector('.tr__grip svg')).toBeNull();
+    expect(row(SEO_ADMIN).querySelector('.tr__grip svg')).not.toBeNull();
+  });
+
+  it('дела «скоро» — по датам', async () => {
+    vi.setSystemTime(new Date(2026, 10, 6, 10));
+    window.dispatchEvent(new Event('focus'));
+    await reload({
+      ...STATE,
+      todos: STATE.todos.map(item =>
+        item.id === 't2' ? { ...item, due: '2026-11-09', onDay: true } : item.id === 't3' ? { ...item, due: '2026-11-07', onDay: true } : item,
+      ),
+    });
+    expect(rowTexts('.tl__soon')).toEqual([TRANSLATE, MR]);
   });
 
   it('drop outside list over element with data-direction-id links the todo', async () => {
@@ -616,7 +657,7 @@ describe('TodoList', () => {
     expect(menuItems(translate).map(text)).toEqual([
       '✦ Поручить агенту',
       'Идёт на фоне',
-      'Отложить до завтра',
+      'Отложить на завтра',
       'Направление ▸',
       'Кто попросил',
       'Срок',
@@ -726,12 +767,12 @@ describe('TodoList', () => {
 
   it('«Отложить» moves the due date to the next workday', async () => {
     const translate = row(TRANSLATE);
-    await openMenu(translate, 'Отложить до завтра');
+    await openMenu(translate, 'Отложить на завтра');
     expect(translate.querySelector('.tr__menu')).toBeNull();
     await expectPatch('t3', { due: '2026-11-06', onDay: true });
 
     // Friday and Saturday wait for Monday; on Sunday Monday is tomorrow
-    for (const [day, label] of [[6, 'Отложить до понедельника'], [7, 'Отложить до понедельника'], [8, 'Отложить до завтра']] as const) {
+    for (const [day, label] of [[6, 'Отложить на понедельник'], [7, 'Отложить на понедельник'], [8, 'Отложить на завтра']] as const) {
       vi.setSystemTime(new Date(2026, 10, day, 10));
       window.dispatchEvent(new Event('focus'));
       await fixture.whenStable();
@@ -812,7 +853,7 @@ describe('TodoList', () => {
     const done = row(DEVOPS_DONE);
     await openMenu(done);
     const labels = menuItems(done).map(text);
-    expect(labels).not.toContain('Отложить до завтра');
+    expect(labels).not.toContain('Отложить на завтра');
     expect(labels).not.toContain('Повтор ▸');
   });
 
