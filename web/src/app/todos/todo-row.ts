@@ -126,7 +126,8 @@ export class TodoRow {
     const todo = this.todo();
     if (todo.due === undefined) return null;
     const due = dueOf(todo.due, this.clock.today());
-    return todo.onDay ? due : { ...due, label: `до ${due.label}` };
+    // a repeating todo's due date is its day, not a deadline
+    return todo.onDay || todo.repeatId !== undefined ? due : { ...due, label: `до ${due.label}` };
   });
   protected readonly rule = computed(() => {
     const id = this.todo().repeatId;

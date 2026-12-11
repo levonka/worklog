@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localDate } from '../shared/model.ts';
+import { localDate, nextWorkday } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -59,6 +59,11 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('dir', 'add', 'SEO-тексты', '--ticket', 'WEB-160', '--status', 'done');
 
   worklog('todo', 'add', 'Ответить в треде про релиз', '--due', localDate(new Date()));
+  const inDays = (days: number): string => localDate(new Date(Date.now() + days * 86_400_000));
+  worklog('todo', 'add', 'Сдать отчёт по спринту', '--due', inDays(6));
+  worklog('todo', 'add', 'Продлить пропуск в офис', '--due', nextWorkday(localDate(new Date())), '--on-day');
+  worklog('todo', 'add', 'Обновить сертификат стенда', '--due', inDays(40), '--on-day');
+  worklog('todo', 'add', 'Подать заявку на отпуск', '--due', inDays(90), '--on-day');
   const review = worklog('todo', 'add', 'Посмотреть MR коллеги', '--from', 'Олега', '--link', 'https://git.example.com/team/app/-/merge_requests/41');
   worklog('todo', 'edit', review, '--background');
   worklog('repeat', 'add', 'Дейлик', '--every', 'weekdays', '--time', '11:30', '--link', 'https://meet.example.com/daily');

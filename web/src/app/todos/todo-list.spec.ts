@@ -740,6 +740,11 @@ describe('TodoList', () => {
     }
   });
 
+  it('у повторяющегося дела срок — его день, без «до»', async () => {
+    await reload(withTodo('t3', { due: '2026-11-05', repeatId: 'r1' }));
+    expect(text(query('.tr__due', HTMLElement, row(TRANSLATE)))).toBe('сегодня');
+  });
+
   it('дело «в день» на следующий рабочий день — в конце, бледное и без перетаскивания', async () => {
     await reload(withTodo('t3', { due: '2026-11-06', onDay: true }));
     expect(openTexts()).toEqual([SEO_TASK, MR, SEO_ADMIN]);
