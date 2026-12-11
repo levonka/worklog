@@ -45,6 +45,7 @@ export interface NewTodo {
   directionId?: string;
   requestedBy?: string;
   due?: string;
+  onDay?: true;
   time?: string;
   url?: string;
 }
@@ -54,6 +55,7 @@ export interface TodoPatch {
   directionId?: string | null;
   requestedBy?: string | null;
   due?: string | null;
+  onDay?: boolean;
   time?: string | null;
   url?: string | null;
   note?: string | null;

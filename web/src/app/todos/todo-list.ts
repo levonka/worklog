@@ -32,7 +32,10 @@ export class TodoList {
   /** shows only this direction's todos and links new ones to it */
   readonly directionId = input<string>();
 
-  protected readonly todos = computed(() => this.ofDirection(this.store.openTodos()));
+  protected readonly todos = computed(() => this.ofDirection(this.store.nowTodos()));
+  protected readonly soon = computed(() => this.ofDirection(this.store.soonTodos()));
+  protected readonly later = computed(() => this.ofDirection(this.store.laterTodos()));
+  protected readonly laterExpanded = signal(false);
   protected readonly doneToday = computed(() => this.ofDirection(this.store.doneToday()));
   protected readonly doneExpanded = signal(true);
   /** done repeating todos — mail, the daily — fold into one «рутина» line when there are two or more */
@@ -78,7 +81,7 @@ export class TodoList {
   private chipLabel(part: TodoInputPart): string {
     switch (part.kind) {
       case 'due':
-        return `срок: ${dueOf(part.value, this.clock.today()).label}`;
+        return `срок: ${part.onDay ? '' : 'до '}${dueOf(part.value, this.clock.today()).label}`;
       case 'time':
         return part.value;
       case 'requestedBy':

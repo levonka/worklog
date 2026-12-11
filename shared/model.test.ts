@@ -1097,7 +1097,6 @@ test('checklistsFor gives the notes for the stage right after the direction’s 
   assert.deepEqual(checklistsFor({ ...base, example: true }, notes), []);
 });
 
-import type { Todo } from './model.ts';
 import { liftDayTodos, todoWhen } from './model.ts';
 
 function dayTodo(id: string, fields: Partial<Todo> = {}): Todo {
@@ -1159,4 +1158,15 @@ test('parseTodoInput: «до» and «к» make a deadline, any other date a day'
   const part = parseTodoInput('Позвонить в пт', INPUT_TODAY).parts.find(p => p.kind === 'due');
   assert.equal(part?.onDay, true);
   assert.equal(parseTodoInput('Позвонить до пт', INPUT_TODAY).parts.find(p => p.kind === 'due')?.onDay, undefined);
+});
+
+test('parseTodoInput reads a weekday deadline: «до пт», «до пятницы», «к пятнице»', () => {
+  for (const text of ['Отчёт до пт', 'Отчёт до пятницы', 'Отчёт к пятнице', 'Отчёт к пт']) {
+    const parsed = parseTodoInput(text, INPUT_TODAY);
+    assert.equal(parsed.fields.due, '2026-12-04', text);
+    assert.equal(parsed.fields.onDay, undefined, text);
+    assert.equal(parsed.text, 'Отчёт', text);
+  }
+  assert.equal(dueOfInput('Ревью до понедельника'), '2026-12-07');
+  assert.equal(dueOfInput('Ревью до среды'), '2026-12-02');
 });

@@ -201,6 +201,8 @@
         </label>
         <button type="button" class="tr__item" (click)="saveDue(field)">Сохранить</button>
         @if (todo().due) {
+          <button type="button" class="tr__item" [class.tr__item_current]="todo().onDay === true" [attr.aria-pressed]="todo().onDay === true" (click)="setOnDay(true)">В этот день</button>
+          <button type="button" class="tr__item" [class.tr__item_current]="todo().onDay !== true" [attr.aria-pressed]="todo().onDay !== true" (click)="setOnDay(false)">До этого дня</button>
           <button type="button" class="tr__item" (click)="setDue(null)">Убрать срок</button>
         }
       }

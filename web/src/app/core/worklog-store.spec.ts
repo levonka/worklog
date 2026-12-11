@@ -143,6 +143,33 @@ describe('WorklogStore', () => {
     expect(store.backgroundTodos().map(item => item.id)).toEqual(['t2']);
   });
 
+  it('дела «в день»: сейчас, скоро и позже; позже не считается на карточке', async () => {
+    // Thursday
+    restartAt(new Date(2026, 10, 5, 15, 0));
+    await load(
+      worklog({
+        directions: [direction('seo', 'in_progress', 0)],
+        todos: [
+          todo('later-far', { directionId: 'seo', due: '2026-12-01', onDay: true }),
+          todo('now'),
+          todo('soon', { due: '2026-11-06', onDay: true }),
+          todo('later-near', { due: '2026-11-09', onDay: true }),
+          todo('deadline', { directionId: 'seo', due: '2026-12-01' }),
+        ],
+      }),
+    );
+
+    expect(ids(store.nowTodos())).toEqual(['now', 'deadline']);
+    expect(ids(store.soonTodos())).toEqual(['soon']);
+    expect(ids(store.laterTodos())).toEqual(['later-near', 'later-far']);
+    expect(store.todoStats().get('seo')?.count).toBe(1);
+
+    // Friday: Monday is the next workday
+    vi.advanceTimersByTime(24 * 3_600_000);
+    expect(ids(store.nowTodos())).toEqual(['now', 'soon', 'deadline']);
+    expect(ids(store.soonTodos())).toEqual(['later-near']);
+  });
+
   it('moveDirection updates columns before the request completes', async () => {
     await load(worklog({ directions: [direction('a', 'in_progress', 0), direction('b', 'in_progress', 1), direction('w', 'waiting', 0)] }));
 

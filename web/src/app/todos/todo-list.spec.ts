@@ -333,11 +333,11 @@ describe('TodoList', () => {
   it('shows the due date, red when it is today or overdue', () => {
     const due = (todoText: string): Element => query('.tr__due', HTMLElement, row(todoText));
 
-    expect(text(due(MR))).toBe('сегодня');
+    expect(text(due(MR))).toBe('до сегодня');
     expect(due(MR).classList).toContain('tr__due_late');
-    expect(text(due(SEO_TASK))).toBe('3 нояб');
+    expect(text(due(SEO_TASK))).toBe('до 3 нояб');
     expect(due(SEO_TASK).classList).toContain('tr__due_late');
-    expect(text(due(SEO_ADMIN))).toBe('пн');
+    expect(text(due(SEO_ADMIN))).toBe('до пн');
     expect(due(SEO_ADMIN).classList).not.toContain('tr__due_late');
     expect(row(TRANSLATE).querySelector('.tr__due')).toBeNull();
   });
@@ -385,7 +385,7 @@ describe('TodoList', () => {
     http.expectOne({ method: 'GET', url: '/api/state' }).flush(withTodo('t3', { due: 'когда-нибудь' }));
     await loading;
     await fixture.whenStable();
-    expect(text(query('.tr__due', HTMLElement, row(TRANSLATE)))).toBe('когда-нибудь');
+    expect(text(query('.tr__due', HTMLElement, row(TRANSLATE)))).toBe('до когда-нибудь');
     expect(openTexts()).toEqual([SEO_TASK, MR, TRANSLATE, SEO_ADMIN]);
   });
 
@@ -728,7 +728,7 @@ describe('TodoList', () => {
     const translate = row(TRANSLATE);
     await openMenu(translate, 'Отложить до завтра');
     expect(translate.querySelector('.tr__menu')).toBeNull();
-    await expectPatch('t3', { due: '2026-11-06' });
+    await expectPatch('t3', { due: '2026-11-06', onDay: true });
 
     // Friday and Saturday wait for Monday; on Sunday Monday is tomorrow
     for (const [day, label] of [[6, 'Отложить до понедельника'], [7, 'Отложить до понедельника'], [8, 'Отложить до завтра']] as const) {
@@ -736,8 +736,71 @@ describe('TodoList', () => {
       window.dispatchEvent(new Event('focus'));
       await fixture.whenStable();
       await openMenu(translate, label);
-      await expectPatch('t3', { due: '2026-11-09' });
+      await expectPatch('t3', { due: '2026-11-09', onDay: true });
     }
+  });
+
+  it('дело «в день» на следующий рабочий день — в конце, бледное и без перетаскивания', async () => {
+    await reload(withTodo('t3', { due: '2026-11-06', onDay: true }));
+    expect(openTexts()).toEqual([SEO_TASK, MR, SEO_ADMIN]);
+    expect(rowTexts('.tl__soon')).toEqual([TRANSLATE]);
+    expect(row(TRANSLATE).classList).toContain('tl__row_soon');
+    expect(text(query('.tr__due', HTMLElement, row(TRANSLATE)))).toBe('завтра');
+  });
+
+  it('дела «в день» позже — под свёрнутой строкой «Позже», по датам', async () => {
+    await reload({
+      ...STATE,
+      todos: STATE.todos.map(item =>
+        item.id === 't3' ? { ...item, due: '2027-04-01', onDay: true } : item.id === 't2' ? { ...item, due: '2026-11-20', onDay: true } : item,
+      ),
+    });
+    expect(openTexts()).toEqual([SEO_TASK, SEO_ADMIN]);
+    expect(rowTexts('.tl__later')).toEqual([]);
+    const toggle = query('.tl__later-toggle', HTMLButtonElement);
+    expect(text(toggle)).toBe('Позже 2');
+    toggle.click();
+    await fixture.whenStable();
+    expect(rowTexts('.tl__later')).toEqual([MR, TRANSLATE]);
+  });
+
+  it('только дела «позже» — «Открытых дел нет»', async () => {
+    await reload({ ...STATE, todos: [todo('t3', TRANSLATE, { due: '2027-04-01', onDay: true })] });
+    expect(text(host.querySelector('.tl__empty'))).toBe('Открытых дел нет');
+  });
+
+  it('в меню срока — «В этот день» и «До этого дня»', async () => {
+    const admin = row(SEO_ADMIN);
+    await openMenu(admin, 'Срок');
+    expect(menuItem(admin, 'До этого дня').getAttribute('aria-pressed')).toBe('true');
+    expect(menuItem(admin, 'В этот день').getAttribute('aria-pressed')).toBe('false');
+    menuItem(admin, 'В этот день').click();
+    await expectPatch('t4', { onDay: true });
+
+    const translate = row(TRANSLATE);
+    await openMenu(translate, 'Срок');
+    expect(menuItems(translate).map(text)).not.toContain('В этот день');
+  });
+
+  it('новое дело «в пт» — «в день», «до пт» — срок', async () => {
+    const field = query('.tl__new', HTMLInputElement);
+    type(field, 'Позвонить в пт');
+    await fixture.whenStable();
+    expect(Array.from(host.querySelectorAll('.tl__chip')).map(text)).toEqual(['срок: завтра ✕']);
+    press(field, 'Enter');
+    let request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'Позвонить', due: '2026-11-06', onDay: true });
+    request.flush({});
+    await answerRefresh();
+
+    type(field, 'Позвонить до пт');
+    await fixture.whenStable();
+    expect(Array.from(host.querySelectorAll('.tl__chip')).map(text)).toEqual(['срок: до завтра ✕']);
+    press(field, 'Enter');
+    request = http.expectOne({ method: 'POST', url: '/api/todos' });
+    expect(request.request.body).toStrictEqual({ text: 'Позвонить', due: '2026-11-06' });
+    request.flush({});
+    await answerRefresh();
   });
 
   it('a done todo has neither «Отложить» nor «Повтор»', async () => {
@@ -922,6 +985,7 @@ describe('TodoList', () => {
     expect(request.request.body).toStrictEqual({
       text: 'Завести задачу на бэк',
       due: '2026-11-06',
+      onDay: true,
       time: '15:00',
       requestedBy: 'Ани',
       url: 'https://jira.example.com/browse/APP-7',
@@ -951,7 +1015,7 @@ describe('TodoList', () => {
     expect(Array.from(host.querySelectorAll('.tl__chip')).map(text)).toEqual(['срок: завтра ✕']);
     press(field, 'Enter');
     request = http.expectOne({ method: 'POST', url: '/api/todos' });
-    expect(request.request.body).toStrictEqual({ text: 'Позвонить', due: '2026-11-06' });
+    expect(request.request.body).toStrictEqual({ text: 'Позвонить', due: '2026-11-06', onDay: true });
     request.flush({});
     await answerRefresh();
   });

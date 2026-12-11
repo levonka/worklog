@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { testCall } from '../calls/call.fixture';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { WorklogState } from '@worklog/model';
+import type { Todo, WorklogState } from '@worklog/model';
 import { TabsStore } from '../core/tabs-store';
 import { ChatDirectsStore } from '../core/chat-directs';
 import { WorklogStore } from '../core/worklog-store';
@@ -84,6 +84,15 @@ describe('Sidebar', () => {
   function press(input: HTMLInputElement, key: string): void {
     input.dispatchEvent(new KeyboardEvent('keydown', { key }));
   }
+
+  it('у «Дела» не считаются дела «в день», которые ещё впереди', async () => {
+    const todo = (id: string, fields: Partial<Todo> = {}): Todo => ({ id, text: id, done: false, createdAt: '2026-11-01T09:00:00.000Z', ...fields });
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, todos: [todo('now'), todo('later', { due: '2099-04-01', onDay: true }), todo('deadline', { due: '2099-04-01' })] });
+    await loading;
+    await fixture.whenStable();
+    expect(host.querySelector('.sb__item .sb__count')?.textContent?.trim()).toBe('2');
+  });
 
   it('marks open tabs and opens a tab from the navigation', async () => {
     TestBed.inject(TabsStore).closeTab('board');

@@ -17,6 +17,7 @@ import {
   localDate,
   moveInList,
   placeDirection,
+  todoWhen,
 } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
@@ -74,13 +75,24 @@ export class WorklogStore {
   readonly birthdaysToday = computed(() => this.colleagues().filter(c => c.archivedAt === undefined && birthdayMark(c.birthday, this.clock.today()) !== null));
 
   readonly openTodos = computed(() => this.state().todos.filter(todo => !todo.done));
+  private readonly todayKey = computed(() => localDate(this.clock.today()));
+  /** open todos in the list's order, without the todos «в день» still to come */
+  readonly nowTodos = computed(() => this.openTodos().filter(todo => todoWhen(todo, this.todayKey()) === 'now'));
+  /** todos «в день» of the next workday: shown at the end of the list */
+  readonly soonTodos = computed(() => this.openTodos().filter(todo => todoWhen(todo, this.todayKey()) === 'soon'));
+  /** hidden under «Позже», by date */
+  readonly laterTodos = computed(() =>
+    this.openTodos()
+      .filter(todo => todoWhen(todo, this.todayKey()) === 'later')
+      .sort((a, b) => compareText(a.due ?? '', b.due ?? '')),
+  );
   readonly doneToday = computed(() => {
     const today = this.clock.today().getTime();
     return this.state().todos.filter(todo => todo.done && todo.doneAt !== undefined && startOfDay(new Date(todo.doneAt)).getTime() === today);
   });
   readonly todoStats = computed(() => {
     const stats = new Map<string, TodoStats>();
-    for (const todo of this.openTodos()) {
+    for (const todo of [...this.nowTodos(), ...this.soonTodos()]) {
       if (todo.directionId === undefined) continue;
       const entry = stats.get(todo.directionId) ?? { count: 0, requesters: [], background: 0 };
       entry.count++;

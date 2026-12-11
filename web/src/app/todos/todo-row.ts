@@ -123,8 +123,10 @@ export class TodoRow {
     return id === undefined ? undefined : this.store.directionById(id);
   });
   protected readonly due = computed(() => {
-    const due = this.todo().due;
-    return due === undefined ? null : dueOf(due, this.clock.today());
+    const todo = this.todo();
+    if (todo.due === undefined) return null;
+    const due = dueOf(todo.due, this.clock.today());
+    return todo.onDay ? due : { ...due, label: `до ${due.label}` };
   });
   protected readonly rule = computed(() => {
     const id = this.todo().repeatId;
@@ -316,7 +318,14 @@ export class TodoRow {
   }
 
   protected postpone(): void {
-    this.setDue(this.snooze().to);
+    this.menu.set(null);
+    inBackground(this.store.updateTodo(this.todo().id, { due: this.snooze().to, onDay: true }));
+  }
+
+  protected setOnDay(onDay: boolean): void {
+    this.menu.set(null);
+    if (onDay === (this.todo().onDay === true)) return;
+    inBackground(this.store.updateTodo(this.todo().id, { onDay }));
   }
 
   /** a half-typed time reads as '': only «Убрать время» clears it */

@@ -23,9 +23,9 @@
 }
 
 <div class="tl__list" cdkDropList (cdkDropListDropped)="dropped($event)">
-  @if (todos().length === 0 && directionId() === undefined) {
+  @if (todos().length === 0 && soon().length === 0 && directionId() === undefined) {
     <p class="tl__empty">
-      @if (doneToday().length > 0) {
+      @if (doneToday().length > 0 || later().length > 0) {
         Открытых дел нет
       } @else {
         Дел пока нет. Впишите дело в строку выше или скажите агенту: «добавь в worklog дело: завести задачу на бэк, просил аналитик», «добавь в worklog повторяющееся дело: дейлик каждый будний день в 11:30».
@@ -45,6 +45,14 @@
     />
   }
 </div>
+
+@if (soon().length > 0) {
+  <div class="tl__soon">
+    @for (todo of soon(); track todo.id) {
+      <wl-todo-row class="tl__row tl__row_soon" [todo]="todo" [showDirection]="directionId() === undefined" />
+    }
+  </div>
+}
 
 @if (doneToday().length > 0) {
   <section class="tl__done">
@@ -75,6 +83,28 @@
             <wl-todo-row [todo]="todo" [showDirection]="directionId() === undefined" />
           }
         }
+      }
+    }
+  </section>
+}
+
+@if (later().length > 0) {
+  <section class="tl__later">
+    <button
+      type="button"
+      class="tl__later-toggle"
+      [class.tl__later-toggle_open]="laterExpanded()"
+      [attr.aria-expanded]="laterExpanded()"
+      (click)="laterExpanded.set(!laterExpanded())"
+    >
+      <svg class="tl__chevron" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true">
+        <path d="M2.5 1 5.5 4l-3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      Позже <span class="tl__done-count">{{ later().length }}</span>
+    </button>
+    @if (laterExpanded()) {
+      @for (todo of later(); track todo.id) {
+        <wl-todo-row [todo]="todo" [showDirection]="directionId() === undefined" />
       }
     }
   </section>

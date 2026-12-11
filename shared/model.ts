@@ -717,6 +717,17 @@ const WEEKDAY_WORDS = [
   ['вс', 'воскресенье'],
 ] as const;
 const WEEKDAY_INPUT = new RegExp(`${WORD_START}во?\\s+(${WEEKDAY_WORDS.flat().join('|')})${WORD_END}`, 'giu');
+// «до пятницы», «к пятнице»: a deadline
+const WEEKDAY_DEADLINE_WORDS = [
+  ['пн', 'понедельника', 'понедельнику'],
+  ['вт', 'вторника', 'вторнику'],
+  ['ср', 'среды', 'среде'],
+  ['чт', 'четверга', 'четвергу'],
+  ['пт', 'пятницы', 'пятнице'],
+  ['сб', 'субботы', 'субботе'],
+  ['вс', 'воскресенья', 'воскресенью'],
+] as const;
+const WEEKDAY_DEADLINE_INPUT = new RegExp(`${WORD_START}(?:до|к)\\s+(${WEEKDAY_DEADLINE_WORDS.flat().join('|')})${WORD_END}`, 'giu');
 const DATE_INPUT = new RegExp(`${WORD_START}${DUE_PREPOSITION}(\\d{1,2})\\.(\\d{2})(?:\\.(\\d{4}))?${NUMBER_END}`, 'giu');
 const TIME_AFTER_V_INPUT = new RegExp(`${WORD_START}в\\s+(\\d{1,2})(?::(\\d{2}))?${NUMBER_END}`, 'giu');
 const TIME_INPUT = new RegExp(`${WORD_START}(\\d{1,2}):(\\d{2})${NUMBER_END}`, 'gu');
@@ -738,7 +749,7 @@ function realDate(year: number, month: number, day: number): Date | null {
 function dueFromMatch(match: RegExpMatchArray, today: Date): string | null {
   const word = match[1].toLowerCase();
   if (word in RELATIVE_DAYS) return localDate(addDays(today, RELATIVE_DAYS[word]));
-  const weekday = WEEKDAY_WORDS.findIndex(words => words.some(w => w === word));
+  const weekday = REPEAT_DAYS.findIndex((_, i) => WEEKDAY_WORDS[i].some(w => w === word) || WEEKDAY_DEADLINE_WORDS[i].some(w => w === word));
   if (weekday >= 0) return localDate(addDays(today, (weekday - REPEAT_DAYS.indexOf(repeatDayOf(today)) + 7) % 7 || 7));
   const day = Number(match[1]);
   const month = Number(match[2]);
@@ -779,7 +790,7 @@ export function parseTodoInput(input: string, today: Date, ignored: readonly Tod
     parts.push({ kind, value: read(found) ?? '', start, end: start + found[0].length, ...(kind === 'due' && !DEADLINE_PREPOSITION.test(found[0]) ? { onDay: true } : {}) });
   };
   take('url', [URL_INPUT], match => match[0]);
-  take('due', [RELATIVE_INPUT, WEEKDAY_INPUT, DATE_INPUT], match => dueFromMatch(match, today));
+  take('due', [RELATIVE_INPUT, WEEKDAY_INPUT, WEEKDAY_DEADLINE_INPUT, DATE_INPUT], match => dueFromMatch(match, today));
   take('time', [TIME_AFTER_V_INPUT, TIME_INPUT], timeFromMatch);
   if (!ignored.includes('requestedBy')) {
     const masked = parts.reduce((line, part) => line.slice(0, part.start) + ' '.repeat(part.end - part.start) + line.slice(part.end), input);

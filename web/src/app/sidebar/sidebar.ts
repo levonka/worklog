@@ -80,7 +80,7 @@ export class Sidebar {
     const open = this.tabs.layout().tabs;
     const columns = this.worklog.columns();
     const counts: Record<NavTab, number> = {
-      todos: this.worklog.openTodos().length,
+      todos: this.worklog.nowTodos().length + this.worklog.soonTodos().length,
       board: BOARD_STATUSES.reduce((sum, status) => sum + columns[status].length, 0),
       history: 0,
       done: 0,
