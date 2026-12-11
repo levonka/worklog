@@ -751,7 +751,7 @@ test('parseTodoInput takes the due date, the time, the requester and the link ou
   const input = 'Завести задачу на бэк завтра в 15:00 от Ани https://jira.example.com/browse/APP-7';
   const parsed = parseTodoInput(input, INPUT_TODAY);
   assert.equal(parsed.text, 'Завести задачу на бэк');
-  assert.deepEqual(parsed.fields, { due: '2026-12-01', time: '15:00', requestedBy: 'Ани', url: 'https://jira.example.com/browse/APP-7' });
+  assert.deepEqual(parsed.fields, { due: '2026-12-01', onDay: true, time: '15:00', requestedBy: 'Ани', url: 'https://jira.example.com/browse/APP-7' });
   const pieces = Object.fromEntries(parsed.parts.map(part => [part.kind, input.slice(part.start, part.end)]));
   assert.deepEqual(pieces, { due: 'завтра', time: 'в 15:00', requestedBy: 'от Ани', url: 'https://jira.example.com/browse/APP-7' });
 });
@@ -1095,4 +1095,68 @@ test('checklistsFor gives the notes for the stage right after the direction’s 
   assert.deepEqual(checklistsFor({ ...base, status: 'waiting', stage: 'in_review' }, notes).map(n => n.id), ['qa']);
   assert.deepEqual(checklistsFor({ ...base, status: 'done', stage: 'done' }, notes), []);
   assert.deepEqual(checklistsFor({ ...base, example: true }, notes), []);
+});
+
+import type { Todo } from './model.ts';
+import { liftDayTodos, todoWhen } from './model.ts';
+
+function dayTodo(id: string, fields: Partial<Todo> = {}): Todo {
+  return { id, text: id, done: false, createdAt: '2026-12-01T09:00:00.000Z', ...fields };
+}
+
+test('todoWhen: a todo «в день» waits for its day, the next workday shows it at the end', () => {
+  // Thursday and Friday
+  const thu = '2026-12-10';
+  const fri = '2026-12-11';
+  assert.equal(todoWhen(dayTodo('a'), thu), 'now');
+  assert.equal(todoWhen(dayTodo('a', { due: '2027-04-01' }), thu), 'now');
+  assert.equal(todoWhen(dayTodo('a', { due: thu, onDay: true }), thu), 'now');
+  assert.equal(todoWhen(dayTodo('a', { due: '2026-12-01', onDay: true }), thu), 'now');
+  assert.equal(todoWhen(dayTodo('a', { due: fri, onDay: true }), thu), 'soon');
+  assert.equal(todoWhen(dayTodo('a', { due: '2026-12-12', onDay: true }), fri), 'soon');
+  assert.equal(todoWhen(dayTodo('a', { due: '2026-12-14', onDay: true }), fri), 'soon');
+  assert.equal(todoWhen(dayTodo('a', { due: '2026-12-15', onDay: true }), fri), 'later');
+  assert.equal(todoWhen(dayTodo('a', { due: '2027-04-01', onDay: true }), thu), 'later');
+});
+
+test('liftDayTodos puts a todo «в день» on its day under the open routine, once', () => {
+  const today = '2026-12-11';
+  const routine = dayTodo('routine', { repeatId: 'r', due: today });
+  const plain = dayTodo('plain');
+  const day = dayTodo('day', { due: today, onDay: true });
+  const lifted = liftDayTodos([routine, plain, day], today);
+  assert.deepEqual(lifted?.map(todo => todo.id), ['routine', 'day', 'plain']);
+  assert.equal(lifted?.[1].liftedOn, today);
+  assert.equal(liftDayTodos(lifted ?? [], today), null);
+});
+
+test('liftDayTodos lifts a missed day, never a deadline or a done todo', () => {
+  const today = '2026-12-11';
+  const missed = dayTodo('missed', { due: '2026-12-09', onDay: true });
+  const lifted = liftDayTodos([dayTodo('plain'), missed], today);
+  assert.deepEqual(lifted?.map(todo => todo.id), ['missed', 'plain']);
+  assert.equal(liftDayTodos([dayTodo('plain'), dayTodo('deadline', { due: today })], today), null);
+  assert.equal(liftDayTodos([dayTodo('plain'), dayTodo('done', { due: today, onDay: true, done: true })], today), null);
+  assert.equal(liftDayTodos([dayTodo('plain'), dayTodo('later', { due: '2026-12-14', onDay: true })], today), null);
+});
+
+test('liftDayTodos lifts again when the day was moved after the lift', () => {
+  const today = '2026-12-11';
+  const moved = dayTodo('moved', { due: today, onDay: true, liftedOn: '2026-12-09' });
+  assert.deepEqual(liftDayTodos([dayTodo('plain'), moved], today)?.map(todo => todo.id), ['moved', 'plain']);
+});
+
+test('parseTodoInput: «до» and «к» make a deadline, any other date a day', () => {
+  const onDayOf = (text: string): boolean | undefined => parseTodoInput(text, INPUT_TODAY).fields.onDay;
+  assert.equal(onDayOf('Позвонить до пт'), undefined);
+  assert.equal(onDayOf('Сдать к 5.12'), undefined);
+  assert.equal(onDayOf('Сдать до завтра'), undefined);
+  assert.equal(onDayOf('Позвонить в пт'), true);
+  assert.equal(onDayOf('Сдать на 5.12'), true);
+  assert.equal(onDayOf('Позвонить завтра'), true);
+  assert.equal(onDayOf('Продлить 1.04'), true);
+  assert.equal(onDayOf('Позвонить'), undefined);
+  const part = parseTodoInput('Позвонить в пт', INPUT_TODAY).parts.find(p => p.kind === 'due');
+  assert.equal(part?.onDay, true);
+  assert.equal(parseTodoInput('Позвонить до пт', INPUT_TODAY).parts.find(p => p.kind === 'due')?.onDay, undefined);
 });

@@ -130,6 +130,10 @@ export interface Todo {
   requestedBy?: string;
   /** YYYY-MM-DD */
   due?: string;
+  /** the due date is the day to do it on: hidden until then; without it the due date is a deadline */
+  onDay?: true;
+  /** YYYY-MM-DD: the due date it was last put on top for */
+  liftedOn?: string;
   done: boolean;
   doneAt?: string;
   createdAt: string;
@@ -221,6 +225,33 @@ export function dueRepeats(rules: readonly RepeatRule[], todos: readonly Todo[],
   return rules
     .filter(rule => rule.days.includes(day) && (rule.lastOn === undefined || rule.lastOn < today))
     .map(rule => ({ rule, open: todos.find(t => t.repeatId === rule.id && !t.done) }));
+}
+
+export const TODO_WHENS = ['now', 'soon', 'later'] as const;
+export type TodoWhen = (typeof TODO_WHENS)[number];
+
+/** a todo «в день» is `later` until the next workday, `soon` on the days before it, then `now`; any other todo is `now` */
+export function todoWhen(todo: Todo, today: string): TodoWhen {
+  if (todo.onDay === undefined || todo.due === undefined || todo.due <= today) return 'now';
+  return todo.due <= nextWorkday(today) ? 'soon' : 'later';
+}
+
+function liftable(todo: Todo, today: string): boolean {
+  return !todo.done && todo.onDay !== undefined && todo.due !== undefined && todo.due <= today && todo.liftedOn !== todo.due;
+}
+
+/** the open todos «в день» whose day has come, put once above the first open todo that is not a routine; null when none */
+export function liftDayTodos(todos: readonly Todo[], today: string): Todo[] | null {
+  const lifted = todos
+    .filter(todo => liftable(todo, today))
+    .map((todo, order) => ({ todo, order }))
+    .sort((a, b) => (a.todo.due ?? '').localeCompare(b.todo.due ?? '') || a.order - b.order)
+    .map(({ todo }) => ({ ...todo, liftedOn: todo.due }));
+  if (lifted.length === 0) return null;
+  const rest = todos.filter(todo => !liftable(todo, today));
+  const at = rest.findIndex(todo => !todo.done && todo.repeatId === undefined);
+  const index = at < 0 ? rest.length : at;
+  return [...rest.slice(0, index), ...lifted, ...rest.slice(index)];
 }
 
 // focus: the current todo and its pomodoros
@@ -646,10 +677,13 @@ export interface TodoInputPart {
   value: string;
   start: number;
   end: number;
+  /** a due date without «до» or «к»: the day to do it on */
+  onDay?: true;
 }
 
 export interface TodoInputFields {
   due?: string;
+  onDay?: true;
   time?: string;
   requestedBy?: string;
   url?: string;
@@ -669,6 +703,7 @@ const NUMBER_END = '(?![\\p{L}\\d]|[.:]\\d)';
 const URL_INPUT = /https?:\/\/\S+?(?=[.,;:!?)»]*(?:\s|$))/gu;
 // «до завтра», «к 5.12»: the preposition goes with the date
 const DUE_PREPOSITION = '(?:(?:до|к|на)\\s+)?';
+const DEADLINE_PREPOSITION = /^(?:до|к)\s/iu;
 const RELATIVE_INPUT = new RegExp(`${WORD_START}${DUE_PREPOSITION}(сегодня|завтра|послезавтра)${WORD_END}`, 'giu');
 const RELATIVE_DAYS: Record<string, number> = { сегодня: 0, завтра: 1, послезавтра: 2 };
 // Monday first, as REPEAT_DAYS
@@ -741,7 +776,7 @@ export function parseTodoInput(input: string, today: Date, ignored: readonly Tod
       });
     if (found === undefined) return;
     const start = found.index ?? 0;
-    parts.push({ kind, value: read(found) ?? '', start, end: start + found[0].length });
+    parts.push({ kind, value: read(found) ?? '', start, end: start + found[0].length, ...(kind === 'due' && !DEADLINE_PREPOSITION.test(found[0]) ? { onDay: true } : {}) });
   };
   take('url', [URL_INPUT], match => match[0]);
   take('due', [RELATIVE_INPUT, WEEKDAY_INPUT, DATE_INPUT], match => dueFromMatch(match, today));
@@ -759,6 +794,7 @@ export function parseTodoInput(input: string, today: Date, ignored: readonly Tod
   if (parts.length === 0 || text === '') return { text: input.trim(), parts: [], fields: {} };
   const fields: TodoInputFields = {};
   for (const part of parts) fields[part.kind] = part.value;
+  if (parts.some(part => part.onDay)) fields.onDay = true;
   return { text, parts, fields };
 }
 
