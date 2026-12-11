@@ -127,7 +127,8 @@
 }
 
 .tl__row_soon:hover,
-.tl__row_soon:focus-within {
+.tl__row_soon:focus-within,
+.tl__row_soon.wl-todo-row_menu {
   opacity: 1;
 }
 

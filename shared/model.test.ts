@@ -1170,3 +1170,10 @@ test('parseTodoInput reads a weekday deadline: «до пт», «до пятни�
   assert.equal(dueOfInput('Ревью до понедельника'), '2026-12-07');
   assert.equal(dueOfInput('Ревью до среды'), '2026-12-02');
 });
+
+test('parseTodoInput: «к среде» is a test environment, not a deadline', () => {
+  for (const text of ['Запросить доступ к среде разработки', 'Подключиться к ср тест']) {
+    assert.deepEqual(parseTodoInput(text, INPUT_TODAY).parts, [], text);
+  }
+  assert.equal(dueOfInput('Отчёт до среды'), '2026-12-02');
+});

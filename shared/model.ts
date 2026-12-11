@@ -727,7 +727,10 @@ const WEEKDAY_DEADLINE_WORDS = [
   ['сб', 'субботы', 'субботе'],
   ['вс', 'воскресенья', 'воскресенью'],
 ] as const;
-const WEEKDAY_DEADLINE_INPUT = new RegExp(`${WORD_START}(?:до|к)\\s+(${WEEKDAY_DEADLINE_WORDS.flat().join('|')})${WORD_END}`, 'giu');
+// «к среде» is more often a test environment than Wednesday
+const TO_WEEKDAY_WORDS = WEEKDAY_DEADLINE_WORDS.flatMap(([short, , dative]) => (short === 'ср' ? [] : [short, dative]));
+const UNTIL_WEEKDAY_INPUT = new RegExp(`${WORD_START}до\\s+(${WEEKDAY_DEADLINE_WORDS.flatMap(([short, genitive]) => [short, genitive]).join('|')})${WORD_END}`, 'giu');
+const BY_WEEKDAY_INPUT = new RegExp(`${WORD_START}к\\s+(${TO_WEEKDAY_WORDS.join('|')})${WORD_END}`, 'giu');
 const DATE_INPUT = new RegExp(`${WORD_START}${DUE_PREPOSITION}(\\d{1,2})\\.(\\d{2})(?:\\.(\\d{4}))?${NUMBER_END}`, 'giu');
 const TIME_AFTER_V_INPUT = new RegExp(`${WORD_START}в\\s+(\\d{1,2})(?::(\\d{2}))?${NUMBER_END}`, 'giu');
 const TIME_INPUT = new RegExp(`${WORD_START}(\\d{1,2}):(\\d{2})${NUMBER_END}`, 'gu');
@@ -790,7 +793,7 @@ export function parseTodoInput(input: string, today: Date, ignored: readonly Tod
     parts.push({ kind, value: read(found) ?? '', start, end: start + found[0].length, ...(kind === 'due' && !DEADLINE_PREPOSITION.test(found[0]) ? { onDay: true } : {}) });
   };
   take('url', [URL_INPUT], match => match[0]);
-  take('due', [RELATIVE_INPUT, WEEKDAY_INPUT, WEEKDAY_DEADLINE_INPUT, DATE_INPUT], match => dueFromMatch(match, today));
+  take('due', [RELATIVE_INPUT, WEEKDAY_INPUT, UNTIL_WEEKDAY_INPUT, BY_WEEKDAY_INPUT, DATE_INPUT], match => dueFromMatch(match, today));
   take('time', [TIME_AFTER_V_INPUT, TIME_INPUT], timeFromMatch);
   if (!ignored.includes('requestedBy')) {
     const masked = parts.reduce((line, part) => line.slice(0, part.start) + ' '.repeat(part.end - part.start) + line.slice(part.end), input);

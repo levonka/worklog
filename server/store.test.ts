@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Direction, QuickLinkGroup, Todo } from '../shared/model.ts';
-import { EMPTY_STATE } from '../shared/model.ts';
+import { EMPTY_STATE, localDate } from '../shared/model.ts';
 import { DataError } from './fs-utils.ts';
 import type { NewDirectionInput } from './store.ts';
 import { Store, ValidationError } from './store.ts';
@@ -1208,4 +1208,16 @@ test('applyRepeats lifts a todo «в день» on its day under the routine, on
   assert.equal(await store.applyRepeats(new Date(2030, 0, 7, 15)), 0);
   todos = (await store.read()).todos;
   assert.deepEqual(todos.map(todo => todo.text), ['Почта', 'Обычное', 'Продлить пропуск']);
+});
+
+test('a todo made «в день» for today or earlier by an edit stays where it is', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const today = localDate(new Date());
+  const deadline = await store.addTodo({ text: 'Сдать отчёт', due: '2020-01-06' });
+  assert.equal((await store.updateTodo(deadline.id, { onDay: true })).liftedOn, '2020-01-06');
+  const later = await store.addTodo({ text: 'Продлить пропуск', due: '2099-04-01', onDay: true });
+  assert.equal((await store.updateTodo(later.id, { due: today })).liftedOn, today);
+  await store.addTodo({ text: 'Обычное' });
+  assert.equal(await store.applyRepeats(), 0);
+  assert.deepEqual((await store.read()).todos.map(todo => todo.text), ['Обычное', 'Продлить пропуск', 'Сдать отчёт']);
 });

@@ -961,6 +961,8 @@ export class Store {
         delete todo.liftedOn;
       } else if (patch.onDay === true) todo.onDay = true;
       else if (patch.onDay === false) delete todo.onDay;
+      // made «в день» for today or earlier by hand: it stays where it is
+      if (todo.onDay && todo.due !== undefined && (patch.onDay === true || due !== undefined) && todo.due <= localDate(new Date())) todo.liftedOn = todo.due;
       if (patch.background === true && todo.backgroundSince === undefined) todo.backgroundSince = nowIso();
       if (patch.background === false) delete todo.backgroundSince;
       if (patch.done !== undefined && patch.done !== todo.done) {
