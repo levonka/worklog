@@ -1289,3 +1289,12 @@ test('поиск по расшифровкам: id и фрагмент вокр�
   assert.deepEqual(await json(await call(base, 'GET', '/api/call-search?q=')), []);
 });
 
+
+test('a todo «в день» is set on create and switched through PATCH', async t => {
+  const base = await startApp(t);
+  const todo = await json<Todo>(await call(base, 'POST', '/api/todos', { text: 'Продлить пропуск', due: '2030-01-07', onDay: true }));
+  assert.equal(todo.onDay, true);
+  const deadline = await json<Todo>(await call(base, 'PATCH', `/api/todos/${todo.id}`, { onDay: false }));
+  assert.equal('onDay' in deadline, false);
+  assert.equal((await json<Todo>(await call(base, 'PATCH', `/api/todos/${todo.id}`, { onDay: true }))).onDay, true);
+});

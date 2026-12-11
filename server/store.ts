@@ -68,6 +68,7 @@ import {
   mergeRequestTitle,
   directionStage,
   dueRepeats,
+  liftDayTodos,
   exampleData,
   isExample,
   isBranchName,
@@ -171,6 +172,8 @@ export interface NewTodoInput {
   directionId?: string;
   requestedBy?: string;
   due?: string;
+  /** the due date is the day to do it on */
+  onDay?: boolean;
   url?: string;
   time?: string;
   callId?: string;
@@ -215,6 +218,7 @@ export interface TodoPatch {
   directionId?: string | null;
   requestedBy?: string | null;
   due?: string | null;
+  onDay?: boolean;
   url?: string | null;
   time?: string | null;
   note?: string | null;
@@ -914,10 +918,17 @@ export class Store {
     const due = input.due === undefined ? undefined : requireDue(input.due);
     const url = input.url === undefined ? undefined : requireUrl(input.url);
     const time = input.time === undefined ? undefined : requireTime(input.time);
+    if (input.onDay === true && due === undefined) throw new ValidationError(NO_DAY_ERROR);
     return this.mutate(s => {
       if (input.directionId !== undefined) findDirection(s, input.directionId);
       if (input.callId !== undefined) findCall(s, input.callId);
-      return insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time, note: optionalText(input.note), callId: input.callId });
+      const todo = insertTodo(s, { text, directionId: input.directionId, requestedBy, due, url, time, note: optionalText(input.note), callId: input.callId });
+      if (input.onDay === true && due !== undefined) {
+        todo.onDay = true;
+        // typed for today or earlier: it is already on top
+        if (due <= localDate(new Date())) todo.liftedOn = due;
+      }
+      return todo;
     });
   }
 
@@ -944,6 +955,12 @@ export class Store {
         assignOptional(target, 'note', note);
       }
       assignOptional(todo, 'due', due);
+      if (todo.due === undefined) {
+        if (patch.onDay === true) throw new ValidationError(NO_DAY_ERROR);
+        delete todo.onDay;
+        delete todo.liftedOn;
+      } else if (patch.onDay === true) todo.onDay = true;
+      else if (patch.onDay === false) delete todo.onDay;
       if (patch.background === true && todo.backgroundSince === undefined) todo.backgroundSince = nowIso();
       if (patch.background === false) delete todo.backgroundSince;
       if (patch.done !== undefined && patch.done !== todo.done) {
@@ -1077,8 +1094,10 @@ export class Store {
     const today = localDate(now);
     const day = repeatDayOf(now);
     const [repeats, todos] = await Promise.all([readRepeats(this.dataDir), readTodos(this.dataDir)]);
-    if (dueRepeats(repeats, todos, today, day).length === 0) return 0;
+    if (dueRepeats(repeats, todos, today, day).length === 0 && liftDayTodos(todos, today) === null) return 0;
     return this.mutate(s => {
+      // the routine goes on top after them
+      s.todos = liftDayTodos(s.todos, today) ?? s.todos;
       const steps = dueRepeats(s.repeats, s.todos, today, day);
       for (const { rule, open } of steps) {
         rule.lastOn = today;
@@ -1670,6 +1689,8 @@ function applyWaitingFor(direction: Direction, waitingFor: string | null): void 
 
 type TodoOptionalField = 'directionId' | 'requestedBy' | 'due' | 'url' | 'time' | 'note';
 
+const NO_DAY_ERROR = 'Дело «в день» без срока';
+
 function assignOptional(target: Partial<Record<TodoOptionalField, string>>, field: TodoOptionalField, value: string | null | undefined): void {
   if (value === undefined) return;
   if (value === null) delete target[field];
@@ -1877,6 +1898,8 @@ function isTodo(v: unknown): v is Todo {
     isOptionalString(v.directionId) &&
     isOptionalString(v.requestedBy) &&
     isOptionalString(v.due) &&
+    (v.onDay === undefined || v.onDay === true) &&
+    isOptionalString(v.liftedOn) &&
     typeof v.done === 'boolean' &&
     isOptionalString(v.doneAt) &&
     isString(v.createdAt) &&

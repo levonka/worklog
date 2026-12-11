@@ -1169,3 +1169,43 @@ test('deleting the example keeps a note that is also about an own direction', as
 
   assert.deepEqual((await store.read()).notes.map(note => [note.title, note.directionIds]), [['Общая', [own.id]]]);
 });
+
+test('a todo «в день» keeps its kind, loses it with the due date, and needs a due date', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const todo = await store.addTodo({ text: 'Продлить пропуск', due: '2030-01-07', onDay: true });
+  assert.equal(todo.onDay, true);
+  assert.equal(todo.liftedOn, undefined);
+  assert.equal('onDay' in (await store.updateTodo(todo.id, { onDay: false })), false);
+  assert.equal((await store.updateTodo(todo.id, { onDay: true })).onDay, true);
+  const cleared = await store.updateTodo(todo.id, { due: null });
+  assert.equal('onDay' in cleared, false);
+  assert.equal('liftedOn' in cleared, false);
+  await assert.rejects(store.updateTodo(todo.id, { onDay: true }), ValidationError);
+  await assert.rejects(store.addTodo({ text: 'Без срока', onDay: true }), ValidationError);
+});
+
+test('a todo «в день» added for today stays where it was typed', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const today = new Date();
+  const due = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  assert.equal((await store.addTodo({ text: 'Сегодня', due, onDay: true })).liftedOn, due);
+});
+
+test('applyRepeats lifts a todo «в день» on its day under the routine, once', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  // Monday
+  const monday = new Date(2030, 0, 7, 9);
+  const day = await store.addTodo({ text: 'Продлить пропуск', due: '2030-01-07', onDay: true });
+  await store.addTodo({ text: 'Обычное' });
+  const rule = await store.addRepeat({ text: 'Почта', days: ['mon'] });
+  assert.equal(await store.applyRepeats(monday), 1);
+  let todos = (await store.read()).todos;
+  assert.deepEqual(todos.map(todo => todo.text), ['Почта', 'Продлить пропуск', 'Обычное']);
+  assert.equal(todos[0].repeatId, rule.id);
+  assert.equal(todos[1].liftedOn, '2030-01-07');
+
+  await store.moveTodo(day.id, 2);
+  assert.equal(await store.applyRepeats(new Date(2030, 0, 7, 15)), 0);
+  todos = (await store.read()).todos;
+  assert.deepEqual(todos.map(todo => todo.text), ['Почта', 'Обычное', 'Продлить пропуск']);
+});
