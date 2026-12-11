@@ -84,8 +84,8 @@ worklog ticket add|rm <ref> <KEY>
 worklog link add <ref> <url> [--title T] [--kind K] [--desc TEXT]
 worklog link desc <ref> <url> <text>
 worklog link rm <ref> <url>
-worklog todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]
-worklog todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call]
+worklog todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD [--on-day]] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]
+worklog todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call] [--on-day | --no-on-day]
 worklog todo done|undo <id>
 worklog todo rm <id>   # удалить дело, заведённое по ошибке (без события)
 worklog todo list [--json]

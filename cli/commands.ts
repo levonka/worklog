@@ -58,6 +58,7 @@ import {
   parseMentions,
   renderMentions,
   sortColleagues,
+  todoWhen,
 } from '../shared/model.ts';
 import { missingFiles } from '../server/code-files.ts';
 import { commitData, initDataRepo } from '../server/data-git.ts';
@@ -140,8 +141,8 @@ const USAGES = {
   'link add': 'link add <ref> <url> [--title T] [--kind K] [--desc TEXT]',
   'link desc': 'link desc <ref> <url> <text>',
   'link rm': 'link rm <ref> <url>',
-  'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]',
-  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call]',
+  'todo add': 'todo add <text> [--dir REF] [--from WHO] [--due YYYY-MM-DD [--on-day]] [--time HH:MM] [--link URL] [--call ID] [--note TEXT]',
+  'todo edit': 'todo edit <id> [--time HH:MM | --no-time] [--link URL | --no-link] [--note TEXT | --no-note] [--background | --no-background] [--call ID | --no-call] [--on-day | --no-on-day]',
   'todo done': 'todo done <id>',
   'todo rm': 'todo rm <id>',
   'todo undo': 'todo undo <id>',
@@ -324,7 +325,7 @@ function todoLine(todo: Todo, state: WorklogState): string {
   const parts = [todo.text];
   if (direction) parts.push(direction.title);
   if (todo.requestedBy) parts.push(`от ${todo.requestedBy}`);
-  if (todo.due) parts.push(`до ${todo.due}`);
+  if (todo.due) parts.push(todo.onDay ? `в день ${todo.due}` : `до ${todo.due}`);
   if (todo.time) parts.push(`в ${todo.time}`);
   if (todo.note) parts.push('≡');
   if (todo.backgroundSince && !todo.done) parts.push('⟳ на фоне');
@@ -349,6 +350,8 @@ const TODO_EDIT_OPTIONS = {
   'no-background': { type: 'boolean' },
   call: { type: 'string' },
   'no-call': { type: 'boolean' },
+  'on-day': { type: 'boolean' },
+  'no-on-day': { type: 'boolean' },
 } as const;
 
 /** `--x VALUE` sets, `--no-x` removes, neither leaves it as it is */
@@ -582,7 +585,16 @@ async function linkRm(args: string[], store: Store): Promise<string> {
 async function todoAdd(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({
     args,
-    options: { dir: { type: 'string' }, from: { type: 'string' }, due: { type: 'string' }, time: { type: 'string' }, link: { type: 'string' }, call: { type: 'string' }, note: { type: 'string' } },
+    options: {
+      dir: { type: 'string' },
+      from: { type: 'string' },
+      due: { type: 'string' },
+      'on-day': { type: 'boolean' },
+      time: { type: 'string' },
+      link: { type: 'string' },
+      call: { type: 'string' },
+      note: { type: 'string' },
+    },
     allowPositionals: true,
     strict: true,
   });
@@ -594,6 +606,7 @@ async function todoAdd(args: string[], store: Store): Promise<string> {
     directionId,
     requestedBy: withMentions(state, values.from),
     due: values.due,
+    onDay: values['on-day'],
     time: values.time,
     url: values.link,
     callId: values.call,
@@ -605,11 +618,13 @@ async function todoAdd(args: string[], store: Store): Promise<string> {
 async function todoEdit(args: string[], store: Store): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: TODO_EDIT_OPTIONS, allowPositionals: true, strict: true });
   const [id] = positionalsOf(positionals, 'todo edit');
-  if (values.call !== undefined && values['no-call']) throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['todo edit']}`);
+  if ((values.call !== undefined && values['no-call']) || (values['on-day'] && values['no-on-day'])) throw new Error(`Нельзя одновременно задать и убрать одно поле. Использование: worklog ${USAGES['todo edit']}`);
   const background = backgroundPatch(values);
   const call = values.call !== undefined ? { callId: values.call } : values['no-call'] ? { callId: null } : {};
+  const onDay = values['on-day'] ? { onDay: true } : values['no-on-day'] ? { onDay: false } : {};
+  const marks = { ...background, ...call, ...onDay };
   const onlyMarks =
-    (background.background !== undefined || 'callId' in call) &&
+    Object.keys(marks).length > 0 &&
     values.time === undefined &&
     !values['no-time'] &&
     values.link === undefined &&
@@ -617,7 +632,7 @@ async function todoEdit(args: string[], store: Store): Promise<string> {
     values.note === undefined &&
     !values['no-note'];
   const note = withMentions(await store.read(), values.note);
-  const todo = await store.updateTodo(id, onlyMarks ? { ...background, ...call } : { ...todoEditPatch({ ...values, note }), ...background, ...call });
+  const todo = await store.updateTodo(id, onlyMarks ? marks : { ...todoEditPatch({ ...values, note }), ...marks });
   return `Изменено: ${todoLine(todo, await store.read())}`;
 }
 
@@ -649,7 +664,11 @@ async function todoList(args: string[], store: Store): Promise<string> {
   const state = await store.read();
   if (values.json) return json(state.todos);
   if (state.todos.length === 0) return 'Дел нет';
-  return state.todos.map(t => `[${t.done ? 'x' : ' '}] ${t.id}  ${todoLine(t, state)}`).join('\n');
+  const today = localDate(new Date());
+  const line = (t: Todo): string => `[${t.done ? 'x' : ' '}] ${t.id}  ${todoLine(t, state)}`;
+  const later = state.todos.filter(t => !t.done && todoWhen(t, today) === 'later');
+  const lines = state.todos.filter(t => !later.includes(t)).map(line);
+  return (later.length === 0 ? lines : [...lines, 'Позже:', ...later.map(line)]).join('\n');
 }
 
 async function repeatAdd(args: string[], store: Store): Promise<string> {

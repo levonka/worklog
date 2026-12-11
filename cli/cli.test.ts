@@ -651,3 +651,17 @@ test('todo rm удаляет дело без события; неизвестн�
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /Дело не найдено/);
 });
+
+test('todo add --on-day hides the todo under «Позже:», todo edit --no-on-day makes it a deadline', async t => {
+  const dataDir = await tempDir(t);
+  const { stdout: id } = await runCli(['todo', 'add', 'Продлить пропуск', '--due', '2099-04-01', '--on-day'], { dataDir });
+  await runCli(['todo', 'add', 'Сдать отчёт', '--due', '2099-04-02'], { dataDir });
+  const [later] = parsed<Todo[]>((await runCli(['todo', 'list', '--json'], { dataDir })).stdout).filter(todo => todo.id === id.trim());
+  assert.equal(later.onDay, true);
+  const list = (await runCli(['todo', 'list'], { dataDir })).stdout;
+  assert.match(list, /Сдать отчёт · до 2099-04-02\nПозже:\n\[ \] \S+ {2}Продлить пропуск · в день 2099-04-01/);
+  const edited = await runCli(['todo', 'edit', id.trim(), '--no-on-day'], { dataDir });
+  assert.match(edited.stdout, /Продлить пропуск · до 2099-04-01/);
+  assert.doesNotMatch((await runCli(['todo', 'list'], { dataDir })).stdout, /Позже:/);
+  assert.match((await runCli(['todo', 'edit', id.trim(), '--on-day'], { dataDir })).stdout, /в день 2099-04-01/);
+});
