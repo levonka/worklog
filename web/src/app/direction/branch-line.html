@@ -2,8 +2,28 @@
   <div class="bl__row">
     <div class="bl__line">
       <span class="bl__label">{{ row.child ? '' : 'Ветка' }}</span>
-      <code class="bl__name wl-selectable" [class.bl__name_child]="row.child" [title]="row.name">{{ row.label }}</code>
-      <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
+      @if (!row.child && renaming() !== null) {
+        <input
+          #renameField
+          class="bl__rename"
+          [class.bl__rename_invalid]="!renameValid()"
+          aria-label="Имя ветки"
+          spellcheck="false"
+          title="Enter — сохранить, пустое — снова найти в origin или по шаблону, Esc — отменить"
+          [value]="renaming()"
+          (input)="renaming.set(renameField.value)"
+          (keydown)="onRenameKey($event)"
+          (blur)="renaming.set(null)"
+        />
+      } @else {
+        <code class="bl__name wl-selectable" [class.bl__name_child]="row.child" [title]="row.name">{{ row.label }}</code>
+      }
+      <span class="bl__tools">
+        <button type="button" class="bl__copy" title="Скопировать ветку" aria-label="Скопировать ветку" (click)="copy(row.name)">{{ copied() === row.name ? '✓' : '⧉' }}</button>
+        @if (!row.child) {
+          <button type="button" class="bl__copy bl__rename-button" title="Переименовать ветку" aria-label="Переименовать ветку" (click)="startRename()">✎</button>
+        }
+      </span>
       @if (row.here) {
         <span class="bl__here">сейчас здесь</span>
       } @else if (!row.switchable) {
@@ -37,6 +57,14 @@
     </div>
     @if (branches.errors()[row.name]; as error) {
       <p class="bl__error">{{ error }}</p>
+    }
+  </div>
+}
+@if (candidates().length > 0) {
+  <div class="bl__picks" role="group" aria-label="Найденные ветки">
+    <span class="bl__picks-label">Нашлось несколько веток:</span>
+    @for (name of candidates(); track name) {
+      <button type="button" class="bl__pick" [title]="'Сделать ' + name + ' веткой направления'" (click)="pick(name)">{{ name }}</button>
     }
   </div>
 }

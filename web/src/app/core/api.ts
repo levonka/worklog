@@ -13,6 +13,8 @@ export interface NewDirection {
 export interface DirectionPatch {
   title?: string;
   waitingFor?: string | null;
+  /** null: back to the search in origin and the template */
+  branch?: string | null;
 }
 
 export interface StatusChange {

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
 import type { OnDestroy } from '@angular/core';
 import type { AgentRun } from '@worklog/model';
 import { branchTail, isBranchName, mergeRequestUrl, ownBranches } from '@worklog/model';
@@ -47,6 +48,15 @@ export class BranchLine implements OnDestroy {
   readonly run = input<AgentRun | undefined>(undefined);
 
   protected readonly copied = signal<string | null>(null);
+  /** the typed name while the base branch is renamed; null when not renaming */
+  protected readonly renaming = signal<string | null>(null);
+  protected readonly renameValid = computed(() => {
+    const name = this.renaming()?.trim() ?? '';
+    return name === '' || isBranchName(name);
+  });
+  /** branches found in origin by the direction's keys when more than one fits */
+  private readonly renameField = viewChild<ElementRef<HTMLInputElement>>('renameField');
+  protected readonly candidates = computed(() => this.branches.state()?.candidates?.[this.directionId()] ?? []);
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly rows = computed<Row[]>(() => {
@@ -71,6 +81,14 @@ export class BranchLine implements OnDestroy {
     });
   });
 
+  constructor() {
+    effect(() => {
+      const field = this.renameField()?.nativeElement;
+      field?.focus();
+      field?.select();
+    });
+  }
+
   ngOnDestroy(): void {
     clearTimeout(this.copiedTimer);
   }
@@ -83,6 +101,22 @@ export class BranchLine implements OnDestroy {
         this.copiedTimer = setTimeout(() => this.copied.set(null), COPIED_MS);
       }),
     );
+  }
+
+  protected startRename(): void {
+    this.renaming.set(this.branch());
+  }
+
+  protected onRenameKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape') this.renaming.set(null);
+    if (event.key !== 'Enter' || !this.renameValid()) return;
+    const name = this.renaming()?.trim() ?? '';
+    this.renaming.set(null);
+    if (name !== this.branch()) this.pick(name === '' ? null : name);
+  }
+
+  protected pick(name: string | null): void {
+    inBackground(this.store.setDirectionBranch(this.directionId(), name));
   }
 
   protected checkout(name: string): void {

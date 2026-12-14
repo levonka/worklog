@@ -18,8 +18,55 @@
 
 .bl__name,
 .bl__switch,
-.bl__copy {
+.bl__tools {
   justify-self: start;
+}
+
+.bl__tools {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.bl__rename {
+  width: 280px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--wl-accent);
+  border-radius: 5px;
+  background: var(--wl-bg);
+  font: 12px ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--wl-text);
+  outline: none;
+}
+
+.bl__rename_invalid {
+  border-color: var(--wl-danger);
+}
+
+.bl__picks {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bl__picks-label {
+  color: var(--wl-text-2);
+}
+
+.bl__pick {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
+  color: var(--wl-accent);
+  font: 12px ui-monospace, "SF Mono", Menlo, monospace;
+  cursor: pointer;
+}
+
+.bl__pick:hover {
+  background: color-mix(in srgb, var(--wl-accent) 20%, transparent);
 }
 
 .bl__name {

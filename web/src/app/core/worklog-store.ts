@@ -236,6 +236,10 @@ export class WorklogStore {
     return this.send(this.api.patchDirection(id, { title }));
   }
 
+  setDirectionBranch(id: string, branch: string | null): Promise<void> {
+    return this.send(this.api.patchDirection(id, { branch }));
+  }
+
   setWaitingFor(id: string, waitingFor: string | null): Promise<void> {
     return this.send(this.api.patchDirection(id, { waitingFor }));
   }
