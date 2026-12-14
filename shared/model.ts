@@ -1849,6 +1849,11 @@ export type Editor = (typeof EDITORS)[number];
 export const PLATFORMS = ['mac', 'win'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
+/** where the secrets are kept, for texts like «нет токена в …» */
+export const SECRET_STORE_LABEL: Record<Platform, string> = { mac: 'связке ключей', win: 'Диспетчере учётных данных Windows' };
+/** where a secret goes, for texts like «уходит только в …» */
+export const SECRET_STORE_TARGET: Record<Platform, string> = { mac: 'связку ключей', win: 'Диспетчер учётных данных Windows' };
+
 /** where the agent's session opens */
 export const TERMINALS = ['warp', 'iterm', 'terminal', 'windows-terminal', 'powershell'] as const;
 export type Terminal = (typeof TERMINALS)[number];

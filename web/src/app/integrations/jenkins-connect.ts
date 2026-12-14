@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import type { IntegrationState, JenkinsLine } from '@worklog/model';
+import type { IntegrationState, JenkinsLine, Platform } from '@worklog/model';
+import { SECRET_STORE_TARGET } from '@worklog/model';
 import { IntegrationsStore } from './integrations-store';
 
 const STATE_LABELS: Record<IntegrationState, string> = { on: 'Подключено', off: 'Отключено', none: 'Не подключено', error: 'Ошибка' };
@@ -16,7 +17,9 @@ export class JenkinsConnect {
   private readonly store = inject(IntegrationsStore);
 
   readonly jenkins = input.required<readonly JenkinsLine[]>();
+  readonly platform = input.required<Platform>();
 
+  protected readonly storeTarget = SECRET_STORE_TARGET;
   protected readonly changing = signal<string | null>(null);
   protected readonly sending = signal(false);
   protected readonly stateLabels = STATE_LABELS;

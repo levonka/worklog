@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { IntegrationsView } from '@worklog/model';
+import type { IntegrationsView, Platform } from '@worklog/model';
 import { ChatConnect } from './chat-connect';
 import { IntegrationsStore } from './integrations-store';
 
@@ -11,11 +11,12 @@ describe('ChatConnect', () => {
   let host: HTMLElement;
   let saveChat: ReturnType<typeof vi.fn>;
 
-  function render(chat: Chat, saved = true): void {
+  function render(chat: Chat, saved = true, platform: Platform = 'mac'): void {
     saveChat = vi.fn(async () => saved);
     TestBed.configureTestingModule({ providers: [{ provide: IntegrationsStore, useValue: { saveChat } }] });
     fixture = TestBed.createComponent(ChatConnect);
     fixture.componentRef.setInput('chat', chat);
+    fixture.componentRef.setInput('platform', platform);
     host = fixture.nativeElement;
     fixture.detectChanges();
   }
@@ -48,6 +49,14 @@ describe('ChatConnect', () => {
     fixture.detectChanges();
     expect(saveChat).toHaveBeenCalledWith('https://chat.example.com', 'abc123', 'chat-secret');
     expect(field('Токен').value).toBe('');
+  });
+
+  it('токен уходит в хранилище секретов своей системы', () => {
+    render({ state: 'none', detail: 'нет токена', url: null, userId: null });
+    expect(host.querySelector('.chc__note')?.textContent).toBe('Токен уходит только в связку ключей и только на этот адрес');
+    TestBed.resetTestingModule();
+    render({ state: 'none', detail: 'нет токена', url: null, userId: null }, true, 'win');
+    expect(host.querySelector('.chc__note')?.textContent).toBe('Токен уходит только в Диспетчер учётных данных Windows и только на этот адрес');
   });
 
   it('подключён: формы нет, «Сменить» открывает её с адресом и user id', () => {

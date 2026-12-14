@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { IntegrationsView } from '@worklog/model';
+import type { IntegrationsView, Platform } from '@worklog/model';
 import { IntegrationsStore } from './integrations-store';
 import { TalkConnect } from './talk-connect';
 
@@ -11,11 +11,12 @@ describe('TalkConnect', () => {
   let host: HTMLElement;
   let saveTalk: ReturnType<typeof vi.fn>;
 
-  function render(talk: Talk, saved = true): void {
+  function render(talk: Talk, saved = true, platform: Platform = 'mac'): void {
     saveTalk = vi.fn(async () => saved);
     TestBed.configureTestingModule({ providers: [{ provide: IntegrationsStore, useValue: { saveTalk } }] });
     fixture = TestBed.createComponent(TalkConnect);
     fixture.componentRef.setInput('talk', talk);
+    fixture.componentRef.setInput('platform', platform);
     host = fixture.nativeElement;
     fixture.detectChanges();
   }
@@ -46,6 +47,14 @@ describe('TalkConnect', () => {
     fixture.detectChanges();
     expect(saveTalk).toHaveBeenCalledWith('https://talk.example.com', 'talkusr.secret');
     expect(field('Персональный ключ Толка').value).toBe('');
+  });
+
+  it('ключ уходит в хранилище секретов своей системы', () => {
+    render({ state: 'none', detail: 'нет ключа', url: null });
+    expect(host.querySelector('.tlc__note')?.textContent).toBe('Ключ уходит только в связку ключей и только на этот адрес');
+    TestBed.resetTestingModule();
+    render({ state: 'none', detail: 'нет ключа', url: null }, true, 'win');
+    expect(host.querySelector('.tlc__note')?.textContent).toBe('Ключ уходит только в Диспетчер учётных данных Windows и только на этот адрес');
   });
 
   it('подключён: формы нет, «Сменить ключ» открывает её с адресом', () => {

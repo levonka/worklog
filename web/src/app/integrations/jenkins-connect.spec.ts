@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { JenkinsLine } from '@worklog/model';
+import type { JenkinsLine, Platform } from '@worklog/model';
 import { IntegrationsStore } from './integrations-store';
 import { JenkinsConnect } from './jenkins-connect';
 
@@ -12,11 +12,12 @@ describe('JenkinsConnect', () => {
   let host: HTMLElement;
   let saveJenkins: ReturnType<typeof vi.fn>;
 
-  function render(lines: JenkinsLine[], saved = true): void {
+  function render(lines: JenkinsLine[], saved = true, platform: Platform = 'mac'): void {
     saveJenkins = vi.fn(async () => saved);
     TestBed.configureTestingModule({ providers: [{ provide: IntegrationsStore, useValue: { saveJenkins } }] });
     fixture = TestBed.createComponent(JenkinsConnect);
     fixture.componentRef.setInput('jenkins', lines);
+    fixture.componentRef.setInput('platform', platform);
     host = fixture.nativeElement;
     fixture.detectChanges();
   }
@@ -65,6 +66,14 @@ describe('JenkinsConnect', () => {
     await settle();
     fixture.detectChanges();
     expect(token.value).toBe('abc');
+  });
+
+  it('токен уходит в хранилище секретов своей системы', () => {
+    render([OFF]);
+    expect(host.textContent).toContain('Он уходит только в связку ключей и только на свой Jenkins');
+    TestBed.resetTestingModule();
+    render([OFF], true, 'win');
+    expect(host.textContent).toContain('Он уходит только в Диспетчер учётных данных Windows и только на свой Jenkins');
   });
 
   it('ошибка одного хоста — ошибка всей строки', () => {

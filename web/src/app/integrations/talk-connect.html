@@ -28,6 +28,6 @@
     @if (changing()) {
       <button type="button" class="tlc__button" (click)="changing.set(false)">Отмена</button>
     }
-    <span class="tlc__note">Ключ уходит только в связку ключей и только на этот адрес</span>
+    <span class="tlc__note">Ключ уходит только в {{ storeTarget[platform()] }} и только на этот адрес</span>
   </div>
 }

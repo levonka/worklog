@@ -17,7 +17,7 @@
   } @else if (store.view(); as view) {
     @if (view.jira; as jira) {
       <section class="iv__group" aria-label="Jira">
-        <wl-jira-connect [jira]="jira" />
+        <wl-jira-connect [jira]="jira" [platform]="view.platform" />
       </section>
     }
 
@@ -67,12 +67,12 @@
     </section>
 
     <section class="iv__group" aria-label="Толк">
-      <wl-talk-connect [talk]="view.talk" />
+      <wl-talk-connect [talk]="view.talk" [platform]="view.platform" />
       <wl-agent-action task="talk-connect" [connected]="view.talk.state === 'on'" hint="Агент подскажет, где выпустить ключ, и проверит подключение; ключ вы вставите здесь" />
     </section>
 
     <section class="iv__group" aria-label="Rocket.Chat">
-      <wl-chat-connect [chat]="view.chat" />
+      <wl-chat-connect [chat]="view.chat" [platform]="view.platform" />
       <wl-agent-action task="chat-connect" [connected]="view.chat.state === 'on'" hint="Агент подскажет, где взять токен, и проверит подключение; токен вы вставите здесь" />
     </section>
 
@@ -82,7 +82,7 @@
 
     @if (view.jenkins.length > 0) {
       <section class="iv__group" aria-label="Jenkins">
-        <wl-jenkins-connect [jenkins]="view.jenkins" />
+        <wl-jenkins-connect [jenkins]="view.jenkins" [platform]="view.platform" />
         <wl-agent-action task="jenkins-connect" [connected]="allJenkinsOn(view.jenkins)" hint="Агент проверит сертификат и подскажет, где выпустить токены" />
       </section>
     }

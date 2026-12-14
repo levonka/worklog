@@ -3,9 +3,7 @@ import type { Platform } from '../shared/model.ts';
 import { PLATFORMS } from '../shared/model.ts';
 
 export type { Platform };
-
-/** where the secrets are kept, for texts like «нет токена в …» */
-export const SECRET_STORE_LABEL: Record<Platform, string> = { mac: 'связке ключей', win: 'Диспетчере учётных данных Windows' };
+export { SECRET_STORE_LABEL } from '../shared/model.ts';
 
 export function platformOf(nodePlatform: NodeJS.Platform): Platform {
   return nodePlatform === 'win32' ? 'win' : 'mac';

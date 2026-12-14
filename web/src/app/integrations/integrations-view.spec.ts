@@ -68,6 +68,12 @@ describe('IntegrationsView', () => {
     expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате', 'Второй агент']);
   });
 
+  it('платформа окна доходит до подписей хранилища секретов', () => {
+    render({ ...VIEW, platform: 'win' });
+    expect(host.querySelector('.tlc__note')?.textContent).toContain('Диспетчер учётных данных Windows');
+    expect(host.querySelector('.chc__note')?.textContent).toContain('Диспетчер учётных данных Windows');
+  });
+
   it('has no Jira without it in the profile and no second agent when none is found', () => {
     render({ ...VIEW, jira: null, secondAgent: null });
     expect(groups()).toEqual(['Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате']);

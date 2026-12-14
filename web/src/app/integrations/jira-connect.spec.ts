@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { IntegrationsView, IntegrationTask } from '@worklog/model';
+import type { IntegrationsView, IntegrationTask, Platform } from '@worklog/model';
 import { IntegrationsStore } from './integrations-store';
 import { JiraConnect } from './jira-connect';
 
@@ -30,11 +30,12 @@ describe('JiraConnect', () => {
   let host: HTMLElement;
   let store: ReturnType<typeof fakeIntegrations>;
 
-  function render(jira: Jira): void {
+  function render(jira: Jira, platform: Platform = 'mac'): void {
     store = fakeIntegrations();
     TestBed.configureTestingModule({ providers: [{ provide: IntegrationsStore, useValue: store }] });
     fixture = TestBed.createComponent(JiraConnect);
     fixture.componentRef.setInput('jira', jira);
+    fixture.componentRef.setInput('platform', platform);
     host = fixture.nativeElement;
     fixture.detectChanges();
   }
@@ -69,6 +70,14 @@ describe('JiraConnect', () => {
     expect(button('Включить Jira')?.disabled).toBe(false);
     button('Включить Jira')?.click();
     expect(store.set).toHaveBeenCalledWith('jira', 'on');
+  });
+
+  it('сохранённый шаг назван по хранилищу секретов системы', () => {
+    render({ ...JIRA, steps: { cert: 'skip', password: 'skip', token: 'done' } });
+    expect(host.querySelector('.jc__done')?.textContent).toBe('✓ В связке ключей');
+    TestBed.resetTestingModule();
+    render({ ...JIRA, steps: { cert: 'skip', password: 'skip', token: 'done' } }, 'win');
+    expect(host.querySelector('.jc__done')?.textContent).toBe('✓ В Диспетчере учётных данных Windows');
   });
 
   it('Enter saves the token and empties the field only once it is saved', async () => {
