@@ -131,7 +131,7 @@ test('в программе data commit делает снимок-копию, а
   - `releaseCheckOf(latest: ReleaseManifest, content: string, shell: string | null): UpdateCheck` — не новее → `none`; новее и `shell === null` или `compareVersions(shell, latest.shellMin) >= 0` → `available`; иначе `new-shell`.
 - Produces (`shared/release-key.ts`, без импортов): `export const RELEASE_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----…'`.
 - Produces (`server/release-sign.ts`): `signRelease(text: string, privateKeyPem: string): string` (base64), `verifyRelease(text: string, signature: string, publicKeyPem: string): boolean` (никогда не бросает).
-- `scripts/release-key.ts`: создаёт пару Ed25519, печатает закрытый ключ в stdout (ничего не пишет на диск) и переписывает `shared/release-key.ts` открытым.
+- `scripts/release-key.ts`: создаёт пару Ed25519 в памяти; закрытый ключ передаёт через stdin в `gh secret set WORKLOG_RELEASE_KEY` (в репозитории `origin`) и в связку ключей мака (`security add-generic-password -U -s worklog-release-key -a worklog -w` — пароль через stdin, не аргументом); переписывает `shared/release-key.ts` открытым ключом. Закрытый ключ не печатается, не пишется на диск и не попадает в аргументы процессов. Отказывается работать, если в связке уже есть `worklog-release-key` (без `--replace`): новый ключ ломает обновления у всех. Перед записью проверяет `gh auth status`. Для тестов — внедряемые `setSecret`, `saveBackup`, `writePublic`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -167,7 +167,7 @@ test('подпись: своя проходит, чужой ключ и прав
 
 - [ ] **Step 2: Run** `node --test shared/model.test.ts server/release-sign.test.ts` — Expected: FAIL.
 - [ ] **Step 3: Implement**; `crypto.sign(null, …)` / `crypto.verify(null, …)`.
-- [ ] **Step 4: Сопровождающий создаёт ключ.** Попросить пользователя выполнить `node scripts/release-key.ts`, сохранить напечатанный закрытый ключ в менеджер паролей и в секрет репозитория `WORKLOG_RELEASE_KEY` (Settings → Secrets → Actions); закрытый ключ агент не видит и не сохраняет. Закоммитить переписанный `shared/release-key.ts`.
+- [ ] **Step 4: Создать ключ.** Тест `scripts/release-key.test.ts`: закрытый ключ уходит в `setSecret` и `saveBackup`, в stdout и stderr его нет, открытый в `writePublic` совпадает с парой; при существующей копии без `--replace` — отказ без вызовов. Затем один раз выполнить `node scripts/release-key.ts` на машине сопровождающего (вывод — только «секрет сохранён»); закоммитить переписанный `shared/release-key.ts`. Напомнить пользователю перенести копию из «Связки ключей» в менеджер паролей.
 - [ ] **Step 5: Run** тесты — PASS. **Commit** `git commit -m "Выпуски: манифест, версии и подпись"`
 
 ### Task 4: Проверка новой версии в режиме программы
