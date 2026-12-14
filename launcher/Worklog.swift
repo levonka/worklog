@@ -150,8 +150,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
       var result: Outcome
       do {
         try process.run()
+        // stderr on its own queue: a full stderr pipe must not stall the child while stdout is read
+        let errorsRead = DispatchGroup()
+        var errorData = Data()
+        DispatchQueue.global().async(group: errorsRead) { errorData = errors.fileHandleForReading.readDataToEndOfFile() }
         let out = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let err = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        errorsRead.wait()
+        let err = String(decoding: errorData, as: UTF8.self)
         process.waitUntilExit()
         let line = out.trimmingCharacters(in: .whitespacesAndNewlines)
         let reason = err.trimmingCharacters(in: .whitespacesAndNewlines)

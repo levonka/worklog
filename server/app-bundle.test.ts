@@ -117,6 +117,7 @@ test('appBundleState различает своё, чужое, приложени
   assert.equal(await appBundleState(APP, ROOT, probes({ CFBundleIdentifier: APP_BUNDLE_ID, WorklogRoot: ROOT })), 'ours');
   assert.equal(await appBundleState(APP, ROOT, probes({ CFBundleIdentifier: APP_BUNDLE_ID, WorklogRoot: '/Users/someone/another' })), 'other');
   assert.equal(await appBundleState(APP, ROOT, probes({ CFBundleIdentifier: 'com.example.other' })), 'other');
+  assert.equal(await appBundleState(APP, ROOT, probes({ CFBundleIdentifier: 'local.worklog.program', WorklogMode: 'program' })), 'other');
   assert.equal(await appBundleState(APP, ROOT, probes(null, true, true)), 'other');
   assert.equal(await appBundleState(APP, ROOT, probes(null)), 'missing');
   assert.equal(await appBundleState(APP, ROOT, probes(null, false)), 'no-swiftc');

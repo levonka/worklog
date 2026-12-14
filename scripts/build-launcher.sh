@@ -9,6 +9,8 @@ APP_DIR=${WORKLOG_APP_DIR:-$HOME/Applications}
 APP=$APP_DIR/Worklog.app
 SWIFTC=${WORKLOG_SWIFTC:-swiftc}
 BUNDLE_ID=local.worklog.app
+# its own id: a clone's build never takes the program's place, and its permissions stay its own
+PROGRAM_BUNDLE_ID=local.worklog.program
 DESKTOP_APPLET=$HOME/Desktop/Worklog.app
 DESKTOP_LINK=$HOME/Desktop/Worklog
 
@@ -76,19 +78,24 @@ read_program_args() {
   done
   arch=$opts[arch] node=$opts[node] content=${opts[content]:a} version=$opts[version] out=${opts[out]:a}
   [[ $arch == (arm64|x86_64) ]] || program_fail "--arch: arm64 или x86_64, а не $arch"
+  [[ $version =~ '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$' ]] || program_fail "--version: версия выпуска ГГГГ.ММ.ДД или ГГГГ.ММ.ДД.N, а не $version"
   [[ -f $node && -x $node ]] || program_fail "--node: нет исполняемого файла $node"
   [[ -f $content/server/program-launch-main.ts ]] || program_fail "--content: в $content нет server/program-launch-main.ts, это не содержимое Worklog"
 }
 
+short_version=1.0
 if $program; then
   read_program_args "$@"
   APP_DIR=$out
   APP=$APP_DIR/Worklog.app
+  BUNDLE_ID=$PROGRAM_BUNDLE_ID
+  short_version=$version
 fi
 
 ours=false
 if [[ -e $APP || -L $APP ]]; then
   if [[ $(plist_value $APP CFBundleIdentifier) != $BUNDLE_ID ]]; then
+    if $update && [[ $(plist_value $APP CFBundleIdentifier) == $PROGRAM_BUNDLE_ID ]]; then exit 0; fi
     print -u2 "$APP уже есть и это не Worklog: не трогаю. Убери или переименуй его и запусти снова"
     exit 1
   fi
@@ -127,7 +134,7 @@ for key value in \
   CFBundleExecutable Worklog \
   CFBundlePackageType APPL \
   CFBundleIconFile Worklog \
-  CFBundleShortVersionString 1.0 \
+  CFBundleShortVersionString $short_version \
   CFBundleVersion 1 \
   LSMinimumSystemVersion 14.0 \
   NSAppleEventsUsageDescription 'Worklog открывает вкладку терминала, когда вы поручаете задачу агенту.' \
@@ -150,7 +157,7 @@ iconutil -c icns $iconset -o $next/Contents/Resources/Worklog.icns
 
 if $program; then
   mkdir -p $next/Contents/Resources/node/bin
-  cp $node $next/Contents/Resources/node/bin/node
+  cp -X $node $next/Contents/Resources/node/bin/node
   chmod 755 $next/Contents/Resources/node/bin/node
   # links out of the content are skipped; a clone's own folders never go in
   rsync -a --safe-links --exclude=.git --exclude=node_modules --exclude=/data --exclude=/logs $content/ $next/Contents/Resources/content/

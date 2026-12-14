@@ -295,7 +295,8 @@ test('build-launcher.sh --program собирает программу со вс�
   assert.equal(await readFile(path.join(resources, 'content', 'server', 'program-launch-main.ts'), 'utf8'), '// launcher\n');
   assert.ok(await exists(path.join(resources, 'Worklog.icns')));
   assert.ok(await exists(path.join(outApp, 'Contents', 'MacOS', 'Worklog')));
-  assert.equal(await plistValue(outApp, 'CFBundleIdentifier'), 'local.worklog.app');
+  assert.equal(await plistValue(outApp, 'CFBundleIdentifier'), 'local.worklog.program');
+  assert.equal(await plistValue(outApp, 'CFBundleShortVersionString'), '2026.12.20');
   assert.equal(await plistValue(outApp, 'WorklogMode'), 'program');
   assert.equal(await plistValue(outApp, 'WorklogShellVersion'), '2026.12.20');
   await assert.rejects(plistValue(outApp, 'WorklogRoot'));
@@ -355,6 +356,17 @@ test('build-launcher.sh --program с неизвестной архитектур
   assert.deepEqual(await swiftcCalls(), []);
 });
 
+test('build-launcher.sh --program с версией не в виде ГГГГ.ММ.ДД[.N] завершается с кодом 1', { skip: MAC_ONLY }, async t => {
+  const { build, swiftcCalls, programArgs } = await programSetup(t);
+
+  for (const version of ['1.0', '2026.12.1', '2026.12.20-beta', 'v2026.12.20']) {
+    await assert.rejects(build(programArgs({ version })), failsWith('ГГГГ.ММ.ДД'), version);
+  }
+  await build(programArgs({ version: '2026.12.20.2' }));
+
+  assert.equal((await swiftcCalls()).length, 1);
+});
+
 test('build-launcher.sh --program без бинаря node или без запускальщика в содержимом завершается с кодом 1', { skip: MAC_ONLY }, async t => {
   const { content, build, swiftcCalls, programArgs } = await programSetup(t);
 
@@ -380,6 +392,37 @@ test('build-launcher.sh --program не заменяет чужой Worklog.app �
   await build(programArgs({ version: '2026.12.21' }));
   assert.equal(await plistValue(outApp, 'WorklogShellVersion'), '2026.12.21');
   assert.deepEqual(await readdir(path.dirname(outApp)), ['Worklog.app']);
+});
+
+/** the program built into the clone's target folder, as if moved to ~/Applications */
+async function programAt(app: string, t: TestContext): Promise<void> {
+  const { outApp, build, programArgs } = await programSetup(t);
+  await build(programArgs());
+  await mkdir(path.dirname(app), { recursive: true });
+  await cp(outApp, app, { recursive: true, verbatimSymlinks: true });
+}
+
+test('build-launcher.sh клона не заменяет программу на своём месте', { skip: MAC_ONLY }, async t => {
+  const { app, build, swiftcCalls } = await setup(t);
+  await programAt(app, t);
+
+  await assert.rejects(build(), failsWith('уже есть и это не Worklog'));
+
+  assert.equal(await plistValue(app, 'CFBundleIdentifier'), 'local.worklog.program');
+  assert.equal(await plistValue(app, 'WorklogMode'), 'program');
+  assert.deepEqual(await swiftcCalls(), []);
+});
+
+test('build-launcher.sh --update ничего не делает, когда на месте программа', { skip: MAC_ONLY }, async t => {
+  const { app, build, swiftcCalls } = await setup(t);
+  await programAt(app, t);
+
+  const { stdout, stderr } = await build(['--update']);
+
+  assert.equal(stdout, '');
+  assert.equal(stderr, '');
+  assert.equal(await plistValue(app, 'CFBundleIdentifier'), 'local.worklog.program');
+  assert.deepEqual(await swiftcCalls(), []);
 });
 
 const SWIFTC_MISSING = MAC_ONLY || (spawnSync('swiftc', ['--version']).status === 0 ? false : 'нет swiftc');
