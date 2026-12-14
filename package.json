@@ -24,7 +24,8 @@
     "content": "node scripts/build-content.ts",
     "release:manifest": "node scripts/release-manifest.ts",
     "node:fetch": "node scripts/fetch-node.ts",
-    "program:mac": "node scripts/build-program-mac.ts"
+    "program:mac": "node scripts/build-program-mac.ts",
+    "test:win-shell": "${DOTNET:-dotnet} test launcher-win/Tests"
   },
   "devDependencies": {
     "@types/node": "^24",
