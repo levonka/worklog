@@ -63,23 +63,4 @@
       }
     </div>
   </div>
-
-  @if (current.entries.length > 0) {
-    <ul class="cb__entries" aria-label="Последние вопросы">
-      @for (entry of current.entries; track entry.id) {
-        <li class="cb__entry">
-          <div class="cb__entry-head">
-            <span class="cb__entry-time">{{ timeOf(entry.at) }}</span>
-            <span class="cb__entry-login" [title]="entry.login">{{ entry.name ?? entry.login }}</span>
-            @if (entry.branch !== null) {
-              <span class="cb__entry-branch">{{ entry.branch }}</span>
-            }
-            <a class="cb__entry-link" [href]="entry.link" target="_blank" rel="noopener">В чате</a>
-          </div>
-          <div class="cb__entry-question wl-selectable">{{ entry.question }}</div>
-          <div class="cb__entry-answer wl-selectable" [class.cb__entry-answer_failed]="entry.failure !== undefined || entry.unsent === true">{{ outcome(entry, current.settings.limit) }}</div>
-        </li>
-      }
-    </ul>
-  }
 }

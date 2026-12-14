@@ -125,24 +125,11 @@ describe('ChatBot', () => {
     expect(text()).toContain('Вопросов в день: от 1 до 1000');
   });
 
-  it('журнал: время, логин, вопрос, ответ или фраза сбоя, ветка и ссылка в чат', () => {
+  it('переписку с ботом раздел не показывает: ни вопросов, ни ответов', () => {
     render(view({ entries: [{ ...ENTRY, answer: 'на /login', answeredAt: ENTRY.at, branch: 'feature/APP-2_x' }, { ...ENTRY, id: 'm2', failure: 'timeout' }] }));
-    const rows = host.querySelectorAll('.cb__entry');
-    expect(rows.length).toBe(2);
-    expect(rows[0]?.textContent).toContain('10:05');
-    expect(rows[0]?.textContent).toContain('ivanov_aa');
-    expect(rows[0]?.textContent).toContain('где экран входа?');
-    expect(rows[0]?.textContent).toContain('на /login');
-    expect(rows[0]?.textContent).toContain('feature/APP-2_x');
-    expect(rows[0]?.querySelector('a')?.getAttribute('href')).toBe(ENTRY.link);
-    expect(rows[0]?.querySelector('a')?.getAttribute('rel')).toBe('noopener');
-    expect(rows[1]?.textContent).toContain('Не успел найти ответ за 5 минут');
-  });
-
-  it('журнал: ответ, который чат не принял, виден с пометкой', () => {
-    render(view({ entries: [{ ...ENTRY, answer: 'на /login', unsent: true }] }));
-    const row = host.querySelector('.cb__entry');
-    expect(row?.textContent).toContain('Не отправилось в чат');
-    expect(row?.textContent).toContain('на /login');
+    expect(text()).not.toContain('где экран входа?');
+    expect(text()).not.toContain('на /login');
+    expect(text()).not.toContain('Не успел найти ответ');
+    expect(host.querySelector('a[href*="msg="]')).toBeNull();
   });
 });

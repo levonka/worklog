@@ -1,9 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
-import type { BotEntry, BotView } from '@worklog/model';
-import { botFailureText } from '@worklog/model';
+import type { BotView } from '@worklog/model';
 import { BotStore } from '../bot/bot-store';
-
-const two = (n: number): string => String(n).padStart(2, '0');
 
 /** The chat bot: answers the allowed colleagues' questions by the code, from the user's account, with a mark */
 @Component({
@@ -52,15 +49,5 @@ export class ChatBot {
   protected async save(trigger: HTMLInputElement, model: HTMLInputElement, limit: HTMLInputElement, prefix: HTMLInputElement, style: HTMLTextAreaElement): Promise<void> {
     const saved = await this.store.saveSettings({ people: this.people(), trigger: trigger.value.trim(), model: model.value.trim(), limit: Number(limit.value), prefix: prefix.value.trim() });
     if (saved && style.value.trim() !== (this.view()?.style ?? '')) await this.store.saveStyle(style.value);
-  }
-
-  protected timeOf(at: string): string {
-    const date = new Date(at);
-    return `${two(date.getDate())}.${two(date.getMonth() + 1)} ${two(date.getHours())}:${two(date.getMinutes())}`;
-  }
-
-  protected outcome(entry: BotEntry, limit: number): string {
-    const text = entry.failure !== undefined ? botFailureText(entry.failure, limit) : (entry.answer ?? 'Отвечает…');
-    return entry.unsent === true ? `Не отправилось в чат: ${text}` : text;
   }
 }
