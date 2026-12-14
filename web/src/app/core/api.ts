@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentRequest, AgentRun, Agreement, AppBundleState, BranchesState, BranchPlace, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentRequest, AgentRun, Agreement, AppBundleState, BotSettings, BotView, BranchPlace, BranchesState, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -254,6 +254,18 @@ export class ApiClient {
 
   deleteAgreement(id: string): Observable<void> {
     return this.http.delete<void>(`/api/agreements/${encodeURIComponent(id)}`);
+  }
+
+  getBot(): Observable<BotView> {
+    return this.http.get<BotView>('/api/bot');
+  }
+
+  setBotOn(on: boolean): Observable<BotView> {
+    return this.http.post<BotView>('/api/bot', { on });
+  }
+
+  saveBotSettings(settings: Omit<BotSettings, 'on'>): Observable<BotView> {
+    return this.http.put<BotView>('/api/bot/settings', settings);
   }
 
   integrations(): Observable<IntegrationsView> {

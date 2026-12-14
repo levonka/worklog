@@ -1,0 +1,81 @@
+@let current = view();
+<div class="cb__row">
+  <div class="cb__main">
+    <h2 class="cb__name">Бот в чате</h2>
+    <p class="cb__sub">Отвечает разрешённым коллегам на вопросы по коду — от вашего аккаунта, с пометкой. Вопрос должен начинаться со слова вызова</p>
+  </div>
+  @if (current !== null) {
+    <span [class]="'cb__dot cb__dot_' + current.state.status">{{ stateText(current.state) }}</span>
+  }
+</div>
+
+@if (current !== null) {
+  @for (lack of lacks(); track lack) {
+    <p class="cb__note">{{ lack }}</p>
+  }
+  @if (current.state.status === 'live' && current.state.error !== null) {
+    <p class="cb__note cb__note_error">{{ current.state.error }}</p>
+  }
+  <div class="cb__actions">
+    @if (on()) {
+      <button type="button" class="cb__button" (click)="toggle()">Выключить</button>
+    } @else {
+      <button type="button" class="cb__button cb__button_primary" [disabled]="!canTurnOn()" (click)="toggle()">Включить</button>
+    }
+    <span class="cb__note">Работает, пока открыт Worklog</span>
+  </div>
+
+  <div class="cb__form">
+    <div class="cb__field">
+      <span class="cb__label">Кому отвечать</span>
+      <div class="cb__people">
+        @for (login of people(); track login) {
+          <span class="cb__chip">{{ login }}<button type="button" class="cb__chip-off" [attr.aria-label]="'Убрать ' + login" (click)="removePerson(login)">✕</button></span>
+        }
+        <input #login class="cb__input cb__input_short" type="text" autocomplete="off" spellcheck="false" placeholder="логин в чате" aria-label="Логин чата" (keydown.enter)="addPerson(login)" />
+        <button type="button" class="cb__button" (click)="addPerson(login)">Добавить</button>
+      </div>
+    </div>
+    <label class="cb__field">
+      <span class="cb__label">Слово вызова</span>
+      <input #trigger class="cb__input cb__input_short" type="text" autocomplete="off" spellcheck="false" aria-label="Слово вызова" [value]="current.settings.trigger" />
+    </label>
+    <label class="cb__field">
+      <span class="cb__label">Модель</span>
+      <input #model class="cb__input cb__input_short" type="text" autocomplete="off" spellcheck="false" aria-label="Модель" [value]="current.settings.model" />
+    </label>
+    <label class="cb__field">
+      <span class="cb__label">Вопросов в день на человека</span>
+      <input #limit class="cb__input cb__input_short" type="number" min="1" max="1000" aria-label="Вопросов в день на человека" [value]="current.settings.limit" />
+    </label>
+    <label class="cb__field">
+      <span class="cb__label">Пометка ответа</span>
+      <input #prefix class="cb__input" type="text" autocomplete="off" aria-label="Пометка ответа" [value]="current.settings.prefix" />
+    </label>
+    <div class="cb__actions">
+      <button type="button" class="cb__button cb__button_primary" (click)="save(trigger, model, limit, prefix)">Сохранить</button>
+      @if (failure(); as message) {
+        <span class="cb__note cb__note_error">{{ message }}</span>
+      }
+    </div>
+  </div>
+
+  @if (current.entries.length > 0) {
+    <ul class="cb__entries" aria-label="Последние вопросы">
+      @for (entry of current.entries; track entry.id) {
+        <li class="cb__entry">
+          <div class="cb__entry-head">
+            <span class="cb__entry-time">{{ timeOf(entry.at) }}</span>
+            <span class="cb__entry-login">{{ entry.login }}</span>
+            @if (entry.branch !== null) {
+              <span class="cb__entry-branch">{{ entry.branch }}</span>
+            }
+            <a class="cb__entry-link" [href]="entry.link" target="_blank" rel="noopener">В чате</a>
+          </div>
+          <div class="cb__entry-question wl-selectable">{{ entry.question }}</div>
+          <div class="cb__entry-answer wl-selectable" [class.cb__entry-answer_failed]="entry.failure !== undefined">{{ outcome(entry, current.settings.limit) }}</div>
+        </li>
+      }
+    </ul>
+  }
+}

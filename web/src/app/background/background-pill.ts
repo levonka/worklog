@@ -3,10 +3,11 @@ import { compareText } from '@worklog/model';
 import { Clock } from '../core/clock';
 import { inBackground } from '../core/background';
 import { WorklogStore } from '../core/worklog-store';
+import { BotStore } from '../bot/bot-store';
 import { isStaleRun, sinceLabel, STALE_RUN_TITLE } from '../agent/run-since';
 
 interface BackgroundRow {
-  kind: 'todo' | 'run';
+  kind: 'todo' | 'run' | 'bot';
   id: string;
   title: string;
   since: string;
@@ -26,6 +27,7 @@ interface BackgroundRow {
 export class BackgroundPill {
   private readonly store = inject(WorklogStore);
   private readonly clock = inject(Clock);
+  private readonly bot = inject(BotStore);
 
   protected readonly open = signal(false);
   protected readonly rows = computed<BackgroundRow[]>(() => {
@@ -39,10 +41,21 @@ export class BackgroundPill {
       stale: false,
     }));
     const runs = this.store.activeRuns().map(run => ({ kind: 'run' as const, id: run.id, title: run.title, startedAt: run.startedAt, since: sinceLabel(run.startedAt, today), stale: isStaleRun(run, today) }));
-    return [...todos, ...runs].sort((a, b) => compareText(a.startedAt, b.startedAt));
+    const status = this.bot.view()?.state.status ?? 'off';
+    const bot: BackgroundRow[] = status === 'off' ? [] : [{ kind: 'bot', id: 'bot', title: 'Бот в чате', startedAt: '', since: status === 'live' ? '' : status === 'connecting' ? 'подключается' : 'нет связи', stale: false }];
+    return [...[...todos, ...runs].sort((a, b) => compareText(a.startedAt, b.startedAt)), ...bot];
   });
 
   protected readonly staleTitle = STALE_RUN_TITLE;
+
+  protected offLabel(row: BackgroundRow): string {
+    if (row.kind === 'bot') return 'Выключить бота';
+    return (row.kind === 'run' ? 'Снять отметку агента: ' : 'Снять «на фоне»: ') + row.title;
+  }
+
+  protected offTitle(row: BackgroundRow): string {
+    return row.kind === 'bot' ? 'Выключить бота' : row.kind === 'run' ? 'Снять отметку агента' : 'Снять «на фоне»';
+  }
 
   constructor() {
     effect(() => {
@@ -56,6 +69,6 @@ export class BackgroundPill {
 
   protected takeOff(row: BackgroundRow): void {
     this.open.set(false);
-    inBackground(row.kind === 'todo' ? this.store.updateTodo(row.id, { background: false }) : this.store.finishAgent(row.id));
+    inBackground(row.kind === 'todo' ? this.store.updateTodo(row.id, { background: false }) : row.kind === 'run' ? this.store.finishAgent(row.id) : this.bot.setOn(false));
   }
 }

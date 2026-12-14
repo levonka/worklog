@@ -7,13 +7,13 @@
       <div class="bp__label">Идёт на фоне</div>
       @for (row of rows(); track row.kind + row.id) {
         <div class="bp__row" [class.wl-stale]="row.stale" [title]="row.stale ? staleTitle : ''">
-          <span class="bp__title wl-selectable" [class.bp__title_run]="row.kind === 'run'">{{ row.kind === 'run' ? '✦ ' : '' }}{{ row.title }}</span>
+          <span class="bp__title wl-selectable" [class.bp__title_run]="row.kind === 'run'">{{ row.kind === 'run' ? '✦ ' : row.kind === 'bot' ? '🤖 ' : '' }}{{ row.title }}</span>
           <span class="bp__since">{{ row.since }}</span>
           <button
             type="button"
             class="bp__off"
-            [title]="row.kind === 'run' ? 'Снять отметку агента' : 'Снять «на фоне»'"
-            [attr.aria-label]="(row.kind === 'run' ? 'Снять отметку агента: ' : 'Снять «на фоне»: ') + row.title"
+            [title]="offTitle(row)"
+            [attr.aria-label]="offLabel(row)"
             (click)="takeOff(row)"
           >✕</button>
         </div>

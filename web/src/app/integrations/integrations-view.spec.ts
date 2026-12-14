@@ -62,12 +62,12 @@ describe('IntegrationsView', () => {
   it('loads on opening and shows a group for each integration', () => {
     render(VIEW);
     expect(store.load).toHaveBeenCalled();
-    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Второй агент', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате', 'Второй агент', 'Терминал и редактор']);
   });
 
   it('has no Jira without it in the profile and no second agent when none is found', () => {
     render({ ...VIEW, jira: null, secondAgent: null });
-    expect(groups()).toEqual(['Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате', 'Терминал и редактор']);
   });
 
   it('Подключить hands the transcription to the agent; while it works no second start', () => {

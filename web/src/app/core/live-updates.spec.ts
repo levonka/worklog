@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { EMPTY_STATE } from '@worklog/model';
+import type { BotView } from '@worklog/model';
+import { BOT_DEFAULTS, EMPTY_STATE } from '@worklog/model';
 import { LiveUpdates } from './live-updates';
 
 const STATE_REQUEST = { method: 'GET', url: '/api/state' };
@@ -11,6 +12,13 @@ const CHAT_APP_REQUEST = { method: 'GET', url: '/api/chat-app' };
 const JIRA_OK = { state: 'ok', message: null, checkedAt: null, polling: false };
 const UPDATE_REQUEST = { method: 'GET', url: '/api/update' };
 const CHAT_DIRECTS_REQUEST = { method: 'GET', url: '/api/chat/directs' };
+const BOT_REQUEST = { method: 'GET', url: '/api/bot' };
+const BOT_OFF: BotView = {
+  settings: { on: false, people: [], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
+  state: { status: 'off', error: null, queue: 0, busy: false },
+  entries: [],
+  ready: { chat: false, claude: true, code: false },
+};
 const CHAT_DIRECTS_OFF = { origin: null, directs: [], checkedAt: null, error: null };
 const BRANCHES_REQUEST = { method: 'GET', url: '/api/branches' };
 const BRANCHES_OFF = { enabled: false, current: null, directions: {} };
@@ -77,6 +85,7 @@ describe('LiveUpdates', () => {
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
+    http.expectOne(BOT_REQUEST).flush(BOT_OFF);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
@@ -90,6 +99,7 @@ describe('LiveUpdates', () => {
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
+    http.expectOne(BOT_REQUEST).flush(BOT_OFF);
     expect(http.match(PROFILE_REQUEST)).toEqual([]);
     expect(http.match(CHAT_APP_REQUEST)).toEqual([]);
 
@@ -99,6 +109,7 @@ describe('LiveUpdates', () => {
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
+    http.expectOne(BOT_REQUEST).flush(BOT_OFF);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });
@@ -111,6 +122,7 @@ describe('LiveUpdates', () => {
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
+    http.expectOne(BOT_REQUEST).flush(BOT_OFF);
   });
 
   it('a stream the browser gave up on is replaced after 3 s', () => {
@@ -136,6 +148,7 @@ describe('LiveUpdates', () => {
     http.expectOne(BRANCHES_REQUEST).flush(BRANCHES_OFF);
     http.expectOne(UPDATE_REQUEST).flush(UPDATE_NONE);
     http.expectOne(CHAT_DIRECTS_REQUEST).flush(CHAT_DIRECTS_OFF);
+    http.expectOne(BOT_REQUEST).flush(BOT_OFF);
     http.expectOne(PROFILE_REQUEST).flush({ profile: null });
     http.expectOne(CHAT_APP_REQUEST).flush({ origin: null, app: false });
   });

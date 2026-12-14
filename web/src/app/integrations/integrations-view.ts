@@ -4,6 +4,7 @@ import { AGENT_LABELS, RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { AgentAction } from './agent-action';
 import { ChatConnect } from './chat-connect';
+import { ChatBot } from './chat-bot';
 import { JenkinsConnect } from './jenkins-connect';
 import { IntegrationsStore } from './integrations-store';
 import { JiraConnect } from './jira-connect';
@@ -22,7 +23,7 @@ interface Choice {
 /** Projected content goes to the end of the header: the pane puts its own controls there */
 @Component({
   selector: 'wl-integrations-view',
-  imports: [JiraConnect, TalkConnect, ChatConnect, JenkinsConnect, AgentAction],
+  imports: [JiraConnect, TalkConnect, ChatConnect, ChatBot, JenkinsConnect, AgentAction],
   templateUrl: './integrations-view.html',
   styleUrl: './integrations-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

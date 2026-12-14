@@ -8,6 +8,7 @@ import { WorklogStore } from './worklog-store';
 import { inBackground } from './background';
 import { IntegrationsStore } from '../integrations/integrations-store';
 import { UpdateStore } from '../update/update-store';
+import { BotStore } from '../bot/bot-store';
 
 const RECONNECT_MS = 3_000;
 
@@ -21,6 +22,7 @@ export class LiveUpdates {
   private readonly chatDirects = inject(ChatDirectsStore);
   private readonly updates = inject(UpdateStore);
   private readonly integrations = inject(IntegrationsStore);
+  private readonly bot = inject(BotStore);
   private readonly isConnected = signal(true);
   private started = false;
 
@@ -60,5 +62,6 @@ export class LiveUpdates {
     inBackground(this.branches.load());
     inBackground(this.updates.load());
     inBackground(this.chatDirects.load());
+    inBackground(this.bot.load());
   }
 }

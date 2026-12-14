@@ -76,6 +76,10 @@
       <wl-agent-action task="chat-connect" [connected]="view.chat.state === 'on'" hint="Агент подскажет, где взять токен, и проверит подключение; токен вы вставите здесь" />
     </section>
 
+    <section class="iv__group" aria-label="Бот в чате">
+      <wl-chat-bot />
+    </section>
+
     @if (view.jenkins.length > 0) {
       <section class="iv__group" aria-label="Jenkins">
         <wl-jenkins-connect [jenkins]="view.jenkins" />

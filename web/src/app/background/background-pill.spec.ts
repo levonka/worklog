@@ -2,15 +2,25 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { AgentRun, Todo, WorklogState } from '@worklog/model';
-import { EMPTY_STATE } from '@worklog/model';
+import type { AgentRun, BotView, Todo, WorklogState } from '@worklog/model';
+import { BOT_DEFAULTS, EMPTY_STATE } from '@worklog/model';
 import { WorklogStore } from '../core/worklog-store';
+import { BotStore } from '../bot/bot-store';
 import { BackgroundPill } from './background-pill';
 
 const AT = '2026-11-01T09:00:00.000Z';
 const NOW = new Date(2026, 10, 30, 12, 0);
 const REVIEW: Todo = { id: 't1', text: 'Ревью МР', done: false, createdAt: AT, backgroundSince: new Date(2026, 10, 30, 10, 0).toISOString() };
 const RUN: AgentRun = { id: 'r1', template: 'execute', branch: 'dev', title: 'Декомпозировать фильтры', startedAt: new Date(2026, 10, 30, 11, 15).toISOString() };
+
+function botView(status: BotView['state']['status']): BotView {
+  return {
+    settings: { on: status !== 'off', people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
+    state: { status, error: null, queue: 0, busy: false },
+    entries: [],
+    ready: { chat: true, claude: true, code: true },
+  };
+}
 
 function state(todos: Todo[], runs: AgentRun[]): WorklogState {
   return { ...EMPTY_STATE, todos, runs };
@@ -112,5 +122,30 @@ describe('BackgroundPill', () => {
     host.querySelector<HTMLElement>('.bp__backdrop')?.click();
     await fixture.whenStable();
     expect(host.querySelector('.bp__pop')).toBeNull();
+  });
+
+  async function loadBot(view: BotView): Promise<void> {
+    const loading = TestBed.inject(BotStore).load();
+    http.expectOne({ method: 'GET', url: '/api/bot' }).flush(view);
+    await loading;
+    await fixture.whenStable();
+  }
+
+  it('бот включён — строка «Бот в чате» в счёте и облачке, ✕ выключает его', async () => {
+    await loadBot(botView('live'));
+    expect(text(host.querySelector('.bp__pill'))).toBe('⟳ 3 на фоне');
+    await openBubble();
+    expect(text(host.querySelector('.bp__pop'))).toContain('Бот в чате');
+    host.querySelector<HTMLButtonElement>('[aria-label="Выключить бота"]')?.click();
+    const sent = http.expectOne({ method: 'POST', url: '/api/bot' });
+    expect(sent.request.body).toEqual({ on: false });
+    sent.flush(botView('off'));
+    await fixture.whenStable();
+    expect(text(host.querySelector('.bp__pill'))).toBe('⟳ 2 на фоне');
+  });
+
+  it('бот выключен — строки нет', async () => {
+    await loadBot(botView('off'));
+    expect(text(host.querySelector('.bp__pill'))).toBe('⟳ 2 на фоне');
   });
 });
