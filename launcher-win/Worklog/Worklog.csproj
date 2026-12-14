@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Worklog</AssemblyName>
+    <RootNamespace>Worklog.Window</RootNamespace>
+    <ApplicationIcon>..\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 64-bit on x64 Windows, so ProgramFiles is the 64-bit one and WebView2 loads its matching loader -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <!-- the shell version is passed to the launcher as is: no +commit suffix -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Core\CommandLine.cs" Link="Core\CommandLine.cs" />
+    <Compile Include="..\Core\CliCommand.cs" Link="Core\CliCommand.cs" />
+    <Compile Include="..\Core\JsonFields.cs" Link="Core\JsonFields.cs" />
+    <Compile Include="..\Core\LaunchAnswer.cs" Link="Core\LaunchAnswer.cs" />
+    <Compile Include="..\Core\LaunchFailure.cs" Link="Core\LaunchFailure.cs" />
+    <Compile Include="..\Core\LinkTarget.cs" Link="Core\LinkTarget.cs" />
+    <Compile Include="..\Core\NotifyMessage.cs" Link="Core\NotifyMessage.cs" />
+    <Compile Include="..\Core\ScreenFit.cs" Link="Core\ScreenFit.cs" />
+    <Compile Include="..\Core\WindowPlacement.cs" Link="Core\WindowPlacement.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\icon.ico" LogicalName="Worklog.icon.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="[1.0.3485.44]" />
+  </ItemGroup>
+</Project>
