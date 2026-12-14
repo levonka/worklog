@@ -13,7 +13,7 @@ test('botAgentArgs: только чтение и поиск, без настро
   assert.equal(pairAt(args, '--tools'), 'Read,Grep,Glob');
   assert.equal(pairAt(args, '--permission-mode'), 'dontAsk');
   assert.equal(pairAt(args, '--setting-sources'), '');
-  for (const flag of ['--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+  for (const flag of ['--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
   assert.equal(pairAt(args, '--add-dir'), '/d');
   assert.equal(args.at(-2), '--add-dir');
   for (const flag of ['--allowedTools', '--allowed-tools', '--dangerously-skip-permissions', '--bare']) assert.ok(!args.includes(flag), flag);
@@ -62,4 +62,16 @@ test('runBotAgent: настоящий процесс — stdin, cwd, отмен�
   setTimeout(() => controller.abort(), 50);
   assert.deepEqual(await pending, { ok: false, failure: 'failed' });
   assert.ok(Date.now() - started < 10_000);
+});
+
+test('runBotAgent: бота уже выключили — процесс не запускается', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let spawned = 0;
+  const result = await runBotAgent({ bin: '/bin/claude', args: [], prompt: '', cwd: '/tmp', signal: controller.signal, spawn: async () => {
+    spawned += 1;
+    return { code: 0, timedOut: false, stdout: '{"result":"ответ"}', stderr: '' };
+  } });
+  assert.equal(spawned, 0);
+  assert.deepEqual(result, { ok: false, failure: 'failed' });
 });

@@ -15,6 +15,8 @@ export type ChatSocketFactory = (url: string) => ChatSocket;
 
 /** the waits before each next try; the last one repeats */
 export const CHAT_RECONNECT_MS = [1000, 5000, 30_000, 60_000] as const;
+/** a tick of our own ping; two ticks without a single frame — the connection is dead (sleep, lost network) */
+export const CHAT_HEARTBEAT_MS = 20_000;
 const ROOM_MESSAGES = 'stream-room-messages';
 const LOGIN_ID = 'login';
 
@@ -69,8 +71,37 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
   let everLive = false;
   let socket: ChatSocket | null = null;
   let cancelTimer: (() => void) | null = null;
+  let cancelBeat: (() => void) | null = null;
+  let heard = false;
 
-  const send = (target: ChatSocket, message: Record<string, unknown>): void => target.send(JSON.stringify(message));
+  const send = (target: ChatSocket, message: Record<string, unknown>): void => {
+    try {
+      target.send(JSON.stringify(message));
+    } catch {
+      // the socket is closing: its close event reconnects
+    }
+  };
+
+  const stopBeat = (): void => {
+    cancelBeat?.();
+    cancelBeat = null;
+  };
+
+  const beat = (target: ChatSocket): void => {
+    cancelBeat = setTimer(() => {
+      cancelBeat = null;
+      if (stopped || socket !== target) return;
+      if (!heard) {
+        socket = null;
+        target.close();
+        scheduleReconnect();
+        return;
+      }
+      heard = false;
+      send(target, { msg: 'ping' });
+      beat(target);
+    }, CHAT_HEARTBEAT_MS);
+  };
 
   const scheduleReconnect = (): void => {
     if (stopped) return;
@@ -89,6 +120,7 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
     if (message.msg === 'result' && message.id === LOGIN_ID) {
       if (message.error !== undefined) {
         stopped = true;
+        stopBeat();
         target.close();
         opts.onState({ status: 'down', error: TOKEN_REFUSED });
         return;
@@ -102,18 +134,27 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
     if (message.msg !== 'changed' || message.collection !== ROOM_MESSAGES || !isRecord(message.fields)) return;
     const room = message.fields.eventName;
     const raw = Array.isArray(message.fields.args) ? message.fields.args[0] : undefined;
-    if (isString(room) && rooms.has(room) && isRecord(raw)) opts.onMessage(raw);
+    if (!isString(room) || !rooms.has(room) || !isRecord(raw)) return;
+    try {
+      opts.onMessage(raw);
+    } catch (error) {
+      console.error('Чат:', error instanceof Error ? error.message : String(error));
+    }
   };
 
   const open = (): void => {
     if (stopped) return;
     const target = makeSocket(url);
     socket = target;
+    heard = false;
+    stopBeat();
+    beat(target);
     target.onopen = () => {
       if (!stopped && socket === target) send(target, { msg: 'connect', version: '1', support: ['1'] });
     };
     target.onmessage = event => {
       if (stopped || socket !== target || !isString(event.data)) return;
+      heard = true;
       let message: unknown;
       try {
         message = JSON.parse(event.data);
@@ -125,6 +166,7 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
     target.onclose = () => {
       if (socket !== target) return;
       socket = null;
+      stopBeat();
       scheduleReconnect();
     };
     target.onerror = () => {};
@@ -138,6 +180,7 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
       stopped = true;
       cancelTimer?.();
       cancelTimer = null;
+      stopBeat();
       socket?.close();
       socket = null;
     },

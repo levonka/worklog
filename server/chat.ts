@@ -188,6 +188,11 @@ const isSince = (at: string, cutoff: Cutoff | null): boolean => {
   return cutoff.inclusive ? time >= cutoff.from : time > cutoff.from;
 };
 
+/** the text without the leading links of quoted messages */
+export function withoutQuotes(text: string): string {
+  return text.replace(QUOTE_LINK, '').trimStart();
+}
+
 function plain(text: string): string {
   return text
     .replace(QUOTE_LINK, '')

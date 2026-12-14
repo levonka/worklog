@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatRealtimeState, ChatSocket } from './chat-realtime.ts';
-import { CHAT_RECONNECT_MS, connectChatRealtime } from './chat-realtime.ts';
+import { CHAT_HEARTBEAT_MS, CHAT_RECONNECT_MS, connectChatRealtime } from './chat-realtime.ts';
 import { TOKEN_REFUSED } from './chat.ts';
 
 class FakeSocket implements ChatSocket {
@@ -33,6 +33,7 @@ class FakeSocket implements ChatSocket {
 function setup(t: TestContext, roomIds: readonly string[] = ['r1', 'r2']) {
   const sockets: FakeSocket[] = [];
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
+  const beats: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const states: ChatRealtimeState[] = [];
   const messages: Record<string, unknown>[] = [];
   const realtime = connectChatRealtime({
@@ -48,7 +49,7 @@ function setup(t: TestContext, roomIds: readonly string[] = ['r1', 'r2']) {
     },
     setTimer: (fn, ms) => {
       const timer = { ms, fn, cancelled: false };
-      timers.push(timer);
+      (ms === CHAT_HEARTBEAT_MS ? beats : timers).push(timer);
       return () => {
         timer.cancelled = true;
       };
@@ -66,7 +67,7 @@ function setup(t: TestContext, roomIds: readonly string[] = ['r1', 'r2']) {
     socket.receive({ msg: 'connected', session: 's1' });
     socket.receive({ msg: 'result', id: socket.loginId(), result: { id: 'uid1', token: 'x' } });
   };
-  return { realtime, sockets, timers, states, messages, last, login };
+  return { realtime, sockets, timers, beats, states, messages, last, login };
 }
 
 test('адрес wss://<хост>/websocket; токен только в сообщении login', t => {
@@ -160,4 +161,25 @@ test('close: сокет закрыт, таймер отменён, событи�
   fresh.login();
   fresh.realtime.close();
   assert.equal(fresh.last().closed, true);
+});
+
+test('тишина: кадры были — свой ping; два такта без кадров — сокет закрыт и переподключение', t => {
+  const { realtime, sockets, timers, beats, states, last, login } = setup(t);
+  login();
+  const first = last();
+  beats.at(-1)?.fn();
+  assert.deepEqual(first.sent.at(-1), { msg: 'ping' });
+  first.receive({ msg: 'pong' });
+  beats.at(-1)?.fn();
+  assert.equal(first.closed, false);
+  beats.at(-1)?.fn();
+  assert.equal(first.closed, true);
+  assert.deepEqual(states.at(-1), { status: 'connecting' });
+  assert.equal(timers.at(-1)?.ms, CHAT_RECONNECT_MS[0]);
+  first.onclose?.();
+  assert.equal(timers.length, 1);
+  timers.at(-1)?.fn();
+  assert.equal(sockets.length, 2);
+  realtime.close();
+  assert.equal(beats.at(-1)?.cancelled, true);
 });

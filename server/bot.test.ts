@@ -388,3 +388,36 @@ test('чат бросил ошибку при включении — down с т�
   await h.bot.sync();
   assert.deepEqual(h.bot.state(), { status: 'down', error: 'Связка ключей недоступна', queue: 0, busy: false });
 });
+
+test('выключение, пока готовится код: агент не запускается, в чат ничего', async t => {
+  const h = harness(t);
+  const copy = deferred<BotCopy>();
+  h.fake.prepare = async () => copy.promise;
+  await h.start();
+  h.say('бот, где экран входа?');
+  await settle();
+  h.settings.on = false;
+  await h.bot.sync();
+  copy.resolve({ folder: '/code-bot', ref: 'dev', diffFile: null, diffDir: null });
+  await settle();
+  assert.equal(h.runs.length, 0);
+  assert.equal(h.posts.length, 0);
+});
+
+test('вопрос с цитатой: вызов после ссылки-цитаты распознаётся', async t => {
+  const h = harness(t);
+  await h.start();
+  h.say(`[ ](${ORIGIN}/direct/${ROOM}?msg=old1) бот, а где кнопка?`);
+  await settle();
+  assert.equal(h.runs.length, 1);
+  assert.match(h.runs[0]?.prompt ?? '', /а где кнопка\?/);
+  assert.doesNotMatch(h.runs[0]?.prompt ?? '', /msg=old1/);
+});
+
+test('битая дата в сообщении чата — сообщение пропущено, без исключения', async t => {
+  const h = harness(t);
+  await h.start();
+  assert.doesNotThrow(() => h.live().onMessage({ _id: 'bad1', rid: ROOM, msg: 'бот, вопрос', ts: { $date: 1e20 }, u: { _id: 'u2', username: 'ivanov_aa' } }));
+  await settle();
+  assert.equal(h.runs.length, 0);
+});

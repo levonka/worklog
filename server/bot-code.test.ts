@@ -77,7 +77,7 @@ test('prepareBotCopy: база — отсоединённая копия ряд�
   await mkdir(path.join(code, 'node_modules'));
   await writeFile(path.join(code, 'draft.ts'), 'черновик\n');
   const copy = await prepareBotCopy(opts, null);
-  assert.equal(copy.folder, `${code}-bot`);
+  assert.equal(copy.folder, path.join(`${code}.bot`, 'base'));
   assert.equal(copy.ref, 'dev');
   assert.equal(copy.diffFile, null);
   assert.equal(copy.diffDir, null);
@@ -94,11 +94,11 @@ test('prepareBotCopy: база — отсоединённая копия ряд�
 test('prepareBotCopy: ветка — копия на origin/<ветка> и файл с разницей только этой ветки', async t => {
   const { code, seed, opts } = await project(t);
   const copy = await prepareBotCopy(opts, 'feature/WEB-2_x');
-  assert.equal(copy.folder, `${code}-bot-WEB-2_x`);
+  assert.equal(copy.folder, path.join(`${code}.bot`, 'branches', 'WEB-2_x'));
   assert.equal(copy.ref, 'feature/WEB-2_x');
   assert.equal(git(copy.folder, ['rev-parse', 'HEAD']), git(seed, ['rev-parse', 'feature/WEB-2_x']));
-  assert.equal(copy.diffDir, `${code}-bot-diffs`);
-  assert.equal(copy.diffFile, path.join(`${code}-bot-diffs`, 'WEB-2_x.diff'));
+  assert.equal(copy.diffDir, path.join(`${code}.bot`, 'diffs'));
+  assert.equal(copy.diffFile, path.join(`${code}.bot`, 'diffs', 'WEB-2_x.diff'));
   const diff = await readFile(copy.diffFile ?? '', 'utf8');
   assert.ok(diff.includes('WEB-2_x.ts'));
   assert.ok(!diff.includes('APP-1'));
@@ -127,4 +127,21 @@ test('cleanBotCopies: старые и копии удалённых веток �
   assert.equal(existsSync(old.folder), false);
   assert.equal(existsSync(gone.diffFile ?? ''), false);
   assert.ok((await stat(fresh.folder)).isDirectory());
+});
+
+test('рабочие папки задач пользователя бот не трогает: другое имя, а занятая папка копии — ошибка без checkout', async t => {
+  const { code, opts } = await project(t);
+  const mine = `${code}-bot-APP-1_one`;
+  git(code, ['worktree', 'add', '-q', '-b', 'mine', mine, 'origin/dev']);
+  await writeFile(path.join(mine, 'draft.txt'), 'мой черновик');
+  const copy = await prepareBotCopy(opts, 'feature/APP-1_one');
+  assert.notEqual(copy.folder, mine);
+  await cleanBotCopies({ ...opts, now: () => new Date(Date.now() + 30 * DAY_MS) });
+  assert.equal(await readFile(path.join(mine, 'draft.txt'), 'utf8'), 'мой черновик');
+  const taken = path.join(`${code}.bot`, 'branches', 'WEB-2_x');
+  git(code, ['worktree', 'add', '-q', '-b', 'taken', taken, 'origin/dev']);
+  await writeFile(path.join(taken, 'draft.txt'), 'тоже моё');
+  await assert.rejects(prepareBotCopy(opts, 'feature/WEB-2_x'));
+  assert.equal(git(taken, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'taken');
+  assert.equal(await readFile(path.join(taken, 'draft.txt'), 'utf8'), 'тоже моё');
 });

@@ -18,6 +18,7 @@ export function botAgentArgs(input: { model: string; diffDir: string | null }): 
     'dontAsk',
     '--setting-sources',
     '',
+    '--restricted',
     '--strict-mcp-config',
     '--disable-slash-commands',
     '--no-session-persistence',
@@ -72,6 +73,7 @@ function resultOf(stdout: string): { isError: boolean; text: string } | null {
 
 /** one run of the agent; what went wrong comes back as a kind, never as its text */
 export async function runBotAgent(input: { bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; spawn?: BotSpawn }): Promise<BotAgentResult> {
+  if (input.signal.aborted) return { ok: false, failure: 'failed' };
   const done = await (input.spawn ?? processSpawn)(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: BOT_AGENT_TIMEOUT_MS, signal: input.signal });
   if (done.timedOut) return { ok: false, failure: 'timeout' };
   const result = resultOf(done.stdout);

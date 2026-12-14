@@ -3,7 +3,7 @@ import { botAskedToday, botFailureText, botIsFresh, botPrompt, botQuestion, botR
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
 import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
-import { chatLines } from './chat.ts';
+import { chatLines, withoutQuotes } from './chat.ts';
 import type { ChatRealtime, ChatRealtimeOptions, ChatRealtimeState } from './chat-realtime.ts';
 import { isRecord, isString } from './guards.ts';
 
@@ -82,8 +82,8 @@ const NEEDS_CHAT = 'Rocket.Chat не подключён';
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 function atOf(ts: unknown): string | null {
-  if (isRecord(ts) && typeof ts.$date === 'number') return new Date(ts.$date).toISOString();
-  return isString(ts) && !Number.isNaN(Date.parse(ts)) ? new Date(ts).toISOString() : null;
+  const date = isRecord(ts) && typeof ts.$date === 'number' ? new Date(ts.$date) : isString(ts) ? new Date(ts) : null;
+  return date === null || Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /** a message of the realtime stream, as Rocket.Chat sends it */
@@ -92,7 +92,7 @@ function fromRaw(raw: Record<string, unknown>, userId: string): Incoming | null 
   const at = atOf(raw.ts);
   if (!isString(raw._id) || !isString(raw.rid) || user === null || !isString(user.username) || at === null) return null;
   const tmid = isString(raw.tmid) ? raw.tmid : null;
-  return { id: raw._id, roomId: raw.rid, login: user.username, mine: user._id === userId, text: isString(raw.msg) ? raw.msg : '', at, tmid, reply: tmid !== null, skip: raw.t !== undefined || raw.editedAt !== undefined };
+  return { id: raw._id, roomId: raw.rid, login: user.username, mine: user._id === userId, text: isString(raw.msg) ? withoutQuotes(raw.msg) : '', at, tmid, reply: tmid !== null, skip: raw.t !== undefined || raw.editedAt !== undefined };
 }
 
 function fromHistory(message: ChatMessage, roomId: string): Incoming {
@@ -162,6 +162,7 @@ export function createBot(deps: BotDeps): Bot {
         console.error('Бот в чате:', errorText(codeError));
         return await finish(sess, entry, message.roomId, tmid, botFailureText('no-code', settings.limit), { failure: 'no-code' });
       }
+      if (sess.abort.signal.aborted) return;
       entry.branch = found.branch;
       const prompt = botPrompt({ question, thread: chatLines(earlier), branch: copy.ref, base: code.base, diffFile: copy.diffFile, missingKey: found.missingKey });
       const result = await deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal });

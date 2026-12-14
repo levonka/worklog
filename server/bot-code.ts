@@ -41,9 +41,24 @@ async function git(cwd: string, args: readonly string[], timeout = 0): Promise<s
 }
 
 const lastSegment = (branch: string): string => branch.slice(branch.lastIndexOf('/') + 1);
-const baseCopy = (codeRoot: string): string => `${codeRoot}-bot`;
-const branchCopy = (codeRoot: string, branch: string): string => `${codeRoot}-bot-${lastSegment(branch)}`;
-const diffDirOf = (codeRoot: string): string => `${codeRoot}-bot-diffs`;
+/** the bot's own folder beside the project: «.bot» never comes out of a task's «<project>-<segment>» */
+const botRoot = (codeRoot: string): string => `${codeRoot}.bot`;
+const baseCopy = (codeRoot: string): string => path.join(botRoot(codeRoot), 'base');
+const branchesOf = (codeRoot: string): string => path.join(botRoot(codeRoot), 'branches');
+const branchCopy = (codeRoot: string, branch: string): string => path.join(branchesOf(codeRoot), lastSegment(branch));
+const diffDirOf = (codeRoot: string): string => path.join(botRoot(codeRoot), 'diffs');
+
+/** the project's worktrees with no branch checked out: only such folders are the bot's to reuse or remove */
+async function detachedWorktrees(codeRoot: string): Promise<Set<string>> {
+  const listed = await git(codeRoot, ['worktree', 'list', '--porcelain']);
+  const detached = new Set<string>();
+  for (const block of listed.split('\n\n')) {
+    const lines = block.split('\n');
+    const folder = lines.find(line => line.startsWith('worktree '))?.slice('worktree '.length);
+    if (folder !== undefined && lines.includes('detached')) detached.add(folder);
+  }
+  return detached;
+}
 
 /** the branches of origin under the prefix: pushed work only */
 async function remoteBranches(opts: BotCodeOptions): Promise<string[]> {
@@ -98,8 +113,10 @@ export async function prepareBotCopy(opts: BotCodeOptions, branch: string | null
   const ref = branch ?? base;
   await git(codeRoot, ['fetch', '--quiet', 'origin', ...(branch === null ? [base] : [base, branch])], FETCH_TIMEOUT_MS);
   const folder = branch === null ? baseCopy(codeRoot) : branchCopy(codeRoot, branch);
-  if (await isDir(folder)) await git(folder, ['checkout', '--quiet', '--force', '--detach', `origin/${ref}`]);
-  else {
+  if (await isDir(folder)) {
+    if (!(await detachedWorktrees(codeRoot)).has(folder)) throw new Error(`Папка копии занята: ${folder}`);
+    await git(folder, ['checkout', '--quiet', '--force', '--detach', `origin/${ref}`]);
+  } else {
     await git(codeRoot, ['worktree', 'prune']);
     await git(codeRoot, ['worktree', 'add', '--quiet', '--detach', folder, `origin/${ref}`]);
   }
@@ -117,13 +134,8 @@ export async function prepareBotCopy(opts: BotCodeOptions, branch: string | null
 export async function cleanBotCopies(opts: BotCodeOptions): Promise<void> {
   const { codeRoot } = opts;
   const now = (opts.now ?? (() => new Date()))().getTime();
-  const prefix = `${codeRoot}-bot-`;
-  const listed = await git(codeRoot, ['worktree', 'list', '--porcelain']);
-  const copies = listed
-    .split('\n')
-    .filter(line => line.startsWith('worktree '))
-    .map(line => line.slice('worktree '.length))
-    .filter(folder => folder.startsWith(prefix) && !folder.slice(prefix.length).includes('/'));
+  const prefix = `${branchesOf(codeRoot)}/`;
+  const copies = [...(await detachedWorktrees(codeRoot))].filter(folder => folder.startsWith(prefix) && !folder.slice(prefix.length).includes('/'));
   if (copies.length === 0) return;
   const alive = new Set((await remoteBranches(opts)).map(lastSegment));
   for (const folder of copies) {
