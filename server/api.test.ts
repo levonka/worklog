@@ -696,6 +696,17 @@ test('open-file runs the editor on the line and missing lists absent files', asy
   assert.deepEqual(await json<{ missing: string[] }>(await call(base, 'GET', '/api/note-files/missing')), { missing: ['libs', 'libs/gone.ts'], openable: true });
 });
 
+test('open-file: на Windows путь с символом, опасным для cmd, — 400 с понятным текстом, редактор не запускается', async t => {
+  const root = await tempDir(t, 'worklog-api-code-');
+  for (const name of ['a&b.ts', '100%.ts', 'hi!.ts']) await writeFile(path.join(root, name), '');
+  const base = await startApp(t, { code: { root, editor: { name: 'vscode', bin: 'C:\\Users\\Тест Тестов\\code.cmd' }, platform: 'win' } });
+  for (const name of ['a&b.ts', '100%.ts', 'hi!.ts']) {
+    const refused = await call(base, 'POST', '/api/open-file', { path: name });
+    assert.equal(refused.status, 400, name);
+    assert.match((await json<{ error: string }>(refused)).error, /Редактор не откроет этот файл: Недопустимый символ в аргументе для cmd/);
+  }
+});
+
 test('open-file without a code config answers 503 and nothing is missing', async t => {
   const base = await startApp(t);
   assert.equal((await call(base, 'POST', '/api/open-file', { path: 'a.ts' })).status, 503);

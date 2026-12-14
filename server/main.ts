@@ -169,6 +169,7 @@ try {
         directions: async () => botDirections((await new Store(DATA_DIR, { profile }).read()).directions),
         profile,
         claudeBin,
+        platform: PLATFORM,
       },
       saveSetting: (name, value) => setEnvValue(ENV_FILE, name, value),
       saveStyle: text => saveBotStyle(DATA_DIR, text),
@@ -203,7 +204,7 @@ try {
 
 /** the system player for a call's video or the chat app for a link; the window waits only for the launch */
 function openWithSystem(file: string, what: string): Promise<void> {
-  const opener = openTarget(PLATFORM);
+  const opener = openTarget(PLATFORM, process.env);
   return new Promise((resolve, reject) => {
     const child = spawnCommand(PLATFORM, OPEN_BIN, opener.args(file), { stdio: 'ignore' });
     child.on('error', error => reject(new Error(`Не открылась ${what}: ${error.message}`)));

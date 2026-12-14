@@ -29,8 +29,22 @@ export function chromeDir(platform: Platform, env: { LOCALAPPDATA?: string }, ho
   return path.posix.join(home, 'Library', 'Application Support', 'Google', 'Chrome');
 }
 
+export interface WinSystemEnv {
+  ComSpec?: string;
+  SystemRoot?: string;
+}
+
+const WIN_SYSTEM_PATHS = { taskkill: ['System32', 'taskkill.exe'], explorer: ['explorer.exe'], powershell: ['System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'] } as const;
+
+/** Windows' own programs by full path: a bare name is looked up in the child's folder before PATH */
+export function winSystemBin(env: WinSystemEnv, name: 'cmd' | keyof typeof WIN_SYSTEM_PATHS): string {
+  const root = env.SystemRoot || 'C:\\Windows';
+  if (name === 'cmd') return env.ComSpec || path.win32.join(root, 'System32', 'cmd.exe');
+  return path.win32.join(root, ...WIN_SYSTEM_PATHS[name]);
+}
+
 /** hands a link, a file or a `rocketchat://` link to the system; explorer.exe ends with 1 even when it opened */
-export function openTarget(platform: Platform): { bin: string; args(target: string): string[]; trustsExitCode: boolean } {
-  if (platform === 'win') return { bin: 'explorer.exe', args: target => [target], trustsExitCode: false };
+export function openTarget(platform: Platform, env: WinSystemEnv): { bin: string; args(target: string): string[]; trustsExitCode: boolean } {
+  if (platform === 'win') return { bin: winSystemBin(env, 'explorer'), args: target => [target], trustsExitCode: false };
   return { bin: '/usr/bin/open', args: target => [target], trustsExitCode: true };
 }

@@ -104,7 +104,7 @@ export const CHAT_ORIGIN: string | null = START.chatOrigin;
 export const CHAT_USER: string | null = START.chatUser;
 export const CHAT_SERVICE: string = START.chatService;
 export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path.join(homedir(), '.warp', 'tab_configs'));
-export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM).bin;
+export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM, process.env).bin;
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
 

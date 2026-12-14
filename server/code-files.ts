@@ -1,9 +1,10 @@
+import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import type { Editor, Note, NoteFile } from '../shared/model.ts';
 import { isFile } from './fs-utils.ts';
 import type { Platform } from './platform.ts';
-import { NotFoundError, checkedNoteFile } from './store.ts';
-import { spawnCommand } from './win-command.ts';
+import { NotFoundError, ValidationError, checkedNoteFile } from './store.ts';
+import { CmdArgumentError, spawnCommand } from './win-command.ts';
 
 export { EDITORS } from '../shared/model.ts';
 export type { Editor } from '../shared/model.ts';
@@ -44,7 +45,13 @@ export async function openInEditor(platform: Platform, root: string, editor: Edi
   const file = checkedNoteFile(requested);
   const absolute = path.join(root, file.path);
   if (!(await isFile(absolute))) throw new NotFoundError(`Файла нет: ${file.path}`);
-  const child = spawnCommand(platform, editor.bin, editorArgs(editor.name, absolute, file.line), { detached: true, stdio: 'ignore' });
+  let child: ChildProcess;
+  try {
+    child = spawnCommand(platform, editor.bin, editorArgs(editor.name, absolute, file.line), { detached: true, stdio: 'ignore' });
+  } catch (error) {
+    if (error instanceof CmdArgumentError) throw new ValidationError(`Редактор не откроет этот файл: ${error.message}`);
+    throw error;
+  }
   await new Promise<void>((resolve, reject) => {
     child.once('spawn', resolve);
     child.once('error', error => reject(new Error(`Не удалось запустить редактор (${editor.bin}): ${error.message}`)));

@@ -7,6 +7,7 @@ import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
 import { chatLines, withoutQuotes } from './chat.ts';
 import type { ChatRealtime, ChatRealtimeOptions, ChatRealtimeState } from './chat-realtime.ts';
 import { isRecord, isString } from './guards.ts';
+import type { Platform } from './platform.ts';
 
 export interface BotChat {
   space: ChatSpace;
@@ -47,6 +48,7 @@ export interface BotDeps {
   newId?: () => string;
   profile: Profile | null;
   claudeBin: string | null;
+  platform: Platform;
   now?: () => Date;
   onChange: () => void;
 }
@@ -113,6 +115,12 @@ function fromHistory(message: ChatMessage, roomId: string): Incoming {
 }
 
 /** the chat bot: listens to the allowed people's direct conversations and answers a question that starts with the trigger */
+/** the copy's folders out of the answer's paths; on Windows the agent may write them with \ or with / */
+export function withoutFolders(text: string, folders: readonly string[], platform: Platform): string {
+  const prefixes = folders.flatMap(dir => (platform === 'win' ? [`${dir}\\`, `${dir.replaceAll('\\', '/')}/`] : [`${dir}/`]));
+  return prefixes.reduce((t, prefix) => t.split(prefix).join(''), text);
+}
+
 export function createBot(deps: BotDeps): Bot {
   const now = deps.now ?? (() => new Date());
   const newId = deps.newId ?? (() => randomUUID());
@@ -240,9 +248,12 @@ export function createBot(deps: BotDeps): Bot {
       if (!(!result.ok && result.lost === true)) entry.session = attempt.session.id;
       if (result.ok) {
         const folders = copy.diffDir === null ? [copy.folder] : [copy.folder, copy.diffDir];
-        const text = folders.reduce((t, dir) => t.split(`${dir}/`).join(''), result.text);
+        const text = withoutFolders(result.text, folders, deps.platform);
         await finish(sess, entry, message.roomId, tmid, botReply(settings.prefix, text), { answer: text }, pending);
-      } else await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure }, pending);
+      } else {
+        if (result.reason !== undefined) console.error('Бот в чате:', result.reason);
+        await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure }, pending);
+      }
     } finally {
       await code.clean().catch(cleanError => console.error('Бот в чате:', errorText(cleanError)));
     }

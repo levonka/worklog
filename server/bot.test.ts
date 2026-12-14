@@ -7,7 +7,7 @@ import { TEST_PROFILE } from '../shared/test-profile.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
 import type { BotChat, BotDeps } from './bot.ts';
-import { createBot } from './bot.ts';
+import { createBot, withoutFolders } from './bot.ts';
 import type { ChatMessage } from './chat.ts';
 import type { ChatRealtimeOptions } from './chat-realtime.ts';
 
@@ -145,6 +145,7 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
     },
     profile: TEST_PROFILE,
     claudeBin: '/bin/claude',
+    platform: 'mac',
     now: () => clock.now,
     onChange: () => {
       changes += 1;
@@ -744,4 +745,12 @@ test('заглушка: не отправилась — ответ всё рав
   assert.equal(h.updates.length, 0);
   assert.equal(h.sent.at(-1)?.text, '🤖 П:\nответ');
   assert.equal(h.entries[0]?.unsent, undefined);
+});
+
+test('withoutFolders: пути копии убираются из ответа; на Windows — и с \\, и с /', () => {
+  assert.equal(withoutFolders('см. /tmp/copy/src/a.ts и /tmp/diff/x.diff', ['/tmp/copy', '/tmp/diff'], 'mac'), 'см. src/a.ts и x.diff');
+  const copy = 'C:\\Users\\Тест Тестов\\AppData\\Local\\Temp\\worklog-bot-1';
+  const text = `см. ${copy}\\src\\a.ts и C:/Users/Тест Тестов/AppData/Local/Temp/worklog-bot-1/src/b.ts`;
+  assert.equal(withoutFolders(text, [copy], 'win'), 'см. src\\a.ts и src/b.ts');
+  assert.equal(withoutFolders(`${copy}\\a.ts`, [copy], 'mac'), `${copy}\\a.ts`);
 });

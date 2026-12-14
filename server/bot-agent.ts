@@ -1,5 +1,6 @@
+import type { ChildProcess } from 'node:child_process';
 import type { Platform } from './platform.ts';
-import { killCommand, spawnCommand } from './win-command.ts';
+import { CmdArgumentError, killCommand, spawnCommand } from './win-command.ts';
 
 export const BOT_AGENT_TIMEOUT_MS = 300_000;
 export const BOT_ROUTE_TIMEOUT_MS = 60_000;
@@ -37,14 +38,22 @@ export function botRouteArgs(input: { model: string }): string[] {
   return ['-p', '--model', input.model, '--output-format', 'json', '--tools', '', '--permission-mode', 'dontAsk', '--setting-sources', '', '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
 }
 
-export type BotAgentResult = { ok: true; text: string } | { ok: false; failure: 'timeout' | 'failed' | 'unavailable'; lost?: true };
+/** reason — why the agent was not started (an argument cmd.exe could misread), for the server log */
+export type BotAgentResult = { ok: true; text: string } | { ok: false; failure: 'timeout' | 'failed' | 'unavailable'; lost?: true; reason?: string };
 
-export type BotSpawn = (bin: string, args: readonly string[], opts: { cwd: string; input: string; timeoutMs: number; signal: AbortSignal }) => Promise<{ code: number | null; timedOut: boolean; stdout: string; stderr: string }>;
+export type BotSpawn = (bin: string, args: readonly string[], opts: { cwd: string; input: string; timeoutMs: number; signal: AbortSignal }) => Promise<{ code: number | null; timedOut: boolean; stdout: string; stderr: string; refused?: string }>;
 
 /** the agent's .cmd goes through cmd.exe on Windows, so only flags in the arguments: the prompt stays on stdin */
 const processSpawn = (platform: Platform): BotSpawn => (bin, args, opts) =>
   new Promise(resolve => {
-    const child = spawnCommand(platform, bin, args, { cwd: opts.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let child: ChildProcess;
+    try {
+      child = spawnCommand(platform, bin, args, { cwd: opts.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (error) {
+      if (!(error instanceof CmdArgumentError)) throw error;
+      resolve({ code: null, timedOut: false, stdout: '', stderr: '', refused: error.message });
+      return;
+    }
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -87,6 +96,7 @@ function resultOf(stdout: string): { isError: boolean; text: string } | null {
 export async function runBotAgent(input: { platform: Platform; bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; timeoutMs?: number; spawn?: BotSpawn }): Promise<BotAgentResult> {
   if (input.signal.aborted) return { ok: false, failure: 'failed' };
   const done = await (input.spawn ?? processSpawn(input.platform))(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: input.timeoutMs ?? BOT_AGENT_TIMEOUT_MS, signal: input.signal });
+  if (done.refused !== undefined) return { ok: false, failure: 'failed', reason: done.refused };
   if (done.timedOut) return { ok: false, failure: 'timeout' };
   const result = resultOf(done.stdout);
   if (done.code === 0 && result !== null && !result.isError) return result.text.trim() === '' ? { ok: false, failure: 'failed' } : { ok: true, text: result.text.trim() };

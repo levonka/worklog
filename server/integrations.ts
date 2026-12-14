@@ -50,7 +50,9 @@ const AGENT_BIN_SETTINGS: Record<Agent, SettingName> = { claude: 'WORKLOG_CLAUDE
 /** JetBrains: WebStorm first, IntelliJ IDEA otherwise */
 export function editorCommands(platform: Platform): Record<Editor, readonly string[]> {
   const bins = EDITOR_BINS[platform];
-  return { jetbrains: [bins.jetbrains, platform === 'win' ? 'idea64.exe' : 'idea'], vscode: [bins.vscode], cursor: [bins.cursor] };
+  // Toolbox puts only its .cmd scripts on PATH
+  const jetbrains = platform === 'win' ? [bins.jetbrains, 'webstorm.cmd', 'idea64.exe', 'idea.cmd'] : [bins.jetbrains, 'idea'];
+  return { jetbrains, vscode: [bins.vscode], cursor: [bins.cursor] };
 }
 const JIRA_STEP_NAMES = ['cert', 'password', 'token'] as const satisfies readonly (keyof JiraSteps)[];
 const STEP_LABELS: Record<keyof JiraSteps, string> = { cert: 'сертификат', password: 'пароль сертификата', token: 'токен' };

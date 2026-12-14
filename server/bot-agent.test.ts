@@ -84,6 +84,13 @@ test('runBotAgent: промпт с кавычками, %, & и перевода�
   assert.deepEqual(JSON.parse(echo.text), { s: prompt, argv: [] });
 });
 
+test('runBotAgent: cmd отверг аргумент — обычный failed с причиной, без исключения и без запуска', async () => {
+  const result = await runBotAgent({ platform: 'win', bin: 'C:\\Users\\Тест Тестов\\npm\\claude.cmd', args: ['--add-dir', 'C:\\Тест & calc'], prompt: 'P', cwd: '/tmp', signal: new AbortController().signal });
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok && result.failure === 'failed');
+  assert.match(!result.ok && result.reason !== undefined ? result.reason : '', /Недопустимый символ в аргументе для cmd/);
+});
+
 test('runBotAgent: бота уже выключили — процесс не запускается', async () => {
   const controller = new AbortController();
   controller.abort();
