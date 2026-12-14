@@ -1849,6 +1849,43 @@ export function isChildBranch(base: string, name: string): boolean {
   return /^[^A-Za-z0-9]/.test(tail) && ticketKeysIn(tail).length === 0;
 }
 
+/** an open direction as the branch search sees it: its keys in the profile's projects, its template name, its own branch */
+export interface BranchOwner {
+  id: string;
+  keys: string[];
+  template: string | null;
+  branch: string | null;
+}
+
+/** direction id → origin branches that may be its own, for directions without a branch whose template branch is not in origin */
+export function branchCandidates(owners: readonly BranchOwner[], heads: readonly string[]): Record<string, string[]> {
+  const present = new Set(heads);
+  const ownerOf = new Map<string, string>();
+  for (const item of owners) {
+    if (item.branch !== null) ownerOf.set(item.branch, item.id);
+    else if (item.template !== null && present.has(item.template)) ownerOf.set(item.template, item.id);
+  }
+  const keysOf = new Map(heads.map(name => [name, ticketKeysIn(name.toUpperCase())]));
+  const found: Record<string, string[]> = {};
+  for (const item of owners) {
+    const template = item.template;
+    if (item.branch !== null || item.keys.length === 0 || template === null || present.has(template)) continue;
+    const own = new Set(item.keys.map(key => key.toUpperCase()));
+    const foreign = new Set(owners.filter(other => other.id !== item.id).flatMap(other => other.keys.map(key => key.toUpperCase())).filter(key => !own.has(key)));
+    const fits = heads.filter(name => {
+      const keys = keysOf.get(name) ?? [];
+      const holder = ownerOf.get(name);
+      return keys.some(key => own.has(key)) && !keys.some(key => foreign.has(key)) && (holder === undefined || holder === item.id) && name !== template && !isChildBranch(template, name);
+    });
+    const roots = fits.filter(name => !fits.some(other => other !== name && isChildBranch(other, name)));
+    const score = (name: string): number => (keysOf.get(name) ?? []).filter(key => own.has(key)).length;
+    const best = Math.max(0, ...roots.map(score));
+    const list = roots.filter(name => score(name) === best).sort();
+    if (list.length > 0) found[item.id] = list;
+  }
+  return found;
+}
+
 /** `_aliases` of a child branch, empty for the base */
 export function branchTail(base: string, name: string): string {
   return name.startsWith(base) ? name.slice(base.length) : name;

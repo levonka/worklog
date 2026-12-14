@@ -1318,3 +1318,54 @@ test('терминал по умолчанию: на маке прежний, н
   assert.equal(terminalFor('win', 'powershell', true), 'powershell');
   assert.equal(terminalFor('win', 'windows-terminal', false), 'windows-terminal');
 });
+
+// --- branch candidates ---
+
+import type { BranchOwner } from './model.ts';
+import { branchCandidates } from './model.ts';
+
+const owner = (id: string, keys: string[], template: string | null, branch: string | null = null): BranchOwner => ({ id, keys, template, branch });
+
+test('branchCandidates: ветка по шаблону в origin — искать нечего', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1'], 'feature/APP-1')], ['feature/APP-1', 'APP-1']), {});
+});
+
+test('branchCandidates: дети кандидата не кандидаты', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1'], 'feature/APP-1')], ['APP-1', 'APP-1-test', 'APP-1_base']), { d: ['APP-1'] });
+});
+
+test('branchCandidates: регистр не важен', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1'], 'feature/APP-1')], ['app-1-by']), { d: ['app-1-by'] });
+});
+
+test('branchCandidates: остаются ветки с наибольшим числом ключей направления', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1', 'WEB-2'], 'feature/APP-1_WEB-2')], ['WEB-2', 'WEB-2_APP-1']), { d: ['WEB-2_APP-1'] });
+});
+
+test('branchCandidates: при ничьей — все, по алфавиту', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1'], 'feature/APP-1')], ['release/APP-1', 'APP-1']), { d: ['APP-1', 'release/APP-1'] });
+});
+
+test('branchCandidates: дети пропавшей ветки по шаблону', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1', 'WEB-2'], 'feature/APP-1_WEB-2')], ['feature/APP-1_WEB-2_aliases']), {});
+});
+
+test('branchCandidates: чужие ключи', () => {
+  const owners = [owner('d1', ['APP-1'], 'feature/APP-1'), owner('d2', ['WEB-2'], 'feature/WEB-2')];
+  assert.deepEqual(branchCandidates(owners, ['APP-1_WEB-2']), {});
+});
+
+test('branchCandidates: ветка другого направления', () => {
+  const owners = [owner('d1', ['APP-1'], 'feature/APP-1'), owner('d2', ['WEB-2'], 'feature/WEB-2', 'APP-1-x')];
+  assert.deepEqual(branchCandidates(owners, ['APP-1-x', 'APP-1']), { d1: ['APP-1'] });
+});
+
+test('branchCandidates: ветка по шаблону другого направления в origin', () => {
+  const owners = [owner('d1', ['APP-1'], 'feature/APP-1'), owner('d2', ['APP-1', 'WEB-2'], 'APP-1')];
+  assert.deepEqual(branchCandidates(owners, ['APP-1']), {});
+});
+
+test('branchCandidates: со своей веткой или без ключей направление не ищется', () => {
+  assert.deepEqual(branchCandidates([owner('d', ['APP-1'], 'feature/APP-1', 'mine')], ['APP-1']), {});
+  assert.deepEqual(branchCandidates([owner('d', [], null)], ['APP-1']), {});
+});
