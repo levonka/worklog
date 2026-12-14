@@ -16,6 +16,8 @@ export interface FetchNodeOptions {
   platform: NodePlatform;
   arch: NodeArch;
   outDir: string;
+  /** the archive's SHA-256 pinned in the repo; SHASUMS256.txt has to agree with it */
+  expectedSha256?: string;
   fetchBytes(url: string): Promise<Buffer>;
 }
 
@@ -56,12 +58,15 @@ function unpack(archive: string, members: string[], into: string): void {
 
 /** downloads the official Node, checks it against SHASUMS256.txt and keeps the binary and LICENSE in `<outDir>/node-<platform>-<arch>/`; returns the binary */
 export async function fetchNode(opts: FetchNodeOptions): Promise<string> {
-  const { version, platform, arch, outDir, fetchBytes } = opts;
+  const { version, platform, arch, outDir, expectedSha256, fetchBytes } = opts;
   assertVersion(version);
   const base = `${DIST}/v${version}`;
   const root = `node-v${version}-${platform}-${arch}`;
   const file = `${root}.${platform === 'win' ? 'zip' : 'tar.gz'}`;
   const sum = expectedSum((await fetchBytes(`${base}/SHASUMS256.txt`)).toString('utf8'), file);
+  if (expectedSha256 !== undefined && expectedSha256.toLowerCase() !== sum) {
+    throw new Error(`SHA-256: сумма не сошлась для ${file}: закреплена ${expectedSha256}, в SHASUMS256.txt ${sum}`);
+  }
   const archive = await fetchBytes(`${base}/${file}`);
   const actual = createHash('sha256').update(archive).digest('hex');
   if (actual !== sum) throw new Error(`SHA-256: сумма не сошлась для ${file}: ожидалась ${sum}, получена ${actual}`);

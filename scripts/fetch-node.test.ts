@@ -152,11 +152,77 @@ test('версия ниже 24.2: ошибка до любой загрузки'
 });
 
 test('версия 24.2.0 и новее проходит проверку версии', async () => {
-  for (const version of ['24.2.0', '25.0.0']) {
+  for (const version of ['24.2.0', '24.10.0', '25.0.0']) {
     await assert.rejects(
       fetchNode({ version, platform: 'darwin', arch: 'arm64', outDir: join(tmpdir(), 'wl-never'), fetchBytes: fakeFetch({}) }),
       /нет https:\/\/nodejs\.org/,
     );
+  }
+});
+
+test('закреплённая сумма совпала с архивом и SHASUMS256.txt: бинарь на месте', async () => {
+  const dir = workDir();
+  try {
+    const name = `node-v${VERSION}-darwin-x64.tar.gz`;
+    const archive = buildArchive(dir, name, 'tar', 'node');
+    const outDir = join(dir, 'out');
+    const binary = await fetchNode({
+      version: VERSION,
+      platform: 'darwin',
+      arch: 'x64',
+      outDir,
+      expectedSha256: sha256(archive).toUpperCase(),
+      fetchBytes: fakeFetch({ [`${base}/SHASUMS256.txt`]: Buffer.from(`${sha256(archive)}  ${name}\n`), [`${base}/${name}`]: archive }),
+    });
+    assert.equal(binary, join(outDir, 'node-darwin-x64', 'bin', 'node'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('закреплённая сумма не совпала с SHASUMS256.txt: «сумма не сошлась», ничего не распаковано', async () => {
+  const dir = workDir();
+  try {
+    const name = `node-v${VERSION}-darwin-arm64.tar.gz`;
+    const archive = buildArchive(dir, name, 'tar', 'node');
+    const outDir = join(dir, 'out');
+    await assert.rejects(
+      fetchNode({
+        version: VERSION,
+        platform: 'darwin',
+        arch: 'arm64',
+        outDir,
+        expectedSha256: 'd'.repeat(64),
+        fetchBytes: fakeFetch({ [`${base}/SHASUMS256.txt`]: Buffer.from(`${sha256(archive)}  ${name}\n`), [`${base}/${name}`]: archive }),
+      }),
+      /сумма не сошлась/,
+    );
+    assert.equal(existsSync(outDir), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('закреплённая сумма совпала с архивом, а SHASUMS256.txt другой: «сумма не сошлась»', async () => {
+  const dir = workDir();
+  try {
+    const name = `node-v${VERSION}-darwin-arm64.tar.gz`;
+    const archive = buildArchive(dir, name, 'tar', 'node');
+    const outDir = join(dir, 'out');
+    await assert.rejects(
+      fetchNode({
+        version: VERSION,
+        platform: 'darwin',
+        arch: 'arm64',
+        outDir,
+        expectedSha256: sha256(archive),
+        fetchBytes: fakeFetch({ [`${base}/SHASUMS256.txt`]: Buffer.from(`${'e'.repeat(64)}  ${name}\n`), [`${base}/${name}`]: archive }),
+      }),
+      /сумма не сошлась/,
+    );
+    assert.equal(existsSync(outDir), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

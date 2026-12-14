@@ -7,6 +7,11 @@
   },
   "worklogShellMin": "2026.12.01",
   "worklogNode": "24.24.0",
+  "worklogNodeSums": {
+    "darwin-arm64": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+    "darwin-x64": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272",
+    "win-x64": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+  },
   "scripts": {
     "test": "WORKLOG_ENV_FILE=/nonexistent/worklog-env WORKLOG_PROFILE=/nonexistent/worklog-profile.json WORKLOG_UPDATE_CHECK=off node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"cli/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "test:web": "npm --prefix web test -- --watch=false",
@@ -18,7 +23,8 @@
     "demo": "zsh scripts/demo.sh",
     "content": "node scripts/build-content.ts",
     "release:manifest": "node scripts/release-manifest.ts",
-    "node:fetch": "node scripts/fetch-node.ts"
+    "node:fetch": "node scripts/fetch-node.ts",
+    "program:mac": "node scripts/build-program-mac.ts"
   },
   "devDependencies": {
     "@types/node": "^24",

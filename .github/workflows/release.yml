@@ -44,11 +44,21 @@ jobs:
       - name: Content archive
         env:
           VERSION: ${{ steps.version.outputs.value }}
+          COPYFILE_DISABLE: '1'
         run: npm run content -- "$VERSION"
+      - name: Mac program
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          npm run program:mac -- "$VERSION" arm64
+          npm run program:mac -- "$VERSION" x64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: content
-          path: release/worklog-content-${{ steps.version.outputs.value }}.tar.gz
+          name: release-files
+          path: |
+            release/worklog-content-${{ steps.version.outputs.value }}.tar.gz
+            release/Worklog-mac-arm64.zip
+            release/Worklog-mac-x64.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -67,24 +77,27 @@ jobs:
         with:
           node-version: '24.x'
           package-manager-cache: false
+      # outside the checkout: the build's files never land among the scripts that run with the key
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: content
-          path: release
+          name: release-files
+          path: ${{ runner.temp }}/release
       - name: Signed manifest
         env:
           WORKLOG_RELEASE_KEY: ${{ secrets.WORKLOG_RELEASE_KEY }}
           VERSION: ${{ needs.build.outputs.version }}
-        run: node scripts/release-manifest.ts "$VERSION" release "release/worklog-content-$VERSION.tar.gz"
+        run: node scripts/release-manifest.ts "$VERSION" "$RUNNER_TEMP/release" "$RUNNER_TEMP/release/worklog-content-$VERSION.tar.gz" "$RUNNER_TEMP/release/Worklog-mac-arm64.zip" "$RUNNER_TEMP/release/Worklog-mac-x64.zip"
       - name: Dry run result
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-dry-run
           path: |
-            release/worklog-content-${{ needs.build.outputs.version }}.tar.gz
-            release/latest.json
-            release/latest.json.sig
+            ${{ runner.temp }}/release/worklog-content-${{ needs.build.outputs.version }}.tar.gz
+            ${{ runner.temp }}/release/Worklog-mac-arm64.zip
+            ${{ runner.temp }}/release/Worklog-mac-x64.zip
+            ${{ runner.temp }}/release/latest.json
+            ${{ runner.temp }}/release/latest.json.sig
           if-no-files-found: error
           retention-days: 7
       - name: Create the release
@@ -95,7 +108,9 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           gh release create "v$VERSION" \
-            "release/worklog-content-$VERSION.tar.gz" \
-            release/latest.json release/latest.json.sig \
+            "$RUNNER_TEMP/release/worklog-content-$VERSION.tar.gz" \
+            "$RUNNER_TEMP/release/Worklog-mac-arm64.zip" \
+            "$RUNNER_TEMP/release/Worklog-mac-x64.zip" \
+            "$RUNNER_TEMP/release/latest.json" "$RUNNER_TEMP/release/latest.json.sig" \
             --draft --title "$VERSION" --notes ''
           gh release edit "v$VERSION" --draft=false --latest

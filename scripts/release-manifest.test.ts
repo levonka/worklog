@@ -186,8 +186,26 @@ test('release.yml: сборка без секретов и права запис
   assert.match(build, /persist-credentials: false/);
   assert.match(build, /node-version: '24\.x'/);
   assert.match(build, /VERSION_PATTERN/);
-  inOrder(build, ['VERSION_PATTERN', 'npm ci\n', 'npm ci --prefix web', 'npm test', 'npm run typecheck', 'npm run build', 'npm run content', 'actions/upload-artifact']);
+  inOrder(build, [
+    'VERSION_PATTERN',
+    'npm ci\n',
+    'npm ci --prefix web',
+    'npm test',
+    'npm run typecheck',
+    'npm run build',
+    'npm run content',
+    'npm run program:mac -- "$VERSION" arm64',
+    'npm run program:mac -- "$VERSION" x64',
+    'actions/upload-artifact',
+  ]);
   assert.match(build, /if-no-files-found: error/);
+  const steps = build.split('\n      - ');
+  const content = steps.find(step => step.includes('npm run content')) ?? '';
+  assert.match(content, /env:\n(\s+\w+: [^\n]+\n)*\s+COPYFILE_DISABLE: '1'\n/);
+  const upload = steps.find(step => step.includes('actions/upload-artifact')) ?? '';
+  for (const file of ['release/worklog-content-${{ steps.version.outputs.value }}.tar.gz', 'release/Worklog-mac-arm64.zip', 'release/Worklog-mac-x64.zip']) {
+    assert.ok(upload.includes(file), file);
+  }
 });
 
 test('release.yml: подпись и выпуск — без npm, ключ только в шаге манифеста из окружения release', () => {
@@ -205,11 +223,21 @@ test('release.yml: подпись и выпуск — без npm, ключ то�
   assert.match(withKey[0] ?? '', /env:\n\s+WORKLOG_RELEASE_KEY:/);
   assert.match(withKey[0] ?? '', /run: node scripts\/release-manifest\.ts /);
   inOrder(job, ['actions/download-artifact', 'scripts/release-manifest.ts', 'gh release create', '--draft ', 'gh release edit', '--draft=false --latest']);
+  const download = steps.find(step => step.includes('actions/download-artifact')) ?? '';
+  assert.match(download, /path: \$\{\{ runner\.temp \}\}\/release$/m, 'артефакт — вне рабочей копии');
+  const shells = ['Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip'];
+  const manifest = withKey[0] ?? '';
+  assert.match(manifest, /release-manifest\.ts "\$VERSION" "\$RUNNER_TEMP\/release" /);
+  for (const file of ['worklog-content-$VERSION.tar.gz', ...shells]) assert.ok(manifest.includes(`"$RUNNER_TEMP/release/${file}"`), file);
   const publish = steps.find(step => step.includes('gh release create')) ?? '';
   assert.match(publish, /if: github\.event_name == 'push'/);
+  for (const file of ['worklog-content-$VERSION.tar.gz', ...shells, 'latest.json', 'latest.json.sig']) assert.ok(publish.includes(`"$RUNNER_TEMP/release/${file}"`), file);
   const dryRun = steps.find(step => step.includes('actions/upload-artifact')) ?? '';
   assert.match(dryRun, /if: github\.event_name == 'workflow_dispatch'/);
-  assert.match(dryRun, /latest\.json\.sig/);
+  for (const file of ['worklog-content-${{ needs.build.outputs.version }}.tar.gz', ...shells, 'latest.json', 'latest.json.sig']) {
+    assert.ok(dryRun.includes(`\${{ runner.temp }}/release/${file}`), file);
+  }
+  assert.doesNotMatch(job, /^\s+release\/|"release\//m, 'ничего из рабочей копии в выпуск');
 });
 
 test('скрипт манифеста обходится встроенными модулями node и файлами репозитория', () => {
