@@ -3,7 +3,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { access, appendFile, constants, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, constants, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -378,8 +378,14 @@ async function freePort(): Promise<number> {
 /** the environment of a shell on a test machine: no setting of the user's, nothing real reached */
 function launchEnv(home: string, port: number): NodeJS.ProcessEnv {
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WORKLOG_')));
+  const root = path.dirname(home);
   return {
     ...clean,
+    // the command and the skills links go into the test folder, never into the user's ~/.local/bin and skill folders
+    HOME: path.join(root, 'home'),
+    WORKLOG_BIN_DIR: path.join(root, 'bin'),
+    CLAUDE_SKILLS_DIR: path.join(root, 'claude-skills'),
+    CODEX_SKILLS_DIR: path.join(root, 'codex-skills'),
     WORKLOG_HOME: home,
     WORKLOG_PORT: String(port),
     WORKLOG_ENV_FILE: path.join(home, 'missing-env'),
@@ -412,6 +418,9 @@ test('запускальщик печатает одну строку JSON и з
   assert.ok(typeof health === 'object' && health !== null && 'version' in health);
   assert.equal(health.version, BUNDLED);
   assert.match(await readFile(path.join(home, 'logs', 'launch.log'), 'utf8'), /Запускаю версию 2026\.12\.20/);
+  const root = path.dirname(home);
+  assert.equal(await readlink(path.join(root, 'bin', 'worklog')), path.join(home, 'bin', 'worklog'));
+  assert.equal(await readlink(path.join(root, 'claude-skills', 'worklog')), path.join(home, 'skills', 'worklog'));
 });
 
 test('запуск передаётся запускальщику текущей версии', async t => {
@@ -520,7 +529,7 @@ test('передача: запускальщик версии завис — у�
 /** the real content of this repository as the shell's bundle, for a launch that starts a real server */
 async function realBundle(bundled: string): Promise<void> {
   execFileSync('chmod', ['-R', 'u+w', bundled]);
-  for (const dir of ['server', 'shared', 'cli']) await cp(path.join(ROOT_DIR, dir), path.join(bundled, dir), { recursive: true });
+  for (const dir of ['server', 'shared', 'cli', 'skills']) await cp(path.join(ROOT_DIR, dir), path.join(bundled, dir), { recursive: true });
 }
 
 function stopServerAfter(t: TestContext, port: number): void {
