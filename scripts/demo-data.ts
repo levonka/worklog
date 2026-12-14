@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localDate, nextWorkday } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
+import { Store } from '../server/store.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -87,6 +88,10 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('event', map, 'Обсудил с @Олегом Смирновым формат статуса заказа');
   worklog('todo', 'add', 'Прислать макет состояния ошибки', '--dir', map, '--from', '@Вера Козлова');
   worklog('agreement', 'add', 'Ошибку 409 на оплате показываем как «повторите позже»', '--with', 'Олег Смирнов', '--dir', map, '--link', 'https://chat.example.com/m/409');
+  // «Не получилось» on the «Интеграции» page
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  const { run } = await store.startRun({ template: 'integration', integration: 'transcribe-connect', include: [], extra: '', branch: 'dev' });
+  await store.finishRun(run.id, new Date(), 'нет ffmpeg - поставьте: brew install ffmpeg');
   const transcriptDir = await mkdtemp(path.join(tmpdir(), 'worklog-demo-call-'));
   const transcript = path.join(transcriptDir, 'call.txt');
   await writeFile(transcript, 'Олег: статус заказа отдадим отдельным полем status.\nМарина: тогда тесты на ошибки перепишу под него.\n');
