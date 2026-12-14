@@ -3,7 +3,7 @@ export const SETUP_USAGES = {
   'config set': 'config set <NAME> <value>',
   doctor: 'doctor [--json]',
   'integration list': 'integration list [--json]',
-  'integration set': 'integration set <terminal|editor|jira|second-agent> <значение>',
+  'integration set': 'integration set <terminal|editor|jira|second-agent|branch-template|branch-separator> <значение>',
   'integration restart': 'integration restart',
 } as const;
 
