@@ -4,7 +4,7 @@ import http from 'node:http';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
-import type { Agent, InstallMode, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import type { Agent, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { INTEGRATION_TASK_PHRASES } from '../shared/model.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
@@ -12,6 +12,7 @@ import type { AgentSetup } from './agents.ts';
 import { installedAgents } from './agents.ts';
 import { appBundlePath, appBundleState, launcherSourceHash } from './app-bundle.ts';
 import { dataRepoState } from './data-git.ts';
+import type { SnapshotPlace } from './data-snapshot.ts';
 import { listSnapshots } from './data-snapshot.ts';
 import type { SettingName } from './env-file.ts';
 import { isSettingName, parseEnvFile } from './env-file.ts';
@@ -52,11 +53,11 @@ export interface DoctorMachine {
   apps: { chrome: string[]; terminals: Record<Terminal, string> };
 }
 
-export interface DoctorConfig {
+/** how snapshots of the data are kept: git (the default) or, in the program, copies in `snapshotsDir` */
+export type DoctorConfig = DoctorFields & SnapshotPlace;
+
+interface DoctorFields {
   dataDir: string;
-  /** how snapshots of the data are kept: git (the default) or copies in `snapshotsDir` */
-  installMode?: InstallMode;
-  snapshotsDir?: string;
   codeRoot: string | undefined;
   chromeDir: string;
   agents: AgentSetup;
@@ -472,7 +473,7 @@ async function dataCheck(config: DoctorConfig): Promise<Check> {
   } catch (error) {
     return check('data', 'fail', `данные не читаются: ${errorMessage(error)}`);
   }
-  if (config.installMode === 'program') return snapshotsCheck(dataDir, config.snapshotsDir ?? '');
+  if (config.installMode === 'program') return snapshotsCheck(dataDir, config.snapshotsDir);
   const state = await dataRepoState(dataDir);
   if (state === 'own') return check('data', 'ok', dataDir);
   if (state === 'shared') return check('data', 'warn', `${dataDir} лежит в git кода, а не в своём`);

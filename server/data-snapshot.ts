@@ -1,6 +1,5 @@
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { InstallMode } from '../shared/model.ts';
 import { localDate } from '../shared/model.ts';
 import { LOCK_DIR_NAMES, TMP_MARKER, isErrorCode } from './fs-utils.ts';
 import { commitData, snapshotData } from './data-git.ts';
@@ -11,6 +10,9 @@ const PARTIAL_STALE_MS = 3_600_000;
 const GIT_DIR = '.git';
 /** `YYYY-MM-DDTHH-mm-ss`, no colons for Windows; `-N` when two fall in one second */
 const SNAPSHOT_NAME = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(-\d+)?$/;
+
+/** where snapshots of the data go: commits of the data's own git in a clone, copies in `snapshotsDir` in the program */
+export type SnapshotPlace = { installMode: 'program'; snapshotsDir: string } | { installMode?: 'clone'; snapshotsDir?: undefined };
 
 export interface DataSnapshots {
   /** the path or hash of today's snapshot, or null when the day already has one */
@@ -73,8 +75,9 @@ export async function takeSnapshot(dataDir: string, snapshotsDir: string, now: D
     await rm(partial, { recursive: true, force: true });
     throw error;
   }
-  const names = await listSnapshots(snapshotsDir);
-  for (const old of names.slice(0, Math.max(0, names.length - SNAPSHOT_KEEP))) await rm(path.join(snapshotsDir, old), { recursive: true, force: true });
+  // the new one stays even when the clock went back and its name sorts first
+  const others = (await listSnapshots(snapshotsDir)).filter(name => name !== path.basename(target));
+  for (const old of others.slice(0, Math.max(0, others.length - (SNAPSHOT_KEEP - 1)))) await rm(path.join(snapshotsDir, old), { recursive: true, force: true });
   return target;
 }
 
@@ -159,8 +162,9 @@ export async function dailySnapshot(dataDir: string, snapshotsDir: string, now: 
 }
 
 /** a clone keeps its snapshots as commits of the data's own git, the program as copies */
-export function dataSnapshotsFor(mode: InstallMode, dataDir: string, snapshotsDir: string): DataSnapshots {
-  if (mode === 'program') {
+export function dataSnapshotsFor(dataDir: string, place: SnapshotPlace): DataSnapshots {
+  if (place.installMode === 'program') {
+    const { snapshotsDir } = place;
     return {
       daily: now => dailySnapshot(dataDir, snapshotsDir, now),
       take: (_label, now) => takeSnapshot(dataDir, snapshotsDir, now),

@@ -120,7 +120,7 @@ test('chat settings: the address is its https origin, the user id is trimmed, an
 });
 
 function dirsIn(extra: Record<string, string>) {
-  const script = "const c = await import('./server/config.ts'); console.log(JSON.stringify({ mode: c.INSTALL_MODE, home: c.PROGRAM_HOME, data: c.DATA_DIR, logs: c.LOGS_DIR, snapshots: c.SNAPSHOTS_DIR, update: c.UPDATE_RUN_FILE }))";
+  const script = "const c = await import('./server/config.ts'); console.log(JSON.stringify({ mode: c.INSTALL_MODE, home: c.PROGRAM_HOME, data: c.DATA_DIR, logs: c.LOGS_DIR, snapshots: c.SNAPSHOT_PLACE, update: c.UPDATE_RUN_FILE }))";
   const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WORKLOG_') || name === 'WORKLOG_UPDATE_CHECK'));
   return spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: path.resolve(import.meta.dirname, '..'),
@@ -139,7 +139,7 @@ test('config в режиме программы кладёт данные, ло�
     home,
     data: path.join(home, 'data'),
     logs: path.join(home, 'logs'),
-    snapshots: path.join(home, 'snapshots'),
+    snapshots: { installMode: 'program', snapshotsDir: path.join(home, 'snapshots') },
     update: path.join(home, 'logs', 'update.json'),
   });
 });
@@ -153,6 +153,7 @@ test('config в клоне держит данные и логи в папке �
   assert.equal(dirs.data, path.join(root, 'data'));
   assert.equal(dirs.logs, path.join(root, 'logs'));
   assert.equal(dirs.update, path.join(root, 'logs', 'update.json'));
+  assert.deepEqual(dirs.snapshots, { installMode: 'clone' });
 });
 
 test('config отвергает режим вне clone и program', () => {

@@ -49,6 +49,19 @@ test('хранится не больше 14 снимков, уходят ста�
   assert.equal(names[13], '2026-12-16T10-00-00');
 });
 
+test('часы ушли назад — только что сделанный снимок остаётся, уходит старейший из прежних', async t => {
+  const { data, snaps } = await dataWith(t, { 'todos.json': '[]' });
+  for (let day = 10; day < 10 + SNAPSHOT_KEEP; day++) await takeSnapshot(data, snaps, new Date(2026, 11, day, 10, 0, 0));
+  const taken = await takeSnapshot(data, snaps, new Date(2026, 11, 1, 10, 0, 0));
+  const names = await listSnapshots(snaps);
+
+  assert.equal(names.length, SNAPSHOT_KEEP);
+  assert.equal(path.basename(taken), '2026-12-01T10-00-00');
+  assert.ok(names.includes('2026-12-01T10-00-00'));
+  assert.equal(names.includes('2026-12-10T10-00-00'), false);
+  assert.equal(names.at(-1), '2026-12-23T10-00-00');
+});
+
 test('два снимка в одну секунду не склеиваются', async t => {
   const { data, snaps } = await dataWith(t, { 'todos.json': '[]' });
   const now = new Date('2026-12-20T10:00:00');
@@ -159,12 +172,12 @@ test('путь с пробелом и кириллицей', async t => {
 
 test('в программе снимки данных — копии, в клоне — git', async t => {
   const { data, snaps } = await dataWith(t, { 'todos.json': '[]' });
-  const program = dataSnapshotsFor('program', data, snaps);
+  const program = dataSnapshotsFor(data, { installMode: 'program', snapshotsDir: snaps });
   const dir = await program.take('метка', new Date('2026-12-20T10:00:00'));
   assert.equal(dir, path.join(snaps, '2026-12-20T10-00-00'));
   assert.equal(await program.daily(new Date('2026-12-20T11:00:00')), null);
 
-  const clone = dataSnapshotsFor('clone', data, snaps);
+  const clone = dataSnapshotsFor(data, { installMode: 'clone' });
   await assert.rejects(clone.take('метка', new Date('2026-12-21T10:00:00')), /нет своего git/);
   assert.deepEqual(await listSnapshots(snaps), ['2026-12-20T10-00-00']);
 });

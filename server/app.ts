@@ -205,7 +205,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   });
   const repeatTimer = setInterval(applyRepeats, opts.repeatCheckMs ?? REPEAT_CHECK_MS);
   repeatTimer.unref();
-  const snapshots = opts.snapshots ?? dataSnapshotsFor('clone', opts.dataDir, '');
+  const snapshots = opts.snapshots ?? dataSnapshotsFor(opts.dataDir, { installMode: 'clone' });
   const snapshot = (): void => {
     snapshots.daily(new Date()).catch(error => console.error('Снимок данных:', error));
   };

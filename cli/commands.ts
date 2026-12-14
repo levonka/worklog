@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, InstallMode, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
+import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
   runExitFailure,
@@ -63,6 +63,7 @@ import {
 } from '../shared/model.ts';
 import { missingFiles } from '../server/code-files.ts';
 import { initDataRepo } from '../server/data-git.ts';
+import type { SnapshotPlace } from '../server/data-snapshot.ts';
 import { dataSnapshotsFor } from '../server/data-snapshot.ts';
 import { fetchProfile } from '../server/profile-source.ts';
 import { profileFromText } from '../server/profile.ts';
@@ -89,11 +90,11 @@ export interface CliResult {
   stderr: string;
 }
 
-export interface Env {
+/** how snapshots of the data are kept: git commits (the default) or, in the program, copies in `snapshotsDir` */
+export type Env = EnvFields & SnapshotPlace;
+
+interface EnvFields {
   dataDir: string;
-  /** how snapshots of the data are kept: git commits (the default) or copies in `snapshotsDir` */
-  installMode?: InstallMode;
-  snapshotsDir?: string;
   chromeDir?: string;
   /** the repository note file paths are relative to */
   codeRoot?: string;
@@ -862,11 +863,10 @@ async function dataInit(args: string[], _store: Store, env: Env): Promise<string
 async function dataCommit(args: string[], _store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: { message: { type: 'string' } }, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'data commit');
-  const mode: InstallMode = env.installMode ?? 'clone';
-  const snapshots = dataSnapshotsFor(mode, env.dataDir, env.snapshotsDir ?? '');
+  const snapshots = dataSnapshotsFor(env.dataDir, env);
   const made = await snapshots.take(values.message ?? `Снимок данных ${localStamp(new Date().toISOString())}`, new Date());
   if (made === null) return 'Нечего коммитить: данные не менялись';
-  return mode === 'program' ? `Снимок данных: ${made}` : `Данные закоммичены: ${made}`;
+  return env.installMode === 'program' ? `Снимок данных: ${made}` : `Данные закоммичены: ${made}`;
 }
 
 async function tabsCommand(args: string[], store: Store, env: Env): Promise<string> {

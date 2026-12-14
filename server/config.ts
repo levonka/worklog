@@ -11,6 +11,7 @@ import type { SettingName } from './env-file.ts';
 import { botSettingsIn, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
 import { installModeOf, programHome, programPaths } from './install-mode.ts';
 import type { JiraFiles } from './jira.ts';
+import type { SnapshotPlace } from './data-snapshot.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 import { TALK_TOKEN_SERVICE, talkOrigin } from './talk.ts';
 import { CHAT_TOKEN_SERVICE, chatOrigin } from './chat.ts';
@@ -38,8 +39,8 @@ export const PROGRAM_HOME = path.resolve(programHome(process.platform, { WORKLOG
 const PROGRAM = programPaths(PROGRAM_HOME);
 export const DATA_DIR = path.resolve(setting('WORKLOG_DATA_DIR') || (INSTALL_MODE === 'program' ? PROGRAM.data : path.join(ROOT_DIR, 'data')));
 export const LOGS_DIR = INSTALL_MODE === 'program' ? PROGRAM.logs : path.join(ROOT_DIR, 'logs');
-/** copies of the data before an update; only the program makes them, a clone has git */
-export const SNAPSHOTS_DIR = PROGRAM.snapshots;
+/** copies of the data in the program; a clone commits into the data's own git */
+export const SNAPSHOT_PLACE: SnapshotPlace = INSTALL_MODE === 'program' ? { installMode: 'program', snapshotsDir: PROGRAM.snapshots } : { installMode: 'clone' };
 export const PORT = intSetting('WORKLOG_PORT', 4317);
 export const IDLE_MS = intSetting('WORKLOG_IDLE_MS', 180_000);
 export const CHROME_DIR = path.resolve(setting('WORKLOG_CHROME_DIR') || path.join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome'));
