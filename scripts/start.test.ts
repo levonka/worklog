@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { get } from 'node:http';
+import { createServer as createHttpServer, get } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { createServer } from 'node:net';
 import type { Socket } from 'node:net';
@@ -372,6 +372,24 @@ test('serve.sh fails at once on a port held by a server that does not answer', a
 
   assert.equal(result.code, 1);
   assert.equal(result.stderr, `Порт ${box.port} занят, а Worklog на нём не отвечает. Подробности: worklog doctor\n`);
+});
+
+test('serve.sh не цепляется к установленной программе на порту: код 1 и понятная строка', async t => {
+  const box = await sandbox(t);
+  // answers as a server of the installed program: with its version
+  const program = createHttpServer((_req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true, clients: 0, version: '2026.12.20', pid: 1 }));
+  });
+  program.listen(box.port, '127.0.0.1');
+  await once(program, 'listening');
+  t.after(() => program.close());
+
+  const result = await runServe(box.env);
+
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, `На порту ${box.port} работает установленная программа Worklog, не этот клон — закройте её и откройте Worklog снова\n`);
 });
 
 test('serve.sh puts the error the server printed into stderr', async t => {

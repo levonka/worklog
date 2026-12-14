@@ -35,6 +35,12 @@ if [[ ! -f $ROOT/web/dist/web/browser/index.html ]]; then
   PATH=${NODE:h}:$PATH npm --prefix "$ROOT" run build >/dev/null
 fi
 
+# an installed program's server says its version, a clone's says null: the window of this clone must not attach to it
+if [[ $(curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null) =~ '"version" *: *"' ]]; then
+  print -u2 "На порту $PORT работает установленная программа Worklog, не этот клон — закройте её и откройте Worklog снова"
+  exit 1
+fi
+
 if ! is_up; then
   # a second server would only fail on the taken port
   if lsof -tiTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
