@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import type { Platform } from './platform.ts';
+import { killCommand, spawnCommand } from './win-command.ts';
 
 export const BOT_AGENT_TIMEOUT_MS = 300_000;
 export const BOT_ROUTE_TIMEOUT_MS = 60_000;
@@ -40,24 +41,25 @@ export type BotAgentResult = { ok: true; text: string } | { ok: false; failure: 
 
 export type BotSpawn = (bin: string, args: readonly string[], opts: { cwd: string; input: string; timeoutMs: number; signal: AbortSignal }) => Promise<{ code: number | null; timedOut: boolean; stdout: string; stderr: string }>;
 
-const processSpawn: BotSpawn = (bin, args, opts) =>
+/** the agent's .cmd goes through cmd.exe on Windows, so only flags in the arguments: the prompt stays on stdin */
+const processSpawn = (platform: Platform): BotSpawn => (bin, args, opts) =>
   new Promise(resolve => {
-    const child = spawn(bin, args, { cwd: opts.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnCommand(platform, bin, args, { cwd: opts.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
     const kill = (): void => {
-      child.kill('SIGKILL');
+      killCommand(platform, child);
     };
     const timer = setTimeout(() => {
       timedOut = true;
       kill();
     }, opts.timeoutMs);
     opts.signal.addEventListener('abort', kill, { once: true });
-    child.stdout.on('data', chunk => (stdout += String(chunk)));
-    child.stderr.on('data', chunk => (stderr += String(chunk)));
-    child.stdin.on('error', () => {});
-    child.stdin.end(opts.input);
+    child.stdout?.on('data', chunk => (stdout += String(chunk)));
+    child.stderr?.on('data', chunk => (stderr += String(chunk)));
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(opts.input);
     const finish = (code: number | null): void => {
       clearTimeout(timer);
       opts.signal.removeEventListener('abort', kill);
@@ -82,9 +84,9 @@ function resultOf(stdout: string): { isError: boolean; text: string } | null {
 }
 
 /** one run of the agent; what went wrong comes back as a kind, never as its text */
-export async function runBotAgent(input: { bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; timeoutMs?: number; spawn?: BotSpawn }): Promise<BotAgentResult> {
+export async function runBotAgent(input: { platform: Platform; bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; timeoutMs?: number; spawn?: BotSpawn }): Promise<BotAgentResult> {
   if (input.signal.aborted) return { ok: false, failure: 'failed' };
-  const done = await (input.spawn ?? processSpawn)(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: input.timeoutMs ?? BOT_AGENT_TIMEOUT_MS, signal: input.signal });
+  const done = await (input.spawn ?? processSpawn(input.platform))(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: input.timeoutMs ?? BOT_AGENT_TIMEOUT_MS, signal: input.signal });
   if (done.timedOut) return { ok: false, failure: 'timeout' };
   const result = resultOf(done.stdout);
   if (done.code === 0 && result !== null && !result.isError) return result.text.trim() === '' ? { ok: false, failure: 'failed' } : { ok: true, text: result.text.trim() };

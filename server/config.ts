@@ -11,7 +11,7 @@ import type { LinksBrowser, SettingName } from './env-file.ts';
 import { botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { Platform } from './platform.ts';
-import { chromeDir, platformFrom } from './platform.ts';
+import { chromeDir, openTarget, platformFrom } from './platform.ts';
 import type { JiraFiles } from './jira.ts';
 import type { SnapshotPlace } from './data-snapshot.ts';
 import type { TranscribeConfig } from './transcribe.ts';
@@ -80,7 +80,7 @@ function integrationSettingsIn(file: Record<string, string>): IntegrationSetting
     // setting() has already refused a value outside the list
     terminal: TERMINALS.find(name => name === get('WORKLOG_TERMINAL')) ?? 'terminal',
     // none unless an editor is named: file links of notes then do not open
-    editor: editor === undefined ? null : { name: editor, bin: get('WORKLOG_EDITOR_BIN') || EDITOR_BINS[editor] },
+    editor: editor === undefined ? null : { name: editor, bin: get('WORKLOG_EDITOR_BIN') || EDITOR_BINS[PLATFORM][editor] },
     talkOrigin: talkOrigin(get('WORKLOG_TALK_URL') ?? ''),
     talkService: get('WORKLOG_TALK_KEYCHAIN') || TALK_TOKEN_SERVICE,
     chatOrigin: chatOrigin(get('WORKLOG_CHAT_URL') ?? ''),
@@ -104,7 +104,7 @@ export const CHAT_ORIGIN: string | null = START.chatOrigin;
 export const CHAT_USER: string | null = START.chatUser;
 export const CHAT_SERVICE: string = START.chatService;
 export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path.join(homedir(), '.warp', 'tab_configs'));
-export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || '/usr/bin/open';
+export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM).bin;
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
 

@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
@@ -16,15 +14,15 @@ import type { JiraFiles } from './jira.ts';
 import { ValidationError } from './store.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 import { secretProblem } from './integration-secrets.ts';
-import { SECRET_STORE_LABEL } from './platform.ts';
+import type { Platform } from './platform.ts';
+import { platformFrom, SECRET_STORE_LABEL } from './platform.ts';
+import { findProgram } from './win-command.ts';
 import type { SecretWrite } from './secrets.ts';
 import { secretWriteError } from './secrets.ts';
 import { talkOrigin } from './talk.ts';
 import { chatOrigin } from './chat.ts';
 import type { Jenkins } from './jenkins.ts';
 import { jenkinsLogin, jenkinsService, jenkinsTokenPage } from './jenkins.ts';
-
-const run = promisify(execFile);
 
 export interface IntegrationsEnv {
   profile: Profile | null;
@@ -35,6 +33,7 @@ export interface IntegrationsEnv {
   agents: AgentSetup;
   terminal: Terminal;
   editor: EditorCommand | null;
+  platform: Platform;
   talkOrigin: string | null;
   talkService: string;
   chatOrigin: string | null;
@@ -49,25 +48,17 @@ export interface IntegrationsEnv {
 
 const AGENT_BIN_SETTINGS: Record<Agent, SettingName> = { claude: 'WORKLOG_CLAUDE_BIN', codex: 'WORKLOG_CODEX_BIN' };
 /** JetBrains: WebStorm first, IntelliJ IDEA otherwise */
-const EDITOR_COMMANDS: Record<Editor, readonly string[]> = { jetbrains: [EDITOR_BINS.jetbrains, 'idea'], vscode: [EDITOR_BINS.vscode], cursor: [EDITOR_BINS.cursor] };
+export function editorCommands(platform: Platform): Record<Editor, readonly string[]> {
+  const bins = EDITOR_BINS[platform];
+  return { jetbrains: [bins.jetbrains, platform === 'win' ? 'idea64.exe' : 'idea'], vscode: [bins.vscode], cursor: [bins.cursor] };
+}
 const JIRA_STEP_NAMES = ['cert', 'password', 'token'] as const satisfies readonly (keyof JiraSteps)[];
 const STEP_LABELS: Record<keyof JiraSteps, string> = { cert: 'сертификат', password: 'пароль сертификата', token: 'токен' };
 
-/** `command -v` in a login zsh, where the colleague's PATH is, then realpath; null when not found */
-async function loginShellBin(name: string): Promise<string | null> {
-  try {
-    const { stdout } = await run('/bin/zsh', ['-lc', 'command -v "$1"', 'zsh', name], { timeout: 10_000 });
-    const found = stdout.trim().split('\n')[0];
-    return found.startsWith('/') ? await realpath(found) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** WORKLOG_BIN_PATH (folders through `:`) — look only there, no login shell: the demo and tests */
-export function binFinder(searchPath: string | undefined): (name: string) => Promise<string | null> {
-  if (searchPath === undefined || searchPath === '') return loginShellBin;
-  const dirs = searchPath.split(':').filter(dir => dir !== '');
+/** WORKLOG_BIN_PATH (folders through `:`, `;` on Windows) — look only there, not the way the user's shell does: the demo and tests */
+export function binFinder(searchPath: string | undefined, platform: Platform): (name: string) => Promise<string | null> {
+  if (searchPath === undefined || searchPath === '') return name => findProgram(platform, name);
+  const dirs = searchPath.split(platform === 'win' ? ';' : ':').filter(dir => dir !== '');
   return async name => {
     for (const dir of dirs) {
       const file = path.join(dir, name);
@@ -83,7 +74,7 @@ export function binFinder(searchPath: string | undefined): (name: string) => Pro
 }
 
 // not through setting(): it is needed before the env file is read
-export const findBin = binFinder(process.env.WORKLOG_BIN_PATH);
+export const findBin = (name: string): Promise<string | null> => binFinder(process.env.WORKLOG_BIN_PATH, platformFrom(process.env.WORKLOG_PLATFORM, process.platform))(name);
 
 async function exists(file: string): Promise<boolean> {
   try {
@@ -154,7 +145,7 @@ async function installedTerminals(env: IntegrationsEnv): Promise<Terminal[]> {
 }
 
 async function editorBin(env: IntegrationsEnv, editor: Editor): Promise<string | null> {
-  for (const command of EDITOR_COMMANDS[editor]) {
+  for (const command of editorCommands(env.platform)[editor]) {
     const found = await env.probes.findBin(command);
     if (found !== null) return found;
   }
@@ -308,7 +299,7 @@ export async function applyIntegrationSetting(env: IntegrationsEnv, setting: Int
     const editor = EDITORS.find(name => name === value);
     if (editor === undefined) throw new ValidationError(`Неизвестный редактор: ${value} (${[...EDITORS, NO_EDITOR].join(', ')})`);
     const bin = await editorBin(env, editor);
-    if (bin === null) throw new ValidationError(`Не найдена команда ${EDITOR_COMMANDS[editor].join(' или ')}`);
+    if (bin === null) throw new ValidationError(`Не найдена команда ${editorCommands(env.platform)[editor].join(' или ')}`);
     await setEnvValue(env.envFile, 'WORKLOG_EDITOR', editor);
     await setEnvValue(env.envFile, 'WORKLOG_EDITOR_BIN', bin);
     return;

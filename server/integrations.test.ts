@@ -29,6 +29,7 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
     agents: { main: 'claude', bins: { claude: '/bin/sh' } },
     terminal: 'terminal',
     editor: null,
+    platform: 'mac',
     talkOrigin: null,
     talkService: 'worklog-talk-token',
     chatOrigin: null,
@@ -165,7 +166,7 @@ test('binFinder with a search path looks only in its folders and only for progra
   await writeFile(path.join(dir, 'b', 'code'), '#!/bin/sh\n');
   await chmod(path.join(dir, 'b', 'code'), 0o755);
   await writeFile(path.join(dir, 'a', 'cursor'), 'not a program');
-  const find = binFinder(`${path.join(dir, 'a')}:${path.join(dir, 'b')}`);
+  const find = binFinder(`${path.join(dir, 'a')}:${path.join(dir, 'b')}`, 'mac');
   assert.equal(await find('code'), path.join(await realpathOf(dir), 'b', 'code'));
   assert.equal(await find('cursor'), null);
   assert.equal(await find('codex'), null);

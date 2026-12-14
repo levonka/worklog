@@ -380,7 +380,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       if (code.editor === null) throw new HttpError(UNAVAILABLE, 'Редактор не выбран: worklog config set WORKLOG_EDITOR jetbrains|vscode|cursor');
       const body = await readObject(ctx);
       const line = optionalInteger(body, 'line');
-      await openInEditor(code.root, code.editor, line === undefined ? { path: requiredString(body, 'path') } : { path: requiredString(body, 'path'), line });
+      await openInEditor(code.platform, code.root, code.editor, line === undefined ? { path: requiredString(body, 'path') } : { path: requiredString(body, 'path'), line });
       return { status: NO_CONTENT };
     }),
     route('GET', /^\/api\/note-files\/missing$/, async () => ({

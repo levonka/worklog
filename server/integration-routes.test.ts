@@ -39,6 +39,7 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
       agents: { main: 'claude', bins: { claude: '/bin/sh' } },
       terminal: 'terminal',
       editor: null,
+      platform: 'mac',
       talkOrigin: null,
       talkService: 'worklog-talk-token',
       chatOrigin: null,

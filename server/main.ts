@@ -2,7 +2,7 @@ import type { AppOptions } from './app.ts';
 import { createApp } from './app.ts';
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { UPDATE_CHECK_MS, WORKLOG_CLI, botDirections } from '../shared/model.ts';
 import {
@@ -40,7 +40,7 @@ import {
   WARP_TAB_DIR,
 } from './config.ts';
 import { appBundlePath, programAppBundle, systemAppBundle } from './app-bundle.ts';
-import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
+import { rocketChatAppPaths, rocketChatInstalled } from './chat-app.ts';
 import type { ChatFetch, ChatSpace } from './chat.ts';
 import { chatFetch, fetchChatDirects, fetchChatHistory, fetchChatThread, postChatMessage, updateChatMessage, deleteChatMessage } from './chat.ts';
 import { connectChatRealtime } from './chat-realtime.ts';
@@ -62,6 +62,8 @@ import { dataSnapshotsFor } from './data-snapshot.ts';
 import { loadProfile } from './profile.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
+import { openTarget } from './platform.ts';
+import { spawnCommand } from './win-command.ts';
 
 const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
 if (profileError !== null) console.error(profileError);
@@ -129,7 +131,7 @@ try {
     ...(CODE_ROOT === undefined
       ? {}
       : {
-          code: { root: CODE_ROOT, editor: EDITOR },
+          code: { root: CODE_ROOT, editor: EDITOR, platform: PLATFORM },
           agent: {
             runsDir: path.join(DATA_DIR, 'runs'),
             codeRoot: CODE_ROOT,
@@ -154,14 +156,14 @@ try {
         thread: (chat, id) => fetchChatThread(id, chat.space, chat.fetch),
         history: (chat, roomId, since) => fetchChatHistory({ path: 'direct', name: roomId }, chat.space, chat.fetch, since),
         code: botCode(),
-        runAgent: ({ prompt, cwd, diffDir, model, signal, session }) => runBotAgent({ bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir, session }), prompt, cwd, signal }),
+        runAgent: ({ prompt, cwd, diffDir, model, signal, session }) => runBotAgent({ platform: PLATFORM, bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir, session }), prompt, cwd, signal }),
         post: (chat, message) => postChatMessage(chat.space, chat.fetch, message),
         update: (chat, message) => updateChatMessage(chat.space, chat.fetch, message),
         remove: (chat, message) => deleteChatMessage(chat.space, chat.fetch, message),
         log: { read: () => readBotLog(DATA_DIR), save: entry => saveBotEntry(DATA_DIR, entry) },
         style: () => readBotStyle(DATA_DIR),
         route: async ({ prompt, model, signal }) => {
-          const result = await runBotAgent({ bin: claudeBin ?? 'claude', args: botRouteArgs({ model }), prompt, cwd: tmpdir(), signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS });
+          const result = await runBotAgent({ platform: PLATFORM, bin: claudeBin ?? 'claude', args: botRouteArgs({ model }), prompt, cwd: tmpdir(), signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS });
           return result.ok ? result.text : null;
         },
         directions: async () => botDirections((await new Store(DATA_DIR, { profile }).read()).directions),
@@ -172,7 +174,7 @@ try {
       saveStyle: text => saveBotStyle(DATA_DIR, text),
     },
     recordings: { open: file => openWithSystem(file, 'запись') },
-    chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },
+    chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(rocketChatAppPaths(PLATFORM, process.env, homedir())), open: link => openWithSystem(link, 'переписка') },
     builds: { jenkins, profile },
     appBundle: INSTALL_MODE === 'program' ? programAppBundle() : systemAppBundle(ROOT_DIR, appBundlePath(), app => openWithSystem(app, 'программа Worklog')),
     integrations: {
@@ -182,6 +184,7 @@ try {
         envFile: ENV_FILE,
         jiraFiles: JIRA_FILES,
         jenkins,
+        platform: PLATFORM,
         terminalApps: defaultMachine(ROOT_DIR, ENV_FILE).apps.terminals,
         probes: { ...doctorProbes(PLATFORM, secrets), findBin },
       }),
@@ -200,9 +203,10 @@ try {
 
 /** the system player for a call's video or the chat app for a link; the window waits only for the launch */
 function openWithSystem(file: string, what: string): Promise<void> {
+  const opener = openTarget(PLATFORM);
   return new Promise((resolve, reject) => {
-    const child = spawn(OPEN_BIN, [file], { stdio: 'ignore' });
+    const child = spawnCommand(PLATFORM, OPEN_BIN, opener.args(file), { stdio: 'ignore' });
     child.on('error', error => reject(new Error(`Не открылась ${what}: ${error.message}`)));
-    child.on('close', code => (code === 0 ? resolve() : reject(new Error(`Не открылась ${what}: open завершился с кодом ${code}`))));
+    child.on('close', code => (code === 0 || !opener.trustsExitCode ? resolve() : reject(new Error(`Не открылась ${what}: open завершился с кодом ${code}`))));
   });
 }

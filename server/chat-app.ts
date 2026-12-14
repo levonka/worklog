@@ -1,10 +1,10 @@
 import { access } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { chatAppLink } from '../shared/model.ts';
 import { HttpError } from './http.ts';
 import type { Route } from './http.ts';
 import { isRecord } from './guards.ts';
+import type { Platform } from './platform.ts';
 
 const OK = 200;
 const NO_CONTENT = 204;
@@ -12,8 +12,15 @@ const BAD_REQUEST = 400;
 const CONFLICT = 409;
 const UNAVAILABLE = 503;
 
-const APP_NAME = 'Rocket.Chat.app';
-export const ROCKET_CHAT_APP_PATHS: readonly string[] = [path.join('/Applications', APP_NAME), path.join(homedir(), 'Applications', APP_NAME)];
+/** where the Rocket.Chat desktop app installs itself */
+export function rocketChatAppPaths(platform: Platform, env: { LOCALAPPDATA?: string; ProgramFiles?: string }, home: string): string[] {
+  if (platform === 'win') {
+    const local = env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local');
+    const programs = env.ProgramFiles || 'C:\\Program Files';
+    return [path.win32.join(local, 'Programs', 'Rocket.Chat', 'Rocket.Chat.exe'), path.win32.join(programs, 'Rocket.Chat', 'Rocket.Chat.exe')];
+  }
+  return [path.posix.join('/Applications', 'Rocket.Chat.app'), path.posix.join(home, 'Applications', 'Rocket.Chat.app')];
+}
 
 export interface ChatAppOptions {
   /** the chat's origin from the settings as they are now: saving the address needs no restart */

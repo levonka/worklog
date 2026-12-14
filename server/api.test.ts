@@ -680,7 +680,7 @@ test('open-file runs the editor on the line and missing lists absent files', asy
   const bin = path.join(path.dirname(log), 'webstorm');
   await writeFile(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\n`);
   await chmod(bin, 0o755);
-  const base = await startApp(t, { code: { root, editor: { name: 'jetbrains', bin } } });
+  const base = await startApp(t, { code: { root, editor: { name: 'jetbrains', bin }, platform: 'mac' } });
 
   assert.equal((await call(base, 'POST', '/api/open-file', { path: 'libs/a.ts', line: 7 })).status, 204);
   let args = '';
@@ -704,7 +704,7 @@ test('open-file without a code config answers 503 and nothing is missing', async
 
 test('open-file without an editor answers 503 while missing files are still found', async t => {
   const root = await tempDir(t, 'worklog-api-code-');
-  const base = await startApp(t, { code: { root, editor: null } });
+  const base = await startApp(t, { code: { root, editor: null, platform: 'mac' } });
 
   const refused = await call(base, 'POST', '/api/open-file', { path: 'a.ts' });
   assert.equal(refused.status, 503);

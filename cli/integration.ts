@@ -33,6 +33,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     agents: config.AGENT_SETUP,
     terminal: config.TERMINAL,
     editor: config.EDITOR,
+    platform: config.PLATFORM,
     talkOrigin: config.TALK_ORIGIN,
     talkService: config.TALK_SERVICE,
     chatOrigin: config.CHAT_ORIGIN,

@@ -232,7 +232,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     codexDataCheck(machine, config),
     cliCheck(machine, config),
     terminalCheck(machine, config.terminal),
-    editorCheck(config.editor),
+    editorCheck(config.editor, probes.secretsPlatform),
     transcribeCheck(config.transcribe, probes),
     dataCheck(config),
   ]);
@@ -294,9 +294,9 @@ export async function binProblem(bin: string, name: string): Promise<string | nu
   return path.isAbsolute(bin) ? `${bin} не найден или не запускается` : `нужен полный путь к ${name}, а записано «${bin}»`;
 }
 
-async function editorCheck(editor: EditorCommand | null): Promise<Check> {
+async function editorCheck(editor: EditorCommand | null, platform: Platform): Promise<Check> {
   if (editor === null) return check('editor', 'skip', `редактор не выбран — ${INTEGRATIONS_PAGE}`);
-  const name = EDITOR_BINS[editor.name];
+  const name = EDITOR_BINS[platform][editor.name];
   const problem = await binProblem(editor.bin, name);
   return problem === null ? check('editor', 'ok', editor.bin) : check('editor', 'fail', problem, `worklog config set WORKLOG_EDITOR_BIN "$(command -v ${name})"`);
 }

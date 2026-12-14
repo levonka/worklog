@@ -40,7 +40,7 @@ function spawnOf(result: { code?: number | null; timedOut?: boolean; stdout?: st
   };
 }
 
-const run = (spawn: BotSpawn) => runBotAgent({ bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/copy', signal: new AbortController().signal, spawn });
+const run = (spawn: BotSpawn) => runBotAgent({ platform: 'mac', bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/copy', signal: new AbortController().signal, spawn });
 const json = (value: unknown): string => JSON.stringify(value);
 
 test('runBotAgent: ответ из result; промпт через stdin; таймаут 5 минут', async () => {
@@ -66,22 +66,29 @@ test('runBotAgent: лимит, вход, авторизация — unavailable;
 });
 
 test('runBotAgent: настоящий процесс — stdin, cwd, отмена убивает', async () => {
-  const echo = await runBotAgent({ bin: process.execPath, args: ['-e', 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify({type:"result",is_error:false,result:s+" "+process.cwd()})))'], prompt: 'вопрос', cwd: '/tmp', signal: new AbortController().signal });
+  const echo = await runBotAgent({ platform: 'mac', bin: process.execPath, args: ['-e', 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify({type:"result",is_error:false,result:s+" "+process.cwd()})))'], prompt: 'вопрос', cwd: '/tmp', signal: new AbortController().signal });
   assert.equal(echo.ok, true);
   assert.ok(echo.ok && echo.text.startsWith('вопрос '));
   const controller = new AbortController();
   const started = Date.now();
-  const pending = runBotAgent({ bin: process.execPath, args: ['-e', 'setTimeout(()=>{}, 60000)'], prompt: '', cwd: '/tmp', signal: controller.signal });
+  const pending = runBotAgent({ platform: 'mac', bin: process.execPath, args: ['-e', 'setTimeout(()=>{}, 60000)'], prompt: '', cwd: '/tmp', signal: controller.signal });
   setTimeout(() => controller.abort(), 50);
   assert.deepEqual(await pending, { ok: false, failure: 'failed' });
   assert.ok(Date.now() - started < 10_000);
+});
+
+test('runBotAgent: промпт с кавычками, %, & и переводами строк доходит через stdin без искажений и не попадает в аргументы', async () => {
+  const prompt = 'вопрос "в кавычках" 100% & calc | more <a> ^b !c!\r\nвторая строка';
+  const echo = await runBotAgent({ platform: 'mac', bin: process.execPath, args: ['-e', 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify({type:"result",is_error:false,result:JSON.stringify({s,argv:process.argv.slice(1)})})))'], prompt, cwd: '/tmp', signal: new AbortController().signal });
+  assert.ok(echo.ok);
+  assert.deepEqual(JSON.parse(echo.text), { s: prompt, argv: [] });
 });
 
 test('runBotAgent: бота уже выключили — процесс не запускается', async () => {
   const controller = new AbortController();
   controller.abort();
   let spawned = 0;
-  const result = await runBotAgent({ bin: '/bin/claude', args: [], prompt: '', cwd: '/tmp', signal: controller.signal, spawn: async () => {
+  const result = await runBotAgent({ platform: 'mac', bin: '/bin/claude', args: [], prompt: '', cwd: '/tmp', signal: controller.signal, spawn: async () => {
     spawned += 1;
     return { code: 0, timedOut: false, stdout: '{"result":"ответ"}', stderr: '' };
   } });
@@ -101,6 +108,6 @@ test('botRouteArgs: без инструментов, настроек, MCP и с
 
 test('runBotAgent: свой таймаут для разбора', async () => {
   const seen: { bin: string; args: readonly string[]; cwd: string; input: string; timeoutMs: number }[] = [];
-  await runBotAgent({ bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/tmp', signal: new AbortController().signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS, spawn: spawnOf({ stdout: JSON.stringify({ result: '{}' }) }, seen) });
+  await runBotAgent({ platform: 'mac', bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/tmp', signal: new AbortController().signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS, spawn: spawnOf({ stdout: JSON.stringify({ result: '{}' }) }, seen) });
   assert.equal(seen[0]?.timeoutMs, 60_000);
 });
