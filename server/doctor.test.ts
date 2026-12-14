@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { Profile } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 import { initDataRepo } from './data-git.ts';
+import { takeSnapshot } from './data-snapshot.ts';
 import type { Check, CheckId, DoctorConfig, DoctorMachine, DoctorProbes } from './doctor.ts';
 import { formatChecks, runDoctor, worklogHealth } from './doctor.ts';
 import { launcherSourceHash } from './app-bundle.ts';
@@ -196,6 +197,29 @@ test('doctor warns when data lives in the code repo', async t => {
   const missing = byId(await runDoctor(machine, { ...config, dataDir: path.join(code, 'nothing') }, probes), 'data');
   assert.equal(missing.status, 'fail');
   assert.equal(missing.fix, 'worklog data init');
+});
+
+test('doctor в программе: снимки данных копиями, git не нужен', async t => {
+  const { machine, config, probes } = await rig(t);
+  const dataDir = path.join(path.dirname(config.dataDir), 'program-data');
+  const snapshotsDir = path.join(path.dirname(config.dataDir), 'program-snapshots');
+  await mkdir(dataDir);
+  await writeFile(path.join(dataDir, 'todos.json'), '[]');
+  const program: DoctorConfig = { ...config, dataDir, installMode: 'program', snapshotsDir };
+
+  const none = byId(await runDoctor(machine, program, probes), 'data');
+  assert.equal(none.status, 'warn');
+  assert.match(none.detail, /снимков данных ещё нет/);
+  assert.equal(none.fix, undefined);
+
+  await takeSnapshot(dataDir, snapshotsDir, new Date('2026-12-19T09:00:00'));
+  await takeSnapshot(dataDir, snapshotsDir, new Date('2026-12-20T10:30:00'));
+  const ok = byId(await runDoctor(machine, program, probes), 'data');
+  assert.equal(ok.status, 'ok');
+  assert.match(ok.detail, /снимков: 2, последний 2026-12-20 10:30/);
+
+  await writeFile(path.join(dataDir, 'todos.json'), '{');
+  assert.equal(byId(await runDoctor(machine, program, probes), 'data').status, 'fail');
 });
 
 test('doctor flags unknown env names', async t => {

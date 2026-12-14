@@ -12,6 +12,7 @@ import {
   ENV_FILE,
   integrationSettings,
   IDLE_MS,
+  INSTALL_MODE,
   JIRA_FILES,
   JIRA_ON,
   JIRA_POLL_MS,
@@ -22,6 +23,7 @@ import {
   PORT,
   PROFILE_PATH,
   ROOT_DIR,
+  SNAPSHOTS_DIR,
   STATIC_DIR,
   TERMINAL,
   UPDATE_CHECK_ON,
@@ -46,6 +48,7 @@ import { launchRestart } from './server-process.ts';
 import { isErrorCode } from './fs-utils.ts';
 import { createJiraFetch, jiraConfig, keychainPassword } from './jira.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
+import { dataSnapshotsFor } from './data-snapshot.ts';
 import { loadProfile } from './profile.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
 
@@ -93,6 +96,7 @@ try {
     profile,
     seedExample: true,
     dataDir: DATA_DIR,
+    snapshots: dataSnapshotsFor(INSTALL_MODE, DATA_DIR, SNAPSHOTS_DIR),
     port: PORT,
     staticDir: STATIC_DIR,
     idleMs: IDLE_MS,

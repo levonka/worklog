@@ -4,7 +4,7 @@ import http from 'node:http';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
-import type { Agent, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import type { Agent, InstallMode, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { INTEGRATION_TASK_PHRASES } from '../shared/model.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
@@ -12,6 +12,7 @@ import type { AgentSetup } from './agents.ts';
 import { installedAgents } from './agents.ts';
 import { appBundlePath, appBundleState, launcherSourceHash } from './app-bundle.ts';
 import { dataRepoState } from './data-git.ts';
+import { listSnapshots } from './data-snapshot.ts';
 import type { SettingName } from './env-file.ts';
 import { isSettingName, parseEnvFile } from './env-file.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
@@ -53,6 +54,9 @@ export interface DoctorMachine {
 
 export interface DoctorConfig {
   dataDir: string;
+  /** how snapshots of the data are kept: git (the default) or copies in `snapshotsDir` */
+  installMode?: InstallMode;
+  snapshotsDir?: string;
   codeRoot: string | undefined;
   chromeDir: string;
   agents: AgentSetup;
@@ -217,7 +221,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     terminalCheck(machine, config.terminal),
     editorCheck(config.editor),
     transcribeCheck(config.transcribe, probes),
-    dataCheck(config.dataDir),
+    dataCheck(config),
   ]);
   checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, swiftc, app, ...jira, port, skills, codexData, cli, terminal, editor, transcribe, data);
   return checks;
@@ -460,17 +464,27 @@ async function terminalCheck(machine: DoctorMachine, terminal: Terminal): Promis
   return check('terminal', 'ok', terminal === 'warp' ? TERMINAL_LABELS[terminal] : `${TERMINAL_LABELS[terminal]}; ${AUTOMATION_NOTE}`);
 }
 
-async function dataCheck(dataDir: string): Promise<Check> {
+async function dataCheck(config: DoctorConfig): Promise<Check> {
+  const { dataDir } = config;
   if (!(await exists(dataDir))) return check('data', 'fail', `нет папки данных ${dataDir}`, 'worklog data init');
   try {
     await new Store(dataDir).read();
   } catch (error) {
     return check('data', 'fail', `данные не читаются: ${errorMessage(error)}`);
   }
+  if (config.installMode === 'program') return snapshotsCheck(dataDir, config.snapshotsDir ?? '');
   const state = await dataRepoState(dataDir);
   if (state === 'own') return check('data', 'ok', dataDir);
   if (state === 'shared') return check('data', 'warn', `${dataDir} лежит в git кода, а не в своём`);
   return check('data', 'fail', `у ${dataDir} нет своего git`, 'worklog data init');
+}
+
+async function snapshotsCheck(dataDir: string, snapshotsDir: string): Promise<Check> {
+  const names = await listSnapshots(snapshotsDir);
+  const last = names.at(-1);
+  if (last === undefined) return check('data', 'warn', `${dataDir}: снимков данных ещё нет`);
+  const [day, time] = last.split('T');
+  return check('data', 'ok', `${dataDir}; снимков: ${names.length}, последний ${day} ${time.slice(0, 5).replace('-', ':')}`);
 }
 
 export function formatChecks(checks: readonly Check[]): string {

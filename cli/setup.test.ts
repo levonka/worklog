@@ -11,6 +11,7 @@ import { runCli } from './commands.ts';
 import { runSetup } from './setup.ts';
 
 const BIN = path.resolve(import.meta.dirname, '..', 'bin', 'worklog');
+const CLI = path.resolve(import.meta.dirname, 'worklog.ts');
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-setup-'));
@@ -162,6 +163,44 @@ test('data commit prints the hash or that there is nothing to commit', async t =
   assert.equal((await runCli(['data', 'commit'], { dataDir })).stdout, 'Нечего коммитить: данные не менялись\n');
   await runCli(['todo', 'add', 'Позвонить'], { dataDir });
   assert.match((await runCli(['data', 'commit', '--message', 'Дело'], { dataDir })).stdout, /^Данные закоммичены: [0-9a-f]+\n$/);
+});
+
+test('в программе data init заводит папку, а data commit делает снимок-копию без git', async t => {
+  const dir = await tempDir(t);
+  const home = path.join(dir, 'Мои данные', 'Worklog');
+  const dataDir = path.join(home, 'data');
+  const env = {
+    WORKLOG_ENV_FILE: path.join(dir, 'missing-env'),
+    WORKLOG_PROFILE: path.join(dir, 'missing-profile.json'),
+    WORKLOG_INSTALL_MODE: 'program',
+    WORKLOG_HOME: home,
+    WORKLOG_UPDATE_CHECK: 'off',
+    // без git в PATH любой вызов git упадёт
+    PATH: path.dirname(process.execPath),
+  };
+  const run = async (args: string[]) => {
+    const child = spawn(process.execPath, [CLI, ...args], { env });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => (stdout += chunk));
+    child.stderr.on('data', chunk => (stderr += chunk));
+    const code = await new Promise<number | null>(resolve => child.on('close', resolve));
+    return { code, stdout, stderr };
+  };
+
+  const init = await run(['data', 'init']);
+  assert.equal(init.code, 0, init.stderr);
+  assert.equal(init.stdout, `Снимки данных — копии в ${path.join(home, 'snapshots')}\n`);
+  assert.equal((await stat(dataDir)).isDirectory(), true);
+
+  assert.equal((await run(['todo', 'add', 'Позвонить'])).code, 0);
+  const commit = await run(['data', 'commit']);
+  assert.equal(commit.code, 0, commit.stderr);
+  const printed = commit.stdout.trim();
+  assert.match(printed, /^Снимок данных: /);
+  const snapshot = printed.slice('Снимок данных: '.length);
+  assert.equal(path.dirname(snapshot), path.join(home, 'snapshots'));
+  assert.equal((await stat(path.join(snapshot, 'todos.json'))).isFile(), true);
 });
 
 test('doctor --json prints checks and exits 1 on a failure', async t => {

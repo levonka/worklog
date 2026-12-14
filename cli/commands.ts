@@ -1,9 +1,9 @@
 import { statSync } from 'node:fs';
-import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
+import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, InstallMode, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
   runExitFailure,
@@ -62,7 +62,8 @@ import {
   todoWhen,
 } from '../shared/model.ts';
 import { missingFiles } from '../server/code-files.ts';
-import { commitData, initDataRepo } from '../server/data-git.ts';
+import { initDataRepo } from '../server/data-git.ts';
+import { dataSnapshotsFor } from '../server/data-snapshot.ts';
 import { fetchProfile } from '../server/profile-source.ts';
 import { profileFromText } from '../server/profile.ts';
 import type { MatchedTab } from '../server/chrome-tabs.ts';
@@ -90,6 +91,9 @@ export interface CliResult {
 
 export interface Env {
   dataDir: string;
+  /** how snapshots of the data are kept: git commits (the default) or copies in `snapshotsDir` */
+  installMode?: InstallMode;
+  snapshotsDir?: string;
   chromeDir?: string;
   /** the repository note file paths are relative to */
   codeRoot?: string;
@@ -848,14 +852,21 @@ function profileVersionOf(text: string): number | null {
 async function dataInit(args: string[], _store: Store, env: Env): Promise<string> {
   const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'data init');
+  if (env.installMode === 'program') {
+    await mkdir(env.dataDir, { recursive: true });
+    return `Снимки данных — копии в ${env.snapshotsDir}`;
+  }
   return (await initDataRepo(env.dataDir)) === 'created' ? `Свой git данных заведён: ${env.dataDir}` : `Свой git данных уже есть: ${env.dataDir}`;
 }
 
 async function dataCommit(args: string[], _store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: { message: { type: 'string' } }, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'data commit');
-  const hash = await commitData(env.dataDir, values.message ?? `Снимок данных ${localStamp(new Date().toISOString())}`);
-  return hash === null ? 'Нечего коммитить: данные не менялись' : `Данные закоммичены: ${hash}`;
+  const program = env.installMode === 'program';
+  const snapshots = dataSnapshotsFor(program ? 'program' : 'clone', env.dataDir, env.snapshotsDir ?? '');
+  const made = await snapshots.take(values.message ?? `Снимок данных ${localStamp(new Date().toISOString())}`, new Date());
+  if (made === null) return 'Нечего коммитить: данные не менялись';
+  return program ? `Снимок данных: ${made}` : `Данные закоммичены: ${made}`;
 }
 
 async function tabsCommand(args: string[], store: Store, env: Env): Promise<string> {

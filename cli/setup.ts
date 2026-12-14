@@ -47,6 +47,8 @@ async function doctorConfig(): Promise<DoctorConfig | string> {
     const config = await import('../server/config.ts');
     return {
       dataDir: config.DATA_DIR,
+      installMode: config.INSTALL_MODE,
+      snapshotsDir: config.SNAPSHOTS_DIR,
       codeRoot: config.CODE_ROOT,
       chromeDir: config.CHROME_DIR,
       agents: config.AGENT_SETUP,

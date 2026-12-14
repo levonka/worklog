@@ -8,7 +8,8 @@ import type { ChatAppOptions } from './chat-app.ts';
 import type { AppBundleOptions } from './app-bundle.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import type { CodeConfig } from './code-files.ts';
-import { snapshotData } from './data-git.ts';
+import type { DataSnapshots } from './data-snapshot.ts';
+import { dataSnapshotsFor } from './data-snapshot.ts';
 import { STATUS_NOT_FOUND, assertLocalHost, assertSameOrigin, matchRoute, readJsonBody, sendError, sendJson, sendText } from './http.ts';
 import type { Route } from './http.ts';
 import { serveCallFrame } from './call-frame-http.ts';
@@ -16,7 +17,7 @@ import { createFavicons, serveFavicon } from './favicons.ts';
 import type { Favicons } from './favicons.ts';
 import { History } from './history.ts';
 import type { Profile } from '../shared/model.ts';
-import { localDate, nextFocusChange } from '../shared/model.ts';
+import { nextFocusChange } from '../shared/model.ts';
 import type { JiraFetch } from './jira.ts';
 import { createJiraPoller } from './jira-poller.ts';
 import type { ChatPollerOptions } from './chat-poller.ts';
@@ -64,6 +65,8 @@ export interface AppOptions {
   agent?: AgentConfig;
   repeatCheckMs?: number;
   snapshotCheckMs?: number;
+  /** how the daily snapshot of the data is made; none, commits of the data's own git */
+  snapshots?: DataSnapshots;
   /** how to build the Jira client and how often to poll; none, Jira is off */
   jira?: { connect: () => Promise<JiraFetch | string>; pollMs: number };
   /** the chat bot: answers the allowed people's questions by the code; none, its routes answer 503 */
@@ -189,8 +192,9 @@ export async function createApp(opts: AppOptions): Promise<App> {
   });
   const repeatTimer = setInterval(applyRepeats, opts.repeatCheckMs ?? REPEAT_CHECK_MS);
   repeatTimer.unref();
+  const snapshots = opts.snapshots ?? dataSnapshotsFor('clone', opts.dataDir, '');
   const snapshot = (): void => {
-    snapshotData(opts.dataDir, localDate(new Date())).catch(error => console.error('Снимок данных:', error));
+    snapshots.daily(new Date()).catch(error => console.error('Снимок данных:', error));
   };
   snapshot();
   const snapshotTimer = setInterval(snapshot, opts.snapshotCheckMs ?? SNAPSHOT_CHECK_MS);

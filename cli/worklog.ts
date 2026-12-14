@@ -16,6 +16,8 @@ async function withConfig(argv: string[]): Promise<CliResult> {
   if (error !== null) process.stderr.write(`${error}\n`);
   return runCli(argv, {
     dataDir: config.DATA_DIR,
+    installMode: config.INSTALL_MODE,
+    snapshotsDir: config.SNAPSHOTS_DIR,
     chromeDir: config.CHROME_DIR,
     codeRoot: config.CODE_ROOT,
     profile,
