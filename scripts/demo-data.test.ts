@@ -8,6 +8,7 @@ import path from 'node:path';
 import type { AgentRun, Call } from '../shared/model.ts';
 import { parseProfile } from '../shared/model.ts';
 import { seedDemo, seedDemoCode } from './demo-data.ts';
+import { readBotLog } from '../server/bot-log.ts';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
@@ -69,4 +70,16 @@ test('seedDemoCode makes a project on dev whose origin has the map branches and 
   for (const ref of ['refs/heads/feature/APP-101_WEB-102', 'refs/heads/feature/APP-101_WEB-102_widget', 'refs/heads/feature/APP-101_WEB-102_errors', 'refs/merge-requests/12/head', 'refs/merge-requests/14/head']) {
     assert.ok(remote.includes(`\t${ref}\n`) || remote.endsWith(`\t${ref}`), ref);
   }
+});
+
+test('seedDemo пишет журнал бота: ответ по ветке, ответ по базе и отказ, ссылки на придуманный чат', async t => {
+  const dir = await tempDir(t);
+  const dataDir = path.join(dir, 'data');
+  await seedDemo(dataDir, path.join(dir, 'profile.json'));
+  const log = await readBotLog(dataDir);
+  assert.equal(log.length, 3);
+  assert.ok(log.some(entry => entry.branch !== null && entry.answer !== undefined));
+  assert.ok(log.some(entry => entry.branch === null && entry.answer !== undefined));
+  assert.ok(log.some(entry => entry.failure !== undefined));
+  for (const entry of log) assert.ok(entry.link.startsWith('https://chat.example.com/'), entry.link);
 });

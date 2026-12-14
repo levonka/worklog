@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { localDate, nextWorkday } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 import { Store } from '../server/store.ts';
+import { saveBotEntry } from '../server/bot-log.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -147,6 +148,16 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('call', 'edit', planning, '--promise-done', '1');
 
   worklog('note', 'add', 'Ключ карты на стендах', '--dir', map, '--body', 'На стендах ключ API карты берётся из конфига стенда, на проде — из переменной окружения.', '--link', 'https://wiki.example.com/pages/viewpage.action?pageId=102 Настройки карты');
+
+  const todayAt = (hour: number, minute: number): string => {
+    const at = new Date();
+    at.setHours(hour, minute, 0, 0);
+    return at.toISOString();
+  };
+  const chat = 'https://chat.example.com/direct/DemoRoomAnnaKotova';
+  await saveBotEntry(dataDir, { id: 'demo1', at: todayAt(10, 12), login: 'kotova_av', question: 'есть ли на десктопе экран службы поддержки и какая у него ссылка?', link: `${chat}?msg=demo1`, branch: null, answer: 'Да, есть: страница «Служба поддержки» по адресу /support-service. Её открывает пункт «Помощь» в меню профиля.', answeredAt: todayAt(10, 12) });
+  await saveBotEntry(dataDir, { id: 'demo2', at: todayAt(11, 40), login: 'kotova_av', question: 'по APP-101 что показывается, если пунктов выдачи рядом нет?', link: `${chat}?msg=demo2`, branch: 'feature/APP-101_map', answer: 'Ветка: feature/APP-101_map\nПод картой текст «Рядом нет пунктов выдачи» и кнопка «Расширить радиус» — радиус растёт с 3 до 10 км.', answeredAt: todayAt(11, 41) });
+  await saveBotEntry(dataDir, { id: 'demo3', at: todayAt(12, 5), login: 'kotova_av', question: 'откуда берутся тексты ошибок оплаты?', link: `${chat}?msg=demo3`, branch: null, failure: 'timeout', answeredAt: todayAt(12, 10) });
 }
 
 /** a project on dev beside a bare origin with the map direction's branch, two child branches and MRs 12 and 14 */
