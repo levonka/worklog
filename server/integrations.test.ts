@@ -35,6 +35,7 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
     chatOrigin: null,
     chatUser: null,
     chatService: 'worklog-chat-token',
+    branch: {},
     terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
     probes: {
       run: async () => ({ code: 0, stdout: '', stderr: '' }),

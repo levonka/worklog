@@ -39,6 +39,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     chatOrigin: config.CHAT_ORIGIN,
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
+    branch: config.PERSONAL_BRANCH,
     jenkins: createJenkins({ readPassword: readSecret, tls: companyTls(config.JIRA_FILES, readSecret) }),
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE, config.PLATFORM, config.WT_BIN).apps.terminals,
     probes: { ...doctorProbes(config.PLATFORM, secrets), findBin },
@@ -48,6 +49,12 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
 function lineText(name: string, line: IntegrationLine): string[] {
   const head = `${name}: ${STATE_LABELS[line.state]} — ${line.detail}`;
   return line.state === 'error' && line.fix !== undefined ? [head, `    → ${line.fix}`] : [head];
+}
+
+function branchText(branch: NonNullable<IntegrationsView['branch']>): string {
+  const own = `${branch.template ?? `${branch.profile.prefix}{keys}`}, «${branch.separator ?? branch.profile.separator}»`;
+  const fromProfile = `${branch.profile.prefix}{keys}, «${branch.profile.separator}»`;
+  return branch.template === null && branch.separator === null ? `Шаблон ветки: ${fromProfile} (из профиля)` : `Шаблон ветки: ${own} (из профиля: ${fromProfile})`;
 }
 
 export function formatIntegrations(view: IntegrationsView): string {
@@ -60,6 +67,7 @@ export function formatIntegrations(view: IntegrationsView): string {
     ...(view.secondAgent === null ? [] : lineText(`Второй агент (${AGENT_LABELS[view.secondAgent.agent]})`, view.secondAgent)),
     `Терминал: ${TERMINAL_LABELS[view.terminal.value]} (установлены: ${view.terminal.installed.map(name => TERMINAL_LABELS[name]).join(', ') || 'нет'})`,
     `Редактор: ${view.editor.value === null ? 'нет' : EDITOR_LABELS[view.editor.value]} (установлены: ${view.editor.installed.map(name => EDITOR_LABELS[name]).join(', ') || 'нет'})`,
+    ...(view.branch === null ? [] : [branchText(view.branch)]),
   ];
   return lines.join('\n');
 }

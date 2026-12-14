@@ -184,6 +184,8 @@ export interface NewTodoInput {
 export interface DirectionPatch {
   title?: string;
   waitingFor?: string | null;
+  /** null or blank: back to the search and the template */
+  branch?: string | null;
 }
 
 export interface NoteInput {
@@ -396,20 +398,7 @@ export class Store {
 
   /** null or blank: back to the search and the template */
   async setDirectionBranch(id: string, branch: string | null): Promise<Direction> {
-    const name = branch?.trim() ?? '';
-    if (name !== '' && !isBranchName(name)) throw new ValidationError(`Некорректное имя ветки: ${name}`);
-    return this.mutate(s => {
-      const direction = findDirection(s, id);
-      if (isExample(direction)) throw new ValidationError('В примере ветку не задать');
-      if (templateBranch(direction.tickets, this.profile) === null) {
-        const projects = (this.profile?.projects ?? []).map(project => project.label).join(', ');
-        throw new ValidationError(`У направления нет задач ${projects} — ветку не задать`);
-      }
-      if (name === '') delete direction.branch;
-      else direction.branch = name;
-      direction.updatedAt = nowIso();
-      return direction;
-    });
+    return this.patchDirection(id, { branch });
   }
 
   async renameDirection(id: string, title: string): Promise<Direction> {
@@ -418,9 +407,12 @@ export class Store {
 
   async patchDirection(id: string, patch: DirectionPatch): Promise<Direction> {
     const title = patch.title === undefined ? undefined : requireText(patch.title, 'Название');
+    const branch = patch.branch === undefined ? undefined : (patch.branch?.trim() ?? '');
+    if (branch !== undefined && branch !== '' && !isBranchName(branch)) throw new ValidationError(`Некорректное имя ветки: ${branch}`);
     return this.mutate(s => {
       const direction = findDirection(s, id);
-      if (title === undefined && patch.waitingFor === undefined) return direction;
+      if (title === undefined && patch.waitingFor === undefined && branch === undefined) return direction;
+      if (branch !== undefined) applyBranch(direction, branch, this.profile);
       if (title !== undefined) direction.title = title;
       if (patch.waitingFor !== undefined) applyWaitingFor(direction, patch.waitingFor);
       direction.updatedAt = nowIso();
@@ -1908,6 +1900,16 @@ function isOnboarding(v: unknown): v is Onboarding {
   return isRecord(v) && isOptionalString(v.tourClosedAt) && (v.stepsHidden === undefined || v.stepsHidden === true) && isOptionalString(v.exampleCreatedAt) && isOptionalString(v.tabsReadAt) && isOptionalString(v.stepsDoneAt) && isOptionalString(v.whatsNewSeen);
 }
 
+function applyBranch(direction: Direction, branch: string, profile: Profile | null): void {
+  if (isExample(direction)) throw new ValidationError('В примере ветку не задать');
+  if (profile?.branch === undefined) throw new ValidationError('В профиле нет формата веток');
+  if (templateBranch(direction.tickets, profile) === null) {
+    throw new ValidationError(`У направления нет задач ${profile.projects.map(project => project.label).join(', ')} — ветку не задать`);
+  }
+  if (branch === '') delete direction.branch;
+  else direction.branch = branch;
+}
+
 function isDirection(v: unknown): v is Direction {
   return (
     isRecord(v) &&
@@ -1915,6 +1917,7 @@ function isDirection(v: unknown): v is Direction {
     isString(v.title) &&
     isStatus(v.status) &&
     isOptionalString(v.waitingFor) &&
+    isOptionalString(v.branch) &&
     (v.stage === undefined || isStage(v.stage)) &&
     (v.stageFromJira === undefined || v.stageFromJira === true) &&
     arrayOf(isTicket)(v.tickets) &&

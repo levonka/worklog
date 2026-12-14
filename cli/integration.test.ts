@@ -126,3 +126,14 @@ test('integration restart asks a running Worklog and does nothing without one', 
   assert.equal(restart.code, 0, restart.stderr);
   assert.deepEqual(worklog.seen.map(item => `${item.method} ${item.url}`), ['POST /api/integrations/restart']);
 });
+
+test('integration list показывает свой шаблон ветки', async t => {
+  const { env } = await rig(t);
+  const branchEnv = { ...env, WORKLOG_JIRA: 'off', WORKLOG_BRANCH_TEMPLATE: '{keys}', WORKLOG_BRANCH_SEPARATOR: '-' };
+  const json = await runBin(['integration', 'list', '--json'], branchEnv);
+  const view: unknown = JSON.parse(json.stdout);
+  assert.ok(view !== null && typeof view === 'object' && 'branch' in view);
+  assert.deepEqual(view.branch, { template: '{keys}', separator: '-', profile: { prefix: 'feature/', separator: '_' } });
+  const text = await runBin(['integration', 'list'], branchEnv);
+  assert.match(text.stdout, /^Шаблон ветки: \{keys\}, «-» \(из профиля: feature\/\{keys\}, «_»\)$/m);
+});

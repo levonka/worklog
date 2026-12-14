@@ -166,3 +166,16 @@ test('history keeps only the latest 100 steps', async t => {
   assert.equal(undone, 100);
   assert.equal((await store.read()).todos[0].text, 'v1');
 });
+
+test('untracked внутри запроса пишет мимо шага отмены', async t => {
+  const { store, history } = await setup(t);
+  const direction = await history.track(() => store.createDirection({ title: 'Сео' }));
+  await history.track(async () => {
+    await store.renameDirection(direction.id, 'SEO');
+    await history.untracked(() => store.createDirection({ title: 'Опрос' }));
+  });
+
+  assert.equal(await history.undo(store), 'applied');
+  const titles = (await store.read()).directions.map(item => item.title).sort();
+  assert.deepEqual(titles, ['Опрос', 'Сео']);
+});

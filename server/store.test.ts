@@ -723,6 +723,24 @@ test('setDirectionBranch отказывает направлению без за
   await assert.rejects(store.setDirectionBranch(dir.id, 'CRM-3'), (error: unknown) => error instanceof ValidationError && error.message === 'У направления нет задач App, Web — ветку не задать');
 });
 
+test('setDirectionBranch без формата веток в профиле говорит об этом', async t => {
+  const { branch: _branch, ...withoutBranch } = TEST_PROFILE;
+  const store = new Store(await tempDataDir(t), { profile: withoutBranch });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+
+  await assert.rejects(store.setDirectionBranch(dir.id, 'APP-1'), (error: unknown) => error instanceof ValidationError && error.message === 'В профиле нет формата веток');
+});
+
+test('файл направления с веткой не строкой не читается', async t => {
+  const dataDir = await tempDataDir(t);
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  const file = path.join(dataDir, 'directions', `${dir.id}.json`);
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), branch: 123 }));
+
+  await assert.rejects(new Store(dataDir, { profile: TEST_PROFILE }).read());
+});
+
 test('setDirectionBranch отказывает примеру', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   await store.seedExample();

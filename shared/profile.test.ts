@@ -222,6 +222,11 @@ test('isBranchTemplate и isBranchSeparator', () => {
   assert.equal(isBranchSeparator(''), false);
 });
 
+test('isBranchTemplate и isBranchSeparator не пропускают то, что не станет веткой', () => {
+  for (const bad of ['-{keys}', '/{keys}', 'a..{keys}']) assert.equal(isBranchTemplate(bad), false);
+  assert.equal(isBranchSeparator('..'), false);
+});
+
 test('branchFromTemplate: префикс шаблона и ключи через разделитель', () => {
   assert.equal(branchFromTemplate('{keys}', '_', ['APP-1', 'WEB-2']), 'APP-1_WEB-2');
   assert.equal(branchFromTemplate('feature/{keys}', '-', ['APP-1']), 'feature/APP-1');

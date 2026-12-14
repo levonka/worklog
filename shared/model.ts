@@ -1872,16 +1872,31 @@ export function branchCandidates(owners: readonly BranchOwner[], heads: readonly
     if (item.branch !== null || item.keys.length === 0 || template === null || present.has(template)) continue;
     const own = new Set(item.keys.map(key => key.toUpperCase()));
     const foreign = new Set(owners.filter(other => other.id !== item.id).flatMap(other => other.keys.map(key => key.toUpperCase())).filter(key => !own.has(key)));
+    const othersHeld = [...ownerOf].filter(([, holder]) => holder !== item.id).map(([name]) => name.toUpperCase());
     const fits = heads.filter(name => {
       const keys = keysOf.get(name) ?? [];
-      const holder = ownerOf.get(name);
-      return keys.some(key => own.has(key)) && !keys.some(key => foreign.has(key)) && (holder === undefined || holder === item.id) && name !== template && !isChildBranch(template, name);
+      const upper = name.toUpperCase();
+      return (
+        keys.some(key => own.has(key)) &&
+        !keys.some(key => foreign.has(key)) &&
+        !othersHeld.some(held => held === upper || isChildBranch(held, upper)) &&
+        upper !== template.toUpperCase() &&
+        !isChildBranch(template.toUpperCase(), upper)
+      );
     });
     const roots = fits.filter(name => !fits.some(other => other !== name && isChildBranch(other, name)));
     const score = (name: string): number => (keysOf.get(name) ?? []).filter(key => own.has(key)).length;
     const best = Math.max(0, ...roots.map(score));
     const list = roots.filter(name => score(name) === best).sort();
     if (list.length > 0) found[item.id] = list;
+  }
+  // a branch that fits two directions is neither's
+  const counts = new Map<string, number>();
+  for (const list of Object.values(found)) for (const name of list) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const [id, list] of Object.entries(found)) {
+    const alone = list.filter(name => counts.get(name) === 1);
+    if (alone.length > 0) found[id] = alone;
+    else delete found[id];
   }
   return found;
 }
@@ -1926,18 +1941,17 @@ export function suggestBranch(branch: string | null, template: AgentTemplate, pr
 
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
-/** a subset of git's rules that is safe to put into a shell command unquoted */
 const BRANCH_TEMPLATE = /^[A-Za-z0-9._/-]*\{keys\}$/;
 const BRANCH_SEPARATOR = /^[A-Za-z0-9._-]{1,3}$/;
 export const BRANCH_KEYS = '{keys}';
 
 /** a personal branch template: a branch prefix, maybe empty, then `{keys}` */
 export function isBranchTemplate(value: string): boolean {
-  return BRANCH_TEMPLATE.test(value);
+  return BRANCH_TEMPLATE.test(value) && isBranchName(`${value.slice(0, -BRANCH_KEYS.length)}ABC-1`);
 }
 
 export function isBranchSeparator(value: string): boolean {
-  return BRANCH_SEPARATOR.test(value);
+  return BRANCH_SEPARATOR.test(value) && isBranchName(`ABC-1${value}ABC-2`);
 }
 
 /** the user's own template and separator from the env file; absent — the profile's */
@@ -1957,6 +1971,7 @@ export function withPersonalBranch(profile: Profile | null, personal: PersonalBr
   return { ...profile, branch: { ...branch, prefix, separator: personal.separator ?? branch.separator } };
 }
 
+/** a subset of git's rules that is safe to put into a shell command unquoted */
 export function isBranchName(name: string): boolean {
   return BRANCH_NAME.test(name) && !name.includes('..') && !name.includes('//') && !name.endsWith('/') && !name.endsWith('.') && !name.endsWith('.lock');
 }

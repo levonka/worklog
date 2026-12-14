@@ -20,6 +20,11 @@ export class History {
     return this.request.run({ step: null }, fn);
   }
 
+  /** work a request starts but does not own, such as a scan: its commits stay out of the request's step */
+  untracked<T>(fn: () => Promise<T>): Promise<T> {
+    return this.request.exit(fn);
+  }
+
   // called by Store after every commit; commits outside track (the CLI, tests) are not undoable
   record(changes: readonly FileChange[]): void {
     const request = this.request.getStore();

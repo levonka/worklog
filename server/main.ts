@@ -72,7 +72,7 @@ import { spawnCommand } from './win-command.ts';
 const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
 if (profileError !== null) console.error(profileError);
 const profileJira = profile?.jira;
-/** the bot keeps the company's template: it looks for colleagues' branches */
+/** the profile with the personal branch template; the bot keeps the company's, it looks for colleagues' branches */
 const ownProfile = withPersonalBranch(profile, PERSONAL_BRANCH);
 const clone = gitIn(ROOT_DIR);
 const secrets = secretStore(PLATFORM, { securityBin: SECURITY_BIN, secretsBin: SECRETS_BIN });

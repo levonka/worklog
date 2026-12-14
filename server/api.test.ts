@@ -245,6 +245,14 @@ test('direction patch задаёт и сбрасывает ветку, неко�
   assert.equal((await call(base, 'PATCH', `/api/directions/${created.id}`, { branch: 'a b' })).status, 400);
 });
 
+test('direction patch с некорректной веткой не меняет и название', async t => {
+  const base = await startApp(t);
+  const created = await createDirection(base, { title: 'Сео', tickets: ['APP-1'] });
+  assert.equal((await call(base, 'PATCH', `/api/directions/${created.id}`, { title: 'SEO', branch: 'a b' })).status, 400);
+  const state = await json<{ directions: Direction[] }>(await call(base, 'GET', '/api/state'));
+  assert.equal(state.directions[0].title, 'Сео');
+});
+
 test('empty direction patch returns the direction unchanged, 404 for an unknown one', async t => {
   const base = await startApp(t);
   const created = await createDirection(base, { title: 'Сео' });

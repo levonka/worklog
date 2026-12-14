@@ -39,8 +39,8 @@ export interface IntegrationsEnv {
   chatOrigin: string | null;
   chatUser: string | null;
   chatService: string;
-  /** the personal branch template and separator; absent — not set */
-  branch?: PersonalBranch;
+  /** the personal branch template and separator; empty — the profile's */
+  branch: PersonalBranch;
   /** the client that checks the saved Jenkins tokens; none, they are not checked */
   jenkins?: Jenkins;
   /** where each terminal is installed; one without a place is not offered */
@@ -298,7 +298,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
 function branchLine(env: IntegrationsEnv): IntegrationsView['branch'] {
   const branch = env.profile?.branch;
   if (branch === undefined) return null;
-  return { template: env.branch?.template ?? null, separator: env.branch?.separator ?? null, profile: { prefix: branch.prefix, separator: branch.separator } };
+  return { template: env.branch.template ?? null, separator: env.branch.separator ?? null, profile: { prefix: branch.prefix, separator: branch.separator } };
 }
 
 /** validates, writes the env file; the caller restarts the server */
