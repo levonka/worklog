@@ -6,6 +6,7 @@ import type { RecordingOpener } from './api.ts';
 import type { BuildRoutesOptions } from './build-routes.ts';
 import type { ChatAppOptions } from './chat-app.ts';
 import type { AppBundleOptions } from './app-bundle.ts';
+import type { MigrationOptions } from './migration.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import type { CodeConfig } from './code-files.ts';
 import type { DataSnapshots } from './data-snapshot.ts';
@@ -90,6 +91,8 @@ export interface AppOptions {
   /** Jenkins builds of a branch; none, the list is empty and starting answers 503 */
   builds?: BuildRoutesOptions;
   appBundle?: AppBundleOptions;
+  /** the install mode the reminder of the old clone needs; none, its routes answer 503 */
+  migration?: Omit<MigrationOptions, 'dataDir'>;
   /** the version of the code, stamped by a release; none in a clone */
   contentVersion?: string | null;
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off; `facts` for a clone, `release` for the installed program */
@@ -163,7 +166,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds, bot: botRoutes(opts.bot, bot), contentVersion: opts.contentVersion });
+  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, migration: opts.migration === undefined ? undefined : { ...opts.migration, dataDir: opts.dataDir }, builds: opts.builds, bot: botRoutes(opts.bot, bot), contentVersion: opts.contentVersion });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {

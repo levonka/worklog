@@ -189,6 +189,7 @@ try {
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(rocketChatAppPaths(PLATFORM, process.env, homedir())), open: link => openWithSystem(link, 'переписка') },
     builds: { jenkins, profile },
     appBundle: INSTALL_MODE === 'program' ? programAppBundle() : systemAppBundle(ROOT_DIR, appBundlePath(), app => openWithSystem(app, 'программа Worklog')),
+    migration: { mode: INSTALL_MODE },
     integrations: {
       env: () => ({
         ...integrationSettings(),

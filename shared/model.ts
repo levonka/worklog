@@ -1841,6 +1841,13 @@ export function agentModelArgs(agent: Agent, choice: AgentModel): string[] {
 export const INSTALL_MODES = ['clone', 'program'] as const;
 export type InstallMode = (typeof INSTALL_MODES)[number];
 
+/** GET /api/migration: the clone left on disk after the move to the program, and whether it is time to remind of it */
+export interface MigrationView {
+  mode: InstallMode;
+  clone: string | null;
+  remind: boolean;
+}
+
 /** where a code file opens on its line */
 export const EDITORS = ['jetbrains', 'vscode', 'cursor'] as const;
 export type Editor = (typeof EDITORS)[number];

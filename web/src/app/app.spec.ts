@@ -40,6 +40,7 @@ describe('App', () => {
     http.expectOne({ method: 'GET', url: '/api/profile' }).flush({ profile: null });
     http.expectOne(UPDATE_REQUEST).flush({ check: 'none', version: null, run: null });
     http.expectOne({ method: 'GET', url: '/api/app' }).flush({ state: 'other' });
+    http.expectOne({ method: 'GET', url: '/api/migration' }).flush({ mode: 'clone', clone: null, remind: false });
   });
 
   afterEach(() => {

@@ -137,6 +137,7 @@ worklog profile update
 worklog profile check
 worklog data init
 worklog data commit [--message T]
+worklog migration done <путь к клону>   # записывает переезд с клона на программу: через неделю окно напомнит, что старая копия ещё на диске
 worklog config set <NAME> <value>
 worklog doctor [--json]
 worklog where [--json]   # режим (clone или program), корень, папка программы, данные и путь к INSTALL.md

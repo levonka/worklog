@@ -1,0 +1,7 @@
+@if (clone(); as clone) {
+  <div class="mgs" role="status">
+    <span class="mgs__text wl-selectable">Старая копия Worklog ещё на диске: {{ clone }}. Если всё на месте, её можно удалить.</span>
+    <wl-prompt class="mgs__prompt" [text]="phrase" />
+    <button type="button" class="mgs__hide" (click)="dismiss()">Скрыть</button>
+  </div>
+}

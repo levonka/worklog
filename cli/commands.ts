@@ -83,6 +83,7 @@ import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
 import { NotFoundError, Store } from '../server/store.ts';
 import { findFrameCandidates, importFrame } from '../server/call-frames.ts';
+import { recordMigration } from '../server/migration.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
 
 export interface CliResult {
@@ -205,6 +206,7 @@ const USAGES = {
   'profile check': 'profile check',
   'data init': 'data init',
   'data commit': 'data commit [--message T]',
+  'migration done': 'migration done <путь к клону>',
 } as const;
 
 type CommandName = keyof typeof USAGES;
@@ -238,6 +240,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   profile: { fetch: profileFetch, update: profileUpdate, check: profileCheck },
   chat: { history: chatHistory, list: chatList, unread: chatUnread },
   data: { init: dataInit, commit: dataCommit },
+  migration: { done: migrationDone },
 };
 
 export async function runCli(argv: string[], env: Env): Promise<CliResult> {
@@ -894,6 +897,14 @@ async function dataCommit(args: string[], _store: Store, env: Env): Promise<stri
   const made = await snapshots.take(values.message ?? `Снимок данных ${localStamp(new Date().toISOString())}`, new Date());
   if (made === null) return 'Нечего коммитить: данные не менялись';
   return env.installMode === 'program' ? `Снимок данных: ${made}` : `Данные закоммичены: ${made}`;
+}
+
+/** written straight into the data, so it works whether the server runs or not */
+async function migrationDone(args: string[], _store: Store, env: Env): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [clone] = positionalsOf(positionals, 'migration done');
+  const record = await recordMigration(env.dataDir, clone, new Date());
+  return `Переезд записан, старая копия: ${record.clone}`;
 }
 
 async function tabsCommand(args: string[], store: Store, env: Env): Promise<string> {

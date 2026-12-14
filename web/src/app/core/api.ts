@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentModelView, AgentRequest, AgentRun, Agreement, AppBundleState, BotSettings, BotView, BranchPlace, BranchesState, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentModelView, AgentRequest, AgentRun, Agreement, AppBundleState, BotSettings, BotView, BranchPlace, BranchesState, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, MigrationView, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -148,6 +148,14 @@ export class ApiClient {
 
   openAppBundle(): Observable<void> {
     return this.http.post<void>('/api/app/open', {});
+  }
+
+  getMigration(): Observable<MigrationView> {
+    return this.http.get<MigrationView>('/api/migration');
+  }
+
+  dismissMigration(): Observable<void> {
+    return this.http.post<void>('/api/migration/dismiss', {});
   }
 
   getProfile(): Observable<{ profile: Profile | null }> {

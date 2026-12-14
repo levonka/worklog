@@ -29,6 +29,8 @@ import type { ChatAppOptions } from './chat-app.ts';
 import { createChatAppRoutes } from './chat-app.ts';
 import type { AppBundleOptions } from './app-bundle.ts';
 import { createAppBundleRoutes } from './app-bundle.ts';
+import type { MigrationOptions } from './migration.ts';
+import { createMigrationRoutes } from './migration.ts';
 
 const OK = 200;
 const CREATED = 201;
@@ -65,13 +67,15 @@ export interface ApiOptions {
   builds?: BuildRoutesOptions;
   /** Worklog.app; none, its routes answer 503 */
   appBundle?: AppBundleOptions;
+  /** the clone left after the move to the program; none, its routes answer 503 */
+  migration?: MigrationOptions;
   /** the chat bot; none, its routes answer 503 */
   bot?: BotRoutesOptions;
   /** the version of the code, stamped by a release; none in a clone. The update tells the new server from an old one by it */
   contentVersion?: string | null;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds, bot, contentVersion }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, migration, builds, bot, contentVersion }: ApiOptions = {}): Route[] {
   const routes = [
     route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount(), version: contentVersion ?? null, pid: process.pid } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
@@ -333,6 +337,8 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
     // outside history: the bot's settings belong to the machine
     ...createBotRoutes(bot),
     ...createAppBundleRoutes(appBundle),
+    // outside history: hiding the reminder is no change of the user's data
+    ...createMigrationRoutes(migration),
     // outside history: a pomodoro is no change of the user's data, and undo must not stop or restart one
     route('POST', /^\/api\/focus$/, async ctx => {
       const body = await readObject(ctx);
