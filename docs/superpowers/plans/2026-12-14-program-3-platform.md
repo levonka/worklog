@@ -157,8 +157,43 @@ test('platformOf и CHROME_DIR по платформе', () => { … });
 
 **Files:** нет новых, кроме правок по найденному.
 
-- [ ] **Step 1:** `npm test`, `npm run typecheck`, `npm run test:web`, `npm run build` — всё зелёное.
-- [ ] **Step 2:** Мак вживую не сломан: на временном порту (`WORKLOG_PORT=4398`, временные `WORKLOG_HOME`/данные, `WORKLOG_ENV_FILE`/`WORKLOG_PROFILE` — несуществующие) `worklog doctor` из клона и из программы части 2 отвечают как до пачки; поручение агенту — не запускать настоящий терминал, достаточно существующих тестов.
-- [ ] **Step 3:** Прогон тестов слоя с `WORKLOG_PLATFORM=win` на маке (те, что умеют подставлять платформу) — зелёные.
-- [ ] **Step 4:** `readlink ~/.local/bin/worklog` — по-прежнему клон; ссылки навыков в `~/.claude/skills` — на клон.
-- [ ] **Step 5:** Записать «Итог пачки 3» в конец плана: что сделано, что проверено, что ждёт настоящего Windows (CI после пуша, пилот).
+- [x] **Step 1:** `npm test`, `npm run typecheck`, `npm run test:web`, `npm run build` — всё зелёное.
+- [x] **Step 2:** Мак вживую не сломан: на временном порту (`WORKLOG_PORT=4398`, временные `WORKLOG_HOME`/данные, `WORKLOG_ENV_FILE`/`WORKLOG_PROFILE` — несуществующие) `worklog doctor` из клона и из программы части 2 отвечают как до пачки; поручение агенту — не запускать настоящий терминал, достаточно существующих тестов.
+- [x] **Step 3:** Прогон тестов слоя с `WORKLOG_PLATFORM=win` на маке (те, что умеют подставлять платформу) — зелёные.
+- [x] **Step 4:** `readlink ~/.local/bin/worklog` — по-прежнему клон; ссылки навыков в `~/.claude/skills` — на клон.
+- [x] **Step 5:** Записать «Итог пачки 3» в конец плана: что сделано, что проверено, что ждёт настоящего Windows (CI после пуша, пилот).
+
+## Итог пачки 3
+
+Сделано (`486351d..51989b6`): слой платформы `server/platform.ts` (`Platform` = `mac` | `win`, `PLATFORM` в `config.ts`, `WORKLOG_PLATFORM` только для тестов и демо) и всё системное за ним.
+- Отложенное из части 2: запасной Node при запуске обновления и перезапуска (уцелевшая копия из `runtime/`), запасной срок блокировки живого процесса 10 минут, `windowsHide` у запусков, повтор `rename` только на Windows (на маке обычный `rename`).
+- Секреты: `SecretStore` с вариантами для связки ключей мака и Диспетчера учётных данных Windows через `worklog-secrets.exe` (контракт stdin/stdout, путь `WORKLOG_SECRETS_BIN`; сама программа — часть 4, в тестах поддельная). Секрет не попадает в аргументы и логи; те же имена записей на обеих системах. Нет программы секретов — понятный текст и строка с ошибкой на странице «Интеграции» и в `doctor`, а не падение страницы.
+- Запуск программ: `spawnCommand` и `findProgram` (поиск по PATH×PATHEXT внутри процесса, без `where.exe`), запуск `.cmd` только через `winCommand` с отказом на `"`, `%`, `!`, `^`, `&`, `|`, `<`, `>` и перевод строки, системные программы Windows (`cmd.exe`, `taskkill.exe`, `explorer.exe`, `powershell.exe`) по полному пути из `%SystemRoot%\System32`, открыть ссылку и файл, редакторы (в том числе JetBrains через Toolbox).
+- Терминал агента на Windows: Windows Terminal (только найденный) или окно PowerShell, открытое через `cmd.exe /d /c start`; задание лежит только в файле, агент получает одну фиксированную строку с путём к файлу, путь проверяется на символы `cmd`. `WORKLOG_TERMINAL` принимает `windows-terminal` и `powershell`.
+- `doctor` на Windows: кто держит порт (`netstat` и `tasklist`), проверка секретов, Chrome, Rocket.Chat по путям Windows.
+- Команда `worklog` и навыки на Windows: `worklog.cmd` в `<home>\bin` (версия читается из `app\current` через `for /f`, пути с пробелом и кириллицей), навыки junction'ами без `rename` поверх, PATH пользователя читается и пишется как сырое значение `HKCU\Environment` с прежним типом (длинный PATH не обрезается, `%…%` не раскрываются) и оповещением системы; чужая `worklog.cmd` не заменяется, устаревшая своя заменяется.
+- CI: `.github/workflows/windows-tests.yml` (`windows-latest`, `contents: read`, actions по хэшу, Node из `worklogNode`, `npm ci --ignore-scripts`, восемь файлов слоя); тесты, у которых на настоящем Windows нет смысла (подделки zsh, `security`, права файлов), помечены `skip` с причиной. В `CLAUDE.md` — абзац «Слой платформы».
+
+Проверено на маке:
+- `npm test` 1342 из 1342, `npm run test:web` 678 из 678 (65 файлов), `npm run typecheck`, `npm run build` — всё зелёное. Было в конце пачки 2: 1227 и 676.
+- Программа собрана из кода пачки: `npm run content -- 2026.12.21`, `npm run program:mac -- 2026.12.21 arm64`, zip распакован `ditto` во временную папку (атрибут только `com.apple.provenance`, без карантина). Окно не открывалось: запущен тот же запускальщик, что запускает Swift-оболочка (`node/bin/node content/server/program-launch-main.ts --bundled … --shell-version 2026.12.21`), с временными `WORKLOG_HOME` («Мой Worklog»), `HOME`, `WORKLOG_BIN_DIR`, `CLAUDE_SKILLS_DIR`, `CODEX_SKILLS_DIR`, портом 4398, несуществующими `WORKLOG_ENV_FILE` и `WORKLOG_PROFILE`. Ответ запускальщика `{"url":"http://localhost:4398","links":"system"}`; `/api/health` — `version: 2026.12.21`; `app/current` — `2026.12.21`; навыки — в обеих временных папках; `bin/worklog` — ссылка на `<home>/bin/worklog`; Node команды — копия в `runtime/node-2026.12.21`.
+- `worklog doctor` из программы отвечает: ✓ `macos`, `node`, `git`, `web`, `port`, `skills`, `cli`, `terminal`, `data`; две ошибки (`agents`, `code-root`) — ожидаемые при несуществующих настройках. `doctor` из клона и из клона на коммите до пачки (`486351d`, временный worktree) даёт тот же вывод, отличаются только путь клона и «фронт не собран» в чистом worktree.
+- Тесты слоя с `WORKLOG_PLATFORM=win` на маке: 8 файлов из сценария CI (`win-command`, `secrets`, `platform`, `program-links`, `program-launch`, `fs-utils`, `port-owner`, `agent-launch`) — 159 из 159. Весь набор с принудительным `win` не предназначен: 5 тестов (`config leaves the code root unset without env`, `config prefers the environment over the env file over the default`, `integration settings are read anew from the env file, the start values stay`, `integration list --json answers every integration`, `integration set jira on wants every step first`) ждут мак и запускают CLI, который наследует `WORKLOG_PLATFORM`, — без принудительной платформы все проходят.
+- `readlink ~/.local/bin/worklog` — `<клон>/bin/worklog`; все шесть ссылок навыков в `~/.claude/skills` — на клон. Настоящие данные, профиль, связка ключей, порт 4317 не тронуты; сервер на 4398 остановлен по pid, временный worktree удалён.
+
+Ждёт настоящего Windows:
+- CI после пуша: запустить `windows-tests.yml` (`workflow_dispatch`) и посмотреть, какие тесты слоя падают на `windows-latest`; проверить, как отрабатывают пропуски, короткий путь 8.3 временной папки против длинного домашнего и CRLF на раннере (`.gitattributes` нет).
+- Пилот на настоящем Windows:
+  - окно `cmd start` для PowerShell видно, PowerShell живёт после выхода сервера, Windows Terminal принимает кириллицу в аргументах, Ctrl+C в агенте, `stat` на псевдониме `wt.exe`;
+  - `claude` может спросить разрешение прочитать файл задания вне рабочей папки (при необходимости — `--add-dir`);
+  - скрипт PATH (сырое значение реестра, оповещение), `for /f` для `app\current`, `exit /b` с кодом ошибки, удаление junction, `chcp 65001` с кириллицей;
+  - запуск `worklog-secrets.exe` — после части 4.
+- Часть 4 обязательно: `worklog.exe` вместо `worklog.cmd` (аргументы агента проходят через `cmd.exe` при `%*`: искажения и инъекция), до него выпуск для Windows не публиковать; `worklog-secrets.exe` и тест настоящего запуска вместо подделки; шов кода оболочки.
+
+Отложено (мелочи ревью):
+- Слой и запуск: `liveNode` с голым `catch`; `server-process` импортирует `program-links` ради `runtimeNode`; повтор `rename` у p12 и на маке (до 5 с при `EACCES`); код выхода `explorer` не считается ответом, разбор его аргументов с запятыми; тихий отказ редактора `.cmd`; поле `secretsPlatform` в `doctor`; на маке `findProgram` убивает по таймауту `SIGKILL`; сообщение о документе бота сместилось за `withoutFolders`; синхронный сбой запуска не-`cmd` программы всё ещё отклоняет промис; не проверен пропуск `killCommand`.
+- Секреты: маска считается после `trim`; запасной текст `doctor` при сломанных настройках на Windows; `jiraLine` при сбое помечает все строки как «сделать»; чтение секрета в CLI Толка и чата на Windows бросает.
+- Терминал: `WORKLOG_TERMINAL` не проверяется по платформе; отсутствие PowerShell в режиме Windows Terminal видно только во вкладке; устаревший комментарий у `spawnDetached`; нет теста `terminalCheck` для Windows; запасной `wtBin` в `setup.ts` равен `null`; двойной пустой ряд в `model.test`.
+- `doctor`: имя в `tasklist` в кодировке OEM (только показ); `listenerPid` на маке различается в мелочах (`ps` по каждому pid, ненулевой код `lsof`); `defaultMachine` берётся из окружения только для Chrome; нет теста на локализованное «Информация» в `tasklist`.
+- Команда и навыки: `sameWinPath` только приводит к нижнему регистру; проверка «владелец мёртв» срабатывает и на размонтированном диске; логика скриптов PowerShell не проверена исполнением (пилот); тест настоящего запуска `SecretStore` на Windows — с `worklog-secrets.exe` (часть 4); ветки пропуска `program-links` для мака на Windows теряют нейтральные проверки файловой системы; `WIN_SKIP` задаёт и пропуск, и ветвление (читалось бы лучше как `IS_WIN`).
+- Наследие из части 2 остаётся в списке «Отложено» части 2.
