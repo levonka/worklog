@@ -70,6 +70,8 @@ test('seedDemoCode makes a project on dev whose origin has the map branches and 
   for (const ref of ['refs/heads/feature/APP-101_WEB-102', 'refs/heads/feature/APP-101_WEB-102_widget', 'refs/heads/feature/APP-101_WEB-102_errors', 'refs/merge-requests/12/head', 'refs/merge-requests/14/head']) {
     assert.ok(remote.includes(`\t${ref}\n`) || remote.endsWith(`\t${ref}`), ref);
   }
+  const heads = git('ls-remote', '--heads', 'origin');
+  for (const name of ['WEB-110-cert', 'WEB-131_APP-130', 'release/WEB-131_APP-130']) assert.ok(heads.includes(`\trefs/heads/${name}`), name);
 });
 
 test('seedDemo пишет журнал бота: ответ по ветке, ответ по базе и отказ, ссылки на придуманный чат', async t => {

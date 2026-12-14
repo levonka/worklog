@@ -160,7 +160,7 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   await saveBotEntry(dataDir, { id: 'demo3', at: todayAt(12, 5), login: 'kotova_av', question: 'откуда берутся тексты ошибок оплаты?', link: `${chat}?msg=demo3`, branch: null, failure: 'timeout', answeredAt: todayAt(12, 10) });
 }
 
-/** a project on dev beside a bare origin with the map direction's branch, two child branches and MRs 12 and 14 */
+/** a project on dev beside a bare origin with the map direction's branch, two child branches and MRs 12 and 14; branches named by hand: one for the certificate, two for the push notifications */
 export async function seedDemoCode(codeDir: string): Promise<void> {
   const parent = path.dirname(codeDir);
   const origin = path.join(parent, 'origin.git');
@@ -181,6 +181,8 @@ export async function seedDemoCode(codeDir: string): Promise<void> {
       git(seed, 'push', '-q', 'origin', branch);
       heads.push(git(seed, 'rev-parse', 'HEAD'));
     }
+    git(seed, 'checkout', '-q', 'dev');
+    git(seed, 'push', '-q', 'origin', 'dev:WEB-110-cert', 'dev:WEB-131_APP-130', 'dev:release/WEB-131_APP-130');
     git(origin, 'update-ref', 'refs/merge-requests/12/head', heads[0] ?? '');
     git(origin, 'update-ref', 'refs/merge-requests/14/head', heads[1] ?? '');
     execFileSync('git', ['clone', '-q', '-b', 'dev', origin, codeDir], { stdio: 'pipe' });
