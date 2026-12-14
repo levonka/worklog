@@ -25,7 +25,7 @@ const QUOTE_LINK = /^(?:\s*\[ \]\([^)]*\))+/;
 const POSITION_KEYS = ['title', 'jobtitle', 'position', 'должность'];
 const TEAM_KEYS = ['department', 'team', 'отдел'];
 const ENDPOINT_OF_ROOM_TYPE: Record<string, string> = { d: 'im', c: 'channels', p: 'groups' };
-const TOKEN_REFUSED = 'Чат не принял токен: создайте новый (аватар → Учетная запись → Токены для личного доступа) и сохраните его на странице «Интеграции»';
+export const TOKEN_REFUSED = 'Чат не принял токен: создайте новый (аватар → Учетная запись → Токены для личного доступа) и сохраните его на странице «Интеграции»';
 
 export type ChatFetch = (url: string, init: { method?: 'GET' | 'POST'; headers: Record<string, string>; body?: string }) => Promise<{ status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>;
 
