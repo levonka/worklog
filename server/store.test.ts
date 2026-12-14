@@ -699,6 +699,39 @@ test('applyFoundBranches не трогает направление со сво�
   assert.ok(saved.every(item => item.id === own.id || item.branch === undefined));
 });
 
+test('setDirectionBranch задаёт ветку и сбрасывает её null или пустой строкой', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+
+  assert.equal((await store.setDirectionBranch(dir.id, ' APP-7301-seo ')).branch, 'APP-7301-seo');
+  assert.equal((await store.setDirectionBranch(dir.id, null)).branch, undefined);
+  await store.setDirectionBranch(dir.id, 'APP-7301-seo');
+  assert.equal((await store.setDirectionBranch(dir.id, '  ')).branch, undefined);
+});
+
+test('setDirectionBranch отказывает некорректному имени', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+
+  await assert.rejects(store.setDirectionBranch(dir.id, 'a b'), (error: unknown) => error instanceof ValidationError && error.message === 'Некорректное имя ветки: a b');
+});
+
+test('setDirectionBranch отказывает направлению без задач проектов профиля', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'Бэк', ticketKeys: ['CRM-3'] });
+
+  await assert.rejects(store.setDirectionBranch(dir.id, 'CRM-3'), (error: unknown) => error instanceof ValidationError && error.message === 'У направления нет задач App, Web — ветку не задать');
+});
+
+test('setDirectionBranch отказывает примеру', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  await store.seedExample();
+  const example = (await store.read()).directions.find(item => item.example === true);
+  assert.ok(example !== undefined);
+
+  await assert.rejects(store.setDirectionBranch(example.id, 'APP-1'), (error: unknown) => error instanceof ValidationError && error.message === 'В примере ветку не задать');
+});
+
 test('applyMergeRequests adds no link without a merge request url', async t => {
   const { gitlab: _gitlab, ...withoutGitlab } = TEST_PROFILE;
   const store = new Store(await tempDataDir(t), { profile: withoutGitlab });

@@ -31,7 +31,9 @@ import {
   STATUS_ALIASES,
   STATUS_LABELS,
   compareText,
+  directionBranch,
   directionStage,
+  templateBranch,
   fileLabel,
   isJiraLed,
   localDate,
@@ -141,6 +143,7 @@ const USAGES = {
   'dir unmark': 'dir unmark <ref>',
   'dir done-at': 'dir done-at <ref> <YYYY-MM-DD>',
   'dir rename': 'dir rename <ref> <title>',
+  'dir branch': 'dir branch <ref> <name>|--reset',
   'dir rm': 'dir rm <ref>',
   event: 'event <ref> <text> [--source manual|claude]',
   'ticket add': 'ticket add <ref> <KEY>',
@@ -218,7 +221,7 @@ class ProfileTooOld extends Error {}
 
 const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   state: stateCommand,
-  dir: { add: dirAdd, show: dirShow, status: dirStatus, unmark: dirUnmark, 'done-at': dirDoneAt, rename: dirRename, rm: dirRm },
+  dir: { add: dirAdd, show: dirShow, status: dirStatus, unmark: dirUnmark, 'done-at': dirDoneAt, rename: dirRename, branch: dirBranch, rm: dirRm },
   event: eventCommand,
   ticket: { add: ticketAdd, rm: ticketRm },
   link: { add: linkAdd, desc: linkDesc, rm: linkRm },
@@ -459,6 +462,8 @@ async function dirShow(args: string[], store: Store): Promise<string> {
   const status = direction.waitingFor ? `${STATUS_LABELS[direction.status]}${SEPARATOR}${direction.waitingFor}` : STATUS_LABELS[direction.status];
   const stage = `${STATUS_LABELS[directionStage(direction)]} (${isJiraLed(direction) ? 'Jira' : 'вручную'})`;
   const lines = [direction.title, `id: ${direction.id}`, `Статус: ${status}`, `Этап: ${stage}`];
+  const branch = directionBranch(direction, store.profile);
+  if (branch !== null) lines.push(`Ветка: ${branch}${direction.branch === undefined ? ' (по шаблону)' : ''}`);
   if (direction.tickets.length > 0) lines.push('Тикеты:', ...direction.tickets.map(t => `  ${t.key}${SEPARATOR}${t.url}`));
   if (direction.links.length > 0) {
     lines.push('Ссылки:');
@@ -517,6 +522,17 @@ async function dirRename(args: string[], store: Store): Promise<string> {
   const direction = await directionFor(store, ref);
   const renamed = await store.renameDirection(direction.id, title);
   return renamed.title;
+}
+
+async function dirBranch(args: string[], store: Store): Promise<string> {
+  const { values, positionals } = parseArgs({ args, options: { reset: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  const reset = values.reset === true;
+  if (positionals.length !== (reset ? 1 : 2)) throw new Error(`Использование: worklog ${USAGES['dir branch']}`);
+  const [ref, typed] = positionals;
+  const name = reset ? null : (typed ?? null);
+  const direction = await directionFor(store, ref);
+  const updated = await store.setDirectionBranch(direction.id, name);
+  return updated.branch ?? `ветка по шаблону: ${templateBranch(updated.tickets, store.profile) ?? ''}`;
 }
 
 async function dirRm(args: string[], store: Store): Promise<string> {

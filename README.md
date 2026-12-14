@@ -80,6 +80,7 @@ worklog dir status <ref> <status> [--waiting WHO]
 worklog dir unmark <ref>
 worklog dir done-at <ref> <YYYY-MM-DD>
 worklog dir rename <ref> <title>
+worklog dir branch <ref> <name>|--reset   # своя ветка направления; --reset - снова поиск в origin и шаблон
 worklog dir rm <ref>
 worklog event <ref> <text> [--source manual|claude]
 worklog ticket add|rm <ref> <KEY>

@@ -102,10 +102,15 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
     route('PATCH', /^\/api\/directions\/([^/]+)$/, async ctx => {
       const [id] = ctx.params;
       const body = await readObject(ctx);
-      const direction = await store.patchDirection(id, {
+      const branch = nullableString(body, 'branch');
+      let direction = await store.patchDirection(id, {
         title: optionalString(body, 'title'),
         waitingFor: nullableString(body, 'waitingFor'),
       });
+      if (branch !== undefined) {
+        direction = await store.setDirectionBranch(id, branch);
+        void branches?.scan();
+      }
       return { status: OK, body: direction };
     }),
     route('POST', /^\/api\/directions\/([^/]+)\/status$/, async ctx => {

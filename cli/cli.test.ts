@@ -161,6 +161,19 @@ test('dir rename and dir rm', async t => {
   assert.deepEqual((await new Store(dataDir, { profile: TEST_PROFILE }).read()).directions, []);
 });
 
+test('dir branch задаёт и сбрасывает ветку, dir show её печатает', async t => {
+  const dataDir = await tempDir(t);
+  const { stdout: id } = await runCli(['dir', 'add', 'Фильтры', '--ticket', 'APP-7301'], { dataDir, profile: TEST_PROFILE });
+
+  assert.match((await runCli(['dir', 'show', id.trim()], { dataDir, profile: TEST_PROFILE })).stdout, /^Ветка: feature\/APP-7301 \(по шаблону\)$/m);
+  const set = await runCli(['dir', 'branch', id.trim(), 'APP-7301-filters'], { dataDir, profile: TEST_PROFILE });
+  assert.equal(set.stdout.trim(), 'APP-7301-filters');
+  assert.match((await runCli(['dir', 'show', id.trim()], { dataDir, profile: TEST_PROFILE })).stdout, /^Ветка: APP-7301-filters$/m);
+  const reset = await runCli(['dir', 'branch', id.trim(), '--reset'], { dataDir, profile: TEST_PROFILE });
+  assert.equal(reset.stdout.trim(), 'ветка по шаблону: feature/APP-7301');
+  assert.equal((await new Store(dataDir, { profile: TEST_PROFILE }).read()).directions[0].branch, undefined);
+});
+
 test('event by ticket key lands in the direction with that ticket', async t => {
   const dataDir = await tempDir(t);
   await runCli(['dir', 'add', 'Фильтры', '--ticket', 'APP-7301'], { dataDir });

@@ -394,6 +394,24 @@ export class Store {
     });
   }
 
+  /** null or blank: back to the search and the template */
+  async setDirectionBranch(id: string, branch: string | null): Promise<Direction> {
+    const name = branch?.trim() ?? '';
+    if (name !== '' && !isBranchName(name)) throw new ValidationError(`Некорректное имя ветки: ${name}`);
+    return this.mutate(s => {
+      const direction = findDirection(s, id);
+      if (isExample(direction)) throw new ValidationError('В примере ветку не задать');
+      if (templateBranch(direction.tickets, this.profile) === null) {
+        const projects = (this.profile?.projects ?? []).map(project => project.label).join(', ');
+        throw new ValidationError(`У направления нет задач ${projects} — ветку не задать`);
+      }
+      if (name === '') delete direction.branch;
+      else direction.branch = name;
+      direction.updatedAt = nowIso();
+      return direction;
+    });
+  }
+
   async renameDirection(id: string, title: string): Promise<Direction> {
     return this.patchDirection(id, { title });
   }

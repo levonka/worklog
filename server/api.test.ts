@@ -235,6 +235,16 @@ test('direction patch renames and clears waitingFor', async t => {
   assert.equal(cleared.waitingFor, undefined);
 });
 
+test('direction patch задаёт и сбрасывает ветку, некорректное имя — 400', async t => {
+  const base = await startApp(t);
+  const created = await createDirection(base, { title: 'Сео', tickets: ['APP-1'] });
+  const named = await json<Direction>(await call(base, 'PATCH', `/api/directions/${created.id}`, { branch: 'WEB-1_APP-2' }));
+  assert.equal(named.branch, 'WEB-1_APP-2');
+  const reset = await json<Direction>(await call(base, 'PATCH', `/api/directions/${created.id}`, { branch: null }));
+  assert.equal(reset.branch, undefined);
+  assert.equal((await call(base, 'PATCH', `/api/directions/${created.id}`, { branch: 'a b' })).status, 400);
+});
+
 test('empty direction patch returns the direction unchanged, 404 for an unknown one', async t => {
   const base = await startApp(t);
   const created = await createDirection(base, { title: 'Сео' });
