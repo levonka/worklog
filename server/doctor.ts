@@ -20,10 +20,10 @@ import { isRecord } from './guards.ts';
 import type { JiraErrorKind, JiraFiles, JiraRequest, ReadPassword } from './jira.ts';
 import { JiraError, httpsRequest, jiraConfig, jiraUser } from './jira.ts';
 import type { Platform } from './platform.ts';
-import { chromeApps, platformOf, SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
+import { chromeApps, platformOf, samePath, SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
 import type { PortOwner } from './port-owner.ts';
 import { execRun, portOwner } from './port-owner.ts';
-import { commandHome, sameWinPath } from './program-links.ts';
+import { commandHome } from './program-links.ts';
 import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
@@ -489,7 +489,7 @@ async function skillsCheck(machine: DoctorMachine, config: DoctorConfig, platfor
     for (const name of names) {
       const target = await linkTarget(path.join(dir, name));
       if (target === null) missing.push(path.join(dir, name));
-      else if (!samePath(target, path.join(place.root, 'skills', name), platform)) foreign.push(path.join(dir, name));
+      else if (!sameLinkTarget(target, path.join(place.root, 'skills', name), platform)) foreign.push(path.join(dir, name));
     }
   }
   if (foreign.length > 0) return check('skills', 'fail', `${place.foreign}: ${foreign.join(', ')}`, 'спроси коллегу, что делать с этими скиллами; без его ответа не трогать');
@@ -507,8 +507,8 @@ async function codexDataCheck(machine: DoctorMachine, config: DoctorConfig): Pro
 }
 
 /** on Windows the skills are junctions, which read as links too; the case of the letters does not matter there */
-function samePath(a: string, b: string, platform: Platform): boolean {
-  return platform === 'win' ? sameWinPath(a, b) : a === b;
+function sameLinkTarget(a: string, b: string, platform: Platform): boolean {
+  return platform === 'win' ? samePath('win', a, b) : a === b;
 }
 
 /** Windows: worklog.cmd is a copy, ours when its second line names the folder */
@@ -517,7 +517,7 @@ async function cmdCheck(binDir: string, place: { root: string; foreign: string; 
   const info = await lstat(file).catch(() => null);
   if (info === null) return check('cli', 'fail', `нет ${file}`, place.fix);
   const owner = info.isFile() ? commandHome(await readFile(file, 'utf8').catch(() => '')) : null;
-  if (owner === null || !sameWinPath(owner, place.root)) return check('cli', 'fail', `${file} ${place.foreign}`, 'спроси коллегу, что это за файл; без его ответа не трогать');
+  if (owner === null || !samePath('win', owner, place.root)) return check('cli', 'fail', `${file} ${place.foreign}`, 'спроси коллегу, что это за файл; без его ответа не трогать');
   return check('cli', 'ok', file);
 }
 

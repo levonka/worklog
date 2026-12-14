@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { UPDATE_CHECK_MS, WORKLOG_CLI, botDirections, withPersonalBranch } from '../shared/model.ts';
+import { UPDATE_CHECK_MS, botDirections, withPersonalBranch } from '../shared/model.ts';
 import {
   CHROME_DIR,
   AGENT_SETUP,
@@ -68,6 +68,7 @@ import { loadProfile } from './profile.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
 import { openTarget } from './platform.ts';
+import { agentCliCommand } from './program-links.ts';
 import { spawnCommand } from './win-command.ts';
 
 const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
@@ -91,7 +92,7 @@ async function chatConnect(): Promise<{ space: ChatSpace; fetch: ChatFetch } | n
 /** the bot's copies of the code beside the project; none without a project folder or a branch in the profile */
 function botCode(): BotCode | null {
   if (CODE_ROOT === undefined || profile?.branch === undefined) return null;
-  const opts = { codeRoot: CODE_ROOT, base: profile.branch.base, branchPrefix: profile.branch.prefix };
+  const opts = { platform: PLATFORM, codeRoot: CODE_ROOT, base: profile.branch.base, branchPrefix: profile.branch.prefix };
   return { base: opts.base, find: (texts, keys) => findQuestionBranch(opts, texts, keys), prepare: branch => prepareBotCopy(opts, branch), clean: () => cleanBotCopies(opts) };
 }
 
@@ -144,13 +145,13 @@ try {
             codeRoot: CODE_ROOT,
             bins: AGENT_SETUP.bins,
             defaultAgent: AGENT_SETUP.main,
+            platform: PLATFORM,
             models: AGENT_MODELS,
             terminal: TERMINAL,
             warpTabDir: WARP_TAB_DIR,
             openBin: OPEN_BIN,
             osascriptBin: OSASCRIPT_BIN,
-            // worklog.cmd on Windows is found through PATH
-            cliCommand: PLATFORM === 'win' ? 'worklog' : WORKLOG_CLI,
+            cliCommand: agentCliCommand(PLATFORM, INSTALL_MODE, PROGRAM_HOME),
             windows: { wtBin: WT_BIN, powershellBin: POWERSHELL_BIN, cmdBin: CMD_BIN },
           },
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),

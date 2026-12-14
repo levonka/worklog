@@ -3,6 +3,7 @@ import { lstat, stat, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { quietGitEnv } from './git-env.ts';
+import type { Platform } from './platform.ts';
 
 const run = promisify(execFile);
 const FETCH_TIMEOUT_MS = 60_000;
@@ -10,7 +11,7 @@ const FETCH_TIMEOUT_MS = 60_000;
 const SHARED_DIRS = ['node_modules'] as const;
 
 async function git(codeRoot: string, args: readonly string[], timeout = 0): Promise<string> {
-  return (await run('git', ['-C', codeRoot, ...args], { env: quietGitEnv(), timeout })).stdout;
+  return (await run('git', ['-C', codeRoot, ...args], { env: quietGitEnv(), timeout, windowsHide: true })).stdout;
 }
 
 export async function hasRef(codeRoot: string, ref: string): Promise<boolean> {
@@ -48,21 +49,22 @@ async function freeFolder(codeRoot: string, name: string): Promise<string> {
   return folder;
 }
 
-async function linkShared(codeRoot: string, folder: string): Promise<void> {
+async function linkShared(codeRoot: string, folder: string, platform: Platform, link: typeof symlink): Promise<void> {
   for (const name of SHARED_DIRS) {
     const source = path.join(codeRoot, name);
     const isDir = await stat(source).then(
       info => info.isDirectory(),
       () => false,
     );
-    if (isDir && !(await exists(path.join(folder, name)))) await symlink(source, path.join(folder, name));
+    // a folder link on Windows needs the developer mode, a junction does not
+    if (isDir && !(await exists(path.join(folder, name)))) await (platform === 'win' ? link(source, path.join(folder, name), 'junction') : link(source, path.join(folder, name)));
   }
 }
 
 const lastSegment = (branch: string): string => branch.slice(branch.lastIndexOf('/') + 1);
 
 /** a worktree beside the code root for the agent's session: the task branch, or a detached fresh base */
-export async function prepareWorktree(codeRoot: string, branch: string, base: string, runId: string): Promise<string> {
+export async function prepareWorktree(codeRoot: string, branch: string, base: string, runId: string, platform: Platform, link: typeof symlink = symlink): Promise<string> {
   await git(codeRoot, ['rev-parse', '--git-dir']);
   // offline the local refs will do
   await git(codeRoot, ['fetch', '--quiet', 'origin', base], FETCH_TIMEOUT_MS).catch(() => undefined);
@@ -76,6 +78,6 @@ export async function prepareWorktree(codeRoot: string, branch: string, base: st
   else if (await hasRef(codeRoot, `refs/heads/${branch}`)) await git(codeRoot, ['worktree', 'add', '--quiet', folder, branch]);
   else if (await hasRef(codeRoot, `refs/remotes/origin/${branch}`)) await git(codeRoot, ['worktree', 'add', '--quiet', '--track', '-b', branch, folder, `origin/${branch}`]);
   else await git(codeRoot, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, folder, start]);
-  await linkShared(codeRoot, folder);
+  await linkShared(codeRoot, folder, platform, link);
   return folder;
 }

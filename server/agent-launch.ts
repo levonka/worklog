@@ -9,6 +9,7 @@ import { readdirIfExists, writeTextAtomic, errorMessage } from './fs-utils.ts';
 import { HttpError, STATUS_INTERNAL_ERROR } from './http.ts';
 import type { Store } from './store.ts';
 import { ValidationError } from './store.ts';
+import type { Platform } from './platform.ts';
 import { winSystemBin } from './platform.ts';
 import { cmdSafe, cmdStart } from './win-command.ts';
 import { hasRef, prepareWorktree } from './worktree.ts';
@@ -24,6 +25,8 @@ export interface AgentConfig {
   bins: Partial<Record<Agent, string>>;
   /** the agent a request without one gets */
   defaultAgent: Agent;
+  /** a junction instead of a folder link on Windows */
+  platform: Platform;
   /** model and effort from the settings, for a request that does not name them */
   models?: Partial<Record<Agent, AgentModel>>;
   /** where the agents keep their own settings; the user's home when missing */
@@ -210,7 +213,7 @@ async function openWindows(config: AgentConfig, terminal: 'windows-terminal' | '
   const script = runScriptFile(config, started.id);
   const powershell = [windows.powershellBin, '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', script];
   const start = config.spawnTerminal ?? spawnDetached;
-  const unsafe = [promptFile(config, started.id), folder, agentBin(config, started), script, windows.powershellBin].find(part => !cmdSafe(part));
+  const unsafe = [promptFile(config, started.id), folder, agentBin(config, started), script, windows.powershellBin, config.cliCommand].find(part => !cmdSafe(part));
   if (unsafe !== undefined) throw new Error(`Путь содержит символ, который не пройдёт через cmd: ${unsafe}`);
   if (terminal === 'windows-terminal') {
     if (windows.wtBin === null) throw new Error('не найден wt.exe');
@@ -259,7 +262,7 @@ export async function launchAgent(store: Store, config: AgentConfig, request: Ag
   let folder = config.codeRoot;
   try {
     if (!DIRECTIONLESS_TEMPLATES.includes(started.template)) {
-      folder = await (config.prepareWorktree ?? prepareWorktree)(config.codeRoot, started.branch, baseBranch(store.profile), started.id);
+      folder = await (config.prepareWorktree ?? prepareWorktree)(config.codeRoot, started.branch, baseBranch(store.profile), started.id, config.platform);
     }
   } catch (error) {
     await discard();

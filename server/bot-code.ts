@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 import { ticketKeysIn } from '../shared/model.ts';
 import { quietGitEnv } from './git-env.ts';
 import type { LsRemote } from './merge-requests.ts';
+import type { Platform } from './platform.ts';
+import { samePath } from './platform.ts';
 import { gitLsRemote } from './merge-requests.ts';
 
 const run = promisify(execFile);
@@ -14,12 +16,17 @@ const MAX_DIFF_BYTES = 64 * 1024 * 1024;
 const COPY_KEEP_MS = 7 * 86_400_000;
 const BRANCH_HEAD = 'refs/heads/';
 
+export type GitRun = (cwd: string, args: readonly string[], timeout?: number) => Promise<string>;
+
 export interface BotCodeOptions {
+  /** git for Windows prints its worktrees as C:/…, the folders here are C:\… */
+  platform: Platform;
   codeRoot: string;
   base: string;
   /** the profile's branch prefix: only such branches are looked at */
   branchPrefix: string;
   lsRemote?: LsRemote;
+  git?: GitRun;
   now?: () => Date;
 }
 
@@ -36,9 +43,8 @@ export interface BotCopy {
   diffDir: string | null;
 }
 
-async function git(cwd: string, args: readonly string[], timeout = 0): Promise<string> {
-  return (await run('git', ['-C', cwd, ...args], { env: quietGitEnv(), timeout, maxBuffer: MAX_DIFF_BYTES })).stdout;
-}
+const systemGit: GitRun = async (cwd, args, timeout = 0) => (await run('git', ['-C', cwd, ...args], { env: quietGitEnv(), timeout, maxBuffer: MAX_DIFF_BYTES, windowsHide: true })).stdout;
+const gitOf = (opts: BotCodeOptions): GitRun => opts.git ?? systemGit;
 
 const lastSegment = (branch: string): string => branch.slice(branch.lastIndexOf('/') + 1);
 /** the bot's own folder beside the project: «.bot» never comes out of a task's «<project>-<segment>» */
@@ -49,13 +55,13 @@ const branchCopy = (codeRoot: string, branch: string): string => path.join(branc
 const diffDirOf = (codeRoot: string): string => path.join(botRoot(codeRoot), 'diffs');
 
 /** the project's worktrees with no branch checked out: only such folders are the bot's to reuse or remove */
-async function detachedWorktrees(codeRoot: string): Promise<Set<string>> {
-  const listed = await git(codeRoot, ['worktree', 'list', '--porcelain']);
-  const detached = new Set<string>();
+async function detachedWorktrees(opts: BotCodeOptions): Promise<string[]> {
+  const listed = await gitOf(opts)(opts.codeRoot, ['worktree', 'list', '--porcelain']);
+  const detached: string[] = [];
   for (const block of listed.split('\n\n')) {
     const lines = block.split('\n');
     const folder = lines.find(line => line.startsWith('worktree '))?.slice('worktree '.length);
-    if (folder !== undefined && lines.includes('detached')) detached.add(folder);
+    if (folder !== undefined && lines.includes('detached')) detached.push(folder);
   }
   return detached;
 }
@@ -81,6 +87,7 @@ async function remoteBranches(opts: BotCodeOptions): Promise<string[]> {
 
 /** of several branches, the one with the latest commit */
 async function newest(opts: BotCodeOptions, names: readonly string[]): Promise<string> {
+  const git = gitOf(opts);
   const [first] = names;
   if (first === undefined) throw new Error('Нет веток');
   if (names.length === 1) return first;
@@ -119,11 +126,12 @@ async function isDir(folder: string): Promise<boolean> {
 /** a copy of origin's code beside the project: detached, never the user's folder, nothing untracked; for a branch also its diff against the base */
 export async function prepareBotCopy(opts: BotCodeOptions, branch: string | null): Promise<BotCopy> {
   const { codeRoot, base } = opts;
+  const git = gitOf(opts);
   const ref = branch ?? base;
   await git(codeRoot, fetchArgs(branch === null ? [base] : [base, branch]), FETCH_TIMEOUT_MS);
   const folder = branch === null ? baseCopy(codeRoot) : branchCopy(codeRoot, branch);
   if (await isDir(folder)) {
-    if (!(await detachedWorktrees(codeRoot)).has(folder)) throw new Error(`Папка копии занята: ${folder}`);
+    if (!(await detachedWorktrees(opts)).some(listed => samePath(opts.platform, listed, folder))) throw new Error(`Папка копии занята: ${folder}`);
     await git(folder, ['checkout', '--quiet', '--force', '--detach', `origin/${ref}`]);
   } else {
     await git(codeRoot, ['worktree', 'prune']);
@@ -141,20 +149,21 @@ export async function prepareBotCopy(opts: BotCodeOptions, branch: string | null
 
 /** branch copies unused for a week or whose branch left origin go, with their diffs; the base copy and other worktrees stay */
 export async function cleanBotCopies(opts: BotCodeOptions): Promise<void> {
-  const { codeRoot } = opts;
+  const { codeRoot, platform } = opts;
   const now = (opts.now ?? (() => new Date()))().getTime();
-  const prefix = `${branchesOf(codeRoot)}/`;
-  const copies = [...(await detachedWorktrees(codeRoot))].filter(folder => folder.startsWith(prefix) && !folder.slice(prefix.length).includes('/'));
+  // win32 reads both separators of git's output
+  const listedPath = platform === 'win' ? path.win32 : path.posix;
+  const copies = (await detachedWorktrees(opts)).filter(folder => samePath(platform, listedPath.dirname(folder), branchesOf(codeRoot)));
   if (copies.length === 0) return;
   const alive = new Set((await remoteBranches(opts)).map(lastSegment));
   for (const folder of copies) {
-    const segment = folder.slice(prefix.length);
+    const segment = listedPath.basename(folder);
     const usedAt = await stat(folder).then(
       info => info.mtimeMs,
       () => 0,
     );
     if (alive.has(segment) && now - usedAt <= COPY_KEEP_MS) continue;
-    await git(codeRoot, ['worktree', 'remove', '--force', folder]);
+    await gitOf(opts)(codeRoot, ['worktree', 'remove', '--force', folder]);
     await rm(path.join(diffDirOf(codeRoot), `${segment}.diff`), { force: true });
   }
 }

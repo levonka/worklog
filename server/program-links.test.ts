@@ -11,7 +11,7 @@ import { programPaths } from './install-mode.ts';
 import type { LinkFs, LinkTargets, PowerShellRun, ProgramLinksOptions } from './program-links.ts';
 import { winSystemBin } from './platform.ts';
 import { withLaunchLock } from './program-launch.ts';
-import { ensureRuntime, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
+import { agentCliCommand, ensureRuntime, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
 import { WIN_SKIP } from './win-skip.ts';
 
 const V1 = '2026.12.10';
@@ -678,4 +678,11 @@ test('на маке PowerShell не запускается и worklog.cmd не �
   assert.equal(await exists(path.join(s.home, 'bin', 'worklog.cmd')), false);
   assert.equal(await exists(path.join(s.targets.binDir, 'worklog.cmd')), false);
   assert.deepEqual(s.logs, []);
+});
+
+test('agentCliCommand: программа на Windows — полный путь к своей worklog.cmd, не поиск по PATH; клон и мак — как раньше', () => {
+  assert.equal(agentCliCommand('win', 'program', 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog'), 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog\\bin\\worklog.cmd');
+  assert.equal(agentCliCommand('win', 'clone', 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog'), 'worklog');
+  assert.equal(agentCliCommand('mac', 'program', '/Users/test/Library/Application Support/Worklog'), '~/.local/bin/worklog');
+  assert.equal(agentCliCommand('mac', 'clone', '/Users/test/Library/Application Support/Worklog'), '~/.local/bin/worklog');
 });

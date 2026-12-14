@@ -64,6 +64,7 @@ async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Termina
     codeRoot: '/Users/me/Projects/app',
     bins: { claude: '/usr/local/bin/claude' },
     defaultAgent: 'claude',
+    platform: 'mac',
     terminal: opts.terminal ?? 'warp',
     warpTabDir: path.join(tools, 'tab_configs'),
     openBin: open.bin,
@@ -307,6 +308,7 @@ async function winSetup(t: TestContext, opts: { terminal: Terminal; wtBin?: stri
   const spawns: { bin: string; args: string[]; options: SpawnOptions }[] = [];
   const config: AgentConfig = {
     ...base.config,
+    platform: 'win',
     terminal: opts.terminal,
     codeRoot: opts.codeRoot ?? `${WIN_HOME}\\Projects\\app`,
     bins: { claude: `${WIN_HOME}\\AppData\\Roaming\\npm\\claude.cmd`, codex: `${WIN_HOME}\\AppData\\Roaming\\npm\\codex.cmd` },
@@ -401,6 +403,13 @@ test('скрипт запуска: без агента код выхода не 
   assert.match(lines[call + 1], /^if \(\$LASTEXITCODE -eq 0\)/);
 });
 
+test('скрипт запуска: запуск закрывает полный путь к worklog.cmd программы, в одинарных кавычках через &', async t => {
+  const { config } = await winSetup(t, { terminal: 'powershell' });
+  const cli = `${WIN_HOME}\\AppData\\Local\\Worklog\\bin\\worklog.cmd`;
+  const text = runScript({ ...config, cliCommand: cli }, winRun('r1'), WIN_FOLDER);
+  assert.ok(text.includes(`{ & '${cli}' agent exit r1 0 } else { & '${cli}' agent exit r1 1 }`));
+});
+
 test('скрипт запуска: модель и effort запуска — флагами агенту', async t => {
   const { config } = await winSetup(t, { terminal: 'powershell' });
   assert.match(runScript(config, { ...winRun('r1'), model: 'opus', effort: 'high' }, WIN_FOLDER), /^& '[^']*claude\.cmd' '--model' 'opus' '--effort' 'high' \$task$/m);
@@ -456,6 +465,7 @@ for (const [what, change] of [
   ['агент', (config: AgentConfig) => ({ ...config, bins: { claude: `${WIN_HOME}\\a&b\\claude.cmd` } })],
   ['файл промпта', (config: AgentConfig) => ({ ...config, runsDir: path.join(config.runsDir, 'a!b') })],
   ['PowerShell', (config: AgentConfig) => ({ ...config, windows: { wtBin: null, powershellBin: 'C:\\W^n\\powershell.exe', cmdBin: CMD_BIN } })],
+  ['команда worklog', (config: AgentConfig) => ({ ...config, cliCommand: `${WIN_HOME}\\100%\\Worklog\\bin\\worklog.cmd` })],
 ] as const) {
   test(`Windows: ${what} с символом, который не пройдёт через cmd, — отказ без запуска и без файлов`, async t => {
     const { store, config, spawns } = await winSetup(t, { terminal: 'powershell' });

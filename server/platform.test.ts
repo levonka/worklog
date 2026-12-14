@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { chromeDir, platformFrom, platformOf, SECRET_STORE_LABEL, secretRefused } from './platform.ts';
+import { chromeDir, platformFrom, platformOf, samePath, SECRET_STORE_LABEL, secretRefused } from './platform.ts';
 import { WIN_SKIP } from './win-skip.ts';
 
 test('platformOf: win32 — win, остальное — mac', () => {
@@ -57,4 +57,20 @@ test('config: PLATFORM и CHROME_DIR из WORKLOG_PLATFORM, SECRETS_BIN из WOR
   const wrong = configWith({ WORKLOG_PLATFORM: 'linux' });
   assert.notEqual(wrong.status, 0);
   assert.match(wrong.stderr, /Некорректное значение WORKLOG_PLATFORM: linux/);
+});
+
+test('samePath: на Windows регистр, / и \\, хвостовой разделитель и \\\\?\\ не важны', () => {
+  assert.equal(samePath('win', 'C:\\Users\\Тест Тестов\\app.bot\\base', 'c:/users/тест тестов/APP.BOT/base'), true);
+  assert.equal(samePath('win', 'C:\\Users\\Тест Тестов\\Worklog\\', 'C:\\Users\\Тест Тестов\\Worklog'), true);
+  assert.equal(samePath('win', '\\\\?\\C:\\Users\\Тест Тестов\\Worklog', 'C:/Users/Тест Тестов/Worklog/'), true);
+  assert.equal(samePath('win', 'C:\\', 'c:/'), true);
+  assert.equal(samePath('win', 'C:\\Users\\Тест Тестов\\Worklog', 'C:\\Users\\Тест Тестов\\Worklog2'), false);
+  assert.equal(samePath('win', 'C:\\Worklog', 'D:\\Worklog'), false);
+});
+
+test('samePath: на маке строго, после path.resolve', () => {
+  assert.equal(samePath('mac', '/Users/test/app/', '/Users/test/app'), true);
+  assert.equal(samePath('mac', '/Users/test/x/../app', '/Users/test/app'), true);
+  assert.equal(samePath('mac', '/Users/test/App', '/Users/test/app'), false);
+  assert.equal(samePath('mac', '/Users/test/app\\x', '/Users/test/app/x'), false);
 });

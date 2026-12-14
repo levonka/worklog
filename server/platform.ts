@@ -19,6 +19,16 @@ export function platformFrom(value: string | undefined, nodePlatform: NodeJS.Pla
   return platform;
 }
 
+function winPathKey(file: string): string {
+  const normal = path.win32.normalize(file.replaceAll('/', '\\').replace(/^\\\\\?\\/, ''));
+  return (normal.length > 3 ? normal.replace(/\\+$/, '') : normal).toLowerCase();
+}
+
+/** one folder or file: on Windows whatever the case, the slashes, a trailing separator or the \\?\ prefix */
+export function samePath(platform: Platform, a: string, b: string): boolean {
+  return platform === 'win' ? winPathKey(a) === winPathKey(b) : path.posix.resolve(a) === path.posix.resolve(b);
+}
+
 /** the secret store refused to save; never quotes the value */
 export function secretRefused(platform: Platform, service: string): string {
   return platform === 'win' ? `Диспетчер учётных данных Windows не принял значение (${service})` : `Связка ключей не приняла значение (${service})`;

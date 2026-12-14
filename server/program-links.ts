@@ -3,10 +3,11 @@ import { existsSync } from 'node:fs';
 import { chmod, copyFile, cp, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import type * as fsPromises from 'node:fs/promises';
 import path from 'node:path';
-import { VERSION_PATTERN } from '../shared/model.ts';
+import type { InstallMode } from '../shared/model.ts';
+import { VERSION_PATTERN, WORKLOG_CLI } from '../shared/model.ts';
 import { errorMessage, isErrorCode, renameWithRetry } from './fs-utils.ts';
 import type { Platform } from './platform.ts';
-import { winSystemBin } from './platform.ts';
+import { samePath, winSystemBin } from './platform.ts';
 import { withLaunchLock } from './program-launch.ts';
 import { spawnCommand } from './win-command.ts';
 
@@ -179,15 +180,16 @@ function commandMarker(home: string): string {
   return `${CMD_MARKER}${home}`;
 }
 
+/** what the agent's terminal calls to close its run: on Windows the program's own worklog.cmd, the PATH of a running server may not have its folder yet */
+export function agentCliCommand(platform: Platform, mode: InstallMode, home: string): string {
+  if (platform === 'mac') return WORKLOG_CLI;
+  return mode === 'program' ? path.win32.join(home, 'bin', CMD_NAME) : 'worklog';
+}
+
 /** the folder whose program wrote this worklog.cmd; null: not one of Worklog's */
 export function commandHome(text: string): string | null {
   const marker = text.split(/\r?\n/)[1];
   return marker?.startsWith(CMD_MARKER) ? marker.slice(CMD_MARKER.length) : null;
-}
-
-/** Windows folders are the same whatever the case of their letters */
-export function sameWinPath(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
 }
 
 /**
@@ -251,7 +253,7 @@ async function putCommandCopy(binDir: string, text: string, home: string, fs: Li
       log(`${CMD_NAME}: оставляю, в ${binDir} уже есть ${CMD_NAME} не из Worklog`);
       return false;
     }
-    if (!sameWinPath(owner, home)) {
+    if (!samePath('win', owner, home)) {
       const alive = await fs.stat(path.join(owner, 'app', 'current')).then(
         () => true,
         () => false,

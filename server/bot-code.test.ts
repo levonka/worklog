@@ -50,7 +50,7 @@ async function project(t: TestContext): Promise<{ dir: string; code: string; see
   git(seed, ['checkout', '-q', 'dev']);
   const code = path.join(dir, 'app');
   execFileSync('git', ['clone', '-q', '-b', 'dev', origin, code]);
-  return { dir, code, seed, opts: { codeRoot: code, base: 'dev', branchPrefix: 'feature/' } };
+  return { dir, code, seed, opts: { platform: 'mac', codeRoot: code, base: 'dev', branchPrefix: 'feature/' } };
 }
 
 test('findQuestionBranch: ветка по ключу; из нескольких — со свежим коммитом; нет ветки — missingKey', async t => {
@@ -159,4 +159,41 @@ test('prepareBotCopy: имя ветки с дефисом в начале не �
   git(seed, ['push', '-q', 'origin', 'refs/heads/-x:refs/heads/-x']);
   const copy = await prepareBotCopy({ ...opts, branchPrefix: '' }, '-x');
   assert.equal(git(copy.folder, ['rev-parse', 'HEAD']), git(code, ['rev-parse', 'origin/feature/WEB-2_x']));
+});
+
+/** git for Windows: worktree list prints C:/… with forward slashes; every other call only recorded */
+function fakeWinGit(listed: string, calls: string[][]): NonNullable<BotCodeOptions['git']> {
+  return async (cwd, args) => {
+    calls.push([cwd, ...args]);
+    return args[0] === 'worktree' && args[1] === 'list' ? listed : '';
+  };
+}
+
+test('win: копия в выводе git worktree list в другой форме (регистр, \\, разделитель в конце) — та же папка, второй вопрос к ней не «занята»', async t => {
+  const dir = await tempDir(t);
+  const code = path.join(dir, 'app');
+  const folder = path.join(`${code}.bot`, 'base');
+  await mkdir(folder, { recursive: true });
+  const calls: string[][] = [];
+  const listed = `worktree ${code.toUpperCase()}\nHEAD 1\nbranch refs/heads/dev\n\nworktree ${folder.replaceAll('/', '\\').toUpperCase()}\\\nHEAD 1\ndetached\n`;
+  const copy = await prepareBotCopy({ platform: 'win', codeRoot: code, base: 'dev', branchPrefix: 'feature/', git: fakeWinGit(listed, calls) }, null);
+  assert.equal(copy.folder, folder);
+  assert.deepEqual(calls.at(-1), [folder, 'checkout', '--quiet', '--force', '--detach', 'origin/dev']);
+});
+
+test('win: уборка находит копии веток в выводе git C:/… при пути проекта C:\\…', async t => {
+  const calls: string[][] = [];
+  const root = 'C:/Users/Тест Тестов/app';
+  const listed = [
+    `worktree ${root}\nHEAD 1\nbranch refs/heads/dev`,
+    `worktree ${root}.bot/base\nHEAD 1\ndetached`,
+    `worktree ${root}.bot/branches/WEB-2_x\nHEAD 1\ndetached`,
+    `worktree ${root}.bot/branches/x/nested\nHEAD 1\ndetached`,
+    `worktree C:/Users/Тест Тестов/other/branches/APP-1_one\nHEAD 1\ndetached`,
+    '',
+  ].join('\n\n');
+  const lsRemote: BotCodeOptions['lsRemote'] = async () => '';
+  await cleanBotCopies({ platform: 'win', codeRoot: 'C:\\Users\\Тест Тестов\\app', base: 'dev', branchPrefix: 'feature/', lsRemote, git: fakeWinGit(listed, calls) });
+  const removed = calls.filter(call => call[1] === 'worktree' && call[2] === 'remove').map(call => call.at(-1));
+  assert.deepEqual(removed, [`${root}.bot/branches/WEB-2_x`]);
 });
