@@ -161,6 +161,18 @@ test('dir rename and dir rm', async t => {
   assert.deepEqual((await new Store(dataDir, { profile: TEST_PROFILE }).read()).directions, []);
 });
 
+test('dir merge вливает одно направление в другое', async t => {
+  const dataDir = await tempDir(t);
+  await runCli(['dir', 'add', 'Карта пунктов', '--ticket', 'APP-101'], { dataDir, profile: TEST_PROFILE });
+  await runCli(['dir', 'add', 'Ошибки карты', '--ticket', 'WEB-102'], { dataDir, profile: TEST_PROFILE });
+  const merged = await runCli(['dir', 'merge', 'ошибки', 'карта пунктов'], { dataDir, profile: TEST_PROFILE });
+  assert.equal(merged.code, 0, merged.stderr);
+  assert.equal(merged.stdout.trim(), 'Объединено: «Ошибки карты» → «Карта пунктов»');
+  const [direction] = (await new Store(dataDir, { profile: TEST_PROFILE }).read()).directions;
+  assert.deepEqual(direction?.tickets.map(ticket => ticket.key), ['APP-101', 'WEB-102']);
+  assert.notEqual((await runCli(['dir', 'merge', 'карта'], { dataDir, profile: TEST_PROFILE })).code, 0);
+});
+
 test('dir branch задаёт и сбрасывает ветку, dir show её печатает', async t => {
   const dataDir = await tempDir(t);
   const { stdout: id } = await runCli(['dir', 'add', 'Фильтры', '--ticket', 'APP-7301'], { dataDir, profile: TEST_PROFILE });

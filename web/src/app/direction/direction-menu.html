@@ -14,7 +14,41 @@
   <div class="dm__menu">
     @switch (current) {
       @case ('main') {
-        <button type="button" class="dm__item" (click)="panel.set('confirm')">Удалить направление</button>
+        @if (!direction().example) {
+          <button type="button" class="dm__item" (click)="panel.set('merge')">Объединить с…</button>
+        }
+        <button type="button" class="dm__item dm__item_danger" (click)="panel.set('confirm')">Удалить направление</button>
+      }
+      @case ('merge') {
+        <input
+          #search
+          class="dm__search"
+          aria-label="Найти направление"
+          placeholder="Найти направление"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="query()"
+          (input)="query.set(search.value)"
+        />
+        <div class="dm__picks">
+          @for (other of others(); track other.id) {
+            <button type="button" class="dm__item dm__pick" [title]="other.title" (click)="pick(other)">{{ other.title }}</button>
+          } @empty {
+            <p class="dm__hint dm__empty">Других направлений не нашлось</p>
+          }
+        </div>
+      }
+      @case ('merge-confirm') {
+        @if (into(); as target) {
+          <p class="dm__confirm">
+            Объединить «{{ direction().title }}» с «{{ target.title }}»?
+            <span class="dm__hint">Тикеты, ссылки, лента, дела и знания переедут в «{{ target.title }}», а «{{ direction().title }}» исчезнет. Отменить нельзя.</span>
+          </p>
+          <div class="dm__actions">
+            <button type="button" class="dm__btn" (click)="close()">Отмена</button>
+            <button type="button" class="dm__btn dm__btn_primary" [disabled]="busy()" (click)="merge(target)">Объединить</button>
+          </div>
+        }
       }
       @case ('confirm') {
         <p class="dm__confirm">
@@ -23,7 +57,7 @@
         </p>
         <div class="dm__actions">
           <button type="button" class="dm__btn" (click)="close()">Отмена</button>
-          <button type="button" class="dm__btn dm__btn_danger" [disabled]="deleting()" (click)="remove()">Удалить</button>
+          <button type="button" class="dm__btn dm__btn_danger" [disabled]="busy()" (click)="remove()">Удалить</button>
         </div>
       }
     }

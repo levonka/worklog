@@ -624,6 +624,38 @@ describe('DirectionView', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it('«Объединить с…»: поиск по другим направлениям, подтверждение, вливает и открывает то, во что влили', async () => {
+    const tabs = TestBed.inject(TabsStore);
+    tabs.openTab('direction:seo');
+    query('.dm__more', HTMLButtonElement).click();
+    await fixture.whenStable();
+    button('.dm__item', 'Объединить с…').click();
+    await fixture.whenStable();
+    const titles = (): string[] => Array.from(host.querySelectorAll('.dm__pick')).map(text);
+    expect(titles()).toEqual(['Переезд сервисов', 'US пуши', 'Удаление тоглов']);
+
+    const search = query('input[aria-label="Найти направление"]', HTMLInputElement);
+    expect(document.activeElement).toBe(search);
+    search.value = 'пуш';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(titles()).toEqual(['US пуши']);
+
+    button('.dm__pick', 'US пуши').click();
+    await fixture.whenStable();
+    expect(text(host.querySelector('.dm__confirm'))).toContain('Объединить «SEO-текст на страницах товаров» с «US пуши»?');
+    http.expectNone({ method: 'POST', url: '/api/directions/seo/merge' });
+
+    button('.dm__btn', 'Объединить').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/directions/seo/merge' });
+    expect(request.request.body).toEqual({ into: 'push' });
+    request.flush(STATE.directions[2]);
+    await answerRefresh(WITHOUT_SEO);
+
+    expect(tabs.layout().tabs).toContain('direction:push');
+    expect(tabs.layout().tabs).not.toContain('direction:seo');
+  });
+
   it('Escape closes the menu', async () => {
     query('.dm__more', HTMLButtonElement).click();
     await fixture.whenStable();

@@ -123,6 +123,10 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       return { status: OK, body: direction };
     }),
     route('POST', /^\/api\/directions\/([^/]+)\/unmark$/, async ctx => ({ status: OK, body: await store.clearMark(ctx.params[0]) })),
+    route('POST', /^\/api\/directions\/([^/]+)\/merge$/, async ctx => {
+      const body = await readObject(ctx);
+      return { status: OK, body: await store.mergeDirection(ctx.params[0], requiredString(body, 'into')) };
+    }),
     route('DELETE', /^\/api\/directions\/([^/]+)$/, async ctx => {
       await store.deleteDirection(ctx.params[0]);
       return { status: NO_CONTENT };

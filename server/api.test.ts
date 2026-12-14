@@ -421,6 +421,21 @@ test('direction delete returns 204 and removes it', async t => {
   assert.deepEqual(state.directions, []);
 });
 
+test('merge вливает направление в другое и отвечает им', async t => {
+  const base = await startApp(t);
+  const into = await createDirection(base, { title: 'Карта пунктов' });
+  const from = await createDirection(base, { title: 'Ошибки карты' });
+  const response = await call(base, 'POST', `/api/directions/${from.id}/merge`, { into: into.id });
+  assert.equal(response.status, 200);
+  const merged = await json<Direction>(response);
+  assert.equal(merged.id, into.id);
+  assert.equal(merged.events.at(-1)?.text, 'Объединено с «Ошибки карты»');
+  const state = await json<WorklogState>(await call(base, 'GET', '/api/state'));
+  assert.deepEqual(state.directions.map(d => d.id), [into.id]);
+  assert.equal((await call(base, 'POST', `/api/directions/${into.id}/merge`, { into: into.id })).status, 400);
+  assert.equal((await call(base, 'POST', `/api/directions/${into.id}/merge`, {})).status, 400);
+});
+
 test('manual event, tickets and links lifecycle', async t => {
   const base = await startApp(t);
   const created = await createDirection(base, { title: 'Сео' });

@@ -262,6 +262,10 @@ export class WorklogStore {
     return this.send(this.api.clearMark(id), local);
   }
 
+  mergeDirection(id: string, into: string): Promise<void> {
+    return this.send(this.api.mergeDirection(id, into));
+  }
+
   deleteDirection(id: string): Promise<void> {
     return this.send(this.api.deleteDirection(id));
   }

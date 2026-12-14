@@ -82,6 +82,7 @@ worklog dir done-at <ref> <YYYY-MM-DD>
 worklog dir rename <ref> <title>
 worklog dir branch <ref> <name>|--reset   # своя ветка направления; --reset — снова поиск в origin и шаблон
 worklog dir rm <ref>
+worklog dir merge <ref> <into-ref>   # всё первого переезжает во второе, первое исчезает
 worklog event <ref> <text> [--source manual|claude]
 worklog ticket add|rm <ref> <KEY>
 worklog link add <ref> <url> [--title T] [--kind K] [--desc TEXT]

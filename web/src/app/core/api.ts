@@ -170,6 +170,10 @@ export class ApiClient {
     return this.http.post<Direction>(`${directionUrl(id)}/unmark`, {});
   }
 
+  mergeDirection(id: string, into: string): Observable<Direction> {
+    return this.http.post<Direction>(`${directionUrl(id)}/merge`, { into });
+  }
+
   deleteDirection(id: string): Observable<void> {
     return this.http.delete<void>(directionUrl(id));
   }

@@ -1303,3 +1303,60 @@ test('a todo made «в день» for today or earlier by an edit stays where it
   assert.equal(await store.applyRepeats(), 0);
   assert.deepEqual((await store.read()).todos.map(todo => todo.text), ['Обычное', 'Продлить пропуск', 'Сдать отчёт']);
 });
+
+test('mergeDirection: всё влитого переезжает в направление, влитое исчезает, в ленте строка об объединении', async t => {
+  const dataDir = await tempDataDir(t);
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  const into = await store.createDirection({ title: 'Карта пунктов', ticketKeys: ['APP-101'] });
+  const from = await store.createDirection({ title: 'Ошибки карты', ticketKeys: ['APP-101', 'WEB-102'] });
+  const other = await store.createDirection({ title: 'Промокоды' });
+  await store.setDirectionBranch(from.id, 'feature/WEB-102-errors');
+  await store.addLink(into.id, { url: 'https://example.com/brd', title: 'BRD' });
+  await store.addLink(from.id, { url: 'https://example.com/brd', title: 'BRD копия' });
+  await store.addLink(from.id, { url: 'https://example.com/figma', title: 'Макет' });
+  await store.addEvent(from.id, 'Олег подтвердил баг', 'manual');
+  const todo = await store.addTodo({ text: 'Поправить текст ошибки', directionId: from.id });
+  const kept = await store.addTodo({ text: 'Чужое дело', directionId: other.id });
+  await store.addRepeat({ text: 'Проверить стенд', days: ['mon'], directionId: from.id });
+  await store.createNote({ title: 'Ключ карты', directionIds: [from.id, into.id] });
+  const oleg = await store.createColleague({ name: 'Олег Смирнов' });
+  await store.addAgreement({ text: 'Тексты ошибок — от дизайна', participantIds: [oleg.id], directionId: from.id });
+  await store.addCall({ startedAt: '2026-12-01T12:00:00Z', participantIds: [oleg.id], directionIds: [from.id, other.id] });
+  await store.startRun({ template: 'execute', directionId: from.id, include: [], extra: '', branch: 'dev' });
+
+  const merged = await store.mergeDirection(from.id, into.id);
+
+  const state = await store.read();
+  assert.deepEqual(state.directions.map(d => d.id), [into.id, other.id]);
+  assert.equal(merged.title, 'Карта пунктов');
+  assert.deepEqual(merged.tickets.map(ticket => ticket.key), ['APP-101', 'WEB-102']);
+  assert.deepEqual(merged.links.map(link => link.title), ['BRD', 'Макет']);
+  assert.equal(merged.branch, 'feature/WEB-102-errors');
+  assert.deepEqual(merged.events.map(event => event.text), ['Олег подтвердил баг', 'Объединено с «Ошибки карты»']);
+  assert.equal(state.todos.find(item => item.id === todo.id)?.directionId, into.id);
+  assert.equal(state.todos.find(item => item.id === kept.id)?.directionId, other.id);
+  assert.equal(state.repeats[0]?.directionId, into.id);
+  assert.deepEqual(state.notes[0]?.directionIds, [into.id]);
+  assert.equal(state.agreements[0]?.directionId, into.id);
+  assert.deepEqual(state.calls[0]?.directionIds, [into.id, other.id]);
+  assert.equal(state.runs[0]?.directionId, into.id);
+});
+
+test('mergeDirection: своя ветка направления остаётся; с самим собой и с примером не объединяет', async t => {
+  const dataDir = await tempDataDir(t);
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  assert.equal(await store.seedExample(), true);
+  const into = await store.createDirection({ title: 'Карта пунктов', ticketKeys: ['APP-101'] });
+  const from = await store.createDirection({ title: 'Ошибки карты', ticketKeys: ['WEB-102'] });
+  await store.setDirectionBranch(into.id, 'feature/APP-101');
+  await store.setDirectionBranch(from.id, 'feature/WEB-102');
+  assert.equal((await store.mergeDirection(from.id, into.id)).branch, 'feature/APP-101');
+
+  await assert.rejects(store.mergeDirection(into.id, into.id), /с самим собой/);
+  await assert.rejects(store.mergeDirection('nope', into.id), /Направление не найдено/);
+  const example = (await store.read()).directions.find(d => d.example === true);
+  assert.ok(example);
+  await assert.rejects(store.mergeDirection(example.id, into.id), /пример/);
+  await assert.rejects(store.mergeDirection(into.id, example.id), /пример/);
+  assert.equal((await store.read()).directions.length, 2);
+});

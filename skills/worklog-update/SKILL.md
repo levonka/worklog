@@ -28,6 +28,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | a task number belongs to a direction | `ticket add <ref> <KEY>` |
 | a link (BRD, Figma, MR, Swagger, Jenkins…) | `link add <ref> <url> --title "<short title>"` — the kind is detected from the URL |
 | a new direction | `dir add "<title>" --ticket <KEY>... [--status S] [--waiting WHO]` |
+| two directions are one piece of work: «объедини ошибки карты с картой пунктов» | `dir merge <ref> <into-ref>` — everything of the first moves into the second, which keeps its title and column; the first is gone |
 | жду / отложено | `dir status <ref> wait\|parked [--waiting WHO]` |
 | больше не жду, вернуть из отложенных | `dir unmark <ref>` |
 | stage: бэклог / в работе / в мерж реквесте / тестирование / ждёт релиза / готово | `dir status <ref> backlog\|work\|mr\|test\|release\|done` — only for a direction whose `dir show` says `Этап: … (вручную)` |

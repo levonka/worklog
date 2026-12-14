@@ -633,6 +633,35 @@ export class Store {
     });
   }
 
+  /** everything of `id` moves into `intoId`, which keeps its title, column and own branch; `id` is gone */
+  async mergeDirection(id: string, intoId: string): Promise<Direction> {
+    if (id === intoId) throw new ValidationError('Направление нельзя объединить с самим собой');
+    return this.mutate(s => {
+      const from = findDirection(s, id);
+      const into = findDirection(s, intoId);
+      if (isExample(from) || isExample(into)) throw new ValidationError('Объединять с примером нельзя');
+      const keys = new Set(into.tickets.map(ticket => ticket.key));
+      into.tickets.push(...from.tickets.filter(ticket => !keys.has(ticket.key)));
+      const urls = new Set(into.links.map(link => link.url));
+      into.links.push(...from.links.filter(link => !urls.has(link.url)));
+      into.events = [...into.events, ...from.events].sort((a, b) => a.at.localeCompare(b.at));
+      into.events.push(newEvent(`Объединено с «${from.title}»`, 'system', 'note'));
+      if (into.branch === undefined && from.branch !== undefined) into.branch = from.branch;
+      into.updatedAt = nowIso();
+      const moved = (directionId: string | undefined): boolean => directionId === id;
+      for (const todo of s.todos) if (moved(todo.directionId)) todo.directionId = intoId;
+      for (const rule of s.repeats) if (moved(rule.directionId)) rule.directionId = intoId;
+      for (const agreement of s.agreements) if (moved(agreement.directionId)) agreement.directionId = intoId;
+      for (const run of s.runs) if (moved(run.directionId)) run.directionId = intoId;
+      const retarget = (ids: string[]): string[] => [...new Set(ids.map(other => (other === id ? intoId : other)))];
+      for (const note of s.notes) if (note.directionIds.includes(id)) note.directionIds = retarget(note.directionIds);
+      for (const call of s.calls) if (call.directionIds.includes(id)) call.directionIds = retarget(call.directionIds);
+      s.directions = s.directions.filter(d => d.id !== id);
+      if (into.status !== 'done') applyStage(s, into, into.updatedAt, this.profile);
+      return into;
+    });
+  }
+
   async deleteDirection(id: string): Promise<void> {
     return this.mutate(s => {
       // the example takes its own todo and note with it: they mean nothing without it

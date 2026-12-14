@@ -376,6 +376,7 @@ describe('WorklogStore', () => {
     { name: 'setWaitingFor', run: s => s.setWaitingFor('a', 'девопсы'), method: 'PATCH', url: '/api/directions/a', body: { waitingFor: 'девопсы' } },
     { name: 'setWaitingFor null', run: s => s.setWaitingFor('a', null), method: 'PATCH', url: '/api/directions/a', body: { waitingFor: null } },
     { name: 'moveDirection with waitingFor', run: s => s.moveDirection('a', 'waiting', 0, 'бэк'), method: 'POST', url: '/api/directions/a/status', body: { status: 'waiting', index: 0, waitingFor: 'бэк' } },
+    { name: 'mergeDirection', run: s => s.mergeDirection('a', 'b'), method: 'POST', url: '/api/directions/a/merge', body: { into: 'b' } },
     { name: 'deleteDirection', run: s => s.deleteDirection('a'), method: 'DELETE', url: '/api/directions/a', body: null },
     { name: 'addEvent', run: s => s.addEvent('a', 'Олег подтвердил баг'), method: 'POST', url: '/api/directions/a/events', body: { text: 'Олег подтвердил баг' } },
     { name: 'addTicket', run: s => s.addTicket('a', 'APP-2'), method: 'POST', url: '/api/directions/a/tickets', body: { key: 'APP-2' } },

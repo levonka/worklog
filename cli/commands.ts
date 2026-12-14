@@ -145,6 +145,7 @@ const USAGES = {
   'dir rename': 'dir rename <ref> <title>',
   'dir branch': 'dir branch <ref> <name>|--reset',
   'dir rm': 'dir rm <ref>',
+  'dir merge': 'dir merge <ref> <into-ref>',
   event: 'event <ref> <text> [--source manual|claude]',
   'ticket add': 'ticket add <ref> <KEY>',
   'ticket rm': 'ticket rm <ref> <KEY>',
@@ -221,7 +222,7 @@ class ProfileTooOld extends Error {}
 
 const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   state: stateCommand,
-  dir: { add: dirAdd, show: dirShow, status: dirStatus, unmark: dirUnmark, 'done-at': dirDoneAt, rename: dirRename, branch: dirBranch, rm: dirRm },
+  dir: { add: dirAdd, show: dirShow, status: dirStatus, unmark: dirUnmark, 'done-at': dirDoneAt, rename: dirRename, branch: dirBranch, rm: dirRm, merge: dirMerge },
   event: eventCommand,
   ticket: { add: ticketAdd, rm: ticketRm },
   link: { add: linkAdd, desc: linkDesc, rm: linkRm },
@@ -541,6 +542,15 @@ async function dirRm(args: string[], store: Store): Promise<string> {
   const direction = await directionFor(store, ref);
   await store.deleteDirection(direction.id);
   return `Удалено: ${direction.title}`;
+}
+
+async function dirMerge(args: string[], store: Store): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [ref, intoRef] = positionalsOf(positionals, 'dir merge');
+  const from = await directionFor(store, ref);
+  const into = await directionFor(store, intoRef);
+  await store.mergeDirection(from.id, into.id);
+  return `Объединено: «${from.title}» → «${into.title}»`;
 }
 
 async function eventCommand(args: string[], store: Store): Promise<string> {

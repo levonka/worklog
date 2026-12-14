@@ -50,11 +50,47 @@
 
 .dm__item {
   height: 24px;
+  flex-shrink: 0;
   padding: 0 9px;
   border-radius: 5px;
   outline: none;
   text-align: left;
+  color: var(--wl-text);
+}
+
+.dm__item_danger {
   color: var(--wl-danger);
+}
+
+.dm__search {
+  height: 26px;
+  margin: 2px 2px 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: color-mix(in srgb, var(--wl-text) 6%, transparent);
+  color: var(--wl-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.dm__picks {
+  max-height: 240px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.dm__pick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm__empty {
+  margin: 0;
+  padding: 4px 9px;
 }
 
 .dm__item:hover,
@@ -91,6 +127,12 @@
   font-size: 12.5px;
   background: light-dark(#ffffff, #48484d);
   box-shadow: 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.08));
+}
+
+.dm__btn_primary {
+  font-weight: 500;
+  color: #fff;
+  background: var(--wl-accent);
 }
 
 .dm__btn_danger {
