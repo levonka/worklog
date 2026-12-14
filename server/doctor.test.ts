@@ -113,6 +113,8 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
   };
 }
 
+const MAC_ONLY: readonly CheckId[] = ['macos', 'swiftc', 'app'];
+
 function byId(checks: readonly Check[], id: CheckId): Check {
   const found = checks.find(item => item.id === id);
   assert.ok(found, id);
@@ -347,7 +349,7 @@ test('doctor на Windows без программы секретов: строк
   probes.secretsPlatform = 'win';
   probes.readPassword = service => store.read(service);
   const checks = await runDoctor(machine, config, probes);
-  assert.deepEqual(checks.map(item => item.id).toSorted(), [...CHECK_IDS].toSorted());
+  assert.deepEqual(checks.map(item => item.id).toSorted(), CHECK_IDS.filter(id => !MAC_ONLY.includes(id)).toSorted());
   for (const id of ['p12', 'token'] as const) assert.deepEqual([byId(checks, id).status, byId(checks, id).detail], ['fail', 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)']);
   assert.equal(byId(checks, 'jira').status, 'skip');
 });
@@ -562,4 +564,146 @@ test('терминалы машины по платформе настроек: 
   assert.deepEqual(Object.keys(defaultMachine('/r', '/e', 'win', null).apps.terminals), ['powershell']);
   assert.deepEqual(defaultMachine('/r', '/e', 'win', WT).apps.terminals['windows-terminal'], WT);
   assert.deepEqual(Object.keys(defaultMachine('/r', '/e', 'mac', WT).apps.terminals), ['warp', 'iterm', 'terminal']);
+});
+
+const NETSTAT_OUT = `
+Active Connections
+
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1048
+  TCP    127.0.0.1:1            0.0.0.0:0              LISTENING       4242
+  TCP    127.0.0.1:1            127.0.0.1:52000        ESTABLISHED     4242
+`;
+
+/** the rig as Windows settings see it: Chrome is chrome.exe, the terminal is PowerShell, netstat and tasklist answer as given */
+async function winRig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<Rig & { chromeExe: string; netstat: string[][] }> {
+  const base = await rig(t, profile);
+  const dir = path.dirname(base.config.dataDir);
+  const chromeExe = path.join(dir, 'chrome.exe');
+  await writeFile(chromeExe, '');
+  const netstat: string[][] = [];
+  const git = base.probes.run;
+  const probes: DoctorProbes = {
+    ...base.probes,
+    secretsPlatform: 'win',
+    run: async (bin, args, cwd) => {
+      if (bin.endsWith('netstat.exe')) {
+        netstat.push(args);
+        return { code: 0, stdout: NETSTAT_OUT, stderr: '' };
+      }
+      if (bin.endsWith('tasklist.exe')) return { code: 0, stdout: `"node.exe","${args[1].replace('PID eq ', '')}","Console","1","52 345 K"\r\n`, stderr: '' };
+      return git(bin, args, cwd);
+    },
+  };
+  return {
+    ...base,
+    probes,
+    chromeExe,
+    netstat,
+    machine: { ...base.machine, platform: 'win32', apps: { chrome: [chromeExe], terminals: { powershell: dir } } },
+    config: { ...base.config, terminal: 'powershell' },
+  };
+}
+
+test('doctor на Windows: нет проверок macos, swiftc и app, остальные на месте', async t => {
+  const { machine, config, probes } = await winRig(t);
+  const checks = await runDoctor(machine, config, probes);
+  assert.deepEqual(checks.map(item => item.id).toSorted(), CHECK_IDS.filter(id => !MAC_ONLY.includes(id)).toSorted());
+  assert.deepEqual(checks.filter(item => item.status === 'fail' || item.status === 'warn'), []);
+  assert.equal(byId(checks, 'terminal').detail, 'PowerShell');
+});
+
+test('doctor на Windows с испорченными настройками: строки macos, swiftc и app не появляются', async t => {
+  const { machine, probes } = await winRig(t);
+  const checks = await runDoctor(machine, 'Некорректное значение WORKLOG_TERMINAL: termnal', probes);
+  assert.equal(checks.some(item => MAC_ONLY.includes(item.id)), false);
+  assert.equal(byId(checks, 'env').status, 'fail');
+  assert.equal(byId(checks, 'data').status, 'skip');
+  assert.equal(checks.length, CHECK_IDS.length - MAC_ONLY.length);
+});
+
+test('doctor на маке по настройкам mac: macos, swiftc и app на месте, а машина не darwin — ошибка macos', async t => {
+  const { machine, config, probes } = await rig(t);
+  const checks = await runDoctor({ ...machine, platform: 'win32' }, config, probes);
+  assert.deepEqual(byId(checks, 'macos'), { id: 'macos', status: 'fail', detail: 'нужна macOS, а это win32' });
+  assert.equal(byId(checks, 'swiftc').status, 'ok');
+});
+
+test('doctor на Windows: порт свободен, занят Worklog, занят чужой программой', async t => {
+  const { machine, config, probes, netstat } = await winRig(t);
+  const port = async () => byId(await runDoctor(machine, config, probes), 'port');
+  assert.deepEqual(await port(), { id: 'port', status: 'ok', detail: '1 свободен' });
+  probes.health = async () => 'worklog';
+  assert.deepEqual(await port(), { id: 'port', status: 'ok', detail: '1: работает Worklog' });
+  assert.deepEqual(netstat, []);
+
+  probes.health = async () => 'other';
+  const other = await port();
+  assert.equal(other.status, 'fail');
+  assert.equal(other.detail, 'порт 1 занят другой программой: node.exe (pid 4242)');
+  assert.equal(other.fix, 'посмотри, что это: tasklist /fi "PID eq 4242"; если это зависший Worklog — taskkill /pid 4242 /f');
+  assert.deepEqual(netstat[0], ['-ano', '-p', 'tcp']);
+});
+
+test('doctor на Windows: порт занят, а владельца не видно — строка без pid и подсказка про netstat', async t => {
+  const { machine, config, probes } = await winRig(t);
+  probes.health = async () => 'other';
+  const run = probes.run;
+  probes.run = async (bin, args, cwd) => (bin.endsWith('netstat.exe') ? { code: 1, stdout: '', stderr: 'отказано' } : run(bin, args, cwd));
+  const port = byId(await runDoctor(machine, config, probes), 'port');
+  assert.equal(port.detail, 'порт 1 занят другой программой');
+  assert.equal(port.fix, 'посмотри, кто его держит: netstat -ano -p tcp | findstr :1');
+});
+
+test('doctor на Windows: подсказка про редактор называет exe и cmd, без $(command -v)', async t => {
+  const { machine, config, probes } = await winRig(t);
+  const jetbrains = byId(await runDoctor(machine, { ...config, editor: { name: 'jetbrains', bin: 'webstorm64.exe' } }, probes), 'editor');
+  assert.equal(jetbrains.status, 'fail');
+  assert.equal(jetbrains.fix, 'укажи полный путь к webstorm64.exe или webstorm.cmd в WORKLOG_EDITOR_BIN: worklog config set WORKLOG_EDITOR_BIN <полный путь>');
+  const code = byId(await runDoctor(machine, { ...config, editor: { name: 'vscode', bin: 'code.cmd' } }, probes), 'editor');
+  assert.equal(code.fix, 'укажи полный путь к code.cmd в WORKLOG_EDITOR_BIN: worklog config set WORKLOG_EDITOR_BIN <полный путь>');
+});
+
+test('doctor на Windows: подсказки про git и агента без xcode-select и $(command -v)', async t => {
+  const { machine, config, probes } = await winRig(t);
+  const run = probes.run;
+  probes.run = async (bin, args, cwd) => (bin === 'git' && args[0] === '--version' ? { code: 1, stdout: '', stderr: '' } : run(bin, args, cwd));
+  const checks = await runDoctor(machine, { ...config, agents: { main: 'claude', bins: { claude: 'claude' } } }, probes);
+  assert.equal(byId(checks, 'git').fix, 'поставь Git for Windows: https://git-scm.com/download/win');
+  assert.equal(byId(checks, 'agents').fix, 'worklog config set WORKLOG_CLAUDE_BIN <полный путь к claude>');
+});
+
+test('doctor на Windows: Chrome найден по chrome.exe, не найден — ошибка, профиль проверяется по CHROME_DIR', async t => {
+  const { machine, config, probes, chromeExe } = await winRig(t);
+  assert.deepEqual(byId(await runDoctor(machine, config, probes), 'chrome'), { id: 'chrome', status: 'ok', detail: config.chromeDir });
+  const missing = byId(await runDoctor({ ...machine, apps: { ...machine.apps, chrome: [`${chromeExe}.нет`] } }, config, probes), 'chrome');
+  assert.deepEqual(missing, { id: 'chrome', status: 'fail', detail: 'Google Chrome не установлен', fix: 'поставь Google Chrome' });
+  const noProfile = byId(await runDoctor(machine, { ...config, chromeDir: `${config.chromeDir}.нет` }, probes), 'chrome');
+  assert.equal(noProfile.status, 'fail');
+  assert.match(noProfile.detail, /нет папки профиля Chrome/);
+});
+
+test('машина на Windows ищет chrome.exe в Program Files, Program Files (x86) и LOCALAPPDATA, с запасными путями без переменных', () => {
+  const env = { ProgramFiles: 'D:\\Programs', 'ProgramFiles(x86)': 'D:\\Programs (x86)', LOCALAPPDATA: 'C:\\Users\\Тест Тестов\\AppData\\Local' };
+  assert.deepEqual(defaultMachine('/r', '/e', 'win', null, env).apps.chrome, [
+    'D:\\Programs\\Google\\Chrome\\Application\\chrome.exe',
+    'D:\\Programs (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Users\\Тест Тестов\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe',
+  ]);
+  const bare = defaultMachine('/r', '/e', 'win', null, {}).apps.chrome;
+  assert.equal(bare[0], 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+  assert.equal(bare[1], 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe');
+  assert.deepEqual(defaultMachine('/r', '/e', 'mac').apps.chrome.map(app => app.endsWith('Google Chrome.app')), [true, true]);
+});
+
+test('doctor на Windows: права на файл сертификата не проверяются, пароль и содержимое — да', async t => {
+  const { machine, config, probes } = await winRig(t, { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: true, stages: {} } });
+  await writeFile(config.jiraFiles.p12Path, 'not a real certificate', { mode: 0o644 });
+  probes.readPassword = keychain({ 'test-p12': 'pass' });
+  const p12 = byId(await runDoctor(machine, config, probes), 'p12');
+  assert.doesNotMatch(p12.detail, /доступен другим/);
+  assert.equal(p12.detail, 'сертификат не открывается этим паролем');
+  const mac = await rig(t, { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: true, stages: {} } });
+  await writeFile(mac.config.jiraFiles.p12Path, 'not a real certificate', { mode: 0o644 });
+  assert.match(byId(await runDoctor(mac.machine, mac.config, mac.probes), 'p12').detail, /доступен другим/);
 });

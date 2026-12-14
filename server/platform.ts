@@ -30,12 +30,19 @@ export function chromeDir(platform: Platform, env: { LOCALAPPDATA?: string }, ho
   return path.posix.join(home, 'Library', 'Application Support', 'Google', 'Chrome');
 }
 
+/** where Chrome's program can lie: chrome.exe in the machine-wide folders and in the user's */
+export function chromeApps(platform: Platform, env: { ProgramFiles?: string; 'ProgramFiles(x86)'?: string; LOCALAPPDATA?: string }, home: string): string[] {
+  if (platform !== 'win') return ['/Applications/Google Chrome.app', path.posix.join(home, 'Applications', 'Google Chrome.app')];
+  const folders = [env.ProgramFiles || 'C:\\Program Files', env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local')];
+  return folders.map(folder => path.win32.join(folder, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+}
+
 export interface WinSystemEnv {
   ComSpec?: string;
   SystemRoot?: string;
 }
 
-const WIN_SYSTEM_PATHS = { taskkill: ['System32', 'taskkill.exe'], explorer: ['explorer.exe'], powershell: ['System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'] } as const;
+const WIN_SYSTEM_PATHS = { taskkill: ['System32', 'taskkill.exe'], netstat: ['System32', 'netstat.exe'], tasklist: ['System32', 'tasklist.exe'], explorer: ['explorer.exe'], powershell: ['System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'] } as const;
 
 /** Windows' own programs by full path: a bare name is looked up in the child's folder before PATH */
 export function winSystemBin(env: WinSystemEnv, name: 'cmd' | keyof typeof WIN_SYSTEM_PATHS): string {

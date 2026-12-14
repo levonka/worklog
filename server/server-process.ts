@@ -1,12 +1,12 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { compareVersions, VERSION_PATTERN } from '../shared/model.ts';
 import { worklogHealth } from './doctor.ts';
+import { platformOf } from './platform.ts';
+import { portOwner } from './port-owner.ts';
 import { runtimeNode } from './program-links.ts';
 
-const run = promisify(execFile);
 const STOP_WAIT_MS = 10_000;
 const POLL_MS = 300;
 const VERSION_WAIT_MS = 5_000;
@@ -108,15 +108,9 @@ export function healthy(port: number, timeoutMs: number, version?: string): Prom
   }, timeoutMs);
 }
 
-/** pid of whoever listens on the port, via lsof; null when nobody */
+/** pid of whoever listens on the port (lsof, on Windows netstat); null when nobody. The system's own platform: it looks at real processes */
 export async function listenerPid(port: number): Promise<number | null> {
-  try {
-    const { stdout } = await run('lsof', ['-t', `-iTCP:${port}`, '-sTCP:LISTEN']);
-    const pid = Number(stdout.split('\n')[0].trim());
-    return Number.isInteger(pid) && pid > 0 ? pid : null;
-  } catch {
-    return null;
-  }
+  return (await portOwner(platformOf(process.platform), port))?.pid ?? null;
 }
 
 /** node server/restart-main.ts [--pid N], detached: it outlives the server it restarts; a program passes its home for the Node fallback */
