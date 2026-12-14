@@ -1,0 +1,34 @@
+name: windows-tests
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  layer:
+    # the platform layer on the real system: the platform is not forced by the environment, so everything runs as win32
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+      - run: npm ci --ignore-scripts
+      - name: Tests of the platform layer
+        env:
+          WORKLOG_ENV_FILE: /nonexistent/worklog-env
+          WORKLOG_PROFILE: /nonexistent/worklog-profile.json
+          WORKLOG_UPDATE_CHECK: off
+        run: node --test server/win-command.test.ts server/secrets.test.ts server/platform.test.ts server/program-links.test.ts server/program-launch.test.ts server/fs-utils.test.ts server/port-owner.test.ts server/agent-launch.test.ts

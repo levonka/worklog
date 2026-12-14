@@ -255,3 +255,62 @@ test('скрипт манифеста обходится встроенными 
   visit(new URL('./release-manifest.ts', import.meta.url));
   assert.ok(seen.size > 1);
 });
+
+const WINDOWS_TESTED_FILES = [
+  'server/win-command.test.ts',
+  'server/secrets.test.ts',
+  'server/platform.test.ts',
+  'server/program-links.test.ts',
+  'server/program-launch.test.ts',
+  'server/fs-utils.test.ts',
+  'server/port-owner.test.ts',
+  'server/agent-launch.test.ts',
+];
+
+const pinnedActions = (yml: string): string[] => [...yml.matchAll(/uses: ([\w-]+\/[\w-]+@[0-9a-f]{40}) # v\d+\.\d+\.\d+$/gm)].map(match => match[1] ?? '');
+
+test('windows-tests.yml: пуш в main и запуск вручную, права только на чтение, одна задача на windows-latest', () => {
+  const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
+  assert.match(yml, /on:\n\s+push:\n\s+branches:\n\s+- main\n\s+workflow_dispatch:/);
+  assert.match(yml, /\npermissions:\n\s+contents: read\n/);
+  assert.match(yml, /\nconcurrency:\n\s+group: windows-tests-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: true\n/);
+  assert.deepEqual(Object.keys(jobsOf(yml)), ['layer']);
+  assert.match(yml, /runs-on: windows-latest/);
+  assert.doesNotMatch(yml, /\$\{\{ secrets\.|environment:|contents: write|pull_request/);
+});
+
+test('windows-tests.yml: действия по тем же хэшам, что в release.yml, без токена в рабочей копии', () => {
+  const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
+  const release = pinnedActions(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'));
+  const uses = yml.split('\n').filter(line => line.trim().startsWith('- uses:') || line.trim().startsWith('uses:'));
+  assert.equal(uses.length, 2);
+  for (const line of uses) assert.match(line, /uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, line);
+  assert.deepEqual(pinnedActions(yml), ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce']);
+  for (const action of pinnedActions(yml)) assert.ok(release.includes(action), action);
+  assert.match(yml, /persist-credentials: false/);
+});
+
+test('windows-tests.yml: Node ровно worklogNode из package.json', () => {
+  const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
+  const raw: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(typeof raw === 'object' && raw !== null && 'worklogNode' in raw && typeof raw.worklogNode === 'string');
+  assert.match(yml, new RegExp(`node-version: '${raw.worklogNode.replaceAll('.', '\\.')}'`));
+});
+
+test('windows-tests.yml: npm ci без скриптов, затем node --test по списку файлов слоя на настоящем win32', () => {
+  const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
+  const job = jobsOf(yml)['layer'] ?? '';
+  inOrder(job, ['actions/checkout', 'actions/setup-node', 'npm ci --ignore-scripts', 'node --test']);
+  assert.doesNotMatch(job, /npm ci --prefix web|npm test|npm run build/);
+  const steps = job.split('\n      - ');
+  const run = steps.find(step => step.includes('node --test')) ?? '';
+  assert.match(run, /run: node --test [^\n]+\n/);
+  const files = /node --test ([^\n]+)\n/.exec(run)?.[1]?.trim().split(' ');
+  assert.deepEqual(files, WINDOWS_TESTED_FILES);
+  for (const file of WINDOWS_TESTED_FILES) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
+  // the real system: the platform is never forced, and no setting of a user's is read
+  assert.doesNotMatch(yml, /WORKLOG_PLATFORM:/);
+  assert.match(run, /env:\n(\s+\w+: [^\n]+\n)*\s+WORKLOG_ENV_FILE: [^\n]+\n/);
+  assert.match(run, /WORKLOG_PROFILE: [^\n]+\n/);
+  assert.match(run, /WORKLOG_UPDATE_CHECK: off\n/);
+});
