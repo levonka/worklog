@@ -46,6 +46,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.24.0'
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
       - run: npm ci --ignore-scripts
       - run: dotnet test launcher-win/Tests -c Release -p:ContinuousIntegrationBuild=true
       - run: dotnet publish launcher-win/WorklogSecrets -c Release -o "$env:RUNNER_TEMP/worklog-secrets" -p:ContinuousIntegrationBuild=true

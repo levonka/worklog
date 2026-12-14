@@ -220,8 +220,11 @@ test('release.yml: установщик Windows — после build на window
   assert.match(job, /node-version: '24\.x'/);
   // no npm install next to the build of the installer: build-program-win.ts runs on node built-ins and repo files
   assert.doesNotMatch(job, /npm ci|npm install/);
-  inOrder(job, ['actions/checkout', 'actions/setup-node', 'actions/download-artifact', 'choco install innosetup', 'npm run program:win -- "$VERSION"', 'actions/upload-artifact']);
+  inOrder(job, ['actions/checkout', 'actions/setup-node', 'actions/setup-dotnet', 'actions/download-artifact', 'choco install innosetup', 'npm run program:win -- "$VERSION"', 'actions/upload-artifact']);
   const steps = job.split('\n      - ');
+  // the SDK of global.json, not whatever the image carries
+  const dotnet = steps.find(step => step.includes('actions/setup-dotnet')) ?? '';
+  assert.match(dotnet, /uses: actions\/setup-dotnet@[0-9a-f]{40} # v\d+\.\d+\.\d+\n\s+with:\n\s+global-json-file: global\.json$/m);
   const download = steps.find(step => step.includes('actions/download-artifact')) ?? '';
   assert.match(download, /name: release-files\n/);
   assert.match(download, /path: release$/m);
@@ -257,19 +260,27 @@ test('release.yml: подпись и выпуск — без npm, ключ то�
   inOrder(job, ['actions/download-artifact', 'actions/download-artifact', 'scripts/release-manifest.ts', 'gh release create', '--draft ', 'gh release edit', '--draft=false --latest']);
   const downloads = steps.filter(step => step.includes('actions/download-artifact'));
   assert.deepEqual(downloads.map(step => /name: ([^\n]+)\n/.exec(step)?.[1]), ['release-files', 'release-files-win']);
-  for (const download of downloads) assert.match(download, /path: \$\{\{ runner\.temp \}\}\/release$/m, 'артефакт — вне рабочей копии');
-  const shells = ['Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip', WIN_INSTALLER];
+  // outside the checkout, and the Windows job's artifact in its own folder: it can never overwrite the content archive that gets signed
+  assert.deepEqual(
+    downloads.map(step => /path: ([^\n]+)$/m.exec(step)?.[1]),
+    ['${{ runner.temp }}/release', '${{ runner.temp }}/release-win'],
+  );
+  const macFiles = ['worklog-content-$VERSION.tar.gz', 'Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip'];
   const manifest = withKey[0] ?? '';
   assert.match(manifest, /release-manifest\.ts "\$VERSION" "\$RUNNER_TEMP\/release" /);
-  for (const file of ['worklog-content-$VERSION.tar.gz', ...shells]) assert.ok(manifest.includes(`"$RUNNER_TEMP/release/${file}"`), file);
+  for (const file of macFiles) assert.ok(manifest.includes(`"$RUNNER_TEMP/release/${file}"`), file);
+  assert.ok(manifest.includes(`"$RUNNER_TEMP/release-win/${WIN_INSTALLER}"`), WIN_INSTALLER);
   const publish = steps.find(step => step.includes('gh release create')) ?? '';
   assert.match(publish, /if: github\.event_name == 'push'/);
-  for (const file of ['worklog-content-$VERSION.tar.gz', ...shells, 'latest.json', 'latest.json.sig']) assert.ok(publish.includes(`"$RUNNER_TEMP/release/${file}"`), file);
+  for (const file of [...macFiles, 'latest.json', 'latest.json.sig']) assert.ok(publish.includes(`"$RUNNER_TEMP/release/${file}"`), file);
+  assert.ok(publish.includes(`"$RUNNER_TEMP/release-win/${WIN_INSTALLER}"`), WIN_INSTALLER);
   const dryRun = steps.find(step => step.includes('actions/upload-artifact')) ?? '';
   assert.match(dryRun, /if: github\.event_name == 'workflow_dispatch'/);
-  for (const file of ['worklog-content-${{ needs.build.outputs.version }}.tar.gz', ...shells, 'latest.json', 'latest.json.sig']) {
+  for (const file of ['worklog-content-${{ needs.build.outputs.version }}.tar.gz', 'Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip', 'latest.json', 'latest.json.sig']) {
     assert.ok(dryRun.includes(`\${{ runner.temp }}/release/${file}`), file);
   }
+  assert.ok(dryRun.includes(`\${{ runner.temp }}/release-win/${WIN_INSTALLER}`), WIN_INSTALLER);
+  assert.equal(job.includes(`release/${WIN_INSTALLER}`), false, 'установщик — только из своей папки');
   assert.doesNotMatch(job, /^\s+release\/|"release\//m, 'ничего из рабочей копии в выпуск');
 });
 
@@ -329,12 +340,15 @@ test('windows-tests.yml: действия по тем же хэшам, что в
   const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
   const release = pinnedActions(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'));
   const uses = yml.split('\n').filter(line => line.trim().startsWith('- uses:') || line.trim().startsWith('uses:'));
-  assert.equal(uses.length, 4);
+  assert.equal(uses.length, 5);
   for (const line of uses) assert.match(line, /uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, line);
-  for (const job of Object.values(jobsOf(yml))) {
-    assert.deepEqual(pinnedActions(job), ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce']);
-    assert.match(job, /persist-credentials: false/);
-  }
+  const base = ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'];
+  const dotnet = release.find(action => action.startsWith('actions/setup-dotnet@'));
+  assert.ok(dotnet !== undefined, 'setup-dotnet в release.yml');
+  const jobs = jobsOf(yml);
+  assert.deepEqual(pinnedActions(jobs['layer'] ?? ''), base);
+  assert.deepEqual(pinnedActions(jobs['shell'] ?? ''), [...base, dotnet]);
+  for (const job of Object.values(jobs)) assert.match(job, /persist-credentials: false/);
   for (const action of pinnedActions(yml)) assert.ok(release.includes(action), action);
 });
 
@@ -372,12 +386,14 @@ test('windows-tests.yml: оболочка — тесты C# на обеих пл
   inOrder(job, [
     'actions/checkout',
     'actions/setup-node',
+    'actions/setup-dotnet',
     'npm ci --ignore-scripts',
     'dotnet test launcher-win/Tests -c Release',
     'dotnet publish launcher-win/WorklogSecrets',
     'dotnet publish launcher-win/WorklogCli',
     'node --test',
   ]);
+  assert.match(job, /uses: actions\/setup-dotnet@[0-9a-f]{40} # v\d+\.\d+\.\d+\n\s+with:\n\s+global-json-file: global\.json\n/);
   // both target frameworks of Tests.csproj: no -f
   assert.match(job, /run: dotnet test launcher-win\/Tests -c Release -p:ContinuousIntegrationBuild=true\n/);
   const steps = job.split('\n      - ');

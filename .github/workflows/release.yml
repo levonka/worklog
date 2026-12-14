@@ -63,7 +63,7 @@ jobs:
           retention-days: 7
 
   build-win:
-    # the installer from the content archive of build: no secrets, no npm packages; NuGet restore pinned by lock files, choco (Inno Setup) and ISCC
+    # the installer from the content archive of build: no secrets, no npm packages; the .NET SDK of global.json, NuGet restore pinned by lock files, choco (Inno Setup) and ISCC
     needs: build
     runs-on: windows-latest
     timeout-minutes: 30
@@ -77,6 +77,9 @@ jobs:
         with:
           node-version: '24.x'
           package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-files
@@ -119,15 +122,16 @@ jobs:
         with:
           name: release-files
           path: ${{ runner.temp }}/release
+      # a folder of its own: the Windows job's artifact can never overwrite the content archive that gets signed
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-files-win
-          path: ${{ runner.temp }}/release
+          path: ${{ runner.temp }}/release-win
       - name: Signed manifest
         env:
           WORKLOG_RELEASE_KEY: ${{ secrets.WORKLOG_RELEASE_KEY }}
           VERSION: ${{ needs.build.outputs.version }}
-        run: node scripts/release-manifest.ts "$VERSION" "$RUNNER_TEMP/release" "$RUNNER_TEMP/release/worklog-content-$VERSION.tar.gz" "$RUNNER_TEMP/release/Worklog-mac-arm64.zip" "$RUNNER_TEMP/release/Worklog-mac-x64.zip" "$RUNNER_TEMP/release/Worklog-setup-win-x64.exe"
+        run: node scripts/release-manifest.ts "$VERSION" "$RUNNER_TEMP/release" "$RUNNER_TEMP/release/worklog-content-$VERSION.tar.gz" "$RUNNER_TEMP/release/Worklog-mac-arm64.zip" "$RUNNER_TEMP/release/Worklog-mac-x64.zip" "$RUNNER_TEMP/release-win/Worklog-setup-win-x64.exe"
       - name: Dry run result
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -137,7 +141,7 @@ jobs:
             ${{ runner.temp }}/release/worklog-content-${{ needs.build.outputs.version }}.tar.gz
             ${{ runner.temp }}/release/Worklog-mac-arm64.zip
             ${{ runner.temp }}/release/Worklog-mac-x64.zip
-            ${{ runner.temp }}/release/Worklog-setup-win-x64.exe
+            ${{ runner.temp }}/release-win/Worklog-setup-win-x64.exe
             ${{ runner.temp }}/release/latest.json
             ${{ runner.temp }}/release/latest.json.sig
           if-no-files-found: error
@@ -153,7 +157,7 @@ jobs:
             "$RUNNER_TEMP/release/worklog-content-$VERSION.tar.gz" \
             "$RUNNER_TEMP/release/Worklog-mac-arm64.zip" \
             "$RUNNER_TEMP/release/Worklog-mac-x64.zip" \
-            "$RUNNER_TEMP/release/Worklog-setup-win-x64.exe" \
+            "$RUNNER_TEMP/release-win/Worklog-setup-win-x64.exe" \
             "$RUNNER_TEMP/release/latest.json" "$RUNNER_TEMP/release/latest.json.sig" \
             --draft --title "$VERSION" --notes ''
           gh release edit "v$VERSION" --draft=false --latest
