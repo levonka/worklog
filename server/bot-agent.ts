@@ -1,0 +1,80 @@
+import { spawn } from 'node:child_process';
+
+export const BOT_AGENT_TIMEOUT_MS = 300_000;
+/** what in an error means the agent cannot work now: limits, sign-in */
+const UNAVAILABLE = /limit|login|auth|401/i;
+
+/** Claude Code for one answer: read and search only, no settings, MCP servers, skills or saved session; the prompt goes on stdin */
+export function botAgentArgs(input: { model: string; diffDir: string | null }): string[] {
+  return [
+    '-p',
+    '--model',
+    input.model,
+    '--output-format',
+    'json',
+    '--tools',
+    'Read,Grep,Glob',
+    '--permission-mode',
+    'dontAsk',
+    '--setting-sources',
+    '',
+    '--strict-mcp-config',
+    '--disable-slash-commands',
+    '--no-session-persistence',
+    ...(input.diffDir === null ? [] : ['--add-dir', input.diffDir]),
+  ];
+}
+
+export type BotAgentResult = { ok: true; text: string } | { ok: false; failure: 'timeout' | 'failed' | 'unavailable' };
+
+export type BotSpawn = (bin: string, args: readonly string[], opts: { cwd: string; input: string; timeoutMs: number; signal: AbortSignal }) => Promise<{ code: number | null; timedOut: boolean; stdout: string; stderr: string }>;
+
+const processSpawn: BotSpawn = (bin, args, opts) =>
+  new Promise(resolve => {
+    const child = spawn(bin, args, { cwd: opts.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const kill = (): void => {
+      child.kill('SIGKILL');
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
+    }, opts.timeoutMs);
+    opts.signal.addEventListener('abort', kill, { once: true });
+    child.stdout.on('data', chunk => (stdout += String(chunk)));
+    child.stderr.on('data', chunk => (stderr += String(chunk)));
+    child.stdin.on('error', () => {});
+    child.stdin.end(opts.input);
+    const finish = (code: number | null): void => {
+      clearTimeout(timer);
+      opts.signal.removeEventListener('abort', kill);
+      resolve({ code, timedOut, stdout, stderr });
+    };
+    child.on('error', error => {
+      stderr += error.message;
+      finish(null);
+    });
+    child.on('close', finish);
+  });
+
+function resultOf(stdout: string): { isError: boolean; text: string } | null {
+  try {
+    const parsed: unknown = JSON.parse(stdout.trim());
+    if (typeof parsed !== 'object' || parsed === null || !('result' in parsed)) return null;
+    const text = typeof parsed.result === 'string' ? parsed.result : '';
+    return { isError: 'is_error' in parsed && parsed.is_error === true, text };
+  } catch {
+    return null;
+  }
+}
+
+/** one run of the agent; what went wrong comes back as a kind, never as its text */
+export async function runBotAgent(input: { bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; spawn?: BotSpawn }): Promise<BotAgentResult> {
+  const done = await (input.spawn ?? processSpawn)(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: BOT_AGENT_TIMEOUT_MS, signal: input.signal });
+  if (done.timedOut) return { ok: false, failure: 'timeout' };
+  const result = resultOf(done.stdout);
+  if (done.code === 0 && result !== null && !result.isError) return result.text.trim() === '' ? { ok: false, failure: 'failed' } : { ok: true, text: result.text.trim() };
+  return UNAVAILABLE.test(`${result?.text ?? ''}\n${done.stderr}`) ? { ok: false, failure: 'unavailable' } : { ok: false, failure: 'failed' };
+}

@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { BotSpawn } from './bot-agent.ts';
+import { BOT_AGENT_TIMEOUT_MS, botAgentArgs, runBotAgent } from './bot-agent.ts';
+
+const pairAt = (args: readonly string[], flag: string): string | undefined => args[args.indexOf(flag) + 1];
+
+test('botAgentArgs: только чтение и поиск, без настроек, MCP, скиллов и сессий; разница — через --add-dir', () => {
+  const args = botAgentArgs({ model: 'haiku', diffDir: '/d' });
+  assert.equal(args[0], '-p');
+  assert.equal(pairAt(args, '--model'), 'haiku');
+  assert.equal(pairAt(args, '--output-format'), 'json');
+  assert.equal(pairAt(args, '--tools'), 'Read,Grep,Glob');
+  assert.equal(pairAt(args, '--permission-mode'), 'dontAsk');
+  assert.equal(pairAt(args, '--setting-sources'), '');
+  for (const flag of ['--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+  assert.equal(pairAt(args, '--add-dir'), '/d');
+  assert.equal(args.at(-2), '--add-dir');
+  for (const flag of ['--allowedTools', '--allowed-tools', '--dangerously-skip-permissions', '--bare']) assert.ok(!args.includes(flag), flag);
+  assert.ok(!botAgentArgs({ model: 'haiku', diffDir: null }).includes('--add-dir'));
+});
+
+function spawnOf(result: { code?: number | null; timedOut?: boolean; stdout?: string; stderr?: string }, seen: { bin: string; args: readonly string[]; cwd: string; input: string; timeoutMs: number }[] = []): BotSpawn {
+  return async (bin, args, opts) => {
+    seen.push({ bin, args, cwd: opts.cwd, input: opts.input, timeoutMs: opts.timeoutMs });
+    return { code: result.code ?? 0, timedOut: result.timedOut ?? false, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+  };
+}
+
+const run = (spawn: BotSpawn) => runBotAgent({ bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/copy', signal: new AbortController().signal, spawn });
+const json = (value: unknown): string => JSON.stringify(value);
+
+test('runBotAgent: ответ из result; промпт через stdin; таймаут 5 минут', async () => {
+  const seen: { bin: string; args: readonly string[]; cwd: string; input: string; timeoutMs: number }[] = [];
+  assert.deepEqual(await run(spawnOf({ stdout: json({ type: 'result', is_error: false, result: 'ответ' }) }, seen)), { ok: true, text: 'ответ' });
+  assert.deepEqual(seen, [{ bin: '/bin/claude', args: ['-p'], cwd: '/copy', input: 'P', timeoutMs: BOT_AGENT_TIMEOUT_MS }]);
+  assert.equal(BOT_AGENT_TIMEOUT_MS, 300_000);
+});
+
+test('runBotAgent: пустой ответ и непонятный вывод — failed; таймаут — timeout', async () => {
+  assert.deepEqual(await run(spawnOf({ stdout: json({ type: 'result', is_error: false, result: '  ' }) })), { ok: false, failure: 'failed' });
+  assert.deepEqual(await run(spawnOf({ stdout: 'не json' })), { ok: false, failure: 'failed' });
+  assert.deepEqual(await run(spawnOf({ timedOut: true, code: null })), { ok: false, failure: 'timeout' });
+});
+
+test('runBotAgent: лимит, вход, авторизация — unavailable; другая ошибка — failed', async () => {
+  assert.deepEqual(await run(spawnOf({ stdout: json({ type: 'result', is_error: true, result: 'Usage limit reached' }) })), { ok: false, failure: 'unavailable' });
+  assert.deepEqual(await run(spawnOf({ code: 1, stderr: 'Invalid API key · Please run /login' })), { ok: false, failure: 'unavailable' });
+  assert.deepEqual(await run(spawnOf({ code: 1, stderr: 'API Error: 401' })), { ok: false, failure: 'unavailable' });
+  assert.deepEqual(await run(spawnOf({ code: 1, stderr: 'Authentication failed' })), { ok: false, failure: 'unavailable' });
+  assert.deepEqual(await run(spawnOf({ code: 1, stderr: 'something broke' })), { ok: false, failure: 'failed' });
+  assert.deepEqual(await run(spawnOf({ stdout: json({ type: 'result', is_error: true, result: 'tool crashed' }) })), { ok: false, failure: 'failed' });
+});
+
+test('runBotAgent: настоящий процесс — stdin, cwd, отмена убивает', async () => {
+  const echo = await runBotAgent({ bin: process.execPath, args: ['-e', 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify({type:"result",is_error:false,result:s+" "+process.cwd()})))'], prompt: 'вопрос', cwd: '/tmp', signal: new AbortController().signal });
+  assert.equal(echo.ok, true);
+  assert.ok(echo.ok && echo.text.startsWith('вопрос '));
+  const controller = new AbortController();
+  const started = Date.now();
+  const pending = runBotAgent({ bin: process.execPath, args: ['-e', 'setTimeout(()=>{}, 60000)'], prompt: '', cwd: '/tmp', signal: controller.signal });
+  setTimeout(() => controller.abort(), 50);
+  assert.deepEqual(await pending, { ok: false, failure: 'failed' });
+  assert.ok(Date.now() - started < 10_000);
+});

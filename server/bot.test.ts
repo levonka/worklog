@@ -1,0 +1,380 @@
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import type { BotEntry, BotSettings, ChatDirect } from '../shared/model.ts';
+import { botFailureText } from '../shared/model.ts';
+import { TEST_PROFILE } from '../shared/test-profile.ts';
+import type { BotAgentResult } from './bot-agent.ts';
+import type { BotCopy, QuestionBranch } from './bot-code.ts';
+import type { BotChat, BotDeps } from './bot.ts';
+import { createBot } from './bot.ts';
+import type { ChatMessage } from './chat.ts';
+import type { ChatRealtimeOptions } from './chat-realtime.ts';
+
+const ORIGIN = 'https://chat.example.com';
+const CHAT: BotChat = { space: { origin: ORIGIN, userId: 'me1', token: 'chatusr.secret' }, fetch: async () => ({ status: 500, text: async () => '' }) };
+const ROOM = 'roomIvanov';
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 30; i += 1) await new Promise(resolve => setImmediate(resolve));
+};
+
+interface RunCall {
+  prompt: string;
+  cwd: string;
+  diffDir: string | null;
+  model: string;
+  signal: AbortSignal;
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>(r => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+function harness(t: TestContext, over: Partial<BotDeps> = {}) {
+  const clock = { now: new Date('2026-12-14T12:00:00Z') };
+  const settings: BotSettings = { on: true, people: ['ivanov_aa'], trigger: 'бот', model: 'haiku', limit: 20, prefix: '🤖 П:' };
+  const realtimes: { opts: ChatRealtimeOptions; closed: boolean }[] = [];
+  const posts: { roomId: string; text: string; tmid: string }[] = [];
+  const runs: RunCall[] = [];
+  const entries: BotEntry[] = [];
+  const finds: { texts: readonly string[]; keys: readonly string[] }[] = [];
+  const prepared: (string | null)[] = [];
+  const histories: { roomId: string; since: string }[] = [];
+  let cleaned = 0;
+  let changes = 0;
+  const fake = {
+    agent: async (_call: RunCall): Promise<BotAgentResult> => ({ ok: true, text: 'ответ' }),
+    find: async (): Promise<QuestionBranch> => ({ branch: null, missingKey: null }),
+    prepare: async (branch: string | null): Promise<BotCopy> => (branch === null ? { folder: '/code-bot', ref: 'dev', diffFile: null, diffDir: null } : { folder: `/code-bot-${branch}`, ref: branch, diffFile: `/code-bot-diffs/${branch}.diff`, diffDir: '/code-bot-diffs' }),
+    thread: async (_id: string): Promise<ChatMessage[]> => [],
+    history: async (): Promise<ChatMessage[]> => [],
+    post: async (): Promise<string> => 'sent1',
+    directs: [{ roomId: ROOM, login: 'ivanov_aa', messages: 3 }, { roomId: 'roomOther', login: 'petrova_bb', messages: 1 }] satisfies ChatDirect[],
+  };
+  const deps: BotDeps = {
+    settings: () => settings,
+    chat: async () => CHAT,
+    realtime: opts => {
+      const record = { opts, closed: false };
+      realtimes.push(record);
+      return {
+        close: () => {
+          record.closed = true;
+        },
+      };
+    },
+    directs: async () => fake.directs,
+    thread: async (_chat, id) => fake.thread(id),
+    history: async (_chat, roomId, since) => {
+      histories.push({ roomId, since });
+      return fake.history();
+    },
+    code: {
+      base: 'dev',
+      find: async (texts, keys) => {
+        finds.push({ texts, keys });
+        return fake.find();
+      },
+      prepare: async branch => {
+        prepared.push(branch);
+        return fake.prepare(branch);
+      },
+      clean: async () => {
+        cleaned += 1;
+      },
+    },
+    runAgent: async call => {
+      runs.push(call);
+      return fake.agent(call);
+    },
+    post: async (_chat, message) => {
+      posts.push(message);
+      return fake.post();
+    },
+    log: {
+      read: async () => [...entries],
+      save: async entry => {
+        const at = entries.findIndex(e => e.id === entry.id);
+        if (at >= 0) entries.splice(at, 1);
+        entries.unshift(entry);
+      },
+    },
+    profile: TEST_PROFILE,
+    claudeBin: '/bin/claude',
+    now: () => clock.now,
+    onChange: () => {
+      changes += 1;
+    },
+    ...over,
+  };
+  const bot = createBot(deps);
+  t.after(() => bot.close());
+  const live = (): ChatRealtimeOptions => {
+    const last = realtimes.at(-1);
+    if (last === undefined) throw new Error('нет соединения');
+    return last.opts;
+  };
+  const start = async (): Promise<void> => {
+    await bot.sync();
+    live().onState({ status: 'live', reconnected: false });
+    clock.now = new Date(clock.now.getTime() + 5000);
+  };
+  let seq = 0;
+  const say = (text: string, extra: Record<string, unknown> = {}): string => {
+    seq += 1;
+    const id = `m${seq}`;
+    live().onMessage({ _id: id, rid: ROOM, msg: text, ts: { $date: clock.now.getTime() - 1000 }, u: { _id: 'u2', username: 'ivanov_aa', name: 'Иван Иванов' }, ...extra });
+    return id;
+  };
+  return { bot, deps, clock, settings, realtimes, posts, runs, entries, finds, prepared, histories, fake, live, start, say, cleaned: () => cleaned, changes: () => changes };
+}
+
+test('включение: соединение только с комнатами разрешённых собеседников', async t => {
+  const h = harness(t);
+  await h.start();
+  assert.deepEqual(h.live().roomIds, [ROOM]);
+  assert.equal(h.live().origin, ORIGIN);
+  assert.equal(h.live().token, 'chatusr.secret');
+  assert.equal(h.bot.state().status, 'live');
+});
+
+test('выключен или чего-то не хватает — соединения нет, причина в состоянии', async t => {
+  const cases: [Partial<BotDeps>, Partial<BotSettings>, string | null][] = [
+    [{}, { on: false }, null],
+    [{ claudeBin: null }, {}, 'Нужен Claude Code'],
+    [{ chat: async () => null }, {}, 'Rocket.Chat не подключён'],
+    [{ code: null }, {}, 'Нужны папка проекта и ветка в профиле'],
+  ];
+  for (const [over, change, error] of cases) {
+    const h = harness(t, over);
+    Object.assign(h.settings, change);
+    await h.bot.sync();
+    assert.equal(h.realtimes.length, 0);
+    assert.deepEqual(h.bot.state(), { status: 'off', error, queue: 0, busy: false });
+  }
+});
+
+test('успех: ответ в тред к вопросу с пометкой, запись журнала', async t => {
+  const h = harness(t);
+  await h.start();
+  const id = h.say('бот, где экран входа?');
+  await settle();
+  assert.equal(h.runs.length, 1);
+  assert.equal(h.runs[0]?.cwd, '/code-bot');
+  assert.equal(h.runs[0]?.model, 'haiku');
+  assert.ok(h.runs[0]?.prompt.includes('<question>\nгде экран входа?\n</question>'));
+  assert.deepEqual(h.posts, [{ roomId: ROOM, text: '🤖 П:\nответ', tmid: id }]);
+  assert.equal(h.entries.length, 1);
+  assert.deepEqual(h.entries[0], { id, at: new Date(h.clock.now.getTime() - 1000).toISOString(), login: 'ivanov_aa', question: 'где экран входа?', link: `${ORIGIN}/direct/${ROOM}?msg=${id}`, branch: null, answer: 'ответ', answeredAt: h.clock.now.toISOString() });
+  assert.equal(h.cleaned(), 1);
+  assert.ok(h.changes() > 0);
+});
+
+test('игнор: свой, чужой логин, системное, правка, без вызова, старое, до включения', async t => {
+  const h = harness(t);
+  await h.start();
+  const now = h.clock.now.getTime();
+  h.say('бот, свой', { u: { _id: 'me1', username: 'me' } });
+  h.say('бот, чужой', { u: { _id: 'u3', username: 'petrova_bb' } });
+  h.say('бот, системное', { t: 'uj' });
+  h.say('бот, правка', { editedAt: { $date: now } });
+  h.say('просто вопрос');
+  h.say('бот, старое', { ts: { $date: now - 11 * 60_000 } });
+  await settle();
+  assert.equal(h.runs.length, 0);
+  assert.equal(h.posts.length, 0);
+});
+
+test('до включения бота — не отвечает, даже если свежее', async t => {
+  const h = harness(t);
+  await h.start();
+  h.say('бот, раньше включения', { ts: { $date: h.clock.now.getTime() - 60_000 } });
+  await settle();
+  assert.equal(h.runs.length, 0);
+});
+
+test('правка и реакция: тот же id после ответа — ни запуска, ни сообщения', async t => {
+  const h = harness(t);
+  await h.start();
+  const id = h.say('бот, где?');
+  await settle();
+  h.live().onMessage({ _id: id, rid: ROOM, msg: 'бот, где?', ts: { $date: h.clock.now.getTime() - 1000 }, u: { _id: 'u2', username: 'ivanov_aa' }, reactions: { ':+1:': { usernames: ['me'] } } });
+  h.live().onMessage({ _id: id, rid: ROOM, msg: 'бот, где же?', ts: { $date: h.clock.now.getTime() - 1000 }, u: { _id: 'u2', username: 'ivanov_aa' }, editedAt: { $date: h.clock.now.getTime() } });
+  await settle();
+  assert.equal(h.runs.length, 1);
+  assert.equal(h.posts.length, 1);
+});
+
+test('уже отвеченные по журналу при старте не обрабатываются', async t => {
+  const h = harness(t);
+  h.entries.push({ id: 'm1', at: h.clock.now.toISOString(), login: 'ivanov_aa', question: 'q', link: 'l', branch: null, answer: 'a' });
+  await h.start();
+  h.say('бот, где?');
+  await settle();
+  assert.equal(h.runs.length, 0);
+});
+
+test('тред: прошлые сообщения уходят в промпт и в поиск ветки, ответ — в тот же тред', async t => {
+  const h = harness(t);
+  h.fake.thread = async id => [
+    { id: 'root', at: '2026-12-14T11:00:00.000Z', author: 'Иван Иванов', login: 'ivanov_aa', text: 'по APP-12 вопрос', quotes: [], files: [], reply: false },
+    { id, at: '2026-12-14T11:59:59.000Z', author: 'Иван Иванов', login: 'ivanov_aa', text: 'бот, что там?', quotes: [], files: [], reply: true },
+  ];
+  await h.start();
+  const id = h.say('бот, что там?', { tmid: 'root' });
+  await settle();
+  const threadPart = h.runs[0]?.prompt.split('<thread>')[1]?.split('</thread>')[0] ?? '';
+  assert.ok(threadPart.includes('[root]: по APP-12 вопрос'));
+  assert.ok(!threadPart.includes(`[${id}]`));
+  assert.deepEqual(h.finds[0]?.keys, ['APP-12']);
+  assert.ok(h.finds[0]?.texts.includes('по APP-12 вопрос'));
+  assert.equal(h.posts[0]?.tmid, 'root');
+});
+
+test('ветка: копия ветки, разница через --add-dir, ветка в журнале', async t => {
+  const h = harness(t);
+  h.fake.find = async () => ({ branch: 'feature/APP-2_x', missingKey: null });
+  await h.start();
+  h.say('бот, по APP-2 что поменяли?');
+  await settle();
+  assert.deepEqual(h.prepared, ['feature/APP-2_x']);
+  assert.equal(h.runs[0]?.cwd, '/code-bot-feature/APP-2_x');
+  assert.equal(h.runs[0]?.diffDir, '/code-bot-diffs');
+  assert.ok(h.runs[0]?.prompt.includes('Начни ответ со строки «Ветка: feature/APP-2_x»'));
+  assert.equal(h.entries[0]?.branch, 'feature/APP-2_x');
+});
+
+test('сбои: код не готов — no-code; агент не успел — timeout; отправка упала — failed и ошибка без токена', async t => {
+  const h = harness(t);
+  h.fake.prepare = async () => {
+    throw new Error('fatal: /Users/someone/secret');
+  };
+  await h.start();
+  h.say('бот, раз');
+  await settle();
+  assert.equal(h.runs.length, 0);
+  assert.equal(h.posts[0]?.text, botFailureText('no-code', 20));
+  assert.equal(h.entries[0]?.failure, 'no-code');
+
+  const h2 = harness(t);
+  h2.fake.agent = async () => ({ ok: false, failure: 'timeout' });
+  await h2.start();
+  h2.say('бот, два');
+  await settle();
+  assert.equal(h2.posts[0]?.text, botFailureText('timeout', 20));
+  assert.equal(h2.entries[0]?.failure, 'timeout');
+
+  const h3 = harness(t);
+  h3.fake.post = async () => {
+    throw new Error('Чат ответил непонятно (500)');
+  };
+  await h3.start();
+  h3.say('бот, три');
+  await settle();
+  assert.equal(h3.entries[0]?.failure, 'failed');
+  assert.equal(h3.bot.state().error, 'Чат ответил непонятно (500)');
+});
+
+test('лимит: сверх лимита — без агента, фраза про лимит', async t => {
+  const h = harness(t);
+  h.settings.limit = 2;
+  await h.start();
+  h.say('бот, 1');
+  h.say('бот, 2');
+  h.say('бот, 3');
+  await settle();
+  assert.equal(h.runs.length, 2);
+  assert.equal(h.posts[2]?.text, botFailureText('limit', 2));
+  assert.equal(h.entries[0]?.failure, 'limit');
+});
+
+test('очередь: второй вопрос ждёт первый, оба отвечены в своих тредах', async t => {
+  const h = harness(t);
+  const first = deferred<BotAgentResult>();
+  let calls = 0;
+  h.fake.agent = async () => {
+    calls += 1;
+    return calls === 1 ? first.promise : { ok: true, text: 'второй' };
+  };
+  await h.start();
+  const a = h.say('бот, первый');
+  const b = h.say('бот, второй');
+  await settle();
+  assert.equal(h.runs.length, 1);
+  assert.deepEqual(h.bot.state(), { status: 'live', error: null, queue: 1, busy: true });
+  first.resolve({ ok: true, text: 'первый' });
+  await settle();
+  assert.equal(h.runs.length, 2);
+  assert.deepEqual(
+    h.posts.map(p => [p.tmid, p.text]),
+    [
+      [a, '🤖 П:\nпервый'],
+      [b, '🤖 П:\nвторой'],
+    ],
+  );
+  assert.equal(h.bot.state().queue, 0);
+});
+
+test('переподключение: добор с последнего увиденного, без повторных ответов', async t => {
+  const h = harness(t);
+  await h.start();
+  const answered = h.say('бот, до обрыва');
+  await settle();
+  const missedAt = new Date(h.clock.now.getTime() - 500).toISOString();
+  h.fake.history = async () => [
+    { id: answered, at: new Date(h.clock.now.getTime() - 1000).toISOString(), author: 'Иван Иванов', login: 'ivanov_aa', text: 'бот, до обрыва', quotes: [], files: [], reply: false },
+    { id: 'missed', at: missedAt, author: 'Иван Иванов', login: 'ivanov_aa', text: 'бот, пока не было связи', quotes: [], files: [], reply: false },
+    { id: 'mine', at: missedAt, author: 'Я', login: 'me', mine: true, text: 'бот, мой', quotes: [], files: [], reply: false },
+  ];
+  h.live().onState({ status: 'connecting' });
+  h.live().onState({ status: 'live', reconnected: true });
+  await settle();
+  assert.deepEqual(h.histories, [{ roomId: ROOM, since: new Date(h.clock.now.getTime() - 1000).toISOString() }]);
+  assert.deepEqual(
+    h.posts.map(p => p.tmid),
+    [answered, 'missed'],
+  );
+});
+
+test('выключение во время ответа: запуск отменён, очередь пуста, в чат ничего', async t => {
+  const h = harness(t);
+  const hang = deferred<BotAgentResult>();
+  h.fake.agent = async () => hang.promise;
+  await h.start();
+  h.say('бот, долгий');
+  h.say('бот, в очереди');
+  await settle();
+  h.settings.on = false;
+  await h.bot.sync();
+  assert.equal(h.runs[0]?.signal.aborted, true);
+  assert.equal(h.realtimes[0]?.closed, true);
+  hang.resolve({ ok: true, text: 'поздно' });
+  await settle();
+  assert.equal(h.posts.length, 0);
+  assert.equal(h.runs.length, 1);
+  assert.deepEqual(h.bot.state(), { status: 'off', error: null, queue: 0, busy: false });
+});
+
+test('смена списка собеседников — новое соединение; без изменений — то же', async t => {
+  const h = harness(t);
+  await h.start();
+  await h.bot.sync();
+  assert.equal(h.realtimes.length, 1);
+  h.settings.people = ['ivanov_aa', 'petrova_bb'];
+  await h.bot.sync();
+  assert.equal(h.realtimes.length, 2);
+  assert.equal(h.realtimes[0]?.closed, true);
+  assert.deepEqual(h.live().roomIds, [ROOM, 'roomOther']);
+});
+
+test('соединение упало с ошибкой — down с текстом', async t => {
+  const h = harness(t);
+  await h.start();
+  h.live().onState({ status: 'down', error: 'Чат не принял токен' });
+  assert.deepEqual(h.bot.state(), { status: 'down', error: 'Чат не принял токен', queue: 0, busy: false });
+});

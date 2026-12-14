@@ -1,0 +1,289 @@
+import type { BotEntry, BotFailure, BotSettings, ChatDirect, Profile } from '../shared/model.ts';
+import { botAskedToday, botFailureText, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys } from '../shared/model.ts';
+import type { BotAgentResult } from './bot-agent.ts';
+import type { BotCopy, QuestionBranch } from './bot-code.ts';
+import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
+import { chatLines } from './chat.ts';
+import type { ChatRealtime, ChatRealtimeOptions, ChatRealtimeState } from './chat-realtime.ts';
+import { isRecord, isString } from './guards.ts';
+
+export interface BotChat {
+  space: ChatSpace;
+  fetch: ChatFetch;
+}
+
+export interface BotCode {
+  base: string;
+  find(texts: readonly string[], keys: readonly string[]): Promise<QuestionBranch>;
+  prepare(branch: string | null): Promise<BotCopy>;
+  clean(): Promise<void>;
+}
+
+export interface BotDeps {
+  settings: () => BotSettings;
+  /** the chat as the settings are now; null — not connected */
+  chat: () => Promise<BotChat | null>;
+  realtime: (opts: ChatRealtimeOptions) => ChatRealtime;
+  directs: (chat: BotChat) => Promise<ChatDirect[]>;
+  /** the thread of a message: its first message and the answers */
+  thread: (chat: BotChat, messageId: string) => Promise<ChatMessage[]>;
+  /** a direct conversation strictly after `since` */
+  history: (chat: BotChat, roomId: string, since: string) => Promise<ChatMessage[]>;
+  /** null — no project folder or no branch in the profile */
+  code: BotCode | null;
+  runAgent: (input: { prompt: string; cwd: string; diffDir: string | null; model: string; signal: AbortSignal }) => Promise<BotAgentResult>;
+  post: (chat: BotChat, message: { roomId: string; text: string; tmid: string }) => Promise<string>;
+  log: { read(): Promise<BotEntry[]>; save(entry: BotEntry): Promise<void> };
+  profile: Profile | null;
+  claudeBin: string | null;
+  now?: () => Date;
+  onChange: () => void;
+}
+
+export type BotStatus = 'off' | 'connecting' | 'live' | 'down';
+
+export interface BotState {
+  status: BotStatus;
+  error: string | null;
+  queue: number;
+  busy: boolean;
+}
+
+export interface Bot {
+  /** starts, restarts or stops by the settings as they are now */
+  sync(): Promise<void>;
+  state(): BotState;
+  close(): void;
+}
+
+interface Incoming {
+  id: string;
+  roomId: string;
+  login: string;
+  mine: boolean;
+  text: string;
+  at: string;
+  tmid: string | null;
+  reply: boolean;
+  /** a system message or an edit */
+  skip: boolean;
+}
+
+interface Session {
+  key: string;
+  chat: BotChat;
+  settings: BotSettings;
+  code: BotCode;
+  rooms: Map<string, string>;
+  onSince: number;
+  lastSeen: Map<string, string>;
+  processed: Set<string>;
+  queue: { message: Incoming; question: string }[];
+  busy: boolean;
+  abort: AbortController;
+  realtime: ChatRealtime | null;
+}
+
+const NEEDS_CLAUDE = 'Нужен Claude Code';
+const NEEDS_CODE = 'Нужны папка проекта и ветка в профиле';
+const NEEDS_CHAT = 'Rocket.Chat не подключён';
+
+const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+function atOf(ts: unknown): string | null {
+  if (isRecord(ts) && typeof ts.$date === 'number') return new Date(ts.$date).toISOString();
+  return isString(ts) && !Number.isNaN(Date.parse(ts)) ? new Date(ts).toISOString() : null;
+}
+
+/** a message of the realtime stream, as Rocket.Chat sends it */
+function fromRaw(raw: Record<string, unknown>, userId: string): Incoming | null {
+  const user = isRecord(raw.u) ? raw.u : null;
+  const at = atOf(raw.ts);
+  if (!isString(raw._id) || !isString(raw.rid) || user === null || !isString(user.username) || at === null) return null;
+  const tmid = isString(raw.tmid) ? raw.tmid : null;
+  return { id: raw._id, roomId: raw.rid, login: user.username, mine: user._id === userId, text: isString(raw.msg) ? raw.msg : '', at, tmid, reply: tmid !== null, skip: raw.t !== undefined || raw.editedAt !== undefined };
+}
+
+function fromHistory(message: ChatMessage, roomId: string): Incoming {
+  return { id: message.id, roomId, login: message.login ?? '', mine: message.mine === true, text: message.text, at: message.at, tmid: null, reply: message.reply, skip: false };
+}
+
+/** the chat bot: listens to the allowed people's direct conversations and answers a question that starts with the trigger */
+export function createBot(deps: BotDeps): Bot {
+  const now = deps.now ?? (() => new Date());
+  let session: Session | null = null;
+  let status: BotStatus = 'off';
+  let error: string | null = null;
+  let syncing: Promise<void> = Promise.resolve();
+
+  const changed = (): void => deps.onChange();
+
+  const stop = (): void => {
+    if (session === null) return;
+    session.realtime?.close();
+    session.abort.abort();
+    session.queue.length = 0;
+    session = null;
+  };
+
+  const off = (reason: string | null): void => {
+    stop();
+    status = 'off';
+    error = reason;
+    changed();
+  };
+
+  const finish = async (sess: Session, entry: BotEntry, roomId: string, tmid: string, text: string, result: { answer: string } | { failure: BotFailure }): Promise<void> => {
+    if (sess.abort.signal.aborted) return;
+    let saved: BotEntry;
+    try {
+      await deps.post(sess.chat, { roomId, text, tmid });
+      saved = { ...entry, ...result, answeredAt: now().toISOString() };
+    } catch (postError) {
+      error = errorText(postError);
+      console.error('Бот в чате:', error);
+      saved = { ...entry, failure: 'failed' };
+    }
+    await deps.log.save(saved).catch(logError => console.error('Бот в чате:', errorText(logError)));
+    changed();
+  };
+
+  const answer = async (sess: Session, message: Incoming, question: string): Promise<void> => {
+    const { settings, code } = sess;
+    const entry: BotEntry = { id: message.id, at: message.at, login: message.login, question, link: `${sess.chat.space.origin}/direct/${message.roomId}?msg=${message.id}`, branch: null };
+    let tmid = message.tmid ?? message.id;
+    const asked = botAskedToday(await deps.log.read().catch(() => []), message.login, now());
+    if (asked >= settings.limit) return finish(sess, entry, message.roomId, tmid, botFailureText('limit', settings.limit), { failure: 'limit' });
+    let thread: ChatMessage[] = [];
+    if (message.tmid !== null || message.reply) {
+      thread = await deps.thread(sess.chat, message.id).catch(() => []);
+      if (message.tmid === null && thread[0] !== undefined) tmid = thread[0].id;
+    }
+    const earlier = thread.filter(m => m.id !== message.id);
+    const texts = [question, ...earlier.map(m => m.text)];
+    try {
+      let found: QuestionBranch;
+      let copy: BotCopy;
+      try {
+        found = await code.find(texts, botTicketKeys(texts.join('\n'), deps.profile));
+        copy = await code.prepare(found.branch);
+      } catch (codeError) {
+        console.error('Бот в чате:', errorText(codeError));
+        return await finish(sess, entry, message.roomId, tmid, botFailureText('no-code', settings.limit), { failure: 'no-code' });
+      }
+      entry.branch = found.branch;
+      const prompt = botPrompt({ question, thread: chatLines(earlier), branch: copy.ref, base: code.base, diffFile: copy.diffFile, missingKey: found.missingKey });
+      const result = await deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal });
+      if (result.ok) await finish(sess, entry, message.roomId, tmid, botReply(settings.prefix, result.text), { answer: result.text });
+      else await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure });
+    } finally {
+      await code.clean().catch(cleanError => console.error('Бот в чате:', errorText(cleanError)));
+    }
+  };
+
+  const pump = async (sess: Session): Promise<void> => {
+    if (sess.busy) return;
+    sess.busy = true;
+    changed();
+    try {
+      for (let next = sess.queue.shift(); next !== undefined && session === sess; next = sess.queue.shift()) {
+        changed();
+        await answer(sess, next.message, next.question).catch(answerError => console.error('Бот в чате:', errorText(answerError)));
+      }
+    } finally {
+      sess.busy = false;
+      changed();
+    }
+  };
+
+  const accept = (sess: Session, message: Incoming | null): void => {
+    if (session !== sess || message === null) return;
+    const login = sess.rooms.get(message.roomId);
+    if (login === undefined) return;
+    const seen = sess.lastSeen.get(message.roomId);
+    if (seen === undefined || message.at > seen) sess.lastSeen.set(message.roomId, message.at);
+    if (message.mine || message.skip || message.login !== login || sess.processed.has(message.id)) return;
+    const question = botQuestion(message.text, sess.settings.trigger);
+    if (question === null || Date.parse(message.at) < sess.onSince || !botIsFresh(message.at, now())) return;
+    sess.processed.add(message.id);
+    sess.queue.push({ message, question });
+    changed();
+    void pump(sess);
+  };
+
+  const catchUp = async (sess: Session): Promise<void> => {
+    for (const roomId of sess.rooms.keys()) {
+      const since = sess.lastSeen.get(roomId) ?? new Date(sess.onSince).toISOString();
+      const missed = await deps.history(sess.chat, roomId, since).catch(historyError => {
+        console.error('Бот в чате:', errorText(historyError));
+        return [];
+      });
+      for (const message of missed) accept(sess, fromHistory(message, roomId));
+    }
+  };
+
+  const onState = (sess: Session, state: ChatRealtimeState): void => {
+    if (session !== sess) return;
+    status = state.status;
+    error = state.status === 'down' ? state.error : state.status === 'live' ? null : error;
+    changed();
+    if (state.status === 'live' && state.reconnected) void catchUp(sess);
+  };
+
+  const syncNow = async (): Promise<void> => {
+    const settings = deps.settings();
+    if (!settings.on) return off(null);
+    if (deps.claudeBin === null) return off(NEEDS_CLAUDE);
+    if (deps.code === null) return off(NEEDS_CODE);
+    const chat = await deps.chat();
+    if (chat === null) return off(NEEDS_CHAT);
+    const key = JSON.stringify([chat.space.origin, chat.space.userId, chat.space.token, settings.people]);
+    if (session !== null && session.key === key) {
+      session.settings = settings;
+      return;
+    }
+    stop();
+    let rooms: Map<string, string>;
+    let processed: Set<string>;
+    try {
+      const directs = await deps.directs(chat);
+      rooms = new Map(directs.filter(d => settings.people.includes(d.login)).map(d => [d.roomId, d.login]));
+      processed = new Set((await deps.log.read()).map(e => e.id));
+    } catch (startError) {
+      status = 'down';
+      error = errorText(startError);
+      changed();
+      return;
+    }
+    if (rooms.size === 0) {
+      status = 'down';
+      error = `Нет личной переписки с: ${settings.people.join(', ')}`;
+      changed();
+      return;
+    }
+    const sess: Session = { key, chat, settings, code: deps.code, rooms, onSince: now().getTime(), lastSeen: new Map(), processed, queue: [], busy: false, abort: new AbortController(), realtime: null };
+    session = sess;
+    status = 'connecting';
+    error = null;
+    changed();
+    sess.realtime = deps.realtime({
+      origin: chat.space.origin,
+      token: chat.space.token,
+      roomIds: [...rooms.keys()],
+      onMessage: raw => accept(sess, fromRaw(raw, chat.space.userId)),
+      onState: state => onState(sess, state),
+    });
+  };
+
+  return {
+    sync() {
+      syncing = syncing.then(syncNow, syncNow);
+      return syncing;
+    },
+    state: () => ({ status, error, queue: session?.queue.length ?? 0, busy: session?.busy ?? false }),
+    close() {
+      stop();
+      status = 'off';
+    },
+  };
+}
