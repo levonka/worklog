@@ -19,6 +19,7 @@ const VIEW: View = {
   chat: { state: 'none', detail: '', url: null, userId: null },
   jenkins: [],
   platform: 'mac',
+  models: [],
   branch: BRANCH,
 };
 
@@ -70,6 +71,57 @@ describe('SettingsView', () => {
   function groups(): string[] {
     return Array.from(host.querySelectorAll('.sv__group')).map(group => group.getAttribute('aria-label') ?? '');
   }
+
+  function select(label: string): HTMLSelectElement {
+    const found = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+    if (found === null) throw new Error(`нет списка ${label}`);
+    return found;
+  }
+
+  function options(field: HTMLSelectElement): string[] {
+    return Array.from(field.options).map(option => option.textContent?.trim() ?? '');
+  }
+
+  const MODELS: View['models'] = [
+    { agent: 'claude', chosen: { effort: 'high' }, own: { model: 'sonnet', effort: 'medium' } },
+    { agent: 'codex', chosen: {}, own: { model: 'gpt-6.1-sol' } },
+  ];
+
+  it('модели: что стоит у агента — в подписи «Как в …», выбранное в Worklog выбрано', () => {
+    render({ ...VIEW, models: MODELS });
+    expect(groups()).toContain('Модели');
+    expect(options(select('Модель Claude Code'))).toEqual(['Как в Claude Code (sonnet)', 'opus', 'sonnet', 'haiku', 'fable']);
+    expect(select('Модель Claude Code').value).toBe('');
+    expect(options(select('Effort Claude Code'))).toEqual(['Как в Claude Code (medium)', 'low', 'medium', 'high', 'xhigh', 'max']);
+    expect(select('Effort Claude Code').value).toBe('high');
+    expect(input('Модель Codex').placeholder).toBe('Как в Codex (gpt-6.1-sol)');
+    expect(options(select('Effort Codex'))[0]).toBe('Как в Codex');
+  });
+
+  it('модели: выбор сохраняется настройкой, тот же — ничего не шлёт, неверное имя Codex не уходит', async () => {
+    render({ ...VIEW, models: MODELS });
+    const model = select('Модель Claude Code');
+    model.value = 'opus';
+    model.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(store.set).toHaveBeenCalledExactlyOnceWith('claude-model', 'opus');
+
+    store.set.mockClear();
+    const effort = select('Effort Claude Code');
+    effort.value = 'high';
+    effort.dispatchEvent(new Event('change'));
+    const codex = input('Модель Codex');
+    codex.value = 'gpt 6';
+    codex.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(store.set).not.toHaveBeenCalled();
+    expect(codex.value).toBe('');
+
+    codex.value = 'gpt-6.1-sol';
+    codex.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(store.set).toHaveBeenCalledExactlyOnceWith('codex-model', 'gpt-6.1-sol');
+  });
 
   it('показывает ветки и терминал с редактором', () => {
     render(VIEW);

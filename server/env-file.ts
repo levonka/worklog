@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { BotSettings } from '../shared/model.ts';
-import { AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, isBranchSeparator, isBranchTemplate, isReleaseUrl, TERMINALS } from '../shared/model.ts';
+import type { Agent, BotSettings } from '../shared/model.ts';
+import { agentModelProblem, AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, isBranchSeparator, isBranchTemplate, isReleaseUrl, TERMINALS } from '../shared/model.ts';
 import { errorMessage, isErrorCode, writeTextAtomic } from './fs-utils.ts';
 import { oneOf } from './guards.ts';
 
@@ -59,6 +59,11 @@ export const SETTINGS = [
   'WORKLOG_BOT_PREFIX',
   'WORKLOG_BRANCH_TEMPLATE',
   'WORKLOG_BRANCH_SEPARATOR',
+  'WORKLOG_CLAUDE_MODEL',
+  'WORKLOG_CLAUDE_EFFORT',
+  'WORKLOG_CODEX_MODEL',
+  'WORKLOG_CODEX_EFFORT',
+  'WORKLOG_BOT_EFFORT',
 ] as const;
 export type SettingName = (typeof SETTINGS)[number];
 
@@ -93,6 +98,22 @@ const NUMBERS: Partial<Record<SettingName, number>> = {
   WORKLOG_BOT_LIMIT: BOT_LIMIT_MAX,
 };
 
+/** where each agent's model and effort for its launches are kept */
+export const AGENT_MODEL_SETTINGS = {
+  claude: { model: 'WORKLOG_CLAUDE_MODEL', effort: 'WORKLOG_CLAUDE_EFFORT' },
+  codex: { model: 'WORKLOG_CODEX_MODEL', effort: 'WORKLOG_CODEX_EFFORT' },
+} as const satisfies Record<Agent, { model: SettingName; effort: SettingName }>;
+
+function agentModelSettingProblem(name: SettingName, value: string): string | null | undefined {
+  for (const agent of AGENTS) {
+    if (name === AGENT_MODEL_SETTINGS[agent].model) return agentModelProblem(agent, { model: value });
+    if (name === AGENT_MODEL_SETTINGS[agent].effort) return agentModelProblem(agent, { effort: value });
+  }
+  // the bot is Claude Code
+  if (name === 'WORKLOG_BOT_EFFORT') return agentModelProblem('claude', { effort: value });
+  return undefined;
+}
+
 /** why the value does not fit the setting, or null; both reading the settings and `config set` ask here */
 export function settingProblem(name: SettingName, value: string): string | null {
   const choices = CHOICES[name];
@@ -103,7 +124,7 @@ export function settingProblem(name: SettingName, value: string): string | null 
   if (name === 'WORKLOG_RELEASES_URL' && !isReleaseUrl(value)) return 'нужен адрес https:// (или http://127.0.0.1)';
   if (name === 'WORKLOG_BRANCH_TEMPLATE' && !isBranchTemplate(value)) return 'шаблон кончается на {keys}, до него — префикс ветки';
   if (name === 'WORKLOG_BRANCH_SEPARATOR' && !isBranchSeparator(value)) return '1–3 символа: буквы, цифры, . _ -';
-  return null;
+  return agentModelSettingProblem(name, value) ?? null;
 }
 
 /** the environment first, then the env file; empty is unset; a value that does not fit throws */
@@ -192,6 +213,7 @@ export function botSettingsIn(get: (name: SettingName) => string | undefined): B
     people,
     trigger: get('WORKLOG_BOT_TRIGGER')?.trim() || BOT_DEFAULTS.trigger,
     model: get('WORKLOG_BOT_MODEL')?.trim() || BOT_DEFAULTS.model,
+    effort: get('WORKLOG_BOT_EFFORT') || null,
     limit: limit === undefined ? BOT_DEFAULTS.limit : Number(limit),
     prefix: get('WORKLOG_BOT_PREFIX')?.trim() || BOT_DEFAULTS.prefix,
   };

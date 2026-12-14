@@ -6,7 +6,7 @@ import { BOT_AGENT_TIMEOUT_MS, BOT_ROUTE_TIMEOUT_MS, botAgentArgs, botRouteArgs,
 const pairAt = (args: readonly string[], flag: string): string | undefined => args[args.indexOf(flag) + 1];
 
 test('botAgentArgs: только чтение и поиск, без настроек, MCP и скиллов; разница — через --add-dir', () => {
-  const args = botAgentArgs({ model: 'haiku', diffDir: '/d', session: { id: 's1', resume: false } });
+  const args = botAgentArgs({ model: 'haiku', effort: null, diffDir: '/d', session: { id: 's1', resume: false } });
   assert.equal(args[0], '-p');
   assert.equal(pairAt(args, '--model'), 'haiku');
   assert.equal(pairAt(args, '--output-format'), 'json');
@@ -17,14 +17,14 @@ test('botAgentArgs: только чтение и поиск, без настро
   assert.equal(pairAt(args, '--add-dir'), '/d');
   assert.equal(args.at(-2), '--add-dir');
   for (const flag of ['--allowedTools', '--allowed-tools', '--dangerously-skip-permissions', '--bare', '--no-session-persistence']) assert.ok(!args.includes(flag), flag);
-  assert.ok(!botAgentArgs({ model: 'haiku', diffDir: null, session: { id: 's1', resume: false } }).includes('--add-dir'));
+  assert.ok(!botAgentArgs({ model: 'haiku', effort: null, diffDir: null, session: { id: 's1', resume: false } }).includes('--add-dir'));
 });
 
 test('botAgentArgs: новая сессия треда — --session-id, продолжение — --resume', () => {
-  const fresh = botAgentArgs({ model: 'haiku', diffDir: null, session: { id: 's1', resume: false } });
+  const fresh = botAgentArgs({ model: 'haiku', effort: null, diffDir: null, session: { id: 's1', resume: false } });
   assert.equal(pairAt(fresh, '--session-id'), 's1');
   assert.ok(!fresh.includes('--resume'));
-  const resumed = botAgentArgs({ model: 'haiku', diffDir: null, session: { id: 's1', resume: true } });
+  const resumed = botAgentArgs({ model: 'haiku', effort: null, diffDir: null, session: { id: 's1', resume: true } });
   assert.equal(pairAt(resumed, '--resume'), 's1');
   assert.ok(!resumed.includes('--session-id'));
 });
@@ -104,7 +104,7 @@ test('runBotAgent: бота уже выключили — процесс не з
 });
 
 test('botRouteArgs: без инструментов, настроек, MCP и сохранения сессии', () => {
-  const args = botRouteArgs({ model: 'haiku' });
+  const args = botRouteArgs({ model: 'haiku', effort: null });
   assert.equal(args[0], '-p');
   assert.equal(pairAt(args, '--model'), 'haiku');
   assert.equal(pairAt(args, '--tools'), '');
@@ -117,4 +117,11 @@ test('runBotAgent: свой таймаут для разбора', async () => {
   const seen: { bin: string; args: readonly string[]; cwd: string; input: string; timeoutMs: number }[] = [];
   await runBotAgent({ platform: 'mac', bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/tmp', signal: new AbortController().signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS, spawn: spawnOf({ stdout: JSON.stringify({ result: '{}' }) }, seen) });
   assert.equal(seen[0]?.timeoutMs, 60_000);
+});
+
+test('botAgentArgs и botRouteArgs передают effort, когда он задан', () => {
+  const session = { id: 's1', resume: false };
+  assert.deepEqual(botAgentArgs({ model: 'haiku', effort: 'low', diffDir: null, session }).slice(0, 5), ['-p', '--model', 'haiku', '--effort', 'low']);
+  assert.ok(!botAgentArgs({ model: 'haiku', effort: null, diffDir: null, session }).includes('--effort'));
+  assert.deepEqual(botRouteArgs({ model: 'haiku', effort: 'medium' }).slice(0, 5), ['-p', '--model', 'haiku', '--effort', 'medium']);
 });

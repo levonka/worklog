@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Profile } from '../shared/model.ts';
@@ -36,6 +36,8 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
     chatUser: null,
     chatService: 'worklog-chat-token',
     branch: {},
+    models: {},
+    home: dir,
     terminalApps: { warp: path.join(dir, 'Warp.app'), iterm: path.join(dir, 'iTerm.app'), terminal: path.join(dir, 'Terminal.app') },
     probes: {
       run: async () => ({ code: 0, stdout: '', stderr: '' }),
@@ -309,6 +311,24 @@ test('readIntegrations: ветки — свои значения и шаблон
   });
   const { branch: _branch, ...withoutBranch } = TEST_PROFILE;
   assert.equal((await readIntegrations({ ...env, profile: withoutBranch })).branch, null);
+});
+
+test('readIntegrations: модели установленных агентов — выбранное в Worklog и своё у агента', async t => {
+  const { env, dir } = await rig(t);
+  await mkdir(path.join(dir, '.claude'));
+  await writeFile(path.join(dir, '.claude', 'settings.json'), JSON.stringify({ model: 'sonnet' }));
+  assert.deepEqual((await readIntegrations({ ...env, models: { claude: { effort: 'high' } } })).models, [{ agent: 'claude', chosen: { effort: 'high' }, own: { model: 'sonnet' } }]);
+});
+
+test('applyIntegrationSetting: модель и effort агента пишутся, неизвестное — отказ, пустое — как в агенте', async t => {
+  const { env } = await rig(t);
+  await applyIntegrationSetting(env, 'claude-model', 'opus');
+  await applyIntegrationSetting(env, 'codex-effort', 'minimal');
+  assert.match(await envText(env), /^WORKLOG_CLAUDE_MODEL=opus$/m);
+  assert.match(await envText(env), /^WORKLOG_CODEX_EFFORT=minimal$/m);
+  await assert.rejects(applyIntegrationSetting(env, 'claude-effort', 'minimal'), /low, medium, high, xhigh, max/);
+  await applyIntegrationSetting(env, 'claude-model', '');
+  assert.doesNotMatch(await envText(env), /^WORKLOG_CLAUDE_MODEL=.+$/m);
 });
 
 test('applyIntegrationSetting: шаблон ветки пишется, некорректный — отказ, пустой — очищает', async t => {

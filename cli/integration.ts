@@ -1,7 +1,8 @@
+import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import path from 'node:path';
-import type { IntegrationLine, IntegrationState, IntegrationsView } from '../shared/model.ts';
-import { AGENT_LABELS } from '../shared/model.ts';
+import type { AgentModelView, IntegrationLine, IntegrationState, IntegrationsView } from '../shared/model.ts';
+import { AGENT_APP_LABELS, AGENT_LABELS, agentModelText } from '../shared/model.ts';
 import type { IntegrationsEnv } from '../server/integrations.ts';
 import type { CliResult } from './commands.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
@@ -40,6 +41,8 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
     branch: config.PERSONAL_BRANCH,
+    models: config.AGENT_MODELS,
+    home: homedir(),
     jenkins: createJenkins({ readPassword: readSecret, tls: companyTls(config.JIRA_FILES, readSecret) }),
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE, config.PLATFORM, config.WT_BIN).apps.terminals,
     probes: { ...doctorProbes(config.PLATFORM, secrets), findBin },
@@ -57,6 +60,12 @@ function branchText(branch: NonNullable<IntegrationsView['branch']>): string {
   return branch.template === null && branch.separator === null ? `Шаблон ветки: ${fromProfile} (из профиля)` : `Шаблон ветки: ${own} (из профиля: ${fromProfile})`;
 }
 
+function modelText({ agent, chosen, own }: AgentModelView): string {
+  const app = AGENT_APP_LABELS[agent];
+  if (chosen.model === undefined && chosen.effort === undefined) return `Модель ${AGENT_LABELS[agent]}: ${agentModelText(own)} (как в ${app})`;
+  return `Модель ${AGENT_LABELS[agent]}: ${agentModelText({ ...own, ...chosen })} (в Worklog; у ${app}: ${agentModelText(own)})`;
+}
+
 export function formatIntegrations(view: IntegrationsView): string {
   const lines = [
     ...(view.jira === null ? [] : lineText('Jira', view.jira)),
@@ -68,6 +77,7 @@ export function formatIntegrations(view: IntegrationsView): string {
     `Терминал: ${TERMINAL_LABELS[view.terminal.value]} (установлены: ${view.terminal.installed.map(name => TERMINAL_LABELS[name]).join(', ') || 'нет'})`,
     `Редактор: ${view.editor.value === null ? 'нет' : EDITOR_LABELS[view.editor.value]} (установлены: ${view.editor.installed.map(name => EDITOR_LABELS[name]).join(', ') || 'нет'})`,
     ...(view.branch === null ? [] : [branchText(view.branch)]),
+    ...view.models.map(modelText),
   ];
   return lines.join('\n');
 }

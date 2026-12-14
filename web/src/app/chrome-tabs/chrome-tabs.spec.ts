@@ -11,7 +11,7 @@ import { WorklogStore } from '../core/worklog-store';
 import { ChromeTabs } from './chrome-tabs';
 
 const STATE: WorklogState = { ...EMPTY_STATE, directions: [], todos: [] };
-const LAUNCHER: AgentLauncher = { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude' };
+const LAUNCHER: AgentLauncher = { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude', models: [] };
 
 describe('ChromeTabs', () => {
   let fixture: ComponentFixture<ChromeTabs>;

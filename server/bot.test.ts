@@ -38,7 +38,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 
 function harness(t: TestContext, over: Partial<BotDeps> = {}) {
   const clock = { now: new Date('2026-12-14T12:00:00Z') };
-  const settings: BotSettings = { on: true, people: ['ivanov_aa'], trigger: 'бот', model: 'haiku', limit: 20, prefix: '🤖 П:' };
+  const settings: BotSettings = { on: true, people: ['ivanov_aa'], trigger: 'бот', model: 'haiku', effort: null, limit: 20, prefix: '🤖 П:' };
   const realtimes: { opts: ChatRealtimeOptions; closed: boolean }[] = [];
   const posts: { roomId: string; text: string; tmid: string }[] = [];
   const runs: RunCall[] = [];

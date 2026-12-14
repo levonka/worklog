@@ -87,11 +87,11 @@ test('settingProblem: настройки бота', () => {
 
 test('botSettingsIn: значения по умолчанию, список логинов, включение без списка', () => {
   const from = (values: Partial<Record<SettingName, string>>) => botSettingsIn(name => values[name]);
-  assert.deepEqual(from({}), { on: false, people: [], trigger: 'бот', model: 'haiku', limit: 20, prefix: BOT_DEFAULTS.prefix });
+  assert.deepEqual(from({}), { on: false, people: [], trigger: 'бот', model: 'haiku', effort: null, limit: 20, prefix: BOT_DEFAULTS.prefix });
   assert.deepEqual(from({ WORKLOG_BOT_PEOPLE: ' ivanov_aa, ,petrova_bb ' }).people, ['ivanov_aa', 'petrova_bb']);
   assert.equal(from({ WORKLOG_BOT: 'on' }).on, false);
   assert.equal(from({ WORKLOG_BOT: 'on', WORKLOG_BOT_PEOPLE: 'ivanov_aa' }).on, true);
-  assert.deepEqual(from({ WORKLOG_BOT_TRIGGER: 'робот', WORKLOG_BOT_MODEL: 'sonnet', WORKLOG_BOT_LIMIT: '5', WORKLOG_BOT_PREFIX: '🤖 Ответ:' }), { on: false, people: [], trigger: 'робот', model: 'sonnet', limit: 5, prefix: '🤖 Ответ:' });
+  assert.deepEqual(from({ WORKLOG_BOT_TRIGGER: 'робот', WORKLOG_BOT_MODEL: 'sonnet', WORKLOG_BOT_LIMIT: '5', WORKLOG_BOT_PREFIX: '🤖 Ответ:' }), { on: false, people: [], trigger: 'робот', model: 'sonnet', effort: null, limit: 5, prefix: '🤖 Ответ:' });
 });
 
 test('settingProblem принимает режим работы clone и program и только их', () => {
@@ -104,6 +104,15 @@ test('settingProblem: адрес выпусков — https или 127.0.0.1, б
   assert.equal(settingProblem('WORKLOG_RELEASES_URL', 'https://example.com/o/r/releases'), null);
   assert.equal(settingProblem('WORKLOG_RELEASES_URL', 'http://127.0.0.1:4500'), null);
   for (const raw of ['http://example.com/r', 'ftp://example.com', 'example.com', 'https://user:pw@example.com/r']) assert.notEqual(settingProblem('WORKLOG_RELEASES_URL', raw), null);
+});
+
+test('settingProblem: модель и effort агентов и бота — по спискам агента', () => {
+  assert.equal(settingProblem('WORKLOG_CLAUDE_MODEL', 'opus'), null);
+  assert.equal(settingProblem('WORKLOG_CODEX_EFFORT', 'minimal'), null);
+  assert.equal(settingProblem('WORKLOG_BOT_EFFORT', 'low'), null);
+  assert.match(settingProblem('WORKLOG_CLAUDE_EFFORT', 'minimal') ?? '', /low, medium, high, xhigh, max/);
+  assert.match(settingProblem('WORKLOG_CODEX_MODEL', 'a b') ?? '', /без пробелов/);
+  assert.match(settingProblem('WORKLOG_BOT_EFFORT', 'minimal') ?? '', /low, medium/);
 });
 
 test('settingProblem: шаблон ветки кончается на {keys}, разделитель — 1–3 символа', () => {

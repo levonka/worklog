@@ -4,6 +4,7 @@ import type { Agent, BranchesState, Call, CallTopic, IntegrationTask, JiraHealth
 import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, RUN_RESET_FAILURE, STATUSES } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
+import { agentModelViews } from './agent-models.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
 import type { CodeConfig } from './code-files.ts';
 import { missingFiles, openInEditor } from './code-files.ts';
@@ -367,12 +368,16 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
         extra: optionalString(body, 'extra') ?? '',
         branch: requiredString(body, 'branch'),
         ...agentOf(body),
+        ...(body['model'] === undefined ? {} : { model: requiredString(body, 'model') }),
+        ...(body['effort'] === undefined ? {} : { effort: requiredString(body, 'effort') }),
       });
       return { status: CREATED, body: run };
     }),
     route('GET', /^\/api\/agent\/launcher$/, async () => {
       if (agent === undefined) throw new HttpError(UNAVAILABLE, 'Запуск агента не настроен');
-      return { status: OK, body: { terminal: agent.terminal, codeRoot: homeShortened(agent.codeRoot), agents: installedAgents(agent.bins), defaultAgent: agent.defaultAgent } };
+      const agents = installedAgents(agent.bins);
+      const models = await agentModelViews(agents, agent.models ?? {}, agent.home ?? homedir());
+      return { status: OK, body: { terminal: agent.terminal, codeRoot: homeShortened(agent.codeRoot), agents, defaultAgent: agent.defaultAgent, models } };
     }),
     route('GET', /^\/api\/agent\/branch$/, async ctx => {
       if (agent === undefined) throw new HttpError(UNAVAILABLE, 'Запуск агента не настроен');

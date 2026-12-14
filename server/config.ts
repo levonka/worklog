@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { BotSettings, InstallMode, PersonalBranch, Terminal } from '../shared/model.ts';
-import { EDITORS, terminalFor, VERSION_PATTERN } from '../shared/model.ts';
+import type { Agent, AgentModel, BotSettings, InstallMode, PersonalBranch, Terminal } from '../shared/model.ts';
+import { AGENTS, EDITORS, terminalFor, VERSION_PATTERN } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { LinksBrowser, SettingName } from './env-file.ts';
-import { botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
+import { AGENT_MODEL_SETTINGS, botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { Platform } from './platform.ts';
 import { chromeDir, openTarget, platformFrom, winSystemBin } from './platform.ts';
@@ -75,6 +75,8 @@ export interface IntegrationSettings {
   bot: BotSettings;
   /** the personal branch template and separator over the profile's */
   branch: PersonalBranch;
+  /** model and effort for each agent's launches; missing — the agent's own */
+  models: Partial<Record<Agent, AgentModel>>;
 }
 
 function integrationSettingsIn(file: Record<string, string>): IntegrationSettings {
@@ -93,6 +95,13 @@ function integrationSettingsIn(file: Record<string, string>): IntegrationSetting
     chatOrigin: chatOrigin(get('WORKLOG_CHAT_URL') ?? ''),
     chatUser: get('WORKLOG_CHAT_USER')?.trim() || null,
     branch: { template: get('WORKLOG_BRANCH_TEMPLATE'), separator: get('WORKLOG_BRANCH_SEPARATOR') },
+    models: Object.fromEntries(
+      AGENTS.map(agent => {
+        const model = get(AGENT_MODEL_SETTINGS[agent].model);
+        const effort = get(AGENT_MODEL_SETTINGS[agent].effort);
+        return [agent, { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }];
+      }),
+    ),
     chatService: get('WORKLOG_CHAT_KEYCHAIN') || CHAT_TOKEN_SERVICE,
     bot: botSettingsIn(get),
   };
@@ -116,6 +125,7 @@ export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM, proc
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
 export const PERSONAL_BRANCH: PersonalBranch = START.branch;
+export const AGENT_MODELS: Partial<Record<Agent, AgentModel>> = START.models;
 
 export const PROFILE_PATH = path.resolve(setting('WORKLOG_PROFILE') || path.join(CONFIG_DIR, 'profile.json'));
 /** where the profile was fetched from: a GitLab file link or a full path */

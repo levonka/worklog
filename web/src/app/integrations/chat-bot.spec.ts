@@ -10,7 +10,7 @@ const ENTRY: BotEntry = { id: 'm1', at: new Date(2026, 11, 14, 10, 5).toISOStrin
 
 function view(over: Partial<BotView> = {}): BotView {
   return {
-    settings: { on: false, people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
+    settings: { on: false, people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, effort: null, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
     state: { status: 'off', error: null, queue: 0, busy: false },
     entries: [],
     style: 'со строчной буквы',
@@ -101,10 +101,14 @@ describe('ChatBot', () => {
     fixture.detectChanges();
     field('Слово вызова').value = 'робот';
     field('Модель').value = 'sonnet';
+    const effort = host.querySelector<HTMLSelectElement>('select[aria-label="Effort"]');
+    if (effort === null) throw new Error('нет Effort');
+    expect(effort.value).toBe('');
+    effort.value = 'low';
     field('Вопросов в день на человека').value = '5';
     field('Пометка ответа').value = '🤖 Ответ:';
     button('Сохранить').click();
-    expect(saveSettings).toHaveBeenCalledWith({ people: ['petrova_bb'], trigger: 'робот', model: 'sonnet', limit: 5, prefix: '🤖 Ответ:' });
+    expect(saveSettings).toHaveBeenCalledWith({ people: ['petrova_bb'], trigger: 'робот', model: 'sonnet', effort: 'low', limit: 5, prefix: '🤖 Ответ:' });
     expect(saveStyle).not.toHaveBeenCalled();
   });
 

@@ -57,7 +57,7 @@ describe('AgentSheetView', () => {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
-  async function open(target: AgentTarget, launcher: AgentLauncher = { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude' }): Promise<void> {
+  async function open(target: AgentTarget, launcher: AgentLauncher = { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude', models: [] }): Promise<void> {
     sheet.open(target);
     fixture = TestBed.createComponent(AgentSheetView);
     fixture.componentRef.setInput('target', target);
@@ -124,7 +124,7 @@ describe('AgentSheetView', () => {
   });
 
   it('the hint names the terminal and the folder', async () => {
-    await open({ directionId: 'd1' }, { terminal: 'iterm', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude' });
+    await open({ directionId: 'd1' }, { terminal: 'iterm', codeRoot: '~/Projects/app', agents: ['claude'], defaultAgent: 'claude', models: [] });
     expect(text(host.querySelector('.as__hint'))).toBe('Откроется новая вкладка iTerm2, отдельный worktree рядом с ~/Projects/app');
   });
 
@@ -195,7 +195,7 @@ describe('AgentSheetView', () => {
     localStorage.setItem('worklog.agent', 'codex');
     try {
       await useProfile();
-      await open({ directionId: 'd1' }, { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude', 'codex'], defaultAgent: 'claude' });
+      await open({ directionId: 'd1' }, { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude', 'codex'], defaultAgent: 'claude', models: [] });
       await answerBranch('feature/APP-6120_WEB-3380', 'local');
       expect(text(host.querySelector('.as__agent_on'))).toBe('Codex');
       button('Claude').click();
@@ -212,6 +212,53 @@ describe('AgentSheetView', () => {
     } finally {
       localStorage.removeItem('worklog.agent');
     }
+  });
+
+  it('модель и effort: из «Настроек», меняются на один запуск и уходят с запуском; у Codex — поле с проверкой', async () => {
+    await useProfile();
+    await open(
+      { directionId: 'd1' },
+      {
+        terminal: 'warp',
+        codeRoot: '~/Projects/app',
+        agents: ['claude', 'codex'],
+        defaultAgent: 'claude',
+        models: [
+          { agent: 'claude', chosen: { model: 'opus' }, own: { effort: 'medium' } },
+          { agent: 'codex', chosen: {}, own: { model: 'gpt-6.1-sol' } },
+        ],
+      },
+    );
+    await answerBranch('feature/APP-6120_WEB-3380', 'local');
+    const model = field('select[aria-label="Модель"]', HTMLSelectElement);
+    const effort = field('select[aria-label="Effort"]', HTMLSelectElement);
+    expect(model.value).toBe('opus');
+    expect(effort.value).toBe('');
+    expect(effort.options[0]?.textContent?.trim()).toBe('Как в Claude Code (medium)');
+
+    button('Codex').click();
+    await fixture.whenStable();
+    const codexModel = field('input[aria-label="Модель"]', HTMLInputElement);
+    expect(codexModel.placeholder).toBe('Как в Codex (gpt-6.1-sol)');
+    codexModel.value = 'gpt 6';
+    codexModel.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(button('Запустить ⌘↩').disabled).toBe(true);
+
+    button('Claude').click();
+    await fixture.whenStable();
+    const claudeEffort = field('select[aria-label="Effort"]', HTMLSelectElement);
+    claudeEffort.value = 'xhigh';
+    claudeEffort.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    button('Запустить ⌘↩').click();
+    const request = http.expectOne({ method: 'POST', url: '/api/agent/runs' });
+    expect(request.request.body).toMatchObject({ agent: 'claude', model: 'opus', effort: 'xhigh' });
+    request.flush({});
+    await settle();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush(STATE);
+    await settle();
+    localStorage.removeItem('worklog.agent');
   });
 
   it('keeps a question on dev and does not launch it without the question', async () => {

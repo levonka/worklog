@@ -1388,3 +1388,22 @@ test('branchCandidates: со своей веткой или без ключей 
   assert.deepEqual(branchCandidates([owner('d', ['APP-1'], 'feature/APP-1', 'mine')], ['APP-1']), {});
   assert.deepEqual(branchCandidates([owner('d', [], null)], ['APP-1']), {});
 });
+
+import { agentModelArgs, agentModelProblem } from './model.ts';
+
+test('agentModelArgs: флаги модели и effort своего агента, пустое не передаётся', () => {
+  assert.deepEqual(agentModelArgs('claude', { model: 'opus', effort: 'high' }), ['--model', 'opus', '--effort', 'high']);
+  assert.deepEqual(agentModelArgs('claude', { effort: 'max' }), ['--effort', 'max']);
+  assert.deepEqual(agentModelArgs('codex', { model: 'gpt-6.1-sol', effort: 'xhigh' }), ['-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort=xhigh']);
+  assert.deepEqual(agentModelArgs('codex', {}), []);
+});
+
+test('agentModelProblem: модели и уровни по агенту, всё остальное — с объяснением', () => {
+  assert.equal(agentModelProblem('claude', { model: 'sonnet', effort: 'xhigh' }), null);
+  assert.equal(agentModelProblem('claude', { model: 'claude-opus-5-5' }), null);
+  assert.equal(agentModelProblem('codex', { model: 'gpt-6.1-sol', effort: 'minimal' }), null);
+  assert.match(agentModelProblem('claude', { model: 'gpt-5' }) ?? '', /opus, sonnet, haiku, fable/);
+  assert.match(agentModelProblem('claude', { effort: 'minimal' }) ?? '', /low, medium, high, xhigh, max/);
+  assert.match(agentModelProblem('codex', { effort: 'max' }) ?? '', /minimal, low, medium, high, xhigh/);
+  assert.notEqual(agentModelProblem('codex', { model: 'gpt 5; rm -rf' }), null);
+});

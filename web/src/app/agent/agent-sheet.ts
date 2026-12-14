@@ -1,9 +1,10 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import type { Agent, AgentContext, AgentContextPart, AgentSheetTemplate, BranchPlace } from '@worklog/model';
-import { AGENT_CONTEXT_PARTS, AGENT_LABELS, AGENT_TEMPLATE_LABELS, AGENTS, AGENT_SHEET_TEMPLATES, AGENT_TEMPLATES_NEEDING_EXTRA, agentContext, baseBranch, branchTail, directionBranch, isBranchName, isExample, ownBranches, suggestBranch, TERMINAL_OPEN_LABELS } from '@worklog/model';
+import { AGENT_CONTEXT_PARTS, AGENT_LABELS, agentModelProblem, AGENT_TEMPLATE_LABELS, AGENTS, AGENT_SHEET_TEMPLATES, AGENT_TEMPLATES_NEEDING_EXTRA, agentContext, baseBranch, branchTail, directionBranch, isBranchName, isExample, ownBranches, suggestBranch, TERMINAL_OPEN_LABELS } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import type { AgentTarget } from '../core/agent-sheet';
 import { AgentSheet } from '../core/agent-sheet';
+import { claudeModelChoices, codexModelPlaceholder, effortChoices } from '../core/agent-models';
 import { BranchesStore } from '../core/branches-store';
 import type { AgentLauncher } from '../core/api';
 import { ApiClient } from '../core/api';
@@ -121,6 +122,30 @@ export class AgentSheetView {
     const picked = this.pickedAgent();
     return picked !== null && launcher.agents.includes(picked) ? picked : launcher.defaultAgent;
   });
+  /** the chosen agent's model and effort: the settings' first, changed here for this launch only */
+  protected readonly modelView = computed(() => {
+    const agent = this.agent();
+    return this.launcher()?.models.find(view => view.agent === agent) ?? null;
+  });
+  protected readonly model = linkedSignal(() => this.modelView()?.chosen.model ?? '');
+  protected readonly effort = linkedSignal(() => this.modelView()?.chosen.effort ?? '');
+  protected readonly claudeModels = computed(() => {
+    const view = this.modelView();
+    return view === null ? [] : claudeModelChoices(view);
+  });
+  protected readonly efforts = computed(() => {
+    const view = this.modelView();
+    return view === null ? [] : effortChoices(view);
+  });
+  protected readonly codexPlaceholder = computed(() => {
+    const view = this.modelView();
+    return view === null ? '' : codexModelPlaceholder(view);
+  });
+  protected readonly modelProblem = computed(() => {
+    const agent = this.agent();
+    const model = this.model().trim();
+    return agent === null || model === '' ? null : agentModelProblem(agent, { model });
+  });
   /** the onboarding example shows the window but runs nothing */
   protected readonly forExample = computed(() => {
     const direction = this.context().direction;
@@ -156,7 +181,7 @@ export class AgentSheetView {
   protected readonly needsExtra = computed(() => AGENT_TEMPLATES_NEEDING_EXTRA.includes(this.template()));
   protected readonly placeholder = computed(() => EXTRA_PLACEHOLDERS[this.template()]);
   protected readonly canLaunch = computed(
-    () => !this.forExample() && !this.sending() && !this.gone() && this.branchValid() && (!this.needsExtra() || this.extra().trim() !== ''),
+    () => !this.forExample() && !this.sending() && !this.gone() && this.branchValid() && this.modelProblem() === null && (!this.needsExtra() || this.extra().trim() !== ''),
   );
 
   constructor() {
@@ -242,6 +267,8 @@ export class AgentSheetView {
         extra: this.extra(),
         branch: this.branch().trim(),
         ...(agent === null ? {} : { agent }),
+        // without the launcher nothing is shown, and the settings apply
+        ...(this.modelView() === null ? {} : { model: this.model().trim(), effort: this.effort() }),
       })
       .then(
         () => this.close(),

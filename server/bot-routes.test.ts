@@ -13,7 +13,7 @@ function setup(people: string[] = ['ivanov_aa']) {
   const saved: [SettingName, string][] = [];
   let syncs = 0;
   let style = 'коротко';
-  const settings: BotSettings = { on: false, people, trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix };
+  const settings: BotSettings = { on: false, people, trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, effort: null, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix };
   const entries: BotEntry[] = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, at: '2026-12-14T10:00:00.000Z', login: 'ivanov_aa', question: 'q', link: 'l', branch: null }));
   const bot: Bot = {
     sync: async () => {
@@ -87,7 +87,15 @@ test('POST /api/bot: включение без собеседников — 400;
   assert.deepEqual(saved, []);
 });
 
-const good = { people: ['ivanov_aa', 'petrova.bb'], trigger: 'бот', model: 'haiku', limit: 20, prefix: '🤖 Ответ:' };
+const good = { people: ['ivanov_aa', 'petrova.bb'], trigger: 'бот', model: 'haiku', effort: 'low', limit: 20, prefix: '🤖 Ответ:' };
+
+test('PUT /api/bot/settings: неизвестный effort — 400, пустой — как в Claude Code', async () => {
+  const { options, saved } = setup();
+  assert.equal((await call(options, 'PUT', '/api/bot/settings', { ...good, effort: 'minimal' })).status, 400);
+  assert.equal(saved.length, 0);
+  assert.equal((await call(options, 'PUT', '/api/bot/settings', { ...good, effort: '' })).status, 200);
+  assert.deepEqual(saved.find(([name]) => name === 'WORKLOG_BOT_EFFORT'), ['WORKLOG_BOT_EFFORT', '']);
+});
 
 test('PUT /api/bot/settings: сохраняет каждую настройку и пересинхронизирует', async () => {
   const { options, saved, syncs } = setup();
@@ -96,6 +104,7 @@ test('PUT /api/bot/settings: сохраняет каждую настройку 
     ['WORKLOG_BOT_PEOPLE', 'ivanov_aa,petrova.bb'],
     ['WORKLOG_BOT_TRIGGER', 'бот'],
     ['WORKLOG_BOT_MODEL', 'haiku'],
+    ['WORKLOG_BOT_EFFORT', 'low'],
     ['WORKLOG_BOT_LIMIT', '20'],
     ['WORKLOG_BOT_PREFIX', '🤖 Ответ:'],
   ]);

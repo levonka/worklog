@@ -66,7 +66,7 @@ test('integration list --json answers every integration', async t => {
   assert.equal(list.code, 0, list.stderr);
   const view: unknown = JSON.parse(list.stdout);
   assert.ok(view !== null && typeof view === 'object');
-  assert.deepEqual(Object.keys(view).sort(), ['branch', 'chat', 'editor', 'jenkins', 'jira', 'platform', 'secondAgent', 'talk', 'terminal', 'transcribe']);
+  assert.deepEqual(Object.keys(view).sort(), ['branch', 'chat', 'editor', 'jenkins', 'jira', 'models', 'platform', 'secondAgent', 'talk', 'terminal', 'transcribe']);
   assert.ok('secondAgent' in view && 'editor' in view);
   assert.equal(view.secondAgent, null);
   assert.deepEqual(view.editor, { value: null, installed: [] });
@@ -125,6 +125,13 @@ test('integration restart asks a running Worklog and does nothing without one', 
   const restart = await runBin(['integration', 'restart'], { ...env, WORKLOG_PORT: worklog.port });
   assert.equal(restart.code, 0, restart.stderr);
   assert.deepEqual(worklog.seen.map(item => `${item.method} ${item.url}`), ['POST /api/integrations/restart']);
+});
+
+test('integration list показывает модель и effort, с которыми запускается агент', async t => {
+  const { env } = await rig(t);
+  const text = await runBin(['integration', 'list'], { ...env, WORKLOG_JIRA: 'off', WORKLOG_CLAUDE_MODEL: 'opus', WORKLOG_CLAUDE_EFFORT: 'high' });
+  assert.equal(text.code, 0, text.stderr);
+  assert.match(text.stdout, /^Модель Claude: opus · effort high \(в Worklog; у Claude Code: .+\)$/m);
 });
 
 test('integration list показывает свой шаблон ветки', async t => {

@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
-import type { Editor, IntegrationsView, Platform, Terminal } from '@worklog/model';
-import { BRANCH_KEYS, branchFromTemplate, isBranchSeparator, isBranchTemplate, TERMINALS_BY_PLATFORM, ticketKeyExamples } from '@worklog/model';
+import type { AgentModelView, Editor, IntegrationSetting, IntegrationsView, Platform, Terminal } from '@worklog/model';
+import { AGENT_APP_LABELS, agentModelProblem, BRANCH_KEYS, branchFromTemplate, isBranchSeparator, isBranchTemplate, TERMINALS_BY_PLATFORM, ticketKeyExamples } from '@worklog/model';
+import { claudeModelChoices, codexModelPlaceholder, effortChoices } from '../core/agent-models';
+import type { ModelChoice } from '../core/agent-models';
 import { inBackground } from '../core/background';
 import { ProfileStore } from '../core/profile-store';
 import { IntegrationsStore } from '../integrations/integrations-store';
@@ -29,6 +31,7 @@ export class SettingsView {
   private readonly profiles = inject(ProfileStore);
 
   protected readonly keysMark = BRANCH_KEYS;
+  protected readonly agentApps = AGENT_APP_LABELS;
   private readonly branch = computed(() => this.store.view()?.branch ?? null);
   protected readonly template = linkedSignal(() => this.branch()?.template ?? '');
   protected readonly separator = linkedSignal(() => this.branch()?.separator ?? '');
@@ -80,6 +83,33 @@ export class SettingsView {
 
   protected editorValue(value: Editor | null): string {
     return value ?? NO_EDITOR;
+  }
+
+  protected claudeModels(line: AgentModelView): ModelChoice[] {
+    return claudeModelChoices(line);
+  }
+
+  protected efforts(line: AgentModelView): ModelChoice[] {
+    return effortChoices(line);
+  }
+
+  protected codexPlaceholder(line: AgentModelView): string {
+    return codexModelPlaceholder(line);
+  }
+
+  protected async chooseModel(setting: IntegrationSetting, current: string, event: Event): Promise<void> {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement) || select.value === current) return;
+    if (!(await this.store.set(setting, select.value))) select.value = current;
+  }
+
+  /** a name the server would refuse goes back at once, with the reason as the field's hint */
+  protected async saveCodexModel(field: HTMLInputElement, current: string): Promise<void> {
+    const value = field.value.trim();
+    if (value === current) return;
+    const problem = value === '' ? null : agentModelProblem('codex', { model: value });
+    field.title = problem ?? '';
+    if (problem !== null || !(await this.store.set('codex-model', value))) field.value = current;
   }
 
   /** the same value as now sends nothing: the server would restart for nothing */

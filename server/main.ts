@@ -8,6 +8,7 @@ import { UPDATE_CHECK_MS, WORKLOG_CLI, botDirections, withPersonalBranch } from 
 import {
   CHROME_DIR,
   AGENT_SETUP,
+  AGENT_MODELS,
   CODE_ROOT,
   DATA_DIR,
   EDITOR,
@@ -143,6 +144,7 @@ try {
             codeRoot: CODE_ROOT,
             bins: AGENT_SETUP.bins,
             defaultAgent: AGENT_SETUP.main,
+            models: AGENT_MODELS,
             terminal: TERMINAL,
             warpTabDir: WARP_TAB_DIR,
             openBin: OPEN_BIN,
@@ -164,14 +166,14 @@ try {
         thread: (chat, id) => fetchChatThread(id, chat.space, chat.fetch),
         history: (chat, roomId, since) => fetchChatHistory({ path: 'direct', name: roomId }, chat.space, chat.fetch, since),
         code: botCode(),
-        runAgent: ({ prompt, cwd, diffDir, model, signal, session }) => runBotAgent({ platform: PLATFORM, bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir, session }), prompt, cwd, signal }),
+        runAgent: ({ prompt, cwd, diffDir, model, effort, signal, session }) => runBotAgent({ platform: PLATFORM, bin: claudeBin ?? 'claude', args: botAgentArgs({ model, effort, diffDir, session }), prompt, cwd, signal }),
         post: (chat, message) => postChatMessage(chat.space, chat.fetch, message),
         update: (chat, message) => updateChatMessage(chat.space, chat.fetch, message),
         remove: (chat, message) => deleteChatMessage(chat.space, chat.fetch, message),
         log: { read: () => readBotLog(DATA_DIR), save: entry => saveBotEntry(DATA_DIR, entry) },
         style: () => readBotStyle(DATA_DIR),
-        route: async ({ prompt, model, signal }) => {
-          const result = await runBotAgent({ platform: PLATFORM, bin: claudeBin ?? 'claude', args: botRouteArgs({ model }), prompt, cwd: tmpdir(), signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS });
+        route: async ({ prompt, model, effort, signal }) => {
+          const result = await runBotAgent({ platform: PLATFORM, bin: claudeBin ?? 'claude', args: botRouteArgs({ model, effort }), prompt, cwd: tmpdir(), signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS });
           return result.ok ? result.text : null;
         },
         directions: async () => botDirections((await new Store(DATA_DIR, { profile }).read()).directions),
@@ -195,6 +197,7 @@ try {
         jenkins,
         platform: PLATFORM,
         terminalApps: defaultMachine(ROOT_DIR, ENV_FILE, PLATFORM, WT_BIN).apps.terminals,
+        home: homedir(),
         probes: { ...doctorProbes(PLATFORM, secrets), findBin },
       }),
       writeSecret: (service, secret) => secrets.write(service, secret),

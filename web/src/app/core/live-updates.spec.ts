@@ -14,7 +14,7 @@ const UPDATE_REQUEST = { method: 'GET', url: '/api/update' };
 const CHAT_DIRECTS_REQUEST = { method: 'GET', url: '/api/chat/directs' };
 const BOT_REQUEST = { method: 'GET', url: '/api/bot' };
 const BOT_OFF: BotView = {
-  settings: { on: false, people: [], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
+  settings: { on: false, people: [], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, effort: null, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
   state: { status: 'off', error: null, queue: 0, busy: false },
   entries: [],
   style: '',

@@ -797,15 +797,30 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
 
 test('GET /api/agent/launcher names the terminal and the folder', async t => {
   const tools = await tempDir(t, 'worklog-api-agent-');
-  const agent: AgentConfig = { runsDir: path.join(tools, 'runs'), codeRoot: tools, bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'iterm', warpTabDir: tools, openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true' };
+  const agent: AgentConfig = { runsDir: path.join(tools, 'runs'), codeRoot: tools, bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'iterm', warpTabDir: tools, openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true', models: { claude: { model: 'opus' } }, home: tools };
   const base = await startApp(t, { agent });
-  assert.deepEqual(await json(await call(base, 'GET', '/api/agent/launcher')), { terminal: 'iterm', codeRoot: tools, agents: ['claude'], defaultAgent: 'claude' });
+  assert.deepEqual(await json(await call(base, 'GET', '/api/agent/launcher')), {
+    terminal: 'iterm',
+    codeRoot: tools,
+    agents: ['claude'],
+    defaultAgent: 'claude',
+    models: [{ agent: 'claude', chosen: { model: 'opus' }, own: {} }],
+  });
 });
 
 test('launcher lists installed agents and the default, shortening the home folder to ~', async t => {
-  const agent: AgentConfig = { runsDir: '/tmp/runs', codeRoot: path.join(homedir(), 'Projects', 'app'), bins: { claude: 'claude', codex: 'codex' }, defaultAgent: 'codex', terminal: 'warp', warpTabDir: '/tmp', openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true' };
+  const agent: AgentConfig = { runsDir: '/tmp/runs', codeRoot: path.join(homedir(), 'Projects', 'app'), bins: { claude: 'claude', codex: 'codex' }, defaultAgent: 'codex', terminal: 'warp', warpTabDir: '/tmp', openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true', home: '/nonexistent' };
   const base = await startApp(t, { agent });
-  assert.deepEqual(await json(await call(base, 'GET', '/api/agent/launcher')), { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude', 'codex'], defaultAgent: 'codex' });
+  assert.deepEqual(await json(await call(base, 'GET', '/api/agent/launcher')), {
+    terminal: 'warp',
+    codeRoot: '~/Projects/app',
+    agents: ['claude', 'codex'],
+    defaultAgent: 'codex',
+    models: [
+      { agent: 'claude', chosen: {}, own: {} },
+      { agent: 'codex', chosen: {}, own: {} },
+    ],
+  });
 });
 
 test('launching an agent that is not installed answers 400', async t => {

@@ -88,6 +88,47 @@
         </select>
       </label>
     </section>
+
+    @if (view.models.length > 0) {
+      <section class="sv__group" aria-label="Модели">
+        <div class="sv__head">
+          <h2 class="sv__name">Модели</h2>
+          <p class="sv__sub">С чем запускаются поручения агенту; в окне поручения можно поменять на один запуск</p>
+        </div>
+        @for (line of view.models; track line.agent) {
+          <div class="sv__row">
+            <span class="sv__label">{{ agentApps[line.agent] }}</span>
+            @if (line.agent === 'claude') {
+              <select class="sv__select" aria-label="Модель Claude Code" (change)="chooseModel('claude-model', line.chosen.model ?? '', $event)">
+                @for (choice of claudeModels(line); track choice.value) {
+                  <option [value]="choice.value" [selected]="choice.value === (line.chosen.model ?? '')">{{ choice.label }}</option>
+                }
+              </select>
+            } @else {
+              <input
+                #codexModel
+                class="sv__input"
+                aria-label="Модель Codex"
+                spellcheck="false"
+                autocomplete="off"
+                [placeholder]="codexPlaceholder(line)"
+                [value]="line.chosen.model ?? ''"
+                (change)="saveCodexModel(codexModel, line.chosen.model ?? '')"
+              />
+            }
+            <select
+              class="sv__select sv__select_short"
+              [attr.aria-label]="'Effort ' + agentApps[line.agent]"
+              (change)="chooseModel(line.agent === 'claude' ? 'claude-effort' : 'codex-effort', line.chosen.effort ?? '', $event)"
+            >
+              @for (choice of efforts(line); track choice.value) {
+                <option [value]="choice.value" [selected]="choice.value === (line.chosen.effort ?? '')">{{ choice.label }}</option>
+              }
+            </select>
+          </div>
+        }
+      </section>
+    }
   } @else if (store.loading()) {
     <p class="sv__intro">Проверяю…</p>
   }

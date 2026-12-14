@@ -34,7 +34,7 @@ export interface BotDeps {
   /** null — no project folder or no branch in the profile */
   code: BotCode | null;
   /** session — the thread's agent session: a new id, or the one to go on with */
-  runAgent: (input: { prompt: string; cwd: string; diffDir: string | null; model: string; signal: AbortSignal; session: { id: string; resume: boolean } }) => Promise<BotAgentResult>;
+  runAgent: (input: { prompt: string; cwd: string; diffDir: string | null; model: string; effort: string | null; signal: AbortSignal; session: { id: string; resume: boolean } }) => Promise<BotAgentResult>;
   post: (chat: BotChat, message: { roomId: string; text: string; tmid: string }) => Promise<string>;
   update: (chat: BotChat, message: { roomId: string; msgId: string; text: string }) => Promise<void>;
   remove: (chat: BotChat, message: { roomId: string; msgId: string }) => Promise<void>;
@@ -42,7 +42,7 @@ export interface BotDeps {
   /** the owner's manner of writing, read for every answer */
   style: () => Promise<string>;
   /** the first look at a question, with no code and no tools: the model's raw answer; null — it did not answer */
-  route: (input: { prompt: string; model: string; signal: AbortSignal }) => Promise<string | null>;
+  route: (input: { prompt: string; model: string; effort: string | null; signal: AbortSignal }) => Promise<string | null>;
   /** the owner's directions as the bot may know them */
   directions: () => Promise<BotDirection[]>;
   newId?: () => string;
@@ -209,7 +209,7 @@ export function createBot(deps: BotDeps): Bot {
     const keys = botTicketKeys(texts.join('\n'), deps.profile);
     if (!history.some(e => e.thread === tmid && e.session !== undefined)) {
       const directions = await deps.directions().catch((): BotDirection[] => []);
-      const raw = await deps.route({ prompt: botRoutePrompt({ question, thread: chatLines(earlier), directions }), model: settings.model, signal: sess.abort.signal }).catch(() => null);
+      const raw = await deps.route({ prompt: botRoutePrompt({ question, thread: chatLines(earlier), directions }), model: settings.model, effort: settings.effort, signal: sess.abort.signal }).catch(() => null);
       if (sess.abort.signal.aborted) return;
       const routed = raw === null ? null : botRoute(raw, directions.flatMap(d => d.keys));
       if (routed?.kind === 'other') return finish(sess, entry, message.roomId, tmid, botFailureText('not-code', settings.limit), { failure: 'not-code' });
@@ -235,7 +235,7 @@ export function createBot(deps: BotDeps): Bot {
       if (sess.abort.signal.aborted) return await cancel(sess, message.roomId, pending);
       entry.branch = found.branch;
       const style = await deps.style().catch(() => '');
-      const run = (prompt: string, session: { id: string; resume: boolean }): Promise<BotAgentResult> => deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal, session });
+      const run = (prompt: string, session: { id: string; resume: boolean }): Promise<BotAgentResult> => deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, effort: settings.effort, signal: sess.abort.signal, session });
       const fresh = (): { prompt: string; session: { id: string; resume: boolean } } => ({ prompt: botPrompt({ question, thread: chatLines(earlier), branch: copy.ref, base: code.base, diffFile: copy.diffFile, missingKey: found.missingKey, style }), session: { id: newId(), resume: false } });
       const previous = history.find(e => e.thread === tmid && e.session !== undefined && e.branch === found.branch)?.session;
       const lastBot = earlier.findLastIndex(m => m.mine === true && botWrote(m.text, settings.prefix));

@@ -54,6 +54,38 @@
     </div>
   }
 
+  @if (modelView(); as view) {
+    <div class="as__agent-row">
+      Модель
+      @if (view.agent === 'claude') {
+        <select class="as__select" aria-label="Модель" (change)="model.set(modelSelect.value)" #modelSelect>
+          @for (choice of claudeModels(); track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === model()">{{ choice.label }}</option>
+          }
+        </select>
+      } @else {
+        <input
+          #modelField
+          class="as__model-input"
+          [class.as__model-input_invalid]="modelProblem() !== null"
+          aria-label="Модель"
+          autocomplete="off"
+          spellcheck="false"
+          [placeholder]="codexPlaceholder()"
+          [title]="modelProblem() ?? ''"
+          [value]="model()"
+          (input)="model.set(modelField.value)"
+        />
+      }
+      Effort
+      <select class="as__select" aria-label="Effort" (change)="effort.set(effortSelect.value)" #effortSelect>
+        @for (choice of efforts(); track choice.value) {
+          <option [value]="choice.value" [selected]="choice.value === effort()">{{ choice.label }}</option>
+        }
+      </select>
+    </div>
+  }
+
   <div class="as__branch">
     <label class="as__branch-row">
       Ветка

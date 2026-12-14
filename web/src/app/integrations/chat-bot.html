@@ -45,6 +45,15 @@
       <input #model class="cb__input cb__input_short" type="text" autocomplete="off" spellcheck="false" aria-label="Модель" [value]="current.settings.model" />
     </label>
     <label class="cb__field">
+      <span class="cb__label">Effort</span>
+      <select #effort class="cb__input cb__input_short" aria-label="Effort">
+        <option value="" [selected]="current.settings.effort === null">Как в Claude Code</option>
+        @for (level of efforts; track level) {
+          <option [value]="level" [selected]="level === current.settings.effort">{{ level }}</option>
+        }
+      </select>
+    </label>
+    <label class="cb__field">
       <span class="cb__label">Вопросов в день на человека</span>
       <input #limit class="cb__input cb__input_short" type="number" min="1" max="1000" aria-label="Вопросов в день на человека" [value]="current.settings.limit" />
     </label>
@@ -57,7 +66,7 @@
       <textarea #style class="cb__input cb__area" rows="6" spellcheck="false" aria-label="Манера ответа" placeholder="Как вы сами отвечаете коллегам: тон, оформление, чего избегать" [value]="current.style"></textarea>
     </label>
     <div class="cb__actions">
-      <button type="button" class="cb__button cb__button_primary" (click)="save(trigger, model, limit, prefix, style)">Сохранить</button>
+      <button type="button" class="cb__button cb__button_primary" (click)="save(trigger, model, effort, limit, prefix, style)">Сохранить</button>
       @if (failure(); as message) {
         <span class="cb__note cb__note_error">{{ message }}</span>
       }

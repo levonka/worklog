@@ -9,7 +9,7 @@ const ENTRY: BotEntry = { id: 'm1', at: '2026-12-14T10:00:00.000Z', login: 'ivan
 
 function view(entries: BotEntry[] = [], on = true): BotView {
   return {
-    settings: { on, people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
+    settings: { on, people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, effort: null, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
     state: { status: on ? 'live' : 'off', error: null, queue: 0, busy: false },
     entries,
     style: '',
@@ -108,7 +108,7 @@ describe('BotStore', () => {
   });
 
   it('saveSettings: PUT с настройками без on; true при успехе, false и failure при отказе', async () => {
-    const settings = { people: ['ivanov_aa'], trigger: 'бот', model: 'haiku', limit: 20, prefix: '🤖 Ответ:' };
+    const settings = { people: ['ivanov_aa'], trigger: 'бот', model: 'haiku', effort: null, limit: 20, prefix: '🤖 Ответ:' };
     const saving = store.saveSettings(settings);
     const sent = http.expectOne({ method: 'PUT', url: '/api/bot/settings' });
     expect(sent.request.body).toEqual(settings);

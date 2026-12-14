@@ -9,12 +9,17 @@ const UNAVAILABLE = /limit|login|auth|401/i;
 /** what Claude Code says when the session to resume is not there */
 const LOST_SESSION = /No conversation found/i;
 
+function effortArgs(effort: string | null): string[] {
+  return effort === null ? [] : ['--effort', effort];
+}
+
 /** Claude Code for one answer: read and search only, no settings, MCP servers or skills; one session per thread, its id new or resumed; the prompt goes on stdin */
-export function botAgentArgs(input: { model: string; diffDir: string | null; session: { id: string; resume: boolean } }): string[] {
+export function botAgentArgs(input: { model: string; effort: string | null; diffDir: string | null; session: { id: string; resume: boolean } }): string[] {
   return [
     '-p',
     '--model',
     input.model,
+    ...effortArgs(input.effort),
     '--output-format',
     'json',
     '--tools',
@@ -34,8 +39,8 @@ export function botAgentArgs(input: { model: string; diffDir: string | null; ses
 
 /** lost — the thread's session is gone: start a new one */
 /** Claude Code for the first look at a question: no tools at all, no settings, nothing saved */
-export function botRouteArgs(input: { model: string }): string[] {
-  return ['-p', '--model', input.model, '--output-format', 'json', '--tools', '', '--permission-mode', 'dontAsk', '--setting-sources', '', '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
+export function botRouteArgs(input: { model: string; effort: string | null }): string[] {
+  return ['-p', '--model', input.model, ...effortArgs(input.effort), '--output-format', 'json', '--tools', '', '--permission-mode', 'dontAsk', '--setting-sources', '', '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
 }
 
 /** reason — why the agent was not started (an argument cmd.exe could misread), for the server log */

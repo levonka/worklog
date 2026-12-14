@@ -1295,6 +1295,8 @@ export class Store {
         ...(context.direction === undefined ? {} : { directionId: context.direction.id }),
         ...(context.todo === undefined ? {} : { todoId: context.todo.id }),
         branch,
+        ...(request.model === undefined || request.model === '' ? {} : { model: request.model }),
+        ...(request.effort === undefined || request.effort === '' ? {} : { effort: request.effort }),
         // the terminal tab and the «на фоне» bubble show it as it is
         title: renderMentions(agentRunTitle(context, request.template, request.integration), s.colleagues, 'plain'),
         startedAt: now.toISOString(),
@@ -2024,6 +2026,8 @@ function isAgentRun(v: unknown): v is AgentRun {
     isString(v.title) &&
     isString(v.startedAt) &&
     isOptionalString(v.finishedAt) &&
-    isOptionalString(v.failure)
+    isOptionalString(v.failure) &&
+    isOptionalString(v.model) &&
+    isOptionalString(v.effort)
   );
 }

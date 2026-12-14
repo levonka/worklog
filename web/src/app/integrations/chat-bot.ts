@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import type { BotView } from '@worklog/model';
+import { AGENT_EFFORTS } from '@worklog/model';
 import { BotStore } from '../bot/bot-store';
 
 /** The chat bot: answers the allowed colleagues' questions by the code, from the user's account, with a mark */
@@ -13,6 +14,7 @@ import { BotStore } from '../bot/bot-store';
 export class ChatBot {
   private readonly store = inject(BotStore);
 
+  protected readonly efforts = AGENT_EFFORTS.claude;
   protected readonly view = this.store.view;
   protected readonly failure = this.store.failure;
   protected readonly people = linkedSignal(() => this.view()?.settings.people ?? []);
@@ -46,8 +48,15 @@ export class ChatBot {
     this.people.update(people => people.filter(p => p !== login));
   }
 
-  protected async save(trigger: HTMLInputElement, model: HTMLInputElement, limit: HTMLInputElement, prefix: HTMLInputElement, style: HTMLTextAreaElement): Promise<void> {
-    const saved = await this.store.saveSettings({ people: this.people(), trigger: trigger.value.trim(), model: model.value.trim(), limit: Number(limit.value), prefix: prefix.value.trim() });
+  protected async save(trigger: HTMLInputElement, model: HTMLInputElement, effort: HTMLSelectElement, limit: HTMLInputElement, prefix: HTMLInputElement, style: HTMLTextAreaElement): Promise<void> {
+    const saved = await this.store.saveSettings({
+      people: this.people(),
+      trigger: trigger.value.trim(),
+      model: model.value.trim(),
+      effort: effort.value === '' ? null : effort.value,
+      limit: Number(limit.value),
+      prefix: prefix.value.trim(),
+    });
     if (saved && style.value.trim() !== (this.view()?.style ?? '')) await this.store.saveStyle(style.value);
   }
 }

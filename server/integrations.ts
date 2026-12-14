@@ -1,14 +1,16 @@
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, PersonalBranch, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import type { Agent, AgentModel, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, PersonalBranch, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS_BY_PLATFORM } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
+import { installedAgents } from './agents.ts';
+import { agentModelViews } from './agent-models.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { Check, DoctorProbes } from './doctor.ts';
 import { binProblem, jiraCheck, p12Check, p12Opens, tokenCheck, transcribeCheck } from './doctor.ts';
 import type { SettingName } from './env-file.ts';
-import { NO_EDITOR, setEnvValue, settingProblem } from './env-file.ts';
+import { AGENT_MODEL_SETTINGS, NO_EDITOR, setEnvValue, settingProblem } from './env-file.ts';
 import { errorMessage } from './fs-utils.ts';
 import type { JiraFiles } from './jira.ts';
 import { ValidationError } from './store.ts';
@@ -41,6 +43,10 @@ export interface IntegrationsEnv {
   chatService: string;
   /** the personal branch template and separator; empty — the profile's */
   branch: PersonalBranch;
+  /** model and effort for each agent's launches */
+  models: Partial<Record<Agent, AgentModel>>;
+  /** where the agents keep their own settings */
+  home: string;
   /** the client that checks the saved Jenkins tokens; none, they are not checked */
   jenkins?: Jenkins;
   /** where each terminal is installed; one without a place is not offered */
@@ -50,6 +56,12 @@ export interface IntegrationsEnv {
 
 
 const AGENT_BIN_SETTINGS: Record<Agent, SettingName> = { claude: 'WORKLOG_CLAUDE_BIN', codex: 'WORKLOG_CODEX_BIN' };
+const AGENT_MODEL_INTEGRATION_SETTINGS: Partial<Record<IntegrationSetting, SettingName>> = {
+  'claude-model': AGENT_MODEL_SETTINGS.claude.model,
+  'claude-effort': AGENT_MODEL_SETTINGS.claude.effort,
+  'codex-model': AGENT_MODEL_SETTINGS.codex.model,
+  'codex-effort': AGENT_MODEL_SETTINGS.codex.effort,
+};
 /** JetBrains: WebStorm first, IntelliJ IDEA otherwise */
 export function editorCommands(platform: Platform): Record<Editor, readonly string[]> {
   const bins = EDITOR_BINS[platform];
@@ -292,6 +304,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     jenkins,
     platform: env.platform,
     branch: branchLine(env),
+    models: await agentModelViews(installedAgents(env.agents.bins), env.models, env.home),
   };
 }
 
@@ -330,6 +343,12 @@ export async function applyIntegrationSetting(env: IntegrationsEnv, setting: Int
     const problem = value === '' ? null : settingProblem(name, value);
     if (problem !== null) throw new ValidationError(problem);
     return setEnvValue(env.envFile, name, value);
+  }
+  const modelSetting = AGENT_MODEL_INTEGRATION_SETTINGS[setting];
+  if (modelSetting !== undefined) {
+    const problem = value === '' ? null : settingProblem(modelSetting, value);
+    if (problem !== null) throw new ValidationError(problem);
+    return setEnvValue(env.envFile, modelSetting, value);
   }
   if (setting === 'jira') {
     const jira = env.profile?.jira;

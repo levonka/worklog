@@ -2,6 +2,7 @@ import type { BotEntry, BotSettings, BotView } from '../shared/model.ts';
 import { BOT_STYLE_MAX } from '../shared/model.ts';
 import type { Bot } from './bot.ts';
 import type { SettingName } from './env-file.ts';
+import { settingProblem } from './env-file.ts';
 import { isRecord, isString } from './guards.ts';
 import { HttpError } from './http.ts';
 import type { Route, RouteContext } from './http.ts';
@@ -34,7 +35,7 @@ async function body(ctx: RouteContext): Promise<Record<string, unknown>> {
 }
 
 function settingsOf(raw: Record<string, unknown>): [SettingName, string][] {
-  const { people, trigger, model, limit, prefix } = raw;
+  const { people, trigger, model, effort, limit, prefix } = raw;
   if (!Array.isArray(people)) throw bad('Нет поля people');
   const logins = people.map(login => (isString(login) ? login.trim() : ''));
   for (const login of logins) if (!LOGIN.test(login)) throw bad(`Логин чата: латиница, цифры, точка, дефис и подчёркивание — ${login}`);
@@ -44,6 +45,9 @@ function settingsOf(raw: Record<string, unknown>): [SettingName, string][] {
   const modelName = isString(model) ? model.trim() : '';
   if (modelName === '') throw bad('Модель не указана');
   if (!MODEL.test(modelName)) throw bad('Модель: латиница, цифры, точка, дефис');
+  const level = isString(effort) ? effort.trim() : '';
+  const effortProblem = level === '' ? null : settingProblem('WORKLOG_BOT_EFFORT', level);
+  if (effortProblem !== null) throw bad(effortProblem);
   const mark = isString(prefix) ? prefix.trim() : '';
   if (mark === '') throw bad('Пометка ответа не указана');
   if (/[\r\n]/.test(mark)) throw bad('Пометка ответа: одна строка');
@@ -51,6 +55,7 @@ function settingsOf(raw: Record<string, unknown>): [SettingName, string][] {
     ['WORKLOG_BOT_PEOPLE', logins.join(',')],
     ['WORKLOG_BOT_TRIGGER', word],
     ['WORKLOG_BOT_MODEL', modelName],
+    ['WORKLOG_BOT_EFFORT', level],
     ['WORKLOG_BOT_LIMIT', String(limit)],
     ['WORKLOG_BOT_PREFIX', mark],
   ];

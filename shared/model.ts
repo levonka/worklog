@@ -573,6 +573,9 @@ export interface AgentRun {
   finishedAt?: string;
   /** why it did not work out, a lowercase clause for «Не получилось: …» */
   failure?: string;
+  /** what the agent was started with; missing — its own settings */
+  model?: string;
+  effort?: string;
 }
 
 export interface AgentRequest {
@@ -586,6 +589,9 @@ export interface AgentRequest {
   include: AgentContextPart[];
   extra: string;
   branch: string;
+  /** missing — from the settings; empty — as the agent's own settings say */
+  model?: string;
+  effort?: string;
 }
 
 export interface Onboarding {
@@ -1789,6 +1795,48 @@ export const AGENTS = ['claude', 'codex'] as const;
 export type Agent = (typeof AGENTS)[number];
 export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude', codex: 'Codex' };
 
+/** Claude Code's aliases: they follow new versions by themselves */
+export const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku', 'fable'] as const;
+export const AGENT_EFFORTS: Record<Agent, readonly string[]> = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'] };
+/** what the agent gets at launch; a missing field — as the agent's own settings say */
+export interface AgentModel {
+  model?: string;
+  effort?: string;
+}
+
+/** an installed agent: what Worklog starts it with, and what it runs with by itself */
+export interface AgentModelView {
+  agent: Agent;
+  chosen: AgentModel;
+  own: AgentModel;
+}
+
+const CLAUDE_FULL_MODEL = /^claude-[a-z0-9][a-z0-9.-]*$/;
+const CODEX_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+
+export function agentModelProblem(agent: Agent, choice: AgentModel): string | null {
+  const { model, effort } = choice;
+  if (model !== undefined) {
+    const known = agent === 'claude' ? CLAUDE_MODELS.some(alias => alias === model) || CLAUDE_FULL_MODEL.test(model) : CODEX_MODEL.test(model);
+    if (!known) return agent === 'claude' ? `Модель Claude: ${CLAUDE_MODELS.join(', ')} или полное имя claude-…` : `Модель Codex: имя без пробелов, например gpt-5-codex`;
+  }
+  if (effort !== undefined && !AGENT_EFFORTS[agent].includes(effort)) return `Effort ${AGENT_LABELS[agent]}: ${AGENT_EFFORTS[agent].join(', ')}`;
+  return null;
+}
+
+export const AGENT_APP_LABELS: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex' };
+
+/** «opus · effort high»; what is not set — «по умолчанию» */
+export function agentModelText(choice: AgentModel): string {
+  return [choice.model ?? 'модель по умолчанию', ...(choice.effort === undefined ? [] : [`effort ${choice.effort}`])].join(' · ');
+}
+
+export function agentModelArgs(agent: Agent, choice: AgentModel): string[] {
+  const { model, effort } = choice;
+  if (agent === 'claude') return [...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
+  return [...(model === undefined ? [] : ['-m', model]), ...(effort === undefined ? [] : ['-c', `model_reasoning_effort=${effort}`])];
+}
+
 /** a clone with git, or the installed program without it */
 export const INSTALL_MODES = ['clone', 'program'] as const;
 export type InstallMode = (typeof INSTALL_MODES)[number];
@@ -2686,7 +2734,7 @@ export const INTEGRATION_TASK_PHRASES: Record<IntegrationTask, string> = {
 };
 
 /** what the page and `worklog integration set` switch */
-export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent', 'branch-template', 'branch-separator'] as const;
+export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent', 'branch-template', 'branch-separator', 'claude-model', 'claude-effort', 'codex-model', 'codex-effort'] as const;
 export type IntegrationSetting = (typeof INTEGRATION_SETTINGS)[number];
 export const SECRET_KINDS = ['cert-password', 'token'] as const;
 export type SecretKind = (typeof SECRET_KINDS)[number];
@@ -2726,6 +2774,8 @@ export interface IntegrationsView {
   platform: Platform;
   /** the personal branch template over the profile's; null without a branch in the profile */
   branch: { template: string | null; separator: string | null; profile: { prefix: string; separator: string } } | null;
+  /** the installed agents */
+  models: AgentModelView[];
 }
 
 /** a Jenkins the window starts builds on: the login and token saved for its host */
@@ -2870,6 +2920,8 @@ export interface BotSettings {
   people: string[];
   trigger: string;
   model: string;
+  /** null — Claude Code's default */
+  effort: string | null;
   /** questions a day for each person */
   limit: number;
   prefix: string;

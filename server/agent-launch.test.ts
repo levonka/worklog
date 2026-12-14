@@ -401,6 +401,12 @@ test('скрипт запуска: без агента код выхода не 
   assert.match(lines[call + 1], /^if \(\$LASTEXITCODE -eq 0\)/);
 });
 
+test('скрипт запуска: модель и effort запуска — флагами агенту', async t => {
+  const { config } = await winSetup(t, { terminal: 'powershell' });
+  assert.match(runScript(config, { ...winRun('r1'), model: 'opus', effort: 'high' }, WIN_FOLDER), /^& '[^']*claude\.cmd' '--model' 'opus' '--effort' 'high' \$task$/m);
+  assert.match(runScript(config, { ...winRun('r2', 'codex'), effort: 'low' }, WIN_FOLDER), /codex\.cmd' -C '[^\n]*' '-c' 'model_reasoning_effort=low' \$task$/m);
+});
+
 test('скрипт запуска: codex получает папку через -C', async t => {
   const { config } = await winSetup(t, { terminal: 'powershell' });
   assert.match(runScript(config, winRun('r1', 'codex'), WIN_FOLDER), /^& 'C:\\Users\\Тест Тестов\\AppData\\Roaming\\npm\\codex\.cmd' -C 'C:\\Users\\Тест Тестов\\Projects\\it''s app-APP-6120' \$task$/m);
@@ -462,3 +468,34 @@ for (const [what, change] of [
     assert.deepEqual((await readdir(local.runsDir).catch(() => [])).filter(name => !name.endsWith('.json')), []);
   });
 }
+
+test('модель и effort из «Настроек» уходят агенту флагами и записываются в запуск', async t => {
+  const { store, config, direction } = await setup(t);
+  const local = { ...config, models: { claude: { model: 'opus', effort: 'high' } } };
+  const run = await launchAgent(store, local, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' });
+
+  assert.equal(run.model, 'opus');
+  assert.equal(run.effort, 'high');
+  const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(await readFile(tabFile(config, run.id), 'utf8'))?.[1] ?? '""');
+  assert.match(command, /WORKLOG_RUN_ID=\w+ '\/usr\/local\/bin\/claude' '--model' 'opus' '--effort' 'high' "\$\(cat /);
+});
+
+test('окно поручения меняет модель на один запуск; пустое значение — как в самом агенте', async t => {
+  const { store, config, direction } = await setup(t);
+  const local = { ...config, models: { claude: { model: 'opus', effort: 'high' } } };
+  const run = await launchAgent(store, local, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev', model: 'sonnet', effort: '' });
+
+  assert.equal(run.model, 'sonnet');
+  assert.equal(run.effort, undefined);
+  const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(tabConfig(local, run, config.codeRoot))?.[1] ?? '""');
+  assert.match(command, /claude' '--model' 'sonnet' "\$\(cat /);
+});
+
+test('неизвестная модель или effort не запускает агента и не оставляет запуска', async t => {
+  const { store, config, direction } = await setup(t);
+  await assert.rejects(
+    launchAgent(store, config, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev', effort: 'minimal' }),
+    (error: unknown) => error instanceof Error && /Effort Claude: low, medium, high, xhigh, max/.test(error.message),
+  );
+  assert.deepEqual((await store.read()).runs, []);
+});

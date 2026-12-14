@@ -3,8 +3,8 @@ import type { SpawnOptions } from 'node:child_process';
 import { rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { Agent, AgentRequest, AgentRun, BranchPlace, Terminal } from '../shared/model.ts';
-import { baseBranch, DIRECTIONLESS_TEMPLATES, isBranchName, TERMINAL_OPEN_LABELS } from '../shared/model.ts';
+import type { Agent, AgentModel, AgentRequest, AgentRun, BranchPlace, Terminal } from '../shared/model.ts';
+import { agentModelArgs, agentModelProblem, baseBranch, DIRECTIONLESS_TEMPLATES, isBranchName, TERMINAL_OPEN_LABELS } from '../shared/model.ts';
 import { readdirIfExists, writeTextAtomic, errorMessage } from './fs-utils.ts';
 import { HttpError, STATUS_INTERNAL_ERROR } from './http.ts';
 import type { Store } from './store.ts';
@@ -24,6 +24,10 @@ export interface AgentConfig {
   bins: Partial<Record<Agent, string>>;
   /** the agent a request without one gets */
   defaultAgent: Agent;
+  /** model and effort from the settings, for a request that does not name them */
+  models?: Partial<Record<Agent, AgentModel>>;
+  /** where the agents keep their own settings; the user's home when missing */
+  home?: string;
   terminal: Terminal;
   /** ~/.warp/tab_configs */
   warpTabDir: string;
@@ -81,6 +85,10 @@ function psQuoted(text: string): string {
   return `'${text.replace(/['\u2018-\u201B]/g, '$&$&')}'`;
 }
 
+function modelFlags(run: AgentRun): string[] {
+  return agentModelArgs(run.agent ?? 'claude', { ...(run.model === undefined ? {} : { model: run.model }), ...(run.effort === undefined ? {} : { effort: run.effort }) });
+}
+
 function agentBin(config: AgentConfig, run: AgentRun): string {
   const agent = run.agent ?? 'claude';
   return config.bins[agent] ?? agent;
@@ -97,7 +105,9 @@ export function runScript(config: AgentConfig, run: AgentRun, folder: string): s
     `$task = ${psQuoted(`Прочитай задание в файле ${promptFile(config, run.id)} и выполни его.`)}`,
     // a missing agent leaves the code of the profile's last program; global, or the script would read its own copy
     '$global:LASTEXITCODE = 1',
-    `& ${psQuoted(agentBin(config, run))}${root} $task`,
+    `& ${psQuoted(agentBin(config, run))}${root}${modelFlags(run)
+      .map(flag => ` ${psQuoted(flag)}`)
+      .join('')} $task`,
     `if ($LASTEXITCODE -eq 0) { ${exit(0)} } else { ${exit(1)} }`,
     `Remove-Item -LiteralPath ${psQuoted(runScriptFile(config, run.id))} -Force -ErrorAction SilentlyContinue`,
     '',
@@ -110,9 +120,12 @@ function agentCommand(config: AgentConfig, run: AgentRun, folder: string): strin
   const bin = shellQuoted(config.bins[agent] ?? agent);
   const prompt = `"$(cat ${shellQuoted(promptFile(config, run.id))})"`;
   const root = agent === 'codex' ? ` -C ${shellQuoted(folder)}` : '';
+  const flags = modelFlags(run)
+    .map(flag => ` ${shellQuoted(flag)}`)
+    .join('');
   // && and || rather than $?, which fish does not know
   const exit = (code: number) => `${config.cliCommand} agent exit ${run.id} ${code}`;
-  return `WORKLOG_RUN_ID=${run.id} ${bin}${root} ${prompt} && ${exit(0)} || ${exit(1)}`;
+  return `WORKLOG_RUN_ID=${run.id} ${bin}${root}${flags} ${prompt} && ${exit(0)} || ${exit(1)}`;
 }
 
 /** what iTerm2 and Terminal.app type into the new session */
@@ -229,7 +242,12 @@ function launchFailure(error: unknown): string {
 export async function launchAgent(store: Store, config: AgentConfig, request: AgentRequest, now: Date = new Date()): Promise<AgentRun> {
   const agent = request.agent ?? config.defaultAgent;
   if (config.bins[agent] === undefined) throw new ValidationError(`Агент не установлен: ${agent}`);
-  const { run: started, prompt } = await store.startRun({ ...request, agent }, now);
+  const saved = config.models?.[agent] ?? {};
+  const model = request.model ?? saved.model ?? '';
+  const effort = request.effort ?? saved.effort ?? '';
+  const problem = agentModelProblem(agent, { ...(model === '' ? {} : { model }), ...(effort === '' ? {} : { effort }) });
+  if (problem !== null) throw new ValidationError(problem);
+  const { run: started, prompt } = await store.startRun({ ...request, agent, model, effort }, now);
   const terminal = config.terminal;
   const discard = () =>
     Promise.all([
