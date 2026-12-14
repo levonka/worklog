@@ -62,7 +62,7 @@ async function main(): Promise<void> {
 
   const file = readEnvFile(envFilePath());
   const get = (name: SettingName): string | undefined => settingIn(file, name);
-  const home = path.resolve(programHome(process.platform, { WORKLOG_HOME: get('WORKLOG_HOME'), LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()));
+  const home = path.resolve(programHome(platform === 'win' ? 'win32' : 'darwin', { WORKLOG_HOME: get('WORKLOG_HOME'), LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()));
   const paths = programPaths(home);
   log = message => {
     try {

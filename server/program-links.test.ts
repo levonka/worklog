@@ -487,7 +487,8 @@ test('Windows: worklog.cmd с путём с пробелом и кириллиц
   assert.ok(lines.includes('  exit /b 1'), text);
   assert.ok(lines.includes('set WORKLOG_INSTALL_MODE=program'), text);
   assert.ok(lines.includes(`set "WORKLOG_HOME=${s.home}"`), text);
-  assert.ok(lines.includes(`"${s.nodePath}" "${s.home}\\app\\%v%\\cli\\worklog.ts" %*`), text);
+  // the node call and the exit on one line: cmd reads nothing more of a file rewritten while the command runs
+  assert.equal(lines.at(-2), `"${s.nodePath}" "${s.home}\\app\\%v%\\cli\\worklog.ts" %* & exit /b`);
   // the sh command is the Mac's
   assert.equal(await exists(path.join(s.home, 'bin', 'worklog')), false);
 
@@ -526,14 +527,37 @@ test('Windows: наша копия worklog.cmd заменяется, чужая 
   assert.equal(await readFile(copy, 'utf8'), await readFile(path.join(s.home, 'bin', 'worklog.cmd'), 'utf8'));
   assert.deepEqual(s.logs, []);
 
-  for (const foreign of ['@echo off\r\necho мой\r\n', `@echo off\r\nrem worklog-program ${path.join(s.dir, 'other')}\r\n`]) {
+  // another program folder that is still there
+  const other = path.join(s.dir, 'Другой Worklog');
+  await addVersion(other, V1, []);
+  await writeCurrent(programPaths(other), V1);
+  for (const foreign of ['@echo off\r\necho мой\r\n', `@echo off\r\nrem worklog-program ${other}\r\n`]) {
     await writeFile(copy, foreign);
     s.logs.length = 0;
-    await installWin(s);
+    const runs: PowerShellCall[] = [];
+    await installWin(s, { runPowerShell: fakePowerShell(runs) });
     assert.equal(await readFile(copy, 'utf8'), foreign);
     assert.equal(s.logs.length, 1, s.logs.join('\n'));
     assert.match(s.logs[0], /^worklog\.cmd: оставляю/);
+    // PATH leads to someone else's command: not ours to add
+    assert.deepEqual(runs, []);
   }
+});
+
+test('Windows: копия worklog.cmd из папки программы, которой больше нет, заменяется', async t => {
+  const s = await setup(t);
+  await mkdir(s.targets.binDir, { recursive: true });
+  const copy = path.join(s.targets.binDir, 'worklog.cmd');
+  const gone = path.join(s.dir, 'Старый Worklog');
+  // the folder is left, its app\current is not
+  await mkdir(path.join(gone, 'app'), { recursive: true });
+  await writeFile(copy, `@echo off\r\nrem worklog-program ${gone}\r\n`);
+  const runs: PowerShellCall[] = [];
+  await installWin(s, { runPowerShell: fakePowerShell(runs) });
+
+  assert.equal(await readFile(copy, 'utf8'), await readFile(path.join(s.home, 'bin', 'worklog.cmd'), 'utf8'));
+  assert.deepEqual(s.logs, [`worklog.cmd: заменяю устаревшую команду из ${gone}`]);
+  assert.equal(runs.length, 1);
 });
 
 test('Windows: навыки — junction, своя заменяется удалением и новой junction без rename, чужая остаётся', async t => {
@@ -597,6 +621,9 @@ test('Windows: PATH — папка уходит в PowerShell только пе�
   assert.equal(script.includes("SetEnvironmentVariable('Path'"), false);
   assert.ok(read >= 0 && read < present && present < write, script);
   assert.equal(script.includes('setx'), false);
+  // a failed .NET call ends the script with code 1, and a missing key says so
+  assert.ok(script.startsWith("$ErrorActionPreference = 'Stop'; "), script);
+  assert.ok(script.includes("if ($null -eq $key) { throw "), script);
   assert.equal(script.includes('"'), false);
   assert.equal(s.logs.length, 1);
   assert.match(s.logs[0], /PATH пользователя/);

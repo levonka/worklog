@@ -190,7 +190,10 @@ export function sameWinPath(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
-/** bin\worklog.cmd: CRLF, UTF-8 without BOM; cmd reads the lines after chcp as UTF-8, so the Cyrillic paths come through */
+/**
+ * bin\worklog.cmd: CRLF, UTF-8 without BOM; cmd reads the lines after chcp as UTF-8, so the Cyrillic paths come through.
+ * Temporary until the worklog.exe shim of part 4: cmd parses the arguments of %* once more
+ */
 function commandCmd(home: string, nodePath: string): string {
   const current = `${home}\\app\\current`;
   return [
@@ -206,8 +209,8 @@ function commandCmd(home: string, nodePath: string): string {
     ')',
     'set WORKLOG_INSTALL_MODE=program',
     `set "WORKLOG_HOME=${home}"`,
-    `"${nodePath}" "${home}\\app\\%v%\\cli\\worklog.ts" %*`,
-    'exit /b %errorlevel%',
+    // one line: cmd reads the file on by offset after the call, and an update may have rewritten it meanwhile
+    `"${nodePath}" "${home}\\app\\%v%\\cli\\worklog.ts" %* & exit /b`,
     '',
   ].join('\r\n');
 }
@@ -235,22 +238,33 @@ async function writeCommandCmd(home: string, nodePath: string, fs: LinkFs): Prom
   return text;
 }
 
-/** a copy, not a link: a file link on Windows needs the developer mode. A worklog.cmd of someone else or of another program folder stays */
-async function putCommandCopy(binDir: string, text: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+/**
+ * a copy, not a link: a file link on Windows needs the developer mode. A worklog.cmd of someone else or of another living program folder stays,
+ * one of a program folder without app\current is replaced, as a dead link on the Mac. false: the one there stays
+ */
+async function putCommandCopy(binDir: string, text: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<boolean> {
   const file = path.join(binDir, CMD_NAME);
   const info = await fs.lstat(file).catch(() => null);
   if (info !== null) {
     const owner = info.isFile() ? commandHome(await fs.readFile(file, 'utf8')) : null;
     if (owner === null) {
       log(`${CMD_NAME}: оставляю, в ${binDir} уже есть ${CMD_NAME} не из Worklog`);
-      return;
+      return false;
     }
     if (!sameWinPath(owner, home)) {
-      log(`${CMD_NAME}: оставляю, он запускает Worklog из ${owner}`);
-      return;
+      const alive = await fs.stat(path.join(owner, 'app', 'current')).then(
+        () => true,
+        () => false,
+      );
+      if (alive) {
+        log(`${CMD_NAME}: оставляю, он запускает Worklog из ${owner}`);
+        return false;
+      }
+      log(`${CMD_NAME}: заменяю устаревшую команду из ${owner}`);
     }
   }
   await writeIfChanged(file, text, fs);
+  return true;
 }
 
 /**
@@ -258,10 +272,12 @@ async function putCommandCopy(binDir: string, text: string, home: string, fs: Li
  * The raw registry value and its kind are kept, so %VAR% entries stay unexpanded; the last line tells running programs about the change
  */
 const ADD_USER_PATH_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
   '$dir = $env:WORKLOG_ADD_PATH',
   "$norm = { param($p) $p.Trim().TrimEnd('\\').ToLowerInvariant() }",
   '$want = & $norm $dir',
   "$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)",
+  "if ($null -eq $key) { throw 'HKCU\\Environment cannot be opened for writing' }",
   "$raw = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')",
   "if ($null -eq $raw) { $raw = '' }",
   '$kind = [Microsoft.Win32.RegistryValueKind]::ExpandString',
@@ -396,12 +412,14 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
   });
   const source = command;
   if (source !== null) await step(`Прежние копии Node в ${path.join(home, 'runtime')}`, () => pruneRuntimes(home, opts.nodePath, platform));
+  let placed = false;
   if (source !== null) await step(`Команда в ${targets.binDir}`, async () => {
     await mkdir(targets.binDir, { recursive: true });
-    if (platform === 'win') await putCommandCopy(targets.binDir, source, home, fs, log);
+    if (platform === 'win') placed = await putCommandCopy(targets.binDir, source, home, fs, log);
     else await putLink(path.join(targets.binDir, 'worklog'), source, place);
   });
-  if (source !== null && platform === 'win') await step(`PATH пользователя (${targets.binDir})`, async () => {
+  // the folder holds someone else's worklog.cmd: PATH would lead to it, not to ours
+  if (placed && platform === 'win') await step(`PATH пользователя (${targets.binDir})`, async () => {
     if ((await addUserPath(targets.binDir, opts.runPowerShell ?? systemPowerShell, process.env)) === 'added') log(`PATH пользователя: добавлена ${targets.binDir} — команда worklog работает в новых окнах терминала`);
   });
   const names = await readdir(skills, { withFileTypes: true }).then(
