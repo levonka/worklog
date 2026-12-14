@@ -13,6 +13,12 @@ public sealed class LaunchAnswer
         @"^http://(?:127\.0\.0\.1|localhost)(?::(?<port>[0-9]{1,5}))?(?:/[^\s]*)?\z",
         RegexOptions.CultureInvariant);
 
+    private static readonly Regex JsonNumber = new Regex(
+        @"\G-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?",
+        RegexOptions.CultureInvariant);
+
+    private const int MaxDepth = 32;
+
     private LaunchAnswer(string url, bool linksInChrome)
     {
         Url = url;
@@ -44,7 +50,7 @@ public sealed class LaunchAnswer
         return number >= 1 && number <= 65535;
     }
 
-    // a flat JSON object whose values are all strings
+    // a JSON object: url and links must be strings, other keys are checked for shape and skipped
     private static Dictionary<string, string>? ParseObject(string text)
     {
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -61,9 +67,13 @@ public sealed class LaunchAnswer
                 SkipSpace(text, ref i);
                 if (!Take(text, ref i, ':')) return null;
                 SkipSpace(text, ref i);
-                var value = ParseString(text, ref i);
-                if (value == null) return null;
-                fields[key] = value;
+                if (key == "url" || key == "links")
+                {
+                    var value = ParseString(text, ref i);
+                    if (value == null) return null;
+                    fields[key] = value;
+                }
+                else if (!SkipValue(text, ref i, 0)) return null;
                 SkipSpace(text, ref i);
                 if (Take(text, ref i, '}')) break;
                 if (!Take(text, ref i, ',')) return null;
@@ -110,6 +120,58 @@ public sealed class LaunchAnswer
             }
         }
         return null;
+    }
+
+    private static bool SkipValue(string text, ref int i, int depth)
+    {
+        if (i >= text.Length || depth > MaxDepth) return false;
+        switch (text[i])
+        {
+            case '"': return ParseString(text, ref i) != null;
+            case '{': return SkipContainer(text, ref i, depth, '}', true);
+            case '[': return SkipContainer(text, ref i, depth, ']', false);
+            case 't': return TakeWord(text, ref i, "true");
+            case 'f': return TakeWord(text, ref i, "false");
+            case 'n': return TakeWord(text, ref i, "null");
+            default: return SkipNumber(text, ref i);
+        }
+    }
+
+    private static bool SkipContainer(string text, ref int i, int depth, char close, bool keyed)
+    {
+        i++;
+        SkipSpace(text, ref i);
+        if (Take(text, ref i, close)) return true;
+        while (true)
+        {
+            if (keyed)
+            {
+                if (ParseString(text, ref i) == null) return false;
+                SkipSpace(text, ref i);
+                if (!Take(text, ref i, ':')) return false;
+                SkipSpace(text, ref i);
+            }
+            if (!SkipValue(text, ref i, depth + 1)) return false;
+            SkipSpace(text, ref i);
+            if (Take(text, ref i, close)) return true;
+            if (!Take(text, ref i, ',')) return false;
+            SkipSpace(text, ref i);
+        }
+    }
+
+    private static bool SkipNumber(string text, ref int i)
+    {
+        var match = JsonNumber.Match(text, i);
+        if (!match.Success) return false;
+        i += match.Length;
+        return true;
+    }
+
+    private static bool TakeWord(string text, ref int i, string word)
+    {
+        if (string.CompareOrdinal(text, i, word, 0, word.Length) != 0) return false;
+        i += word.Length;
+        return true;
     }
 
     private static void SkipSpace(string text, ref int i)

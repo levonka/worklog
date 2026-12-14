@@ -19,13 +19,13 @@ public sealed class ProgramPointer
     {
         string? home = null;
         string? node = null;
-        foreach (var raw in text.TrimStart('﻿').Split('\n'))
+        foreach (var raw in text.TrimStart('\uFEFF').Split('\n'))
         {
             var line = raw.TrimEnd('\r');
             if (line.StartsWith("home=", StringComparison.Ordinal)) home = line.Substring("home=".Length);
             else if (line.StartsWith("node=", StringComparison.Ordinal)) node = line.Substring("node=".Length);
         }
-        if (string.IsNullOrEmpty(home) || string.IsNullOrEmpty(node)) return null;
+        if (string.IsNullOrWhiteSpace(home) || string.IsNullOrWhiteSpace(node)) return null;
         return new ProgramPointer(home!, node!);
     }
 
@@ -38,7 +38,7 @@ public sealed class ProgramPointer
 
     private static void Check(string value, string name)
     {
-        if (value.Length == 0 || value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0)
-            throw new ArgumentException("an empty value or a line break", name);
+        if (string.IsNullOrWhiteSpace(value) || value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0)
+            throw new ArgumentException("an empty or blank value or a line break", name);
     }
 }

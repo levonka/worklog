@@ -30,7 +30,7 @@ public sealed class WindowPlacement
 
     public static WindowPlacement? Parse(string text)
     {
-        var parts = text.Trim('﻿', ' ', '\t', '\r', '\n').Split(',');
+        var parts = text.Trim('\uFEFF', ' ', '\t', '\r', '\n').Split(',');
         if (parts.Length != 5) return null;
         if (!Number(parts[0], out var x) || !Number(parts[1], out var y) || !Number(parts[2], out var width) || !Number(parts[3], out var height)) return null;
         if (width < MinWidth || height < MinHeight) return null;

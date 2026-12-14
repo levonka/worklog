@@ -24,6 +24,48 @@ public sealed class LaunchAnswerTests
     }
 
     [Theory]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"n\":-12.5e+3}")]
+    [InlineData("{\"n\":0,\"t\":true,\"f\":false,\"z\":null,\"url\":\"http://localhost:4317\",\"links\":\"system\"}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"o\":{\"a\":[1,\"x\",{\"b\":false}],\"c\":{}},\"links\":\"system\"}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"a\":[ ],\"s\":[ \"}\" , \"]\" ]}")]
+    public void Чужой_ключ_с_любым_значением_пропущен(string line)
+    {
+        var answer = LaunchAnswer.Parse(line);
+        Assert.NotNull(answer);
+        Assert.Equal("http://localhost:4317", answer.Url);
+        Assert.False(answer.LinksInChrome);
+    }
+
+    [Theory]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":tru}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":nul}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":-}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":[1,]}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":[1}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":{\"a\"}}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":{\"a\":1,}}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":{1:2}}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":\"a}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":undefined}")]
+    [InlineData("{\"url\":null,\"links\":\"system\"}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":null}")]
+    [InlineData("{\"url\":{\"href\":\"http://localhost:4317\"},\"links\":\"system\"}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":[\"system\"]}")]
+    [InlineData("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"url\":1}")]
+    public void Битое_значение_или_не_строка_в_url_и_links_это_null(string line)
+    {
+        Assert.Null(LaunchAnswer.Parse(line));
+    }
+
+    [Fact]
+    public void Глубокая_вложенность_это_null_а_не_падение()
+    {
+        var deep = new string('[', 100_000) + new string(']', 100_000);
+        Assert.Null(LaunchAnswer.Parse("{\"url\":\"http://localhost:4317\",\"links\":\"system\",\"x\":" + deep + "}"));
+    }
+
+    [Theory]
     [InlineData("{\"url\":\"http://example.com\",\"links\":\"system\"}")]
     [InlineData("{\"url\":\"https://localhost:4317\",\"links\":\"system\"}")]
     [InlineData("{\"url\":\"http://localhost.example.com:4317\",\"links\":\"system\"}")]

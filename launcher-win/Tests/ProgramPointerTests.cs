@@ -67,6 +67,8 @@ public sealed class ProgramPointerTests
     [InlineData("node=C:\\node.exe\r\n")]
     [InlineData("home=\r\nnode=C:\\node.exe\r\n")]
     [InlineData("home=C:\\Worklog\r\nnode=\r\n")]
+    [InlineData("home=   \r\nnode=C:\\node.exe\r\n")]
+    [InlineData("home=C:\\Worklog\r\nnode=\t \r\n")]
     [InlineData("HOME=C:\\Worklog\r\nNODE=C:\\node.exe\r\n")]
     [InlineData("мусор")]
     public void Нет_строки_или_пустое_значение_это_null(string text)
@@ -77,6 +79,7 @@ public sealed class ProgramPointerTests
     [Theory]
     [InlineData("", "C:\\node.exe")]
     [InlineData("C:\\Worklog", "")]
+    [InlineData("  ", "C:\\node.exe")]
     [InlineData("C:\\a\r\nnode=C:\\b", "C:\\node.exe")]
     [InlineData("C:\\Worklog", "C:\\node.exe\n")]
     public void Формат_не_пишет_пустое_и_переводы_строк(string home, string node)
