@@ -1063,6 +1063,9 @@ test('agentPrompt для подключения Толка через агент
 test('agentPrompt for an integration names the phrase and leaves git and records alone', () => {
   const prompt = agentPrompt(agentState(), { template: 'integration', integration: 'transcribe-connect', include: [], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
   assert.match(prompt, /разделы «Rules» и «Integrations»/);
+  assert.match(prompt, /`~\/\.local\/bin\/worklog where --json`/);
+  assert.match(prompt, /из поля install/);
+  assert.doesNotMatch(prompt, /readlink|клон/);
   assert.match(prompt, new RegExp(`Фраза: «${INTEGRATION_TASK_PHRASES['transcribe-connect']}»`));
   assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1/);
   assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1 --failed "/);

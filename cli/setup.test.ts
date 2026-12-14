@@ -88,7 +88,7 @@ test('where answers in the clone without a server or settings, --json parses', a
   const json = await runBin(['where', '--json'], env);
   assert.equal(json.code, 0, json.stderr);
   const places: unknown = JSON.parse(json.stdout);
-  assert.deepEqual(places, { mode: 'clone', root: REPO, home: null, data: path.join(dir, 'data'), install: path.join(REPO, 'INSTALL.md') });
+  assert.deepEqual(places, { mode: 'clone', root: REPO, home: null, data: path.join(dir, 'data'), install: path.join(REPO, 'INSTALL.md'), warnings: [] });
   await stat(path.join(REPO, 'INSTALL.md'));
 
   const text = await runBin(['where'], env);
@@ -104,7 +104,7 @@ test('where in the program takes the mode and folders from the env file, data in
   const result = await runBin(['where', '--json'], { WORKLOG_ENV_FILE: envFile, WORKLOG_DATA_DIR: '', WORKLOG_INSTALL_MODE: '', WORKLOG_HOME: '' });
   assert.equal(result.code, 0, result.stderr);
   const places: unknown = JSON.parse(result.stdout);
-  assert.deepEqual(places, { mode: 'program', root: REPO, home, data: path.join(home, 'data'), install: path.join(REPO, 'INSTALL.md') });
+  assert.deepEqual(places, { mode: 'program', root: REPO, home, data: path.join(home, 'data'), install: path.join(REPO, 'INSTALL.md'), warnings: [] });
 });
 
 test('where with an unreadable env file still answers from the environment and says why', async t => {
@@ -116,6 +116,12 @@ test('where with an unreadable env file still answers from the environment and s
   assert.match(result.stdout, /^mode: program$/m);
   assert.match(result.stdout, new RegExp(`^home: ${path.join(dir, 'h')}$`, 'm'));
   assert.match(result.stderr, /Не понял строку 1/);
+  const json = await runBin(['where', '--json'], { WORKLOG_ENV_FILE: envFile, WORKLOG_DATA_DIR: path.join(dir, 'data'), WORKLOG_INSTALL_MODE: 'program', WORKLOG_HOME: path.join(dir, 'h') });
+  assert.equal(json.code, 0, json.stderr);
+  assert.equal(json.stderr, '');
+  const places: unknown = JSON.parse(json.stdout);
+  assert.ok(typeof places === 'object' && places !== null && 'warnings' in places && Array.isArray(places.warnings));
+  assert.match(places.warnings.join('\n'), /Не понял строку 1/);
   const extra = await runSetup(['where', 'extra'], { envFile });
   assert.equal(extra.code, 2);
   assert.match(extra.stderr, /worklog where \[--json\]/);

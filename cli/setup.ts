@@ -117,6 +117,8 @@ function where(args: string[], env: SetupEnv): CliResult {
   };
   const settings = { installMode: get('WORKLOG_INSTALL_MODE'), home: get('WORKLOG_HOME'), dataDir: get('WORKLOG_DATA_DIR') };
   const places = installPlaces(platformFrom(process.env.WORKLOG_PLATFORM, process.platform), ROOT_DIR, settings, process.env, homedir());
-  const stdout = values.json === true ? JSON.stringify(places, null, 2) : Object.entries(places).map(([key, value]) => `${key}: ${value ?? 'null'}`).join('\n');
-  return { code: 0, stdout: `${stdout}\n`, stderr: warnings.map(line => `${line}\n`).join('') };
+  // agent shells often merge stderr into stdout: with --json the warnings stay inside the JSON
+  if (values.json === true) return { code: 0, stdout: `${JSON.stringify({ ...places, warnings }, null, 2)}\n`, stderr: '' };
+  const lines = Object.entries(places).map(([key, value]) => `${key}: ${value ?? 'null'}`);
+  return { code: 0, stdout: `${lines.join('\n')}\n`, stderr: warnings.map(line => `${line}\n`).join('') };
 }

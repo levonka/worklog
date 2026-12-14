@@ -2124,7 +2124,7 @@ const TEMPLATE_TASKS: Record<AgentTemplate, string> = {
   question: 'Ответь на вопрос из дополнительного контекста. Код не меняй.',
   custom: 'Сделай то, что описано в дополнительном контексте.',
   tabs: 'Разбери открытые вкладки Chrome в Worklog по скиллу worklog-chrome-tabs. Код не меняй.',
-  integration: 'Настрой интеграцию Worklog: найди клон (`readlink ~/.local/bin/worklog`), прочитай в его INSTALL.md разделы «Rules» и «Integrations» и сделай то, что там сказано для фразы ниже. Код рабочего проекта не трогай.',
+  integration: `Настрой интеграцию Worklog: выполни \`${WORKLOG_CLI} where --json\`, прочитай в файле из поля install (INSTALL.md) разделы «Rules» и «Integrations» и сделай то, что там сказано для фразы ниже. Код рабочего проекта не трогай.`,
 };
 
 function indented(text: string): string {
