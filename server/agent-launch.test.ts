@@ -342,6 +342,8 @@ test('Windows Terminal: новая вкладка в папке, PowerShell со
   const text = bytes.toString('utf8');
   assert.equal(text, BOM + runScript(config, run, WIN_FOLDER));
   assert.ok(!text.includes('100%'));
+  assert.ok(!text.includes(prompt.trim().slice(0, 40)));
+  assert.doesNotMatch(text, /Get-Content/);
 });
 
 test('окно PowerShell: в папке, отдельной консолью, тот же скрипт', async t => {
@@ -357,7 +359,7 @@ test('окно PowerShell: в папке, отдельной консолью, �
   assert.equal(await readFile(runScriptFile(config, run.id), 'utf8'), BOM + runScript(config, run, WIN_FOLDER));
 });
 
-test('скрипт запуска: пути в одинарных кавычках с удвоенной кавычкой, промпт из файла, код выхода агенту worklog', async t => {
+test('скрипт запуска: пути в одинарных кавычках с удвоенной кавычкой, агенту — строка с путём к файлу промпта, код выхода агенту worklog', async t => {
   const { config } = await winSetup(t, { terminal: 'powershell' });
   const local: AgentConfig = { ...config, runsDir: `${WIN_HOME}\\Worklog's data\\runs`, bins: { claude: `${WIN_HOME}\\it's\\claude.cmd` } };
   const prompt = promptFile(local, 'abc');
@@ -368,8 +370,8 @@ test('скрипт запуска: пути в одинарных кавычка
     runScript(local, winRun('abc'), WIN_FOLDER),
     [
       "$env:WORKLOG_RUN_ID = 'abc'",
-      `$prompt = Get-Content -Raw -Encoding UTF8 -LiteralPath ${quoted(prompt)}`,
-      "& 'C:\\Users\\Тест Тестов\\it''s\\claude.cmd' $prompt",
+      `$task = ${quoted(`Прочитай задание в файле ${prompt} и выполни его.`)}`,
+      "& 'C:\\Users\\Тест Тестов\\it''s\\claude.cmd' $task",
       "if ($LASTEXITCODE -eq 0) { & 'worklog' agent exit abc 0 } else { & 'worklog' agent exit abc 1 }",
       `Remove-Item -LiteralPath ${quoted(script)} -Force -ErrorAction SilentlyContinue`,
       '',
@@ -380,7 +382,7 @@ test('скрипт запуска: пути в одинарных кавычка
 
 test('скрипт запуска: codex получает папку через -C', async t => {
   const { config } = await winSetup(t, { terminal: 'powershell' });
-  assert.match(runScript(config, winRun('r1', 'codex'), WIN_FOLDER), /^& 'C:\\Users\\Тест Тестов\\AppData\\Roaming\\npm\\codex\.cmd' -C 'C:\\Users\\Тест Тестов\\Projects\\it''s app-APP-6120' \$prompt$/m);
+  assert.match(runScript(config, winRun('r1', 'codex'), WIN_FOLDER), /^& 'C:\\Users\\Тест Тестов\\AppData\\Roaming\\npm\\codex\.cmd' -C 'C:\\Users\\Тест Тестов\\Projects\\it''s app-APP-6120' \$task$/m);
 });
 
 test('Windows: терминал не запустился — ни запуска, ни промпта, ни скрипта, и сказано, какой', async t => {
@@ -421,3 +423,20 @@ test('Windows: запуск убирает старые скрипты запу�
   const names = (await readdir(config.runsDir)).filter(name => !name.endsWith('.json')).sort();
   assert.deepEqual(names, [`${run.id}.md`, `${run.id}.ps1`, 'new1.ps1', 'old1.md'].sort());
 });
+
+for (const [what, change] of [
+  ['папка', (config: AgentConfig) => ({ ...config, codeRoot: `${WIN_HOME}\\100%\\app` })],
+  ['агент', (config: AgentConfig) => ({ ...config, bins: { claude: `${WIN_HOME}\\a&b\\claude.cmd` } })],
+  ['файл промпта', (config: AgentConfig) => ({ ...config, runsDir: path.join(config.runsDir, 'a!b') })],
+] as const) {
+  test(`Windows: ${what} с символом, который не пройдёт через cmd, — отказ без запуска и без файлов`, async t => {
+    const { store, config, spawns } = await winSetup(t, { terminal: 'powershell' });
+    const local = change(config);
+    await assert.rejects(launchAgent(store, { ...local, prepareWorktree: async () => local.codeRoot }, { template: 'tabs', include: [], extra: '', branch: 'dev' }), {
+      message: /^Не удалось открыть: новое окно PowerShell \(Путь содержит символ, который не пройдёт через cmd: .+\)$/,
+    });
+    assert.deepEqual(spawns, []);
+    assert.deepEqual((await store.read()).runs, []);
+    assert.deepEqual((await readdir(local.runsDir).catch(() => [])).filter(name => !name.endsWith('.json')), []);
+  });
+}

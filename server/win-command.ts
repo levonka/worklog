@@ -19,8 +19,13 @@ export interface WinCommand {
   options: { windowsVerbatimArguments?: boolean; shell?: false };
 }
 
+/** false: cmd.exe could misread the text even inside quotes */
+export function cmdSafe(part: string): boolean {
+  return !CMD_UNSAFE.test(part);
+}
+
 function cmdQuoted(part: string): string {
-  if (CMD_UNSAFE.test(part)) throw new CmdArgumentError('Недопустимый символ в аргументе для cmd');
+  if (!cmdSafe(part)) throw new CmdArgumentError('Недопустимый символ в аргументе для cmd');
   // a backslash before the closing quote would escape it for the program behind the script
   return `"${part.replace(/(\\+)$/, '$1$1')}"`;
 }

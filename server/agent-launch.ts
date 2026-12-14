@@ -10,6 +10,7 @@ import { HttpError, STATUS_INTERNAL_ERROR } from './http.ts';
 import type { Store } from './store.ts';
 import { ValidationError } from './store.ts';
 import { winSystemBin } from './platform.ts';
+import { cmdSafe } from './win-command.ts';
 import { hasRef, prepareWorktree } from './worktree.ts';
 
 const run = promisify(execFile);
@@ -80,15 +81,19 @@ function psQuoted(text: string): string {
   return `'${text.replaceAll("'", "''")}'`;
 }
 
-/** reads the prompt from its file, runs the agent with it as one argument, closes the run, removes itself */
-export function runScript(config: AgentConfig, run: AgentRun, folder: string): string {
+function agentBin(config: AgentConfig, run: AgentRun): string {
   const agent = run.agent ?? 'claude';
-  const root = agent === 'codex' ? ` -C ${psQuoted(folder)}` : '';
+  return config.bins[agent] ?? agent;
+}
+
+/** runs the agent with one fixed line naming the prompt file (the task itself never reaches argv: a .cmd agent goes through cmd.exe), closes the run, removes itself */
+export function runScript(config: AgentConfig, run: AgentRun, folder: string): string {
+  const root = run.agent === 'codex' ? ` -C ${psQuoted(folder)}` : '';
   const exit = (code: number) => `& ${psQuoted(config.cliCommand)} agent exit ${run.id} ${code}`;
   return [
     `$env:WORKLOG_RUN_ID = ${psQuoted(run.id)}`,
-    `$prompt = Get-Content -Raw -Encoding UTF8 -LiteralPath ${psQuoted(promptFile(config, run.id))}`,
-    `& ${psQuoted(config.bins[agent] ?? agent)}${root} $prompt`,
+    `$task = ${psQuoted(`Прочитай задание в файле ${promptFile(config, run.id)} и выполни его.`)}`,
+    `& ${psQuoted(agentBin(config, run))}${root} $task`,
     `if ($LASTEXITCODE -eq 0) { ${exit(0)} } else { ${exit(1)} }`,
     `Remove-Item -LiteralPath ${psQuoted(runScriptFile(config, run.id))} -Force -ErrorAction SilentlyContinue`,
     '',
@@ -188,6 +193,8 @@ async function openWindows(config: AgentConfig, terminal: 'windows-terminal' | '
   const script = runScriptFile(config, started.id);
   const powershell = [windows.powershellBin, '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', script];
   const start = config.spawnTerminal ?? spawnDetached;
+  const unsafe = [promptFile(config, started.id), folder, agentBin(config, started)].find(part => !cmdSafe(part));
+  if (unsafe !== undefined) throw new Error(`Путь содержит символ, который не пройдёт через cmd: ${unsafe}`);
   if (terminal === 'windows-terminal') {
     if (windows.wtBin === null) throw new Error('не найден wt.exe');
     // wt splits its command line into commands at every «;», quoted or not
