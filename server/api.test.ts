@@ -56,7 +56,14 @@ test('health reports ok with no clients', async t => {
   const base = await startApp(t);
   const response = await call(base, 'GET', '/api/health');
   assert.equal(response.status, 200);
-  assert.deepEqual(await json(response), { ok: true, clients: 0 });
+  assert.deepEqual(await json(response), { ok: true, clients: 0, version: null });
+});
+
+test('health names the version of the code the server runs', async t => {
+  const dataDir = await tempDir(t, 'worklog-api-data-');
+  const app = await createApp({ dataDir, port: 0, staticDir: path.join(dataDir, 'missing'), idleMs: IDLE_MS, contentVersion: '2026.12.20' });
+  t.after(() => app.close());
+  assert.deepEqual(await json(await call(app.url, 'GET', '/api/health')), { ok: true, clients: 0, version: '2026.12.20' });
 });
 
 test('created direction appears in state', async t => {

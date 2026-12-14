@@ -11,7 +11,7 @@ import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
-import { gitBatchEnv, gitIn } from './update-check.ts';
+import { gitIn, updateEnv } from './update-check.ts';
 import { downloadFile, extractTar, runProgramUpdate, sha256File } from './update-program.ts';
 import { runUpdate } from './update-run.ts';
 
@@ -26,13 +26,13 @@ let serverPid = Number(values.pid);
 const startedAt = values['started-at'] ?? new Date().toISOString();
 const nodeDir = path.dirname(process.execPath);
 // npm is a node script next to node; the app may have started with a bare PATH
-const env = { ...(await gitBatchEnv(ROOT_DIR)), PATH: `${nodeDir}${path.delimiter}${process.env.PATH ?? ''}` };
+const env = await updateEnv(INSTALL_MODE, ROOT_DIR, nodeDir);
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
 const writeRun = (next: UpdateRun): Promise<void> => writeJsonAtomic(UPDATE_RUN_FILE, next);
 
 const portFree = (): Promise<boolean> => portIsFree(PORT);
 const stopServer = (): Promise<void> => stopServerOn(PORT, serverPid);
-const healthy = (timeoutMs: number): Promise<boolean> => healthyOn(PORT, timeoutMs);
+const healthy = (timeoutMs: number, version?: string): Promise<boolean> => healthyOn(PORT, timeoutMs, version);
 
 async function startServer(): Promise<void> {
   serverPid = await startServerIn(ROOT_DIR, LOGS_DIR, env, log);

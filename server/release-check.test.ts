@@ -49,6 +49,33 @@ test('чужая подпись или правка текста — ошибк�
   await assert.rejects(fetchLatest(served(edited), URL_BASE, pub), /не подписан Worklog/);
 });
 
+test('манифест и подпись из разных выпусков — второй запрос обоих, и всё сходится', async () => {
+  const { priv, pub } = keys();
+  const older = signed({ ...MANIFEST, version: '2026.12.19' }, priv);
+  const newer = signed(MANIFEST, priv);
+  const asked: string[] = [];
+  const fetchText: FetchText = async url => {
+    asked.push(url);
+    // the first pair is caught mid-publish: the new latest.json, the old signature
+    const files = asked.length <= 2 && url.endsWith('.sig') ? older : newer;
+    return files[url] ?? '';
+  };
+  assert.deepEqual(await fetchLatest(fetchText, URL_BASE, pub), MANIFEST);
+  assert.equal(asked.length, 4);
+});
+
+test('подпись не сходится и со второго раза — ошибка, третьего запроса нет', async () => {
+  const { priv } = keys();
+  let asked = 0;
+  const files = signed(MANIFEST, priv);
+  const fetchText: FetchText = async url => {
+    asked++;
+    return files[url] ?? '';
+  };
+  await assert.rejects(fetchLatest(fetchText, URL_BASE, keys().pub), /не подписан Worklog/);
+  assert.equal(asked, 4);
+});
+
 test('подпись верна, а манифест не разбирается — та же ошибка', async () => {
   const { priv, pub } = keys();
   await assert.rejects(fetchLatest(served(signed({ version: 'мусор' }, priv)), URL_BASE, pub), /не подписан Worklog/);

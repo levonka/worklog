@@ -7,6 +7,7 @@ import { worklogHealth } from './doctor.ts';
 const run = promisify(execFile);
 const STOP_WAIT_MS = 10_000;
 const POLL_MS = 300;
+const VERSION_WAIT_MS = 5_000;
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -57,10 +58,23 @@ export async function startServer(rootDir: string, logsDir: string, env: NodeJS.
   }
 }
 
-// the API answers and so does the window: a build in the wrong place would pass the health check alone
-export function healthy(port: number, timeoutMs: number): Promise<boolean> {
+/** the version the server on the port says it runs; null when it does not say */
+async function healthVersion(port: number): Promise<string | null> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(VERSION_WAIT_MS) });
+    const body: unknown = await response.json();
+    return typeof body === 'object' && body !== null && 'version' in body && typeof body.version === 'string' ? body.version : null;
+  } catch {
+    return null;
+  }
+}
+
+// the API answers and so does the window: a build in the wrong place would pass the health check alone.
+// With a version, an older server started meanwhile does not count
+export function healthy(port: number, timeoutMs: number, version?: string): Promise<boolean> {
   return waitFor(async () => {
     if ((await worklogHealth(port)) !== 'worklog') return false;
+    if (version !== undefined && (await healthVersion(port)) !== version) return false;
     const page = await fetch(`http://127.0.0.1:${port}/`).catch(() => null);
     return page?.status === 200;
   }, timeoutMs);

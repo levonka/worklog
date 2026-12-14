@@ -90,6 +90,8 @@ export interface AppOptions {
   /** Jenkins builds of a branch; none, the list is empty and starting answers 503 */
   builds?: BuildRoutesOptions;
   appBundle?: AppBundleOptions;
+  /** the version of the code, stamped by a release; none in a clone */
+  contentVersion?: string | null;
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off; `facts` for a clone, `release` for the installed program */
   update?: {
     facts?: () => Promise<UpdateFacts | null>;
@@ -161,7 +163,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds, bot: botRoutes(opts.bot, bot) });
+  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds, bot: botRoutes(opts.bot, bot), contentVersion: opts.contentVersion });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {

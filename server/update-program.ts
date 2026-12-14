@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, copyFile, mkdir, rename, rm } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -10,7 +10,7 @@ import { UPDATE_HEALTH_MS, UPDATE_STUCK, VERSION_PATTERN, releaseCheckOf, update
 import type { ProgramPaths } from './content-dir.ts';
 import { NEXT_SUFFIX, pruneVersions, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { restoreSnapshot, takeSnapshot } from './data-snapshot.ts';
-import { errorMessage } from './fs-utils.ts';
+import { errorMessage, isErrorCode } from './fs-utils.ts';
 import { UNSIGNED_RELEASE } from './release-check.ts';
 
 const run = promisify(execFile);
@@ -35,7 +35,8 @@ export interface ProgramUpdateDeps {
   portFree(): Promise<boolean>;
   /** the server of that version in app/<version> */
   startServer(version: string): Promise<void>;
-  healthy(timeoutMs: number): Promise<boolean>;
+  /** the server on the port answers, and it is that version */
+  healthy(timeoutMs: number, version: string): Promise<boolean>;
   writeRun(run: UpdateRun): Promise<void>;
   now(): Date;
   log(message: string): void;
@@ -45,6 +46,7 @@ const PROFILE_OLD = 3;
 const NEEDS_PROFILE = 'нужен новый профиль компании';
 const BROKEN = 'архив новой версии повреждён';
 const NOT_DOWNLOADED = 'не удалось скачать новую версию';
+const NO_SPACE = 'не хватает места на диске';
 /** what a version cannot run without: the server, the CLI and the window */
 const REQUIRED_FILES = [
   ['server', 'main.ts'],
@@ -59,6 +61,22 @@ const exists = (file: string): Promise<boolean> =>
   );
 
 class StepFailed extends Error {}
+
+/** ENOSPC of node, or the system tar saying the same in its output */
+function noSpace(error: unknown): boolean {
+  const stderr = typeof error === 'object' && error !== null && 'stderr' in error && typeof error.stderr === 'string' ? error.stderr : '';
+  return isErrorCode(error, 'ENOSPC') || /No space left on device/i.test(`${errorMessage(error)} ${stderr}`);
+}
+
+/** the version a release stamped into the package.json of its content; null without one */
+async function stampedVersion(dir: string): Promise<string | null> {
+  try {
+    const raw: unknown = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'));
+    return typeof raw === 'object' && raw !== null && 'version' in raw && typeof raw.version === 'string' ? raw.version : null;
+  } catch {
+    return null;
+  }
+}
 
 /** the response body into the file as it comes; a cut connection or a timeout rejects */
 export async function downloadFile(url: string, file: string, timeoutMs = DOWNLOAD_TIMEOUT_MS): Promise<void> {
@@ -108,12 +126,21 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
       await action();
     } catch (error) {
       deps.log(`${reason}: ${errorMessage(error)}`);
-      throw new StepFailed(reason);
+      throw new StepFailed(noSpace(error) ? NO_SPACE : reason);
     }
   };
   const quietly = (what: string) => (error: unknown) => deps.log(`${what}: ${errorMessage(error)}`);
+  // the copy is the company profile: it goes once the profile is back; kept only when it could not be put back
   const restoreProfile = async (): Promise<void> => {
-    if (profileSaved) await copyFile(profileCopy, deps.profilePath).catch(quietly('Профиль не возвращён'));
+    if (!profileSaved) return;
+    const restored = await copyFile(profileCopy, deps.profilePath).then(
+      () => true,
+      error => {
+        quietly('Профиль не возвращён')(error);
+        return false;
+      },
+    );
+    if (restored) await rm(profileCopy, { force: true }).catch(quietly('Копия профиля не удалена'));
   };
 
   const previous = await readCurrent(deps.paths).catch(() => null);
@@ -156,6 +183,8 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
       await mkdir(next, { recursive: true });
       await deps.extract(archive, next);
       for (const parts of REQUIRED_FILES) if (!(await exists(path.join(next, ...parts)))) throw new Error(`нет ${parts.join('/')}`);
+      const stamped = await stampedVersion(next);
+      if (stamped !== version) throw new Error(`в архиве версия ${stamped ?? 'без номера'} вместо ${version}`);
       await rm(target, { recursive: true, force: true });
       await rename(next, target);
     });
@@ -191,7 +220,7 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
   } catch (error) {
     quietly('Новая версия не стартовала')(error);
   }
-  if (started && (await deps.healthy(UPDATE_HEALTH_MS))) {
+  if (started && (await deps.healthy(UPDATE_HEALTH_MS, version))) {
     await pruneVersions(deps.paths, [version, previous]).catch(quietly('Старые версии не удалены'));
     await rm(archive, { force: true }).catch(quietly('Загрузка не удалена'));
     await rm(profileCopy, { force: true }).catch(quietly('Копия профиля не удалена'));

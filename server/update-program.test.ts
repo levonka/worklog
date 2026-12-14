@@ -32,13 +32,13 @@ async function programDir(t: TestContext): Promise<{ dir: string; paths: ReturnT
   return { dir, paths: programPaths(path.join(dir, 'Мой Worklog')) };
 }
 
-/** a content archive built by the system tar; `without` leaves one of the required files out */
-async function contentArchive(dir: string, without?: string): Promise<{ archive: string; sha256: string }> {
+/** a content archive built by the system tar; `without` leaves one of the required files out, `stamped` is the version in its package.json */
+async function contentArchive(dir: string, without?: string, stamped = NEW): Promise<{ archive: string; sha256: string }> {
   const source = path.join(dir, 'source');
-  const files = ['server/main.ts', 'cli/worklog.ts', 'web/dist/web/browser/index.html'];
+  const files = ['server/main.ts', 'cli/worklog.ts', 'web/dist/web/browser/index.html', 'package.json'];
   for (const file of files.filter(item => item !== without)) {
     await mkdir(path.join(source, path.dirname(file)), { recursive: true });
-    await writeFile(path.join(source, file), `${NEW} ${file}`);
+    await writeFile(path.join(source, file), file === 'package.json' ? JSON.stringify({ name: 'worklog', version: stamped }) : `${NEW} ${file}`);
   }
   const archive = path.join(dir, 'content.tar.gz');
   const tops = [...new Set(files.filter(item => item !== without).map(file => file.split('/')[0]))];
@@ -56,7 +56,7 @@ interface Setup {
 }
 
 /** app/2026.12.01 and app/2026.12.10 (current), data, a profile, and a release 2026.12.20 served by fakes */
-async function setup(t: TestContext, opts: { without?: string; sha256?: string; shellMin?: string } = {}, fakes: Partial<ProgramUpdateDeps> = {}): Promise<Setup> {
+async function setup(t: TestContext, opts: { without?: string; sha256?: string; shellMin?: string; stamped?: string } = {}, fakes: Partial<ProgramUpdateDeps> = {}): Promise<Setup> {
   const { dir, paths } = await programDir(t);
   for (const version of ['2026.12.01', OLD]) {
     await mkdir(path.join(versionDir(paths, version), 'server'), { recursive: true });
@@ -67,7 +67,7 @@ async function setup(t: TestContext, opts: { without?: string; sha256?: string; 
   await writeFile(path.join(paths.data, 'todos.json'), 'old todos');
   const profilePath = path.join(dir, 'Мой Worklog', 'profile.json');
   await writeFile(profilePath, 'old profile');
-  const { archive, sha256 } = await contentArchive(dir, opts.without);
+  const { archive, sha256 } = await contentArchive(dir, opts.without, opts.stamped);
   const manifest: ReleaseManifest = {
     version: NEW,
     shellMin: opts.shellMin ?? '2026.12.01',
@@ -97,7 +97,10 @@ async function setup(t: TestContext, opts: { without?: string; sha256?: string; 
     stopServer: async () => void calls.push('stop'),
     portFree: async () => true,
     startServer: async version => void calls.push(`start ${version}`),
-    healthy: async () => true,
+    healthy: async (_timeoutMs, version) => {
+      calls.push(`healthy ${version}`);
+      return true;
+    },
     writeRun: async run => void runs.push(run),
     now: () => new Date('2026-12-14T12:01:00.000Z'),
     log: () => {},
@@ -126,7 +129,48 @@ test('обновление: распаковано, переключено, ст
   assert.equal(await readFile(path.join(versionDir(s.paths, NEW), 'web', 'dist', 'web', 'browser', 'index.html'), 'utf8'), `${NEW} web/dist/web/browser/index.html`);
   assert.deepEqual(await readdir(s.paths.downloads), []);
   assert.equal((await readdir(s.paths.snapshots)).length, 1);
-  assert.deepEqual(s.calls, [`download https://example.com/r/download/v${NEW}/worklog-content-${NEW}.tar.gz`, `cli ${NEW} profile check`, 'stop', `start ${NEW}`]);
+  assert.deepEqual(s.calls, [`download https://example.com/r/download/v${NEW}/worklog-content-${NEW}.tar.gz`, `cli ${NEW} profile check`, 'stop', `start ${NEW}`, `healthy ${NEW}`]);
+});
+
+test('в архиве другая версия, чем в манифесте — архив повреждён, ничего не тронуто', async t => {
+  const s = await setup(t, { stamped: '2026.12.19' });
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.error, 'архив новой версии повреждён');
+  await untouched(s);
+  assert.equal(s.calls.includes('stop'), false);
+});
+
+test('в архиве нет package.json — архив повреждён', async t => {
+  const s = await setup(t, { without: 'package.json' });
+  assert.equal((await runProgramUpdate(s.deps, STARTED)).error, 'архив новой версии повреждён');
+  await untouched(s);
+});
+
+const noSpace = (): Error => Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+
+test('место на диске кончилось при загрузке — так и сказано, недокачанного нет', async t => {
+  const s = await setup(t, {}, {
+    download: async (_url, file) => {
+      await writeFile(file, 'half');
+      await rm(file);
+      throw noSpace();
+    },
+  });
+  assert.equal((await runProgramUpdate(s.deps, STARTED)).error, 'не хватает места на диске');
+  await untouched(s);
+  assert.equal(s.calls.includes('stop'), false);
+});
+
+test('место на диске кончилось при распаковке — так и сказано, распакованное удалено', async t => {
+  const s = await setup(t, {}, {
+    extract: async (_archive, dir) => {
+      await writeFile(path.join(dir, 'half'), 'x');
+      throw Object.assign(new Error('Command failed: tar'), { stderr: 'tar: server/main.ts: Write failed: No space left on device' });
+    },
+  });
+  assert.equal((await runProgramUpdate(s.deps, STARTED)).error, 'не хватает места на диске');
+  await untouched(s);
 });
 
 test('сумма не сошлась — ничего не тронуто', async t => {
@@ -203,6 +247,24 @@ test('профиль устарел и не обновился — нужен н
   assert.deepEqual(calls, [`cli ${NEW} profile check`, `cli ${NEW} profile update`]);
   assert.equal(s.calls.includes('stop'), false);
   assert.equal(await readFile(s.profilePath, 'utf8'), 'old profile');
+  assert.equal(await exists(path.join(s.paths.logs, 'profile-before-update.json')), false);
+  await untouched(s);
+});
+
+test('профиль обновился, а новая версия не поднялась — профиль прежний, его копии нет', async t => {
+  const s = await setup(t, {}, {
+    healthy: async () => false,
+    cli: async (_version, args) => {
+      if (args[1] === 'check') return { code: 3, output: '' };
+      await writeFile(s.profilePath, 'new profile');
+      return { code: 0, output: '' };
+    },
+  });
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.error, 'новая версия не запустилась');
+  assert.equal(await readFile(s.profilePath, 'utf8'), 'old profile');
+  assert.equal(await exists(path.join(s.paths.logs, 'profile-before-update.json')), false);
   await untouched(s);
 });
 

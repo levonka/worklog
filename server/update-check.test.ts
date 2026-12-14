@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { UpdateFacts } from '../shared/model.ts';
-import { createUpdateChecker, currentVersion, gitIn, updateFacts } from './update-check.ts';
+import { createUpdateChecker, currentVersion, gitIn, updateEnv, updateFacts } from './update-check.ts';
 
 function git(dir: string, ...args: string[]): string {
   return execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
@@ -167,4 +167,44 @@ test('refresh reports unreachable when fetch fails and keeps the check at none',
   assert.equal(first, 'unreachable');
   assert.equal(second, 'unreachable');
   assert.equal(checker.check(), 'none');
+});
+
+/** a `git` first on PATH that leaves a mark when anyone runs it; the real PATH and ssh command come back after the test */
+async function gitRecorder(t: TestContext): Promise<{ dir: string; ran: () => Promise<boolean> }> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'worklog-update-env-'));
+  const mark = path.join(dir, 'git-ran');
+  await writeFile(path.join(dir, 'git'), `#!/bin/sh\ntouch '${mark}'\nexit 1\n`);
+  await chmod(path.join(dir, 'git'), 0o755);
+  const { PATH, GIT_SSH_COMMAND } = process.env;
+  process.env.PATH = `${dir}${path.delimiter}${PATH ?? ''}`;
+  delete process.env.GIT_SSH_COMMAND;
+  t.after(async () => {
+    process.env.PATH = PATH;
+    if (GIT_SSH_COMMAND === undefined) delete process.env.GIT_SSH_COMMAND;
+    else process.env.GIT_SSH_COMMAND = GIT_SSH_COMMAND;
+    await rm(dir, { recursive: true, force: true });
+  });
+  return { dir, ran: () => access(mark).then(() => true, () => false) };
+}
+
+test('окружение обновления программы собирается без git', async t => {
+  const git = await gitRecorder(t);
+  const env = await updateEnv('program', git.dir, '/opt/node/bin');
+
+  assert.equal(await git.ran(), false);
+  assert.equal(env.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(env.GIT_SSH_COMMAND, 'ssh -o BatchMode=yes');
+  assert.ok(env.PATH?.startsWith(`/opt/node/bin${path.delimiter}`));
+  process.env.GIT_SSH_COMMAND = 'ssh -i key';
+  assert.equal((await updateEnv('program', git.dir, '/opt/node/bin')).GIT_SSH_COMMAND, 'ssh -i key');
+  assert.equal(await git.ran(), false);
+});
+
+test('окружение обновления клона спрашивает у git его ssh', async t => {
+  const git = await gitRecorder(t);
+  const env = await updateEnv('clone', git.dir, '/opt/node/bin');
+
+  assert.equal(await git.ran(), true);
+  assert.equal(env.GIT_SSH_COMMAND, 'ssh -o BatchMode=yes');
+  assert.ok(env.PATH?.startsWith(`/opt/node/bin${path.delimiter}`));
 });

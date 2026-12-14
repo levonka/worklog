@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
+import path from 'node:path';
 import { promisify } from 'node:util';
-import type { UpdateCheck, UpdateCheckResult, UpdateFacts } from '../shared/model.ts';
+import type { InstallMode, UpdateCheck, UpdateCheckResult, UpdateFacts } from '../shared/model.ts';
 import { updateCheckOf } from '../shared/model.ts';
 import { quietGitEnv } from './git-env.ts';
 
@@ -22,6 +23,8 @@ export function gitIn(dir: string): GitRun {
   };
 }
 
+const BATCH_SSH = 'ssh -o BatchMode=yes';
+
 /** the environment for git that asks nothing; also for `profile update`, which fetches the profile over ssh */
 export async function gitBatchEnv(dir: string): Promise<NodeJS.ProcessEnv> {
   const env = quietGitEnv();
@@ -30,7 +33,17 @@ export async function gitBatchEnv(dir: string): Promise<NodeJS.ProcessEnv> {
     ({ stdout }) => stdout.trim(),
     () => '',
   );
-  return own === '' ? { ...env, GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } : env;
+  return own === '' ? { ...env, GIT_SSH_COMMAND: BATCH_SSH } : env;
+}
+
+/**
+ * the environment of the update and the processes it starts, with npm's node first on PATH.
+ * The program runs no git for it: on a mac without developer tools git would ask to install them
+ */
+export async function updateEnv(mode: InstallMode, dir: string, nodeDir: string): Promise<NodeJS.ProcessEnv> {
+  const quiet = quietGitEnv();
+  const env = mode === 'program' ? { ...quiet, GIT_SSH_COMMAND: quiet.GIT_SSH_COMMAND ?? BATCH_SSH } : await gitBatchEnv(dir);
+  return { ...env, PATH: `${nodeDir}${path.delimiter}${process.env.PATH ?? ''}` };
 }
 
 /**

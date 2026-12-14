@@ -19,13 +19,20 @@ export const httpText: FetchText = async (url, timeoutMs) => {
   return response.text();
 };
 
+/** a publish in progress may serve the two files from different releases: a mismatch is asked once more */
+const SIGNED_ATTEMPTS = 2;
+
 /** latest.json of the newest release, read only when its signature matches the key */
 export async function fetchLatest(fetchText: FetchText, releasesUrl: string, publicKey: string): Promise<ReleaseManifest> {
   const base = `${releasesUrl.replace(/\/+$/, '')}/latest/download/latest.json`;
-  const [text, signature] = await Promise.all([fetchText(base, MANIFEST_TIMEOUT_MS), fetchText(`${base}.sig`, MANIFEST_TIMEOUT_MS)]);
-  const manifest = verifyRelease(text, signature.trim(), publicKey) ? parseReleaseManifest(parseJson(text)) : null;
-  if (manifest === null) throw new Error(UNSIGNED_RELEASE);
-  return manifest;
+  for (let attempt = 1; attempt <= SIGNED_ATTEMPTS; attempt++) {
+    const [text, signature] = await Promise.all([fetchText(base, MANIFEST_TIMEOUT_MS), fetchText(`${base}.sig`, MANIFEST_TIMEOUT_MS)]);
+    if (!verifyRelease(text, signature.trim(), publicKey)) continue;
+    const manifest = parseReleaseManifest(parseJson(text));
+    if (manifest === null) break;
+    return manifest;
+  }
+  throw new Error(UNSIGNED_RELEASE);
 }
 
 function parseJson(text: string): unknown {

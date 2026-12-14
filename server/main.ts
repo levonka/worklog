@@ -181,6 +181,7 @@ try {
       restart: () => launchRestart(ROOT_DIR, LOGS_DIR, process.pid),
     },
     update: UPDATE_CHECK_ON ? await updateOptions() : undefined,
+    contentVersion: CONTENT_VERSION,
   });
   console.log(`Worklog: http://localhost:${new URL(app.url).port}`);
 } catch (error) {
