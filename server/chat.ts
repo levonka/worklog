@@ -27,12 +27,12 @@ const TEAM_KEYS = ['department', 'team', 'отдел'];
 const ENDPOINT_OF_ROOM_TYPE: Record<string, string> = { d: 'im', c: 'channels', p: 'groups' };
 const TOKEN_REFUSED = 'Чат не принял токен: создайте новый (аватар → Учетная запись → Токены для личного доступа) и сохраните его на странице «Интеграции»';
 
-export type ChatFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>;
+export type ChatFetch = (url: string, init: { method?: 'GET' | 'POST'; headers: Record<string, string>; body?: string }) => Promise<{ status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>;
 
 const CHAT_TIMEOUT_MS = 30_000;
 
 /** the real requests: no redirects, so the token goes to the chat's origin only */
-export const chatFetch: ChatFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) });
+export const chatFetch: ChatFetch = async (url, init) => fetch(url, { method: init.method ?? 'GET', headers: init.headers, body: init.body, redirect: 'error', signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) });
 
 export interface ChatOptions {
   /** the wait for the rate limit; tests give a recorder */
@@ -128,29 +128,31 @@ function waitMs(headerReset: string | null | undefined, body: unknown): number {
   return Math.min(Math.max(seconds === undefined ? DEFAULT_WAIT_MS : Number(seconds) * MS_IN_SECOND, MIN_WAIT_MS), MAX_WAIT_MS);
 }
 
-async function get(session: Session, path: string, label: string, target: Target): Promise<Record<string, unknown>> {
+async function get(session: Session, path: string, label: string, target: Target, body?: unknown): Promise<Record<string, unknown>> {
   const { space, fetch, options } = session;
+  const headers: Record<string, string> = { 'X-Auth-Token': space.token, 'X-User-Id': space.userId, Accept: 'application/json' };
+  const init = body === undefined ? { headers } : { method: 'POST' as const, headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   for (let tooMany = 1; ; tooMany += 1) {
-    const answer = await fetch(`${space.origin}/api/v1/${path}`, { headers: { 'X-Auth-Token': space.token, 'X-User-Id': space.userId, Accept: 'application/json' } });
+    const answer = await fetch(`${space.origin}/api/v1/${path}`, init);
     if (answer.status === STATUS_UNAUTHORIZED) throw new Error(TOKEN_REFUSED);
     if (answer.status === STATUS_FORBIDDEN) throw new Error(target === 'person' ? `Нет доступа к профилю в чате: ${label}` : `Нет доступа к этой переписке в чате: ${label}`);
-    let body: unknown = null;
+    let parsed: unknown = null;
     try {
-      body = JSON.parse(await answer.text());
+      parsed = JSON.parse(await answer.text());
     } catch {
       // an answer that is not JSON is reported by status below
     }
     if (answer.status === STATUS_TOO_MANY) {
       if (tooMany >= MAX_TOO_MANY) throw new Error('Чат просит подождать: слишком много запросов подряд, повторите через минуту');
-      const ms = waitMs(answer.headers?.get('X-RateLimit-Reset'), body);
+      const ms = waitMs(answer.headers?.get('X-RateLimit-Reset'), parsed);
       options.onProgress?.(`Чат просит подождать ${Math.ceil(ms / MS_IN_SECOND)} с…`);
       await (options.sleep ?? sleepFor)(ms);
       continue;
     }
-    const failed = answer.status === STATUS_NOT_FOUND || (isRecord(body) && body.success === false && answer.status < STATUS_SERVER_ERROR);
+    const failed = answer.status === STATUS_NOT_FOUND || (isRecord(parsed) && parsed.success === false && answer.status < STATUS_SERVER_ERROR);
     if (failed && target !== 'page') throw new Error(`В чате не найдено: ${label}`);
-    if (answer.status !== STATUS_OK || !isRecord(body) || body.success === false) throw new Error(`Чат ответил непонятно (${answer.status})`);
-    return body;
+    if (answer.status !== STATUS_OK || !isRecord(parsed) || parsed.success === false) throw new Error(`Чат ответил непонятно (${answer.status})`);
+    return parsed;
   }
 }
 
@@ -398,6 +400,14 @@ export async function fetchChatDirects(space: ChatSpace, fetch: ChatFetch, optio
     if (page.ims.length === 0 || offset >= page.total) break;
   }
   return found.sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+}
+
+/** a message into a conversation, as an answer in the thread `tmid`; the id of the sent message */
+export async function postChatMessage(space: ChatSpace, fetch: ChatFetch, message: { roomId: string; text: string; tmid: string }, options: ChatOptions = {}): Promise<string> {
+  const answer = await get({ space, fetch, options }, 'chat.sendMessage', 'отправка сообщения', 'page', { message: { rid: message.roomId, msg: message.text, tmid: message.tmid } });
+  const sent = isRecord(answer.message) ? answer.message._id : undefined;
+  if (!isString(sent)) throw new Error(`Чат ответил непонятно (${STATUS_OK})`);
+  return sent;
 }
 
 /** everyone who wrote or was quoted, by login, the user left out, names as «Имя Фамилия» */

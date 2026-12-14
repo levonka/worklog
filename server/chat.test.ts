@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatLines, chatMessageLink, chatOrigin, chatPersonName, chatRoomRef, fetchChatHistory, fetchChatPerson } from './chat.ts';
+import { chatLines, chatMessageLink, chatOrigin, chatPersonName, chatRoomRef, fetchChatHistory, fetchChatPerson, postChatMessage } from './chat.ts';
 import type { ChatFetch, ChatMessage } from './chat.ts';
 
 const ORIGIN = 'https://chat.example.com';
@@ -376,4 +376,33 @@ test('fetchChatHistory и chatLines: реакции с логинами — в �
   const [message] = await fetchChatHistory({ path: 'direct', name: 'anna' }, SPACE, fetch);
   assert.deepEqual(message.reactions, [{ emoji: ':+1:', by: ['oleg', 'anna'] }]);
   assert.match(chatLines([message]), /\[m1\]: так и делаем\? \[реакция :\+1: oleg, anna\]$/);
+});
+
+test('postChatMessage: POST chat.sendMessage с токеном, JSON-телом и тредом; id отправленного', async () => {
+  const seen: { url: string; method?: string; headers: Record<string, string>; body?: string }[] = [];
+  const fetch: ChatFetch = async (url, init) => {
+    seen.push({ url, method: init.method, headers: init.headers, body: init.body });
+    return { status: 200, text: async () => JSON.stringify({ success: true, message: { _id: 'm2' } }) };
+  };
+  assert.equal(await postChatMessage(SPACE, fetch, { roomId: 'r1', text: 'текст', tmid: 'm1' }), 'm2');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]?.url, `${ORIGIN}/api/v1/chat.sendMessage`);
+  assert.equal(seen[0]?.method, 'POST');
+  assert.equal(seen[0]?.headers['X-Auth-Token'], 'chatusr.secret');
+  assert.equal(seen[0]?.headers['X-User-Id'], 'uid1');
+  assert.equal(seen[0]?.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(seen[0]?.body ?? ''), { message: { rid: 'r1', msg: 'текст', tmid: 'm1' } });
+});
+
+test('postChatMessage: 401 — просьба создать новый токен; 429 — ожидание и повтор', async () => {
+  const refused: ChatFetch = async () => ({ status: 401, text: async () => '{}' });
+  await assert.rejects(postChatMessage(SPACE, refused, { roomId: 'r1', text: 't', tmid: 'm1' }), /Чат не принял токен/);
+  let calls = 0;
+  const waits: number[] = [];
+  const busy: ChatFetch = async () => {
+    calls += 1;
+    return calls === 1 ? { status: 429, text: async () => JSON.stringify({ success: false, error: 'wait 3 seconds' }) } : { status: 200, text: async () => JSON.stringify({ success: true, message: { _id: 'm3' } }) };
+  };
+  assert.equal(await postChatMessage(SPACE, busy, { roomId: 'r1', text: 't', tmid: 'm1' }, { sleep: async ms => void waits.push(ms) }), 'm3');
+  assert.deepEqual(waits, [3000]);
 });
