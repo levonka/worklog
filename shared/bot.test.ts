@@ -170,3 +170,13 @@ test('botPrompt: без хозяина в третьем лице, без сво
   assert.match(prompt, /не упоминай свои инструменты/);
   assert.match(prompt, /Сначала суть/);
 });
+
+test('botRoutePrompt: смешанное сообщение — про код, если есть хоть одна часть о коде или документации', () => {
+  const prompt = botRoutePrompt({ question: 'q', thread: '', directions: [] });
+  assert.match(prompt, /хоть одна часть/);
+  assert.match(prompt, /как дела по <задаче>, дока есть\?/);
+});
+
+test('botPrompt и botFollowUp: части о статусе и сроках пропускаются молча', () => {
+  for (const prompt of [botPrompt({ question: 'q', thread: '', branch: 'dev', base: 'dev', diffFile: null, missingKey: null, style: '' }), botFollowUp({ question: 'q', since: '', style: '' })]) assert.match(prompt, /статус, сроки, планы — пропусти молча/);
+});
