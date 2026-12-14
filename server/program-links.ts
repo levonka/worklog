@@ -199,7 +199,7 @@ function commandCmd(home: string, nodePath: string): string {
     '@chcp 65001 >nul',
     'setlocal DisableDelayedExpansion',
     'set "v="',
-    `if exist "${current}" set /p v=<"${current}"`,
+    `if exist "${current}" for /f "usebackq delims=" %%v in ("${current}") do set "v=%%v"`,
     'if not defined v (',
     `  >&2 echo Worklog: нет версии в "${current}" — запустите программу Worklog`,
     '  exit /b 1',
@@ -253,16 +253,23 @@ async function putCommandCopy(binDir: string, text: string, home: string, fs: Li
   await writeIfChanged(file, text, fs);
 }
 
-/** checks the user's Path and adds $env:WORKLOG_ADD_PATH only when it is not there; never setx, which cuts the value to 1024 characters */
+/**
+ * checks the user's Path and adds $env:WORKLOG_ADD_PATH only when it is not there; never setx, which cuts the value to 1024 characters.
+ * The raw registry value and its kind are kept, so %VAR% entries stay unexpanded; the last line tells running programs about the change
+ */
 const ADD_USER_PATH_SCRIPT = [
   '$dir = $env:WORKLOG_ADD_PATH',
-  "$key = { param($p) $p.Trim().TrimEnd('\\').ToLowerInvariant() }",
-  "$old = [Environment]::GetEnvironmentVariable('Path', 'User')",
-  "if ($null -eq $old) { $old = '' }",
-  "foreach ($part in $old.Split(';')) { if ((& $key $part) -eq (& $key $dir)) { 'present'; exit 0 } }",
-  "$rest = $old.TrimEnd(';')",
-  "if ($rest.Trim() -eq '') { $next = $dir } else { $next = $rest + ';' + $dir }",
-  "[Environment]::SetEnvironmentVariable('Path', $next, 'User')",
+  "$norm = { param($p) $p.Trim().TrimEnd('\\').ToLowerInvariant() }",
+  '$want = & $norm $dir',
+  "$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)",
+  "$raw = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')",
+  "if ($null -eq $raw) { $raw = '' }",
+  '$kind = [Microsoft.Win32.RegistryValueKind]::ExpandString',
+  "if ($key.GetValueNames() -contains 'Path') { $kind = $key.GetValueKind('Path') }",
+  "foreach ($part in $raw.Split(';')) { if (((& $norm $part) -eq $want) -or ((& $norm ([Environment]::ExpandEnvironmentVariables($part))) -eq $want)) { 'present'; exit 0 } }",
+  "if ($raw -eq '' -or $raw.EndsWith(';')) { $next = $raw + $dir } else { $next = $raw + ';' + $dir }",
+  "$key.SetValue('Path', $next, $kind)",
+  "[Environment]::SetEnvironmentVariable('WORKLOG_PATH_REFRESH', $null, 'User')",
   "'added'",
 ].join('; ');
 

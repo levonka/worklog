@@ -480,7 +480,9 @@ test('Windows: worklog.cmd с путём с пробелом и кириллиц
   assert.equal(lines[2], '@chcp 65001 >nul');
   const current = `${s.home}\\app\\current`;
   assert.ok(lines.includes('setlocal DisableDelayedExpansion'), text);
-  assert.ok(lines.some(line => line.endsWith(`set /p v=<"${current}"`)), text);
+  // app/current ends with LF only, which for /f reads cleanly
+  assert.ok(lines.some(line => line.endsWith(`for /f "usebackq delims=" %%v in ("${current}") do set "v=%%v"`)), text);
+  assert.equal(text.includes('set /p'), false);
   assert.ok(lines.some(line => line.includes(`echo Worklog: нет версии в "${current}"`)), text);
   assert.ok(lines.includes('  exit /b 1'), text);
   assert.ok(lines.includes('set WORKLOG_INSTALL_MODE=program'), text);
@@ -581,9 +583,18 @@ test('Windows: PATH — папка уходит в PowerShell только пе�
   assert.equal(script.includes(s.targets.binDir), false);
   assert.equal(run.env.WORKLOG_ADD_PATH, s.targets.binDir);
   assert.ok(script.includes('$env:WORKLOG_ADD_PATH'));
-  const read = script.indexOf("[Environment]::GetEnvironmentVariable('Path', 'User')");
+  // the raw value, with %VAR% entries unexpanded, and its kind are written back as they were
+  assert.ok(script.includes("[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)"), script);
+  const read = script.indexOf("$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')");
+  assert.ok(script.includes("$key.GetValueKind('Path')"), script);
+  assert.ok(script.includes('[Microsoft.Win32.RegistryValueKind]::ExpandString'), script);
+  assert.ok(script.includes('[Environment]::ExpandEnvironmentVariables($part)'), script);
   const present = script.indexOf("'present'");
-  const write = script.indexOf("[Environment]::SetEnvironmentVariable('Path'");
+  const write = script.indexOf("$key.SetValue('Path', $next, $kind)");
+  const broadcast = script.indexOf("[Environment]::SetEnvironmentVariable('WORKLOG_PATH_REFRESH', $null, 'User')");
+  assert.ok(write < broadcast, script);
+  assert.equal(script.includes("GetEnvironmentVariable('Path'"), false);
+  assert.equal(script.includes("SetEnvironmentVariable('Path'"), false);
   assert.ok(read >= 0 && read < present && present < write, script);
   assert.equal(script.includes('setx'), false);
   assert.equal(script.includes('"'), false);
