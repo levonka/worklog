@@ -14,7 +14,7 @@ const TIMEOUT_MS = 30_000;
 export type LsRemote = (codeRoot: string, patterns: readonly string[]) => Promise<string>;
 
 export const gitLsRemote: LsRemote = async (codeRoot, patterns) => {
-  return (await run('git', ['-C', codeRoot, 'ls-remote', 'origin', ...patterns], { env: quietGitEnv(), timeout: TIMEOUT_MS })).stdout;
+  return (await run('git', ['-C', codeRoot, 'ls-remote', 'origin', ...patterns], { env: quietGitEnv(), timeout: TIMEOUT_MS, windowsHide: true })).stdout;
 };
 
 /** base → the base, then its children in origin by name; an MR goes to the base when it shares the head, else to a branch alone at that head */

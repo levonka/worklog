@@ -18,7 +18,7 @@ export const DATA_GITIGNORE = `${[...LOCK_DIR_NAMES.map(name => `${name}/`), `*$
 const IDENTITY = ['-c', 'user.name=Worklog', '-c', 'user.email=worklog@localhost'];
 
 async function git(dataDir: string, args: string[]): Promise<string> {
-  const { stdout } = await run('git', ['-C', dataDir, ...args], { env: quietGitEnv() });
+  const { stdout } = await run('git', ['-C', dataDir, ...args], { env: quietGitEnv(), windowsHide: true });
   return stdout;
 }
 

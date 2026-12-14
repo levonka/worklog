@@ -66,8 +66,8 @@ export async function gitShowFile(repoUrl: string, ref: string, file: string): P
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-profile-'));
   const env = quietGitEnv();
   try {
-    await run('git', ['clone', '--quiet', '--depth', '1', '--filter=blob:none', '--no-checkout', '--branch', ref, repoUrl, dir], { env, timeout: GIT_TIMEOUT_MS });
-    const { stdout } = await run('git', ['-C', dir, 'show', `HEAD:${file}`], { env, timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_PROFILE_BYTES });
+    await run('git', ['clone', '--quiet', '--depth', '1', '--filter=blob:none', '--no-checkout', '--branch', ref, repoUrl, dir], { env, timeout: GIT_TIMEOUT_MS, windowsHide: true });
+    const { stdout } = await run('git', ['-C', dir, 'show', `HEAD:${file}`], { env, timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_PROFILE_BYTES, windowsHide: true });
     return stdout;
   } catch (error) {
     throw new Error(`Не удалось забрать ${file} из ${repoUrl}: ${gitMessage(error)}. Проверь доступ к репозиторию по SSH или забери файл через браузер`);
@@ -86,7 +86,7 @@ function gitMessage(error: unknown): string {
 
 async function remoteOrigin(codeRoot: string): Promise<string | null> {
   try {
-    const { stdout } = await run('git', ['-C', codeRoot, 'remote', 'get-url', 'origin']);
+    const { stdout } = await run('git', ['-C', codeRoot, 'remote', 'get-url', 'origin'], { windowsHide: true });
     return stdout.trim();
   } catch {
     return null;

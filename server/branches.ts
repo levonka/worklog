@@ -36,7 +36,7 @@ export interface Branches {
 }
 
 async function git(codeRoot: string, args: readonly string[], timeout = GIT_TIMEOUT_MS): Promise<string> {
-  return (await run('git', ['-C', codeRoot, ...args], { env: { ...quietGitEnv(), LC_ALL: 'C' }, timeout })).stdout;
+  return (await run('git', ['-C', codeRoot, ...args], { env: { ...quietGitEnv(), LC_ALL: 'C' }, timeout, windowsHide: true })).stdout;
 }
 
 export async function currentBranch(codeRoot: string): Promise<string | null> {

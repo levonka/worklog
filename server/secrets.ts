@@ -52,7 +52,7 @@ function keychainStore(securityBin: string): SecretStore {
   return {
     read: async service => {
       try {
-        const { stdout } = await run(securityBin, ['find-generic-password', '-s', service, '-w']);
+        const { stdout } = await run(securityBin, ['find-generic-password', '-s', service, '-w'], { windowsHide: true });
         return stdout.replace(/\n$/, '');
       } catch {
         return null;
@@ -61,7 +61,7 @@ function keychainStore(securityBin: string): SecretStore {
     write: (service, secret) =>
       new Promise((resolve, reject) => {
         const failed = (): void => reject(new Error(secretRefused('mac', service)));
-        const child = spawn(securityBin, ['-i'], { stdio: ['pipe', 'ignore', 'pipe'] });
+        const child = spawn(securityBin, ['-i'], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
         let stderr = '';
         child.stderr.on('data', (chunk: Buffer) => {
           stderr += chunk.toString();

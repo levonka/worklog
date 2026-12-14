@@ -58,7 +58,7 @@ export async function appBundleState(app: string, rootDir: string, probes: AppBu
 
 function runCommand(bin: string, args: string[], timeout = BUILD_TIMEOUT_MS): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise(resolve => {
-    execFile(bin, args, { timeout }, (error, stdout, stderr) => {
+    execFile(bin, args, { timeout, windowsHide: true }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
       resolve({ code, stdout, stderr: stderr || (error?.message ?? '') });
     });

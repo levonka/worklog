@@ -90,7 +90,7 @@ export async function sha256File(file: string): Promise<string> {
 export async function extractTar(archive: string, dir: string): Promise<void> {
   // entries are trusted by the signed SHA-256; tar itself refuses `..` and absolute paths besides
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : '/usr/bin/tar';
-  await run(tar, ['-xzf', archive, '-C', dir], { timeout: EXTRACT_TIMEOUT_MS });
+  await run(tar, ['-xzf', archive, '-C', dir], { timeout: EXTRACT_TIMEOUT_MS, windowsHide: true });
 }
 
 /** the newest release unpacked beside the current version and switched to; whatever fails, the previous version is left working */

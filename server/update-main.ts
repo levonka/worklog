@@ -43,7 +43,7 @@ async function startServer(): Promise<void> {
 
 async function cli(args: string[], rootDir = ROOT_DIR, cliEnv: NodeJS.ProcessEnv = env): Promise<{ code: number; output: string }> {
   try {
-    const { stdout, stderr } = await run(process.execPath, [path.join(rootDir, 'cli', 'worklog.ts'), ...args], { cwd: rootDir, env: cliEnv, timeout: CLI_TIMEOUT_MS });
+    const { stdout, stderr } = await run(process.execPath, [path.join(rootDir, 'cli', 'worklog.ts'), ...args], { cwd: rootDir, env: cliEnv, timeout: CLI_TIMEOUT_MS, windowsHide: true });
     return { code: 0, output: `${stdout}${stderr}` };
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number' ? error.code : 1;
@@ -113,7 +113,7 @@ async function updateClone(): Promise<void> {
       git: gitIn(ROOT_DIR),
       dataGit: gitIn(DATA_DIR),
       npm: async args => {
-        await run(path.join(nodeDir, 'npm'), args, { cwd: ROOT_DIR, env, maxBuffer: OUTPUT_LIMIT, timeout: NPM_TIMEOUT_MS });
+        await run(path.join(nodeDir, 'npm'), args, { cwd: ROOT_DIR, env, maxBuffer: OUTPUT_LIMIT, timeout: NPM_TIMEOUT_MS, windowsHide: true });
       },
       cli: args => cli(args),
       stopServer,

@@ -18,7 +18,7 @@ export function gitIn(dir: string): GitRun {
   let env: Promise<NodeJS.ProcessEnv> | undefined;
   return async args => {
     env ??= gitBatchEnv(dir);
-    const { stdout } = await run('git', ['-C', dir, ...args], { env: await env, timeout: GIT_TIMEOUT_MS });
+    const { stdout } = await run('git', ['-C', dir, ...args], { env: await env, timeout: GIT_TIMEOUT_MS, windowsHide: true });
     return stdout;
   };
 }
@@ -29,7 +29,7 @@ const BATCH_SSH = 'ssh -o BatchMode=yes';
 export async function gitBatchEnv(dir: string): Promise<NodeJS.ProcessEnv> {
   const env = quietGitEnv();
   if (env.GIT_SSH_COMMAND !== undefined) return env;
-  const own = await run('git', ['-C', dir, 'config', '--get', 'core.sshCommand'], { env }).then(
+  const own = await run('git', ['-C', dir, 'config', '--get', 'core.sshCommand'], { env, windowsHide: true }).then(
     ({ stdout }) => stdout.trim(),
     () => '',
   );
