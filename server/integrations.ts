@@ -1,6 +1,6 @@
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
+import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, PersonalBranch, Profile, ProfileJira, Terminal } from '../shared/model.ts';
 import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS_BY_PLATFORM } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
@@ -8,7 +8,7 @@ import { EDITOR_BINS } from './code-files.ts';
 import type { Check, DoctorProbes } from './doctor.ts';
 import { binProblem, jiraCheck, p12Check, p12Opens, tokenCheck, transcribeCheck } from './doctor.ts';
 import type { SettingName } from './env-file.ts';
-import { NO_EDITOR, setEnvValue } from './env-file.ts';
+import { NO_EDITOR, setEnvValue, settingProblem } from './env-file.ts';
 import { errorMessage } from './fs-utils.ts';
 import type { JiraFiles } from './jira.ts';
 import { ValidationError } from './store.ts';
@@ -39,6 +39,8 @@ export interface IntegrationsEnv {
   chatOrigin: string | null;
   chatUser: string | null;
   chatService: string;
+  /** the personal branch template and separator; absent — not set */
+  branch?: PersonalBranch;
   /** the client that checks the saved Jenkins tokens; none, they are not checked */
   jenkins?: Jenkins;
   /** where each terminal is installed; one without a place is not offered */
@@ -289,7 +291,14 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     chat,
     jenkins,
     platform: env.platform,
+    branch: branchLine(env),
   };
+}
+
+function branchLine(env: IntegrationsEnv): IntegrationsView['branch'] {
+  const branch = env.profile?.branch;
+  if (branch === undefined) return null;
+  return { template: env.branch?.template ?? null, separator: env.branch?.separator ?? null, profile: { prefix: branch.prefix, separator: branch.separator } };
 }
 
 /** validates, writes the env file; the caller restarts the server */
@@ -315,6 +324,12 @@ export async function applyIntegrationSetting(env: IntegrationsEnv, setting: Int
     await setEnvValue(env.envFile, 'WORKLOG_EDITOR', editor);
     await setEnvValue(env.envFile, 'WORKLOG_EDITOR_BIN', bin);
     return;
+  }
+  if (setting === 'branch-template' || setting === 'branch-separator') {
+    const name = setting === 'branch-template' ? 'WORKLOG_BRANCH_TEMPLATE' : 'WORKLOG_BRANCH_SEPARATOR';
+    const problem = value === '' ? null : settingProblem(name, value);
+    if (problem !== null) throw new ValidationError(problem);
+    return setEnvValue(env.envFile, name, value);
   }
   if (setting === 'jira') {
     const jira = env.profile?.jira;

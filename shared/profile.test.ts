@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Profile, Ticket } from './model.ts';
-import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText } from './model.ts';
+import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText, withPersonalBranch, isBranchTemplate, isBranchSeparator } from './model.ts';
 import { TEST_PROFILE } from './test-profile.ts';
 
 function profileWith(patch: Record<string, unknown>): Record<string, unknown> {
@@ -202,4 +202,22 @@ test('parseProfile normalises the case of project prefixes and link hosts', () =
   const profile = parseProfile({ ...TEST_PROFILE, projects: [{ prefix: 'app-', label: 'App' }], linkHosts: { confluence: ['Wiki.Example.com'], jenkinsPrefixes: ['CI.'] } });
   assert.equal(ticketFromKey('APP-1', profile).platform, 'App');
   assert.deepEqual(profile.linkHosts, { confluence: ['wiki.example.com'], jenkinsPrefixes: ['ci.'] });
+});
+
+test('withPersonalBranch: свой шаблон и разделитель поверх профиля', () => {
+  assert.deepEqual(withPersonalBranch(TEST_PROFILE, { template: '{keys}', separator: '-' })?.branch, { ...TEST_PROFILE.branch, prefix: '', separator: '-' });
+  assert.deepEqual(withPersonalBranch(TEST_PROFILE, { separator: '-' })?.branch, { ...TEST_PROFILE.branch, separator: '-' });
+  assert.deepEqual(withPersonalBranch(TEST_PROFILE, { template: 'fix/{keys}' })?.branch, { ...TEST_PROFILE.branch, prefix: 'fix/' });
+  assert.equal(withPersonalBranch(TEST_PROFILE, {}), TEST_PROFILE);
+  const { branch: _branch, ...withoutBranch } = TEST_PROFILE;
+  assert.deepEqual(withPersonalBranch(withoutBranch, { template: '{keys}' }), withoutBranch);
+  assert.equal(withPersonalBranch(null, { template: '{keys}' }), null);
+});
+
+test('isBranchTemplate и isBranchSeparator', () => {
+  assert.equal(isBranchTemplate('{keys}'), true);
+  assert.equal(isBranchTemplate('feature/{keys}'), true);
+  assert.equal(isBranchTemplate('{keys}/x'), false);
+  assert.equal(isBranchSeparator('_'), true);
+  assert.equal(isBranchSeparator(''), false);
 });

@@ -1927,6 +1927,32 @@ export function suggestBranch(branch: string | null, template: AgentTemplate, pr
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 /** a subset of git's rules that is safe to put into a shell command unquoted */
+const BRANCH_TEMPLATE = /^[A-Za-z0-9._/-]*\{keys\}$/;
+const BRANCH_SEPARATOR = /^[A-Za-z0-9._-]{1,3}$/;
+export const BRANCH_KEYS = '{keys}';
+
+/** a personal branch template: a branch prefix, maybe empty, then `{keys}` */
+export function isBranchTemplate(value: string): boolean {
+  return BRANCH_TEMPLATE.test(value);
+}
+
+export function isBranchSeparator(value: string): boolean {
+  return BRANCH_SEPARATOR.test(value);
+}
+
+/** the user's own template and separator from the env file; absent — the profile's */
+export interface PersonalBranch {
+  template?: string;
+  separator?: string;
+}
+
+export function withPersonalBranch(profile: Profile | null, personal: PersonalBranch): Profile | null {
+  const branch = profile?.branch;
+  if (profile === null || branch === undefined || (personal.template === undefined && personal.separator === undefined)) return profile;
+  const prefix = personal.template === undefined ? branch.prefix : personal.template.slice(0, -BRANCH_KEYS.length);
+  return { ...profile, branch: { ...branch, prefix, separator: personal.separator ?? branch.separator } };
+}
+
 export function isBranchName(name: string): boolean {
   return BRANCH_NAME.test(name) && !name.includes('..') && !name.includes('//') && !name.endsWith('/') && !name.endsWith('.') && !name.endsWith('.lock');
 }
@@ -2631,7 +2657,7 @@ export const INTEGRATION_TASK_PHRASES: Record<IntegrationTask, string> = {
 };
 
 /** what the page and `worklog integration set` switch */
-export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent'] as const;
+export const INTEGRATION_SETTINGS = ['terminal', 'editor', 'jira', 'second-agent', 'branch-template', 'branch-separator'] as const;
 export type IntegrationSetting = (typeof INTEGRATION_SETTINGS)[number];
 export const SECRET_KINDS = ['cert-password', 'token'] as const;
 export type SecretKind = (typeof SECRET_KINDS)[number];
@@ -2669,6 +2695,8 @@ export interface IntegrationsView {
   jenkins: JenkinsLine[];
   /** the page offers only this system's terminals */
   platform: Platform;
+  /** the personal branch template over the profile's; null without a branch in the profile */
+  branch: { template: string | null; separator: string | null; profile: { prefix: string; separator: string } } | null;
 }
 
 /** a Jenkins the window starts builds on: the login and token saved for its host */

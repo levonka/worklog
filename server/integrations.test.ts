@@ -298,3 +298,25 @@ test('readIntegrations: Jenkins — строка на хост сборок, т�
   assert.equal((await readIntegrations({ ...env, jenkins: refused })).jenkins[0].state, 'error');
   assert.deepEqual((await readIntegrations((await rig(t, null)).env)).jenkins, []);
 });
+
+test('readIntegrations: ветки — свои значения и шаблон исходного профиля, null без branch в профиле', async t => {
+  const { env } = await rig(t);
+  assert.deepEqual((await readIntegrations({ ...env, branch: { template: '{keys}' } })).branch, {
+    template: '{keys}',
+    separator: null,
+    profile: { prefix: TEST_PROFILE.branch?.prefix ?? '', separator: TEST_PROFILE.branch?.separator ?? '' },
+  });
+  const { branch: _branch, ...withoutBranch } = TEST_PROFILE;
+  assert.equal((await readIntegrations({ ...env, profile: withoutBranch })).branch, null);
+});
+
+test('applyIntegrationSetting: шаблон ветки пишется, некорректный — отказ, пустой — очищает', async t => {
+  const { env } = await rig(t);
+  await applyIntegrationSetting(env, 'branch-template', '{keys}');
+  await applyIntegrationSetting(env, 'branch-separator', '-');
+  assert.match(await envText(env), /^WORKLOG_BRANCH_TEMPLATE=\{keys\}$/m);
+  assert.match(await envText(env), /^WORKLOG_BRANCH_SEPARATOR=-$/m);
+  await assert.rejects(applyIntegrationSetting(env, 'branch-template', 'x'), /кончается на \{keys\}/);
+  await applyIntegrationSetting(env, 'branch-template', '');
+  assert.doesNotMatch(await envText(env), /^WORKLOG_BRANCH_TEMPLATE=.+$/m);
+});

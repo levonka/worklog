@@ -268,3 +268,12 @@ test('Jenkins: чужой хост, пустой логин и отказ свя
   assert.equal(answer.status, 500);
   assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
 });
+
+test('шаблон ветки из окна пишется в env и перезапускает сервер, некорректный — 400', async t => {
+  const { base, options, restarts } = await rig(t);
+  assert.equal((await put(base, '/api/integrations/branch-template', { value: '{keys}' })).status, 202);
+  assert.equal(restarts.count, 1);
+  assert.match(await readFile(options.env().envFile, 'utf8'), /^WORKLOG_BRANCH_TEMPLATE=\{keys\}$/m);
+  assert.equal((await put(base, '/api/integrations/branch-template', { value: 'x' })).status, 400);
+  assert.equal(restarts.count, 1);
+});

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { BotSettings, InstallMode, Terminal } from '../shared/model.ts';
+import type { BotSettings, InstallMode, PersonalBranch, Terminal } from '../shared/model.ts';
 import { EDITORS, terminalFor, VERSION_PATTERN } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
@@ -73,6 +73,8 @@ export interface IntegrationSettings {
   /** the keychain item of the personal token; tests and the demo name one that does not exist */
   chatService: string;
   bot: BotSettings;
+  /** the personal branch template and separator over the profile's */
+  branch: PersonalBranch;
 }
 
 function integrationSettingsIn(file: Record<string, string>): IntegrationSettings {
@@ -90,6 +92,7 @@ function integrationSettingsIn(file: Record<string, string>): IntegrationSetting
     talkService: get('WORKLOG_TALK_KEYCHAIN') || TALK_TOKEN_SERVICE,
     chatOrigin: chatOrigin(get('WORKLOG_CHAT_URL') ?? ''),
     chatUser: get('WORKLOG_CHAT_USER')?.trim() || null,
+    branch: { template: get('WORKLOG_BRANCH_TEMPLATE'), separator: get('WORKLOG_BRANCH_SEPARATOR') },
     chatService: get('WORKLOG_CHAT_KEYCHAIN') || CHAT_TOKEN_SERVICE,
     bot: botSettingsIn(get),
   };
@@ -112,6 +115,7 @@ export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM, process.env).bin;
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
+export const PERSONAL_BRANCH: PersonalBranch = START.branch;
 
 export const PROFILE_PATH = path.resolve(setting('WORKLOG_PROFILE') || path.join(CONFIG_DIR, 'profile.json'));
 /** where the profile was fetched from: a GitLab file link or a full path */

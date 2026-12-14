@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { UPDATE_CHECK_MS, WORKLOG_CLI, botDirections } from '../shared/model.ts';
+import { UPDATE_CHECK_MS, WORKLOG_CLI, botDirections, withPersonalBranch } from '../shared/model.ts';
 import {
   CHROME_DIR,
   AGENT_SETUP,
@@ -23,6 +23,7 @@ import {
   CONTENT_VERSION,
   OPEN_BIN,
   OSASCRIPT_BIN,
+  PERSONAL_BRANCH,
   PLATFORM,
   PORT,
   POWERSHELL_BIN,
@@ -71,6 +72,8 @@ import { spawnCommand } from './win-command.ts';
 const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
 if (profileError !== null) console.error(profileError);
 const profileJira = profile?.jira;
+/** the bot keeps the company's template: it looks for colleagues' branches */
+const ownProfile = withPersonalBranch(profile, PERSONAL_BRANCH);
 const clone = gitIn(ROOT_DIR);
 const secrets = secretStore(PLATFORM, { securityBin: SECURITY_BIN, secretsBin: SECRETS_BIN });
 const readSecret = (service: string): Promise<string | null> => secrets.read(service);
@@ -122,7 +125,7 @@ function launchUpdate(startedAt: string): void {
 
 try {
   const app = await createApp({
-    profile,
+    profile: ownProfile,
     seedExample: true,
     dataDir: DATA_DIR,
     snapshots: dataSnapshotsFor(DATA_DIR, SNAPSHOT_PLACE),

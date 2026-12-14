@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { BotSettings } from '../shared/model.ts';
-import { AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, isReleaseUrl, TERMINALS } from '../shared/model.ts';
+import { AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, isBranchSeparator, isBranchTemplate, isReleaseUrl, TERMINALS } from '../shared/model.ts';
 import { errorMessage, isErrorCode, writeTextAtomic } from './fs-utils.ts';
 import { oneOf } from './guards.ts';
 
@@ -57,6 +57,8 @@ export const SETTINGS = [
   'WORKLOG_BOT_MODEL',
   'WORKLOG_BOT_LIMIT',
   'WORKLOG_BOT_PREFIX',
+  'WORKLOG_BRANCH_TEMPLATE',
+  'WORKLOG_BRANCH_SEPARATOR',
 ] as const;
 export type SettingName = (typeof SETTINGS)[number];
 
@@ -99,6 +101,8 @@ export function settingProblem(name: SettingName, value: string): string | null 
   if (max !== undefined) return /^\d+$/.test(value) && Number(value) <= max ? null : max === Number.MAX_SAFE_INTEGER ? 'нужно целое число' : `нужно целое число до ${max}`;
   if (name === 'WORKLOG_CODE_ROOT' && !path.isAbsolute(value)) return 'нужен полный путь';
   if (name === 'WORKLOG_RELEASES_URL' && !isReleaseUrl(value)) return 'нужен адрес https:// (или http://127.0.0.1)';
+  if (name === 'WORKLOG_BRANCH_TEMPLATE' && !isBranchTemplate(value)) return 'шаблон кончается на {keys}, до него — префикс ветки';
+  if (name === 'WORKLOG_BRANCH_SEPARATOR' && !isBranchSeparator(value)) return '1–3 символа: буквы, цифры, . _ -';
   return null;
 }
 

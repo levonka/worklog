@@ -14,6 +14,7 @@ async function withConfig(argv: string[]): Promise<CliResult> {
   const { runCli } = await import('./commands.ts');
   const { SECURITY_BIN, secretStore } = await import('../server/secrets.ts');
   const secrets = secretStore(config.PLATFORM, { securityBin: SECURITY_BIN, secretsBin: config.SECRETS_BIN });
+  const { withPersonalBranch } = await import('../shared/model.ts');
   const { profile, error } = await loadProfile(config.PROFILE_PATH);
   if (error !== null) process.stderr.write(`${error}\n`);
   return runCli(argv, {
@@ -21,7 +22,7 @@ async function withConfig(argv: string[]): Promise<CliResult> {
     ...config.SNAPSHOT_PLACE,
     chromeDir: config.CHROME_DIR,
     codeRoot: config.CODE_ROOT,
-    profile,
+    profile: withPersonalBranch(profile, config.PERSONAL_BRANCH),
     envFile: config.ENV_FILE,
     profilePath: config.PROFILE_PATH,
     profileSource: config.PROFILE_SOURCE,

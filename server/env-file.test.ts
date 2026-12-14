@@ -105,3 +105,10 @@ test('settingProblem: адрес выпусков — https или 127.0.0.1, б
   assert.equal(settingProblem('WORKLOG_RELEASES_URL', 'http://127.0.0.1:4500'), null);
   for (const raw of ['http://example.com/r', 'ftp://example.com', 'example.com', 'https://user:pw@example.com/r']) assert.notEqual(settingProblem('WORKLOG_RELEASES_URL', raw), null);
 });
+
+test('settingProblem: шаблон ветки кончается на {keys}, разделитель — 1–3 символа', () => {
+  for (const ok of ['{keys}', 'feature/{keys}', 'my.fix-{keys}']) assert.equal(settingProblem('WORKLOG_BRANCH_TEMPLATE', ok), null);
+  for (const bad of ['{keys}-x', 'a b{keys}', 'feature/']) assert.match(settingProblem('WORKLOG_BRANCH_TEMPLATE', bad) ?? '', /кончается на \{keys\}/);
+  for (const ok of ['_', '-', '__']) assert.equal(settingProblem('WORKLOG_BRANCH_SEPARATOR', ok), null);
+  for (const bad of ['a b', '/', '____']) assert.match(settingProblem('WORKLOG_BRANCH_SEPARATOR', bad) ?? '', /1–3 символа/);
+});
