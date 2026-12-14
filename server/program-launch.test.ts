@@ -424,7 +424,7 @@ test('запускальщик печатает одну строку JSON и з
   assert.equal(await readlink(path.join(root, 'claude-skills', 'worklog')), path.join(home, 'skills', 'worklog'));
   // the server, and the update and restart it starts, run on the copy of Node that stays when the .app goes
   assert.ok(typeof health === 'object' && health !== null && 'pid' in health && typeof health.pid === 'number');
-  assert.ok(commandOf(health.pid).startsWith(`${runtimeNode(home, BUNDLED)} `), commandOf(health.pid));
+  assert.ok(commandOf(health.pid).startsWith(`${runtimeNode(home, BUNDLED, 'mac')} `), commandOf(health.pid));
 });
 
 test('запускальщик: Node не скопировался — сервер работает на Node оболочки, в логе причина', async t => {

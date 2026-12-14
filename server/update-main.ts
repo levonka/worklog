@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import type { UpdateRun } from '../shared/model.ts';
-import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PORT, PROFILE_PATH, PROGRAM_HOME, RELEASES_URL, ROOT_DIR, setting, SHELL_VERSION, UPDATE_RUN_FILE } from './config.ts';
+import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PLATFORM, PORT, PROFILE_PATH, PROGRAM_HOME, RELEASES_URL, ROOT_DIR, setting, SHELL_VERSION, UPDATE_RUN_FILE } from './config.ts';
 import { readCurrent, versionDir } from './content-dir.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
@@ -68,7 +68,7 @@ function linksEnv(): NodeJS.ProcessEnv {
 
 /** the shell's Node copied into the program folder when it is there, else the one running this */
 function commandNode(): string {
-  const runtime = SHELL_VERSION === null ? null : runtimeNode(PROGRAM_HOME, SHELL_VERSION);
+  const runtime = SHELL_VERSION === null ? null : runtimeNode(PROGRAM_HOME, SHELL_VERSION, PLATFORM);
   return runtime !== null && existsSync(runtime) ? runtime : process.execPath;
 }
 
@@ -94,7 +94,7 @@ async function updateProgram(): Promise<void> {
       startServer: startVersion,
       healthy,
       // a launch deploying meanwhile writes the same command and links: one after the other, a wait past the lock's time only goes to the log
-      afterSwitch: async version => installProgramLinksLocked({ home: PROGRAM_HOME, version, nodePath: commandNode(), targets: linkTargets(linksEnv(), homedir()), log }),
+      afterSwitch: async version => installProgramLinksLocked({ platform: PLATFORM, home: PROGRAM_HOME, version, nodePath: commandNode(), targets: linkTargets(linksEnv(), homedir()), log }),
       writeRun,
       now: () => new Date(),
       log,

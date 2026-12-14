@@ -13,7 +13,7 @@ export type Run = (bin: string, args: string[], cwd?: string) => Promise<RunResu
 /** a command's end, never a throw: a missing program is code 1 */
 export const execRun: Run = (bin, args, cwd) =>
   new Promise(resolve => {
-    execFile(bin, args, { cwd, timeout: 10_000 }, (error, stdout, stderr) => {
+    execFile(bin, args, { cwd, timeout: 10_000, windowsHide: true }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
       resolve({ code, stdout, stderr });
     });

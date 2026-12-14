@@ -23,6 +23,7 @@ import type { Platform } from './platform.ts';
 import { chromeApps, platformOf, SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
 import type { PortOwner } from './port-owner.ts';
 import { execRun, portOwner } from './port-owner.ts';
+import { commandHome, sameWinPath } from './program-links.ts';
 import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
@@ -230,9 +231,9 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     ownApp ? appCheck(machine, probes) : null,
     jiraChecks,
     portCheck(config.port, machine.rootDir, probes),
-    skillsCheck(machine, config),
+    skillsCheck(machine, config, probes.secretsPlatform),
     codexDataCheck(machine, config),
-    cliCheck(machine, config),
+    cliCheck(machine, config, probes.secretsPlatform),
     terminalCheck(machine, config.terminal, probes.secretsPlatform),
     editorCheck(config.editor, probes.secretsPlatform),
     transcribeCheck(config.transcribe, probes),
@@ -477,7 +478,7 @@ function linksPlace(machine: DoctorMachine, config: DoctorConfig): { root: strin
   return { root: machine.rootDir, foreign: 'не из этого клона', fix: `в ${machine.rootDir}: npm run skills` };
 }
 
-async function skillsCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {
+async function skillsCheck(machine: DoctorMachine, config: DoctorConfig, platform: Platform): Promise<Check> {
   const place = linksPlace(machine, config);
   const entries = await readdir(path.join(machine.rootDir, 'skills'), { withFileTypes: true });
   const names = entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
@@ -488,7 +489,7 @@ async function skillsCheck(machine: DoctorMachine, config: DoctorConfig): Promis
     for (const name of names) {
       const target = await linkTarget(path.join(dir, name));
       if (target === null) missing.push(path.join(dir, name));
-      else if (target !== path.join(place.root, 'skills', name)) foreign.push(path.join(dir, name));
+      else if (!samePath(target, path.join(place.root, 'skills', name), platform)) foreign.push(path.join(dir, name));
     }
   }
   if (foreign.length > 0) return check('skills', 'fail', `${place.foreign}: ${foreign.join(', ')}`, 'спроси коллегу, что делать с этими скиллами; без его ответа не трогать');
@@ -505,8 +506,24 @@ async function codexDataCheck(machine: DoctorMachine, config: DoctorConfig): Pro
   return check('codex-data', 'warn', 'Codex будет спрашивать разрешение на каждую запись в данные Worklog', `INSTALL.md, шаг 7: ${config.dataDir} в writable_roots в ${machine.codexConfig}`);
 }
 
-async function cliCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {
+/** on Windows the skills are junctions, which read as links too; the case of the letters does not matter there */
+function samePath(a: string, b: string, platform: Platform): boolean {
+  return platform === 'win' ? sameWinPath(a, b) : a === b;
+}
+
+/** Windows: worklog.cmd is a copy, ours when its second line names the folder */
+async function cmdCheck(binDir: string, place: { root: string; foreign: string; fix: string }): Promise<Check> {
+  const file = path.join(binDir, 'worklog.cmd');
+  const info = await lstat(file).catch(() => null);
+  if (info === null) return check('cli', 'fail', `нет ${file}`, place.fix);
+  const owner = info.isFile() ? commandHome(await readFile(file, 'utf8').catch(() => '')) : null;
+  if (owner === null || !sameWinPath(owner, place.root)) return check('cli', 'fail', `${file} ${place.foreign}`, 'спроси коллегу, что это за файл; без его ответа не трогать');
+  return check('cli', 'ok', file);
+}
+
+async function cliCheck(machine: DoctorMachine, config: DoctorConfig, platform: Platform): Promise<Check> {
   const place = linksPlace(machine, config);
+  if (platform === 'win') return cmdCheck(machine.binDir, place);
   const link = path.join(machine.binDir, 'worklog');
   const target = await linkTarget(link);
   if (target === null) return check('cli', 'fail', `нет ${link}`, place.fix);

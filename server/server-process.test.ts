@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { healthy, listenerPid, liveNode } from './server-process.ts';
 import { runtimeNode } from './program-links.ts';
+import type { Platform } from './platform.ts';
 
 test('listenerPid finds whoever listens on the port and nobody on a free one', async () => {
   const server = http.createServer();
@@ -46,11 +47,11 @@ test('healthy: прежний сервер, не называющий верси
   assert.equal(await healthy(port, 0), true);
 });
 
-async function runtimeHome(t: TestContext, shellVersions: string[]): Promise<string> {
+async function runtimeHome(t: TestContext, shellVersions: string[], platform: Platform = 'mac'): Promise<string> {
   const home = await mkdtemp(path.join(tmpdir(), 'worklog-live-node-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   for (const version of shellVersions) {
-    const node = runtimeNode(home, version);
+    const node = runtimeNode(home, version, platform);
     await mkdir(path.dirname(node), { recursive: true });
     await writeFile(node, '');
   }
@@ -60,36 +61,45 @@ async function runtimeHome(t: TestContext, shellVersions: string[]): Promise<str
 test('liveNode: файл execPath есть — он и остаётся', async t => {
   const home = await runtimeHome(t, ['2026.12.10']);
   const logs: string[] = [];
-  assert.equal(liveNode(process.execPath, home, message => void logs.push(message)), process.execPath);
+  assert.equal(liveNode(process.execPath, home, 'mac', message => void logs.push(message)), process.execPath);
   assert.deepEqual(logs, []);
 });
 
 test('liveNode: клон (home = null) всегда возвращает execPath', () => {
-  assert.equal(liveNode('/нет/такого/node', null, () => {}), '/нет/такого/node');
+  assert.equal(liveNode('/нет/такого/node', null, 'mac', () => {}), '/нет/такого/node');
 });
 
 test('liveNode: execPath удалён — копия Node из runtime', async t => {
   const home = await runtimeHome(t, ['2026.12.10']);
-  assert.equal(liveNode(path.join(home, 'runtime', 'node-0.0.1', 'bin', 'node'), home, () => {}), runtimeNode(home, '2026.12.10'));
+  assert.equal(liveNode(path.join(home, 'runtime', 'node-0.0.1', 'bin', 'node'), home, 'mac', () => {}), runtimeNode(home, '2026.12.10', 'mac'));
 });
 
 test('liveNode: копий несколько — берётся новейшая', async t => {
   const home = await runtimeHome(t, ['2026.12.10', '2026.12.20', '2026.12.15']);
-  assert.equal(liveNode(path.join(home, 'gone'), home, () => {}), runtimeNode(home, '2026.12.20'));
+  assert.equal(liveNode(path.join(home, 'gone'), home, 'mac', () => {}), runtimeNode(home, '2026.12.20', 'mac'));
 });
 
 test('liveNode: пустая или недозаписанная копия не берётся', async t => {
   const home = await runtimeHome(t, ['2026.12.10']);
   await mkdir(path.join(home, 'runtime', '.node-2026.12.20.tmp-1-ab', 'bin'), { recursive: true });
   await mkdir(path.join(home, 'runtime', 'node-2026.12.30'), { recursive: true });
-  assert.equal(liveNode(path.join(home, 'gone'), home, () => {}), runtimeNode(home, '2026.12.10'));
+  assert.equal(liveNode(path.join(home, 'gone'), home, 'mac', () => {}), runtimeNode(home, '2026.12.10', 'mac'));
 });
 
 test('liveNode: копии нет нигде — execPath и строка в лог', async t => {
   const home = await runtimeHome(t, []);
   const logs: string[] = [];
   const gone = path.join(home, 'gone');
-  assert.equal(liveNode(gone, home, message => void logs.push(message)), gone);
+  assert.equal(liveNode(gone, home, 'mac', message => void logs.push(message)), gone);
   assert.equal(logs.length, 1);
   assert.match(logs[0], /gone/);
+});
+
+test('liveNode на Windows: execPath удалён — копия node.exe из runtime, копия по маковской раскладке не берётся', async t => {
+  const home = await runtimeHome(t, ['2026.12.10'], 'win');
+  const mac = runtimeNode(home, '2026.12.20', 'mac');
+  await mkdir(path.dirname(mac), { recursive: true });
+  await writeFile(mac, '');
+  assert.equal(liveNode(path.join(home, 'gone'), home, 'win', () => {}), runtimeNode(home, '2026.12.10', 'win'));
+  assert.equal(liveNode(path.join(home, 'gone'), home, 'mac', () => {}), mac);
 });

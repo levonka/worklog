@@ -581,6 +581,7 @@ async function winRig(t: TestContext, profile: Profile | null = NO_JIRA): Promis
   const dir = path.dirname(base.config.dataDir);
   const chromeExe = path.join(dir, 'chrome.exe');
   await writeFile(chromeExe, '');
+  await writeFile(path.join(base.machine.binDir, 'worklog.cmd'), `@echo off\r\nrem worklog-program ${base.root}\r\n`);
   const netstat: string[][] = [];
   const git = base.probes.run;
   const probes: DoctorProbes = {
@@ -706,4 +707,36 @@ test('doctor на Windows: права на файл сертификата не 
   const mac = await rig(t, { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: true, stages: {} } });
   await writeFile(mac.config.jiraFiles.p12Path, 'not a real certificate', { mode: 0o644 });
   assert.match(byId(await runDoctor(mac.machine, mac.config, mac.probes), 'p12').detail, /доступен другим/);
+});
+
+test('doctor на Windows: команда — по метке в worklog.cmd, навыки — junction в папку программы', async t => {
+  const { machine, config, probes } = await winRig(t);
+  const dir = path.dirname(config.dataDir);
+  const programHome = path.join(dir, 'Тест Тестов', 'Worklog');
+  await mkdir(path.join(programHome, 'skills', 'worklog-update'), { recursive: true });
+  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir: path.join(dir, 'program-snapshots'), programHome };
+  const command = path.join(machine.binDir, 'worklog.cmd');
+  const cli = async (): Promise<Check> => byId(await runDoctor(machine, program, probes), 'cli');
+
+  await writeFile(command, `@echo off\r\nrem worklog-program ${programHome}\r\n@chcp 65001 >nul\r\n`);
+  assert.deepEqual(await cli(), { id: 'cli', status: 'ok', detail: command });
+  // the Mac's link next to it is not the command on Windows
+  await rm(path.join(machine.binDir, 'worklog'));
+  assert.equal((await cli()).status, 'ok');
+
+  for (const foreign of ['@echo off\r\necho мой\r\n', `@echo off\r\nrem worklog-program ${path.join(dir, 'other')}\r\n`]) {
+    await writeFile(command, foreign);
+    const check = await cli();
+    assert.equal(check.status, 'fail');
+    assert.equal(check.detail, `${command} не из этой программы`);
+  }
+  await rm(command);
+  assert.deepEqual(await cli(), { id: 'cli', status: 'fail', detail: `нет ${command}`, fix: 'открой программу Worklog: она ставит команду и навыки при каждом запуске' });
+
+  const skills = async (): Promise<Check> => byId(await runDoctor(machine, program, probes), 'skills');
+  assert.equal((await skills()).status, 'fail');
+  await rm(path.join(machine.skillsDirs.claude, 'worklog-update'));
+  // a junction on Windows; the Mac makes a folder link
+  await symlink(path.join(programHome, 'skills', 'worklog-update'), path.join(machine.skillsDirs.claude, 'worklog-update'), 'junction');
+  assert.equal((await skills()).status, 'ok');
 });

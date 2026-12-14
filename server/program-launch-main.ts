@@ -12,6 +12,7 @@ import { envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { errorMessage, isErrorCode, processAlive } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import { linksBrowserOf, programHome, programPaths } from './install-mode.ts';
+import { platformFrom } from './platform.ts';
 import type { LaunchDeps } from './program-launch.ts';
 import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, programServerEnv, withLaunchLock } from './program-launch.ts';
 import { ensureRuntime, installProgramLinks, linkTargets } from './program-links.ts';
@@ -56,6 +57,8 @@ async function main(): Promise<void> {
   const shellVersion = values['shell-version'];
   if (values.bundled === undefined || values.bundled === '' || shellVersion === undefined || shellVersion === '') throw new Error(USAGE);
   const bundled = path.resolve(values.bundled);
+  // WORKLOG_PLATFORM only from the environment, as server/config.ts reads it
+  const platform = platformFrom(process.env.WORKLOG_PLATFORM, process.platform);
 
   const file = readEnvFile(envFilePath());
   const get = (name: SettingName): string | undefined => settingIn(file, name);
@@ -74,7 +77,7 @@ async function main(): Promise<void> {
 
   // the copy of the shell's Node, made once under the launch lock: the server, and the update and restart it starts, outlive a moved or deleted .app
   let runtime: Promise<string> | null = null;
-  const node = (): Promise<string> => (runtime ??= ensureRuntime(home, shellVersion, process.execPath, log).catch(error => {
+  const node = (): Promise<string> => (runtime ??= ensureRuntime(home, shellVersion, platform, process.execPath, log).catch(error => {
     log(`Node не скопирован: ${errorMessage(error)}`);
     return process.execPath;
   }));
@@ -96,6 +99,7 @@ async function main(): Promise<void> {
     stop: pid => stopServer(port, pid),
     afterDeploy: async version =>
       installProgramLinks({
+        platform,
         home,
         version,
         nodePath: await node(),
