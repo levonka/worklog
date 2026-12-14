@@ -103,7 +103,7 @@ function runHelper(bin: string, command: 'get' | 'set', service: string, input: 
     });
     child.on('close', code => {
       clearTimeout(timer);
-      resolve({ code, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString('utf8').trim() });
+      resolve({ code, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString('utf8') });
     });
     child.stdin.on('error', () => undefined);
     child.stdin.end(input === null ? undefined : Buffer.from(input, 'utf8'));
@@ -111,8 +111,8 @@ function runHelper(bin: string, command: 'get' | 'set', service: string, input: 
 }
 
 function helperFailed(service: string, result: HelperRun, secret: string | null): Error {
-  // a helper that breaks its contract still must not put the value into a log
-  const said = secret === null || secret === '' ? result.stderr : result.stderr.replaceAll(secret, '…');
+  // a helper that breaks its contract still must not put the value into a log; masked before the trim, which would cut a secret's edge spaces
+  const said = (secret === null || secret === '' ? result.stderr : result.stderr.replaceAll(secret, '…')).trim();
   return new Error(`Программа секретов Worklog не справилась (${service}): ${said || `код ${result.code}`}`);
 }
 

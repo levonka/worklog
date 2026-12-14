@@ -87,6 +87,17 @@ test('win: нет записи → null; сбой программы → оши�
 
 });
 
+test('win: секрет с пробелами по краям, повторённый программой в stderr, маскируется целиком', { skip: WIN_SKIP && 'подделка программы — sh-скрипт с chmod, на Windows её не запустить' }, async t => {
+  const dir = await tempDir(t);
+  const echoing = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: await script(path.join(dir, 'echoing'), 'cat >&2; exit 5') });
+  await assert.rejects(echoing.write('worklog-talk-token', '  пароль с пробелами  '), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.equal(error.message.includes('пароль'), false);
+    assert.equal(error.message, 'Программа секретов Worklog не справилась (worklog-talk-token): …');
+    return true;
+  });
+});
+
 test('win: программы по пути WORKLOG_SECRETS_BIN нет — SecretsUnavailable', async t => {
   const dir = await tempDir(t);
   const missing = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: path.join(dir, 'no-such-program') });
