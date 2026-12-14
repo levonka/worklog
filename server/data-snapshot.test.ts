@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { dailySnapshot, dataSnapshotsFor, listSnapshots, restoreSnapshot, SNAPSHOT_KEEP, takeSnapshot } from './data-snapshot.ts';
@@ -69,6 +69,67 @@ test('восстановление возвращает данные и не т�
   assert.equal(await readFile(path.join(data, 'todos.json'), 'utf8'), '[1]');
   assert.equal(await readFile(path.join(data, '.git', 'HEAD'), 'utf8'), 'ref');
   assert.equal(await restoreSnapshot(dir, data), false);
+});
+
+test('восстановление не трогает блокировки и полуписаные файлы', async t => {
+  const { data, snaps } = await dataWith(t, { 'todos.json': '[1]' });
+  const dir = await takeSnapshot(data, snaps, new Date('2026-12-20T10:00:00'));
+  await fill(data, { 'todos.json': '[2]', [`${LOCK_DIR_NAMES[0]}/owner`]: '1', [`x${TMP_MARKER}1`]: 'half', 'extra.json': '{}' });
+
+  assert.equal(await restoreSnapshot(dir, data), true);
+  assert.deepEqual(await listFiles(data), [`${LOCK_DIR_NAMES[0]}/owner`, 'todos.json', `x${TMP_MARKER}1`]);
+  assert.equal(await readFile(path.join(data, 'todos.json'), 'utf8'), '[1]');
+  assert.equal(await readFile(path.join(data, `x${TMP_MARKER}1`), 'utf8'), 'half');
+  assert.deepEqual((await readdir(path.dirname(data))).sort(), ['data', 'snapshots']);
+});
+
+test('сбой копирования при восстановлении оставляет текущие данные', async t => {
+  const { root, data, snaps } = await dataWith(t, { 'todos.json': '[1]', 'notes/a.md': 'x' });
+  const dir = await takeSnapshot(data, snaps, new Date('2026-12-20T10:00:00'));
+  await fill(data, { 'todos.json': '[2]', 'new.json': '{}' });
+  const failing = async (): Promise<void> => {
+    throw new Error('диск полон');
+  };
+  await assert.rejects(restoreSnapshot(dir, data, { copy: failing }), /диск полон/);
+  assert.deepEqual(await listFiles(data), ['new.json', 'notes/a.md', 'todos.json']);
+  assert.equal(await readFile(path.join(data, 'todos.json'), 'utf8'), '[2]');
+  assert.deepEqual((await readdir(root)).sort(), ['data', 'snapshots']);
+});
+
+test('сбой подмены при восстановлении возвращает текущие данные', async t => {
+  const { root, data, snaps } = await dataWith(t, { 'todos.json': '[1]', 'notes/a.md': 'x' });
+  const dir = await takeSnapshot(data, snaps, new Date('2026-12-20T10:00:00'));
+  await fill(data, { 'todos.json': '[2]', 'new.json': '{}' });
+  let placed = 0;
+  const flaky = async (from: string, to: string): Promise<void> => {
+    if (from.includes('restore') && ++placed === 2) throw new Error('файл занят');
+    await rename(from, to);
+  };
+  await assert.rejects(restoreSnapshot(dir, data, { rename: flaky }), /файл занят/);
+  assert.deepEqual(await listFiles(data), ['new.json', 'notes/a.md', 'todos.json']);
+  assert.equal(await readFile(path.join(data, 'todos.json'), 'utf8'), '[2]');
+  assert.deepEqual((await readdir(root)).sort(), ['data', 'snapshots']);
+});
+
+test('восстановление отказывает не-снимку и ничего не удаляет', async t => {
+  const { root, data } = await dataWith(t, { 'todos.json': '[1]' });
+  const empty = path.join(root, 'empty');
+  await mkdir(empty);
+  await assert.rejects(restoreSnapshot(empty, data), /не снимок данных/);
+  await assert.rejects(restoreSnapshot(path.join(root, 'snapshots', '2026-12-20T10-00-00'), data), /не снимок данных/);
+  assert.deepEqual(await listFiles(data), ['todos.json']);
+});
+
+test('старые полуготовые копии в папке снимков убираются при новом снимке', async t => {
+  const { data, snaps } = await dataWith(t, { 'todos.json': '[]' });
+  const stale = path.join(snaps, `2026-12-01T10-00-00${TMP_MARKER}copy`);
+  const fresh = path.join(snaps, `2026-12-19T10-00-00${TMP_MARKER}copy`);
+  await fill(snaps, { [`${path.basename(stale)}/a`]: 'x', [`${path.basename(fresh)}/a`]: 'x' });
+  const old = new Date(Date.now() - 24 * 3_600_000);
+  await utimes(stale, old, old);
+  await takeSnapshot(data, snaps, new Date('2026-12-20T10:00:00'));
+  assert.equal(await stat(stale).catch(() => null), null);
+  assert.notEqual(await stat(fresh).catch(() => null), null);
 });
 
 test('ежедневный — один за локальный день', async t => {

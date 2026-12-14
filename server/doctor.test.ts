@@ -220,6 +220,13 @@ test('doctor в программе: снимки данных копиями, gi
 
   await writeFile(path.join(dataDir, 'todos.json'), '{');
   assert.equal(byId(await runDoctor(machine, program, probes), 'data').status, 'fail');
+
+  await writeFile(path.join(dataDir, 'todos.json'), '[]');
+  const notAFolder = path.join(path.dirname(dataDir), 'snapshots-file');
+  await writeFile(notAFolder, '');
+  const unreadable = byId(await runDoctor(machine, { ...program, snapshotsDir: notAFolder }, probes), 'data');
+  assert.equal(unreadable.status, 'fail');
+  assert.match(unreadable.detail, /снимки данных не читаются/);
 });
 
 test('doctor flags unknown env names', async t => {

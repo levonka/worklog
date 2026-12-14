@@ -6,6 +6,7 @@ import { LOCK_DIR_NAMES, TMP_MARKER, isErrorCode } from './fs-utils.ts';
 import { commitData, snapshotData } from './data-git.ts';
 
 export const SNAPSHOT_KEEP = 14;
+const PARTIAL_STALE_MS = 3_600_000;
 
 const GIT_DIR = '.git';
 /** `YYYY-MM-DDTHH-mm-ss`, no colons for Windows; `-N` when two fall in one second */
@@ -50,8 +51,19 @@ async function freeName(snapshotsDir: string, base: string): Promise<string> {
   return name;
 }
 
+/** a copy abandoned by a crash; a fresh one may belong to a snapshot being taken right now */
+async function removeStalePartials(snapshotsDir: string): Promise<void> {
+  for (const entry of await readdir(snapshotsDir)) {
+    if (!entry.includes(TMP_MARKER)) continue;
+    const full = path.join(snapshotsDir, entry);
+    const info = await stat(full).catch(() => null);
+    if (info !== null && Date.now() - info.mtimeMs > PARTIAL_STALE_MS) await rm(full, { recursive: true, force: true });
+  }
+}
+
 export async function takeSnapshot(dataDir: string, snapshotsDir: string, now: Date): Promise<string> {
   await mkdir(snapshotsDir, { recursive: true });
+  await removeStalePartials(snapshotsDir);
   const target = path.join(snapshotsDir, await freeName(snapshotsDir, snapshotName(now)));
   const partial = `${target}${TMP_MARKER}copy`;
   try {
@@ -89,14 +101,52 @@ async function differs(snapshot: string, dataDir: string): Promise<boolean> {
   return false;
 }
 
-/** the data folder, except `.git` and the locks, becomes the snapshot; true when something was different */
-export async function restoreSnapshot(snapshot: string, dataDir: string): Promise<boolean> {
+const isStaged = (name: string): boolean => name === GIT_DIR || isLock(name) || name.includes(TMP_MARKER);
+
+export interface RestoreOps {
+  copy?: (from: string, to: string) => Promise<void>;
+  rename?: (from: string, to: string) => Promise<void>;
+}
+
+/**
+ * the data folder, except `.git`, the locks and half-written files, becomes the snapshot; true when something was different.
+ * The server must be stopped. The snapshot is copied aside first, so a failure leaves the current data in place
+ */
+export async function restoreSnapshot(snapshot: string, dataDir: string, ops: RestoreOps = {}): Promise<boolean> {
+  const copy = ops.copy ?? ((from: string, to: string) => cp(from, to, { recursive: true }));
+  const move = ops.rename ?? rename;
+  if (!SNAPSHOT_NAME.test(path.basename(snapshot)) || !(await stat(snapshot).then(info => info.isDirectory(), () => false))) {
+    throw new Error(`${snapshot} — не снимок данных`);
+  }
   if (!(await differs(snapshot, dataDir))) return false;
   await mkdir(dataDir, { recursive: true });
-  for (const entry of await readdir(dataDir)) {
-    if (entry !== GIT_DIR && !isLock(entry)) await rm(path.join(dataDir, entry), { recursive: true, force: true });
+  const staging = `${dataDir}.restore${TMP_MARKER}${process.pid}`;
+  const backup = `${dataDir}.before-restore${TMP_MARKER}${process.pid}`;
+  const clean = (): Promise<unknown> => Promise.all([rm(staging, { recursive: true, force: true }), rm(backup, { recursive: true, force: true })]);
+  await clean();
+  const wanted = (await readdir(snapshot)).filter(name => !isStaged(name));
+  const current = (await readdir(dataDir)).filter(name => !isStaged(name));
+  const taken: string[] = [];
+  const placed: string[] = [];
+  try {
+    await mkdir(staging);
+    for (const name of wanted) await copy(path.join(snapshot, name), path.join(staging, name));
+    await mkdir(backup);
+    for (const name of current) {
+      await move(path.join(dataDir, name), path.join(backup, name));
+      taken.push(name);
+    }
+    for (const name of wanted) {
+      await move(path.join(staging, name), path.join(dataDir, name));
+      placed.push(name);
+    }
+  } catch (error) {
+    for (const name of placed) await rm(path.join(dataDir, name), { recursive: true, force: true });
+    for (const name of taken) await rename(path.join(backup, name), path.join(dataDir, name));
+    await clean();
+    throw error;
   }
-  for (const entry of await readdir(snapshot)) await cp(path.join(snapshot, entry), path.join(dataDir, entry), { recursive: true });
+  await clean();
   return true;
 }
 

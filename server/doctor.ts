@@ -480,7 +480,12 @@ async function dataCheck(config: DoctorConfig): Promise<Check> {
 }
 
 async function snapshotsCheck(dataDir: string, snapshotsDir: string): Promise<Check> {
-  const names = await listSnapshots(snapshotsDir);
+  let names: string[];
+  try {
+    names = await listSnapshots(snapshotsDir);
+  } catch (error) {
+    return check('data', 'fail', `${dataDir}: снимки данных не читаются: ${errorMessage(error)}`);
+  }
   const last = names.at(-1);
   if (last === undefined) return check('data', 'warn', `${dataDir}: снимков данных ещё нет`);
   const [day, time] = last.split('T');

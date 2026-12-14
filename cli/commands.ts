@@ -862,11 +862,11 @@ async function dataInit(args: string[], _store: Store, env: Env): Promise<string
 async function dataCommit(args: string[], _store: Store, env: Env): Promise<string> {
   const { values, positionals } = parseArgs({ args, options: { message: { type: 'string' } }, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'data commit');
-  const program = env.installMode === 'program';
-  const snapshots = dataSnapshotsFor(program ? 'program' : 'clone', env.dataDir, env.snapshotsDir ?? '');
+  const mode: InstallMode = env.installMode ?? 'clone';
+  const snapshots = dataSnapshotsFor(mode, env.dataDir, env.snapshotsDir ?? '');
   const made = await snapshots.take(values.message ?? `Снимок данных ${localStamp(new Date().toISOString())}`, new Date());
   if (made === null) return 'Нечего коммитить: данные не менялись';
-  return program ? `Снимок данных: ${made}` : `Данные закоммичены: ${made}`;
+  return mode === 'program' ? `Снимок данных: ${made}` : `Данные закоммичены: ${made}`;
 }
 
 async function tabsCommand(args: string[], store: Store, env: Env): Promise<string> {
