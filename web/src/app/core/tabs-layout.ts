@@ -1,6 +1,6 @@
 import { moveInList } from '@worklog/model';
 
-const FIXED_TABS = ['board', 'todos', 'history', 'done', 'knowledge', 'colleagues', 'calls', 'integrations'] as const;
+const FIXED_TABS = ['board', 'todos', 'history', 'done', 'knowledge', 'colleagues', 'calls', 'integrations', 'settings'] as const;
 export type FixedTab = (typeof FIXED_TABS)[number];
 export type TabId = FixedTab | `direction:${string}`;
 

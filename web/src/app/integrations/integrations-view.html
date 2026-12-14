@@ -126,31 +126,6 @@
         </div>
       </section>
     }
-
-    <section class="iv__group" aria-label="Терминал и редактор">
-      <label class="iv__row">
-        <span class="iv__main">
-          <span class="iv__name">Терминал</span>
-          <span class="iv__sub">Куда открываются поручения агенту</span>
-        </span>
-        <select class="iv__select" aria-label="Терминал" (change)="choose('terminal', view.terminal.value, $event)">
-          @for (choice of terminals(view.terminal.value, view.terminal.installed, view.platform); track choice.value) {
-            <option [value]="choice.value" [selected]="choice.value === view.terminal.value">{{ choice.label }}</option>
-          }
-        </select>
-      </label>
-      <label class="iv__row">
-        <span class="iv__main">
-          <span class="iv__name">Редактор</span>
-          <span class="iv__sub">Открывает файлы из заметок на нужной строке</span>
-        </span>
-        <select class="iv__select" aria-label="Редактор" (change)="choose('editor', editorValue(view.editor.value), $event)">
-          @for (choice of editors(view.editor.value, view.editor.installed); track choice.value) {
-            <option [value]="choice.value" [selected]="choice.value === editorValue(view.editor.value)">{{ choice.label }}</option>
-          }
-        </select>
-      </label>
-    </section>
   } @else if (store.loading()) {
     <p class="iv__intro">Проверяю…</p>
   }

@@ -64,12 +64,12 @@ describe('IntegrationsView', () => {
   it('loads on opening and shows a group for each integration', () => {
     render(VIEW);
     expect(store.load).toHaveBeenCalled();
-    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате', 'Второй агент', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Jira', 'Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате', 'Второй агент']);
   });
 
   it('has no Jira without it in the profile and no second agent when none is found', () => {
     render({ ...VIEW, jira: null, secondAgent: null });
-    expect(groups()).toEqual(['Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Расшифровка созвонов', 'Толк', 'Rocket.Chat', 'Бот в чате']);
   });
 
   it('Подключить hands the transcription to the agent; while it works no second start', () => {
@@ -172,52 +172,9 @@ describe('IntegrationsView', () => {
     expect(store.set).toHaveBeenCalledWith('second-agent', 'off');
   });
 
-  it('a terminal or editor is sent only when it changes', () => {
-    render(VIEW);
-    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
-    const editor = host.querySelector<HTMLSelectElement>('select[aria-label="Редактор"]');
-    expect(Array.from(terminal?.options ?? []).map(option => option.textContent)).toEqual(['Warp', 'Терминал']);
-    expect(Array.from(editor?.options ?? []).map(option => option.textContent)).toEqual(['VS Code', 'Нет']);
-    expect(editor?.value).toBe('none');
-    terminal?.dispatchEvent(new Event('change'));
-    expect(store.set).not.toHaveBeenCalled();
-    if (terminal !== null) terminal.value = 'warp';
-    terminal?.dispatchEvent(new Event('change'));
-    expect(store.set).toHaveBeenCalledWith('terminal', 'warp');
-  });
-
-  it('на Windows в списке только терминалы Windows', () => {
-    render({ ...VIEW, platform: 'win', terminal: { value: 'windows-terminal', installed: ['warp', 'windows-terminal', 'powershell'] } });
-    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
-    expect(Array.from(terminal?.options ?? []).map(option => option.textContent)).toEqual(['Windows Terminal', 'PowerShell']);
-    expect(terminal?.value).toBe('windows-terminal');
-  });
-
-  it('на маке терминалы Windows не предлагаются', () => {
-    render({ ...VIEW, terminal: { value: 'terminal', installed: ['warp', 'terminal', 'powershell'] } });
-    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
-    expect(Array.from(terminal?.options ?? []).map(option => option.textContent)).toEqual(['Warp', 'Терминал']);
-  });
-
-  it('a refused choice puts the list back to the saved value', async () => {
-    render(VIEW);
-    store.set.mockResolvedValueOnce(false);
-    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
-    if (terminal !== null) terminal.value = 'warp';
-    terminal?.dispatchEvent(new Event('change'));
-    await new Promise(resolve => setTimeout(resolve));
-    expect(terminal?.value).toBe('terminal');
-  });
-
   it('a broken integration shows how to fix it as well', () => {
     render({ ...VIEW, transcribe: { state: 'error', detail: 'нет модели /opt/model.bin', fix: 'почини расшифровку созвонов в worklog' } });
     expect(host.textContent).toContain('почини расшифровку созвонов в worklog');
-  });
-
-  it('keeps a chosen editor that is no longer found in the list', () => {
-    render({ ...VIEW, editor: { value: 'cursor', installed: ['vscode'] } });
-    const editor = host.querySelector<HTMLSelectElement>('select[aria-label="Редактор"]');
-    expect(Array.from(editor?.options ?? []).map(option => option.textContent)).toEqual(['Cursor — не найден', 'VS Code', 'Нет']);
   });
 
   it('while the server restarts it says so instead of the rows', () => {

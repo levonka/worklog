@@ -1,0 +1,94 @@
+<header class="sv__bar">
+  <h1 class="sv__title">Настройки</h1>
+  <span class="sv__spacer"></span>
+  <ng-content />
+</header>
+
+<div class="sv__body">
+  @if (store.failure(); as failure) {
+    <p class="sv__failure" role="alert">{{ failure }}</p>
+  }
+
+  @if (store.restarting()) {
+    <p class="sv__restarting" role="status">Worklog перезапускается с новыми настройками…</p>
+  } @else if (store.view(); as view) {
+    @if (view.branch; as branch) {
+      <section class="sv__group" aria-label="Ветки">
+        <div class="sv__head">
+          <h2 class="sv__name">Ветки</h2>
+          <p class="sv__sub">Имя новой ветки направления, пока её нет в origin и она не задана вручную; <code>{{ keysMark }}</code> — ключи задач</p>
+        </div>
+        <label class="sv__row">
+          <span class="sv__label">Шаблон</span>
+          <input
+            #templateField
+            class="sv__input"
+            [class.sv__input_invalid]="!templateValid()"
+            aria-label="Шаблон ветки"
+            spellcheck="false"
+            [placeholder]="profileTemplate(branch)"
+            [value]="template()"
+            (input)="template.set(templateField.value)"
+            (change)="saveTemplate(branch)"
+          />
+        </label>
+        <label class="sv__row">
+          <span class="sv__label">Разделитель</span>
+          <input
+            #separatorField
+            class="sv__input sv__input_short"
+            [class.sv__input_invalid]="!separatorValid()"
+            aria-label="Разделитель"
+            spellcheck="false"
+            [placeholder]="branch.profile.separator"
+            [value]="separator()"
+            (input)="separator.set(separatorField.value)"
+            (change)="saveSeparator(branch)"
+          />
+        </label>
+        @if (!templateValid()) {
+          <p class="sv__hint sv__hint_bad">Шаблон кончается на {{ keysMark }}, до него — префикс ветки, например feature/{{ keysMark }}</p>
+        } @else if (!separatorValid()) {
+          <p class="sv__hint sv__hint_bad">Разделитель — 1–3 символа: буквы, цифры, . _ -</p>
+        }
+        <div class="sv__row">
+          <span class="sv__label">Пример</span>
+          <code class="sv__example wl-selectable">{{ example() }}</code>
+        </div>
+        @if (branch.template !== null || branch.separator !== null) {
+          <div class="sv__row">
+            <span class="sv__hint">Из профиля: {{ profileTemplate(branch) }}, «{{ branch.profile.separator }}»</span>
+            <button type="button" class="sv__button" (click)="resetBranch()">Сбросить</button>
+          </div>
+        }
+      </section>
+    }
+
+    <section class="sv__group" aria-label="Терминал и редактор">
+      <label class="sv__row">
+        <span class="sv__main">
+          <span class="sv__name">Терминал</span>
+          <span class="sv__sub">Куда открываются поручения агенту</span>
+        </span>
+        <select class="sv__select" aria-label="Терминал" (change)="choose('terminal', view.terminal.value, $event)">
+          @for (choice of terminals(view.terminal.value, view.terminal.installed, view.platform); track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === view.terminal.value">{{ choice.label }}</option>
+          }
+        </select>
+      </label>
+      <label class="sv__row">
+        <span class="sv__main">
+          <span class="sv__name">Редактор</span>
+          <span class="sv__sub">Открывает файлы из заметок на нужной строке</span>
+        </span>
+        <select class="sv__select" aria-label="Редактор" (change)="choose('editor', editorValue(view.editor.value), $event)">
+          @for (choice of editors(view.editor.value, view.editor.installed); track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === editorValue(view.editor.value)">{{ choice.label }}</option>
+          }
+        </select>
+      </label>
+    </section>
+  } @else if (store.loading()) {
+    <p class="sv__intro">Проверяю…</p>
+  }
+</div>

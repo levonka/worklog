@@ -1946,6 +1946,10 @@ export interface PersonalBranch {
   separator?: string;
 }
 
+export function branchFromTemplate(template: string, separator: string, keys: readonly string[]): string {
+  return `${template.slice(0, -BRANCH_KEYS.length)}${keys.join(separator)}`;
+}
+
 export function withPersonalBranch(profile: Profile | null, personal: PersonalBranch): Profile | null {
   const branch = profile?.branch;
   if (profile === null || branch === undefined || (personal.template === undefined && personal.separator === undefined)) return profile;

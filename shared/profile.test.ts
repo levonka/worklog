@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Profile, Ticket } from './model.ts';
-import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText, withPersonalBranch, isBranchTemplate, isBranchSeparator } from './model.ts';
+import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText, withPersonalBranch, isBranchTemplate, isBranchSeparator, branchFromTemplate } from './model.ts';
 import { TEST_PROFILE } from './test-profile.ts';
 
 function profileWith(patch: Record<string, unknown>): Record<string, unknown> {
@@ -220,4 +220,9 @@ test('isBranchTemplate и isBranchSeparator', () => {
   assert.equal(isBranchTemplate('{keys}/x'), false);
   assert.equal(isBranchSeparator('_'), true);
   assert.equal(isBranchSeparator(''), false);
+});
+
+test('branchFromTemplate: префикс шаблона и ключи через разделитель', () => {
+  assert.equal(branchFromTemplate('{keys}', '_', ['APP-1', 'WEB-2']), 'APP-1_WEB-2');
+  assert.equal(branchFromTemplate('feature/{keys}', '-', ['APP-1']), 'feature/APP-1');
 });

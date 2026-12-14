@@ -60,6 +60,15 @@
         <p class="pn__error">Не удалось загрузить страницу: Worklog обновился. Нажмите ⌘R.</p>
       }
     }
+    @case ('settings') {
+      @defer {
+        <wl-settings-view>
+          <ng-container [ngTemplateOutlet]="paneActions" />
+        </wl-settings-view>
+      } @error {
+        <p class="pn__error">Не удалось загрузить страницу: Worklog обновился. Нажмите ⌘R.</p>
+      }
+    }
     @case ('direction') {
       <!-- a fresh view for every direction: text typed for one must not end up in another -->
       @for (id of directionIds(); track id) {

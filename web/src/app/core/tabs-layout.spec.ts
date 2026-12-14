@@ -129,6 +129,7 @@ describe('tabs layout', () => {
   it('isTabId accepts the fixed tabs and no longer the daily', () => {
     expect(isTabId('daily')).toBe(false);
     expect(isTabId('integrations')).toBe(true);
+    expect(isTabId('settings')).toBe(true);
     expect(isTabId('history')).toBe(true);
     expect(isTabId('dailies')).toBe(false);
   });
