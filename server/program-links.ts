@@ -4,6 +4,7 @@ import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, realpath, rename,
 import path from 'node:path';
 import { VERSION_PATTERN } from '../shared/model.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
+import { withLaunchLock } from './program-launch.ts';
 
 /** where the program puts its links: the folder of the `worklog` command and the skills folder of each coding agent on the machine */
 export interface LinkTargets {
@@ -81,7 +82,7 @@ export function runtimeNode(home: string, shellVersion: string): string {
 }
 
 /**
- * copies the running Node to <home>/runtime/node-<shellVersion>/bin/node, once; the other runtime folders go after a copy.
+ * copies the running Node to <home>/runtime/node-<shellVersion>/bin/node, once; the other copies stay until the command runs this one.
  * Returns the Node to use: the copy, or the running one when the copy cannot be made (said in the log)
  */
 export async function ensureRuntime(home: string, shellVersion: string, nodePath: string, log: (message: string) => void): Promise<string> {
@@ -98,15 +99,23 @@ export async function ensureRuntime(home: string, shellVersion: string, nodePath
     await rm(dir, { recursive: true, force: true });
     await rename(staging, dir);
   } catch (error) {
-    await rm(staging, { recursive: true, force: true });
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
     log(`Node не скопирован в ${runtime}: ${errorMessage(error)}`);
     return nodePath;
   }
-  const keep = path.basename(dir);
-  for (const entry of await readdir(runtime).catch(() => [])) {
-    if (entry.startsWith('node-') && entry !== keep) await rm(path.join(runtime, entry), { recursive: true, force: true }).catch(() => undefined);
-  }
   return target;
+}
+
+/** what an interrupted copy left in runtime/, and the copies of Node other than the one the command runs; a command on another Node keeps them all */
+async function pruneRuntimes(home: string, nodePath: string): Promise<void> {
+  const runtime = path.join(home, 'runtime');
+  const dir = path.dirname(path.dirname(nodePath));
+  const keep = path.dirname(dir) === runtime ? path.basename(dir) : null;
+  for (const entry of await readdir(runtime).catch(() => [])) {
+    const leftover = entry.startsWith('.node-') && entry.includes('.tmp-');
+    const other = keep !== null && entry.startsWith('node-') && entry !== keep;
+    if (leftover || other) await rm(path.join(runtime, entry), { recursive: true, force: true });
+  }
 }
 
 /** bin/worklog: runs the cli of whichever version app/current names at that moment, so an update needs no new link */
@@ -219,6 +228,7 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
     command = await writeCommand(home, opts.nodePath);
   });
   const source = command;
+  if (source !== null) await step(`Прежние копии Node в ${path.join(home, 'runtime')}`, () => pruneRuntimes(home, opts.nodePath));
   if (source !== null) await step(`Команда в ${targets.binDir}`, async () => {
     await mkdir(targets.binDir, { recursive: true });
     await putLink(path.join(targets.binDir, 'worklog'), source, home, realHome, log);
@@ -234,4 +244,9 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
       for (const name of names) await step(`${name} в ${skillDir}`, () => putLink(path.join(skillDir, name), path.join(skills, name), home, realHome, log));
     });
   }
+}
+
+/** installProgramLinks of an update, under the launch lock: a launch deploying at that moment never writes the same command and links */
+export function installProgramLinksLocked(opts: ProgramLinksOptions): Promise<void> {
+  return withLaunchLock(opts.home, () => installProgramLinks(opts));
 }

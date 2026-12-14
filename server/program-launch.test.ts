@@ -11,7 +11,8 @@ import { readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { processAlive } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
-import { deployBundled, handOff, launchProgram, parseLaunchResult } from './program-launch.ts';
+import { deployBundled, handOff, launchProgram, parseLaunchResult, programServerEnv } from './program-launch.ts';
+import { runtimeNode } from './program-links.ts';
 
 const BUNDLED = '2026.12.20';
 const PORT = 4398;
@@ -421,6 +422,37 @@ test('запускальщик печатает одну строку JSON и з
   const root = path.dirname(home);
   assert.equal(await readlink(path.join(root, 'bin', 'worklog')), path.join(home, 'bin', 'worklog'));
   assert.equal(await readlink(path.join(root, 'claude-skills', 'worklog')), path.join(home, 'skills', 'worklog'));
+  // the server, and the update and restart it starts, run on the copy of Node that stays when the .app goes
+  assert.ok(typeof health === 'object' && health !== null && 'pid' in health && typeof health.pid === 'number');
+  assert.ok(commandOf(health.pid).startsWith(`${runtimeNode(home, BUNDLED)} `), commandOf(health.pid));
+});
+
+test('запускальщик: Node не скопировался — сервер работает на Node оболочки, в логе причина', async t => {
+  const { home, bundled } = await setup(t);
+  await realBundle(bundled);
+  // a file where the runtime folder should be: the copy cannot be made
+  await mkdir(home, { recursive: true });
+  await writeFile(path.join(home, 'runtime'), 'не папка');
+  const port = await freePort();
+  stopServerAfter(t, port);
+
+  const result = await runLaunch(launchEnv(home, port), bundled);
+
+  assert.equal(result.code, 0, result.stderr);
+  const health: unknown = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+  assert.ok(typeof health === 'object' && health !== null && 'pid' in health && typeof health.pid === 'number');
+  assert.ok(commandOf(health.pid).startsWith(`${process.execPath} `), commandOf(health.pid));
+  assert.match(await readFile(path.join(home, 'logs', 'launch.log'), 'utf8'), /Node не скопирован/);
+});
+
+test('окружение сервера программы: папка его Node первой в PATH, режим, папка и версия оболочки', () => {
+  const env = programServerEnv({ PATH: '/usr/bin:/bin', OTHER: 'x' }, { home: '/h', shellVersion: BUNDLED, nodePath: '/h/runtime/node-1/bin/node' });
+
+  assert.equal(env.PATH, `/h/runtime/node-1/bin${path.delimiter}/usr/bin:/bin`);
+  assert.equal(env.WORKLOG_INSTALL_MODE, 'program');
+  assert.equal(env.WORKLOG_HOME, '/h');
+  assert.equal(env.WORKLOG_SHELL_VERSION, BUNDLED);
+  assert.equal(env.OTHER, 'x');
 });
 
 test('запуск передаётся запускальщику текущей версии', async t => {
@@ -525,6 +557,11 @@ test('передача: запускальщик версии завис — у�
   assert.equal(await exists(lockDir), false);
   assert.equal(processAlive(Number(await readFile(pidFile, 'utf8'))), false);
 });
+
+/** the command line of a process, as ps shows it */
+function commandOf(pid: number): string {
+  return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+}
 
 /** the real content of this repository as the shell's bundle, for a launch that starts a real server */
 async function realBundle(bundled: string): Promise<void> {

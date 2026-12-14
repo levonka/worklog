@@ -20,7 +20,7 @@ export interface LockOptions {
   timeoutMs?: number;
   /** the error when the lock is not got in time */
   timeoutMessage?: string;
-  /** the holder writes its pid into the lock: a lock of a process that is gone is stale at once */
+  /** the holder writes its pid into the lock: a lock of a process that is gone is stale at once, of a living one never */
   ownerPid?: boolean;
 }
 
@@ -127,10 +127,11 @@ export async function lockOwner(lockDir: string): Promise<number | null> {
   return Number.isInteger(pid) && pid > 0 ? pid : null;
 }
 
+// a living holder keeps its lock however long it takes; the age only counts while no pid is to be read
 async function isLockStale(lock: LockSpec): Promise<boolean> {
   if (lock.ownerPid) {
     const owner = await lockOwner(lock.lockDir);
-    if (owner !== null && !processAlive(owner)) return true;
+    if (owner !== null) return !processAlive(owner);
   }
   return isStale(lock.lockDir, lock.staleMs);
 }

@@ -42,12 +42,12 @@ export async function stopServer(port: number, pid: number): Promise<void> {
   if (!(await waitFor(() => portFree(port), STOP_WAIT_MS))) throw new Error(`порт ${port} занят`);
 }
 
-/** the server of the clone or program, detached, its output into server.log of the logs folder; its pid */
-export async function startServer(rootDir: string, logsDir: string, env: NodeJS.ProcessEnv, onError: (message: string) => void = () => undefined): Promise<number> {
+/** the server of the clone or program on that Node, detached, its output into server.log of the logs folder; its pid */
+export async function startServer(rootDir: string, logsDir: string, env: NodeJS.ProcessEnv, onError: (message: string) => void = () => undefined, nodePath = process.execPath): Promise<number> {
   mkdirSync(logsDir, { recursive: true });
   const out = openSync(path.join(logsDir, 'server.log'), 'a');
   try {
-    const child = spawn(process.execPath, [path.join(rootDir, 'server', 'main.ts')], { cwd: rootDir, env, detached: true, stdio: ['ignore', out, out] });
+    const child = spawn(nodePath, [path.join(rootDir, 'server', 'main.ts')], { cwd: rootDir, env, detached: true, stdio: ['ignore', out, out] });
     // without a listener a failed spawn (node gone after an upgrade) would crash the caller
     child.on('error', error => onError(`Сервер не запустился: ${error.message}`));
     child.unref();

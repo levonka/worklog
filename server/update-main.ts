@@ -11,7 +11,7 @@ import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PORT, PROFILE_PATH, PROGRAM_HOME, REL
 import { readCurrent, versionDir } from './content-dir.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
-import { installProgramLinks, linkTargets, runtimeNode } from './program-links.ts';
+import { installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
 import { gitIn, updateEnv } from './update-check.ts';
@@ -93,7 +93,8 @@ async function updateProgram(): Promise<void> {
       portFree,
       startServer: startVersion,
       healthy,
-      afterSwitch: async version => installProgramLinks({ home: PROGRAM_HOME, version, nodePath: commandNode(), targets: linkTargets(linksEnv(), homedir()), log }),
+      // a launch deploying meanwhile writes the same command and links: one after the other, a wait past the lock's time only goes to the log
+      afterSwitch: async version => installProgramLinksLocked({ home: PROGRAM_HOME, version, nodePath: commandNode(), targets: linkTargets(linksEnv(), homedir()), log }),
       writeRun,
       now: () => new Date(),
       log,

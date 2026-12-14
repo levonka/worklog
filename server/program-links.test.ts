@@ -5,10 +5,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { writeCurrent } from './content-dir.ts';
 import { programPaths } from './install-mode.ts';
 import type { LinkTargets } from './program-links.ts';
-import { ensureRuntime, installProgramLinks, linkTargets, runtimeNode } from './program-links.ts';
+import { withLaunchLock } from './program-launch.ts';
+import { ensureRuntime, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
 
 const V1 = '2026.12.10';
 const V2 = '2026.12.20';
@@ -322,13 +324,65 @@ test('рантайм: Node копируется один раз, исполня�
   assert.deepEqual(s.logs, []);
 });
 
-test('рантайм: старая копия убирается после новой', async t => {
+test('рантайм: старая копия и остатки прерванной копии убираются только после записи команды', async t => {
   const s = await setup(t);
   await ensureRuntime(s.home, V1, s.nodePath, () => {});
   await mkdir(path.join(s.home, 'runtime', 'other'), { recursive: true });
-  await ensureRuntime(s.home, V2, s.nodePath, () => {});
+  await mkdir(path.join(s.home, 'runtime', `.node-${V1}.tmp-1-aa`, 'bin'), { recursive: true });
+  const copy = await ensureRuntime(s.home, V2, s.nodePath, () => {});
 
+  // the command still runs the old copy until it is written anew
+  assert.deepEqual((await readdir(path.join(s.home, 'runtime'))).sort(), [`.node-${V1}.tmp-1-aa`, `node-${V1}`, `node-${V2}`, 'other']);
+  await installProgramLinks({ home: s.home, version: V1, nodePath: copy, targets: s.targets, log: message => void s.logs.push(message) });
   assert.deepEqual((await readdir(path.join(s.home, 'runtime'))).sort(), [`node-${V2}`, 'other']);
+  assert.deepEqual(s.logs, []);
+});
+
+test('рантайм: команда не записалась — прежние копии Node остаются', async t => {
+  const s = await setup(t);
+  await ensureRuntime(s.home, V1, s.nodePath, () => {});
+  const copy = await ensureRuntime(s.home, V2, s.nodePath, () => {});
+  // a file where the folder of the command should be
+  await writeFile(path.join(s.home, 'bin'), 'не папка');
+
+  await installProgramLinks({ home: s.home, version: V1, nodePath: copy, targets: s.targets, log: message => void s.logs.push(message) });
+
+  assert.deepEqual((await readdir(path.join(s.home, 'runtime'))).sort(), [`node-${V1}`, `node-${V2}`]);
+  assert.ok(s.logs.some(line => line.startsWith(`Команда ${path.join(s.home, 'bin', 'worklog')}`)), s.logs.join('\n'));
+});
+
+test('рантайм: команда на Node оболочки, а не на копии, — копии не трогаются, остатки прерванной копии убираются', async t => {
+  const s = await setup(t);
+  await ensureRuntime(s.home, V1, s.nodePath, () => {});
+  await mkdir(path.join(s.home, 'runtime', `.node-${V2}.tmp-1-aa`), { recursive: true });
+
+  await s.install();
+
+  assert.deepEqual(await readdir(path.join(s.home, 'runtime')), [`node-${V1}`]);
+});
+
+test('после обновления команда и навыки ждут, пока блокировку запуска держит запуск', async t => {
+  const s = await setup(t);
+  let release = (): void => undefined;
+  let entered = (): void => undefined;
+  const held = new Promise<void>(resolve => (release = resolve));
+  const inside = new Promise<void>(resolve => (entered = resolve));
+  const launch = withLaunchLock(s.home, async () => {
+    entered();
+    await held;
+  });
+  await inside;
+  const update = installProgramLinksLocked({ home: s.home, version: V1, nodePath: s.nodePath, targets: s.targets, log: message => void s.logs.push(message) });
+
+  await sleep(300);
+  assert.equal(await exists(path.join(s.home, 'bin', 'worklog')), false);
+  release();
+  await launch;
+  await update;
+
+  assert.ok(await exists(path.join(s.home, 'bin', 'worklog')));
+  assert.equal(await exists(path.join(s.home, 'launch.lock')), false);
+  assert.deepEqual(s.logs, []);
 });
 
 test('рантайм: не скопировался — работает запущенный Node, в логе причина', async t => {
@@ -340,4 +394,9 @@ test('рантайм: не скопировался — работает зап�
   assert.deepEqual(await readdir(path.join(s.home, 'runtime')), []);
   // a shell version that is not a version never reaches a path
   assert.equal(await ensureRuntime(s.home, '../x', s.nodePath, () => {}), s.nodePath);
+  // a file where the runtime folder should be
+  await rm(path.join(s.home, 'runtime'), { recursive: true });
+  await writeFile(path.join(s.home, 'runtime'), 'не папка');
+  assert.equal(await ensureRuntime(s.home, V1, s.nodePath, message => void logs.push(message)), s.nodePath);
+  assert.equal(logs.length, 2);
 });

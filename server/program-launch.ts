@@ -58,6 +58,17 @@ const UPDATE_RUN_NAME = 'update.json';
 const SERVER_LOG_NAME = 'server.log';
 const OWNER_WRITE = 0o200;
 
+/** the environment of the program's server; its tools may be scripts that need node, and the shell starts with a bare PATH */
+export function programServerEnv(env: NodeJS.ProcessEnv, opts: { home: string; shellVersion: string; nodePath: string }): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    WORKLOG_INSTALL_MODE: 'program',
+    WORKLOG_HOME: opts.home,
+    WORKLOG_SHELL_VERSION: opts.shellVersion,
+    PATH: `${path.dirname(opts.nodePath)}${path.delimiter}${env.PATH ?? ''}`,
+  };
+}
+
 /** one deployment and one server start at a time: a double double-click, the window and the CLI together */
 export async function withLaunchLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
   await mkdir(home, { recursive: true });

@@ -13,7 +13,7 @@ import { errorMessage, isErrorCode, processAlive } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import { linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
-import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, withLaunchLock } from './program-launch.ts';
+import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, programServerEnv, withLaunchLock } from './program-launch.ts';
 import { ensureRuntime, installProgramLinks, linkTargets } from './program-links.ts';
 import { listenerPid, startServer, stopServer } from './server-process.ts';
 
@@ -72,15 +72,12 @@ async function main(): Promise<void> {
   const port = Number(get('WORKLOG_PORT') ?? DEFAULT_PORT);
   const links = linksBrowserOf('program', get('WORKLOG_LINKS_BROWSER'));
 
-  // the server takes the rest of its settings from the env file itself
-  const serverEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    WORKLOG_INSTALL_MODE: 'program',
-    WORKLOG_HOME: home,
-    WORKLOG_SHELL_VERSION: shellVersion,
-    // the shell starts with a bare PATH: the server's tools may be scripts that need node
-    PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ''}`,
-  };
+  // the copy of the shell's Node, made once under the launch lock: the server, and the update and restart it starts, outlive a moved or deleted .app
+  let runtime: Promise<string> | null = null;
+  const node = (): Promise<string> => (runtime ??= ensureRuntime(home, shellVersion, process.execPath, log).catch(error => {
+    log(`Node не скопирован: ${errorMessage(error)}`);
+    return process.execPath;
+  }));
   const deps: LaunchDeps = {
     home,
     bundled,
@@ -91,7 +88,9 @@ async function main(): Promise<void> {
     health,
     portBusy,
     start: async versionRoot => {
-      const pid = await startServer(versionRoot, paths.logs, serverEnv, log);
+      const nodePath = await node();
+      // the server takes the rest of its settings from the env file itself
+      const pid = await startServer(versionRoot, paths.logs, programServerEnv(process.env, { home, shellVersion, nodePath }), log, nodePath);
       return { exited: () => !processAlive(pid) };
     },
     stop: pid => stopServer(port, pid),
@@ -99,7 +98,7 @@ async function main(): Promise<void> {
       installProgramLinks({
         home,
         version,
-        nodePath: await ensureRuntime(home, shellVersion, process.execPath, log),
+        nodePath: await node(),
         targets: linkTargets({ ...process.env, WORKLOG_CLAUDE_BIN: get('WORKLOG_CLAUDE_BIN'), WORKLOG_CODEX_BIN: get('WORKLOG_CODEX_BIN') }, homedir()),
         log,
       }),

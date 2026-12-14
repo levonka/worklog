@@ -5,7 +5,7 @@ import { access, chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from '
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DataError, readJsonFile, withLock, writeJsonAtomic } from './fs-utils.ts';
+import { DataError, readJsonFile, withLock, withLockDir, writeJsonAtomic } from './fs-utils.ts';
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-fs-'));
@@ -80,6 +80,21 @@ test('lock timeout and corrupt files raise DataError', async t => {
 
   await mkdir(path.join(dir, '.lock'));
   await assert.rejects(withLock(dir, async () => {}, { staleMs: 60_000, timeoutMs: 100 }), DataError);
+});
+
+test('блокировка с pid живого процесса не устаревает по возрасту, без pid — устаревает', async t => {
+  const dir = await tempDir(t);
+  const lockDir = path.join(dir, 'launch.lock');
+  const past = new Date(Date.now() - 60 * 60_000);
+  await mkdir(lockDir);
+  await writeFile(path.join(lockDir, 'pid'), String(process.pid));
+  await utimes(lockDir, past, past);
+
+  await assert.rejects(withLockDir(lockDir, async () => 'взял', { ownerPid: true, staleMs: 50, timeoutMs: 300 }), DataError);
+
+  await rm(path.join(lockDir, 'pid'));
+  await utimes(lockDir, past, past);
+  assert.equal(await withLockDir(lockDir, async () => 'взял', { ownerPid: true, staleMs: 50, timeoutMs: 300 }), 'взял');
 });
 
 test('writeJsonAtomic writes formatted JSON and leaves no temp file', async t => {
