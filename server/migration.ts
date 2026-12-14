@@ -1,4 +1,4 @@
-import { access, stat } from 'node:fs/promises';
+import { access, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { InstallMode, MigrationView } from '../shared/model.ts';
 import { errorMessage, readJsonFile, withLock, writeJsonAtomic } from './fs-utils.ts';
@@ -58,10 +58,11 @@ async function hasGit(dir: string): Promise<boolean> {
   );
 }
 
-/** `worklog migration done <clone>`: a fresh record, so a hidden reminder comes again a week later */
+/** `worklog migration done <clone>`: a fresh record, so a hidden reminder comes again a week later; the real path, so a removed link to the clone does not lose it */
 export async function recordMigration(dataDir: string, clonePath: string, now: Date): Promise<MigrationRecord> {
-  const clone = path.resolve(clonePath);
-  if (!(await isFolder(clone))) throw new Error(`Нет такой папки: ${clone}`);
+  const given = path.resolve(clonePath);
+  if (!(await isFolder(given))) throw new Error(`Нет такой папки: ${given}`);
+  const clone = await realpath(given);
   if (!(await hasGit(clone))) throw new Error(`В папке нет .git, это не клон Worklog: ${clone}`);
   const record: MigrationRecord = { clone, at: now.toISOString() };
   await withLock(dataDir, () => writeJsonAtomic(migrationFile(dataDir), record));

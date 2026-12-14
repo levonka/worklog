@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runCli } from './commands.ts';
 
 async function tempDir(t: TestContext, name: string): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), `worklog-cli-migration-${name}-`));
+  // real path: tmpdir() on the Mac is a link, and the record keeps the real one
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), `worklog-cli-migration-${name}-`)));
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -61,6 +62,27 @@ test('migration done отказывает на несуществующую па
   assert.match(plain.stderr, /нет \.git/);
 
   await assert.rejects(readFile(file), { code: 'ENOENT' });
+});
+
+test('migration done по ссылке на клон пишет настоящий путь', async t => {
+  const { dataDir, clone, file } = await setup(t);
+  const links = await tempDir(t, 'links');
+  const link = path.join(links, 'worklog');
+  await symlink(clone, link);
+  assert.equal((await runCli(['migration', 'done', link], { dataDir })).code, 0);
+  await rm(link);
+  const saved = await record(file);
+  assert.equal(typeof saved === 'object' && saved !== null && 'clone' in saved ? saved.clone : null, clone);
+});
+
+test('migration done принимает клон, где .git — файл (worktree)', async t => {
+  const { dataDir, clone, file } = await setup(t);
+  await rm(path.join(clone, '.git'), { recursive: true });
+  await writeFile(path.join(clone, '.git'), 'gitdir: /elsewhere/.git/worktrees/worklog\n');
+  const result = await runCli(['migration', 'done', clone], { dataDir });
+  assert.equal(result.code, 0, result.stderr);
+  const saved = await record(file);
+  assert.equal(typeof saved === 'object' && saved !== null && 'clone' in saved ? saved.clone : null, clone);
 });
 
 test('migration done без пути — подсказка использования', async t => {

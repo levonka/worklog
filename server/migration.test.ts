@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { InstallMode, MigrationView } from '../shared/model.ts';
@@ -12,7 +12,8 @@ const DAY_MS = 24 * 60 * 60_000;
 const AT = '2026-12-01T09:00:00.000Z';
 
 async function tempDir(t: TestContext, name: string): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), `worklog-migration-${name}-`));
+  // real path: tmpdir() on the Mac is a link, and the record keeps the real one
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), `worklog-migration-${name}-`)));
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -104,6 +105,24 @@ test('recordMigration отказывает на несуществующую п�
   await rm(path.join(clone, '.git'), { recursive: true });
   await assert.rejects(recordMigration(dataDir, clone, new Date(AT)), /нет \.git/);
   await assert.rejects(readFile(path.join(dataDir, MIGRATION_FILE)), { code: 'ENOENT' });
+});
+
+test('recordMigration по ссылке на клон пишет настоящий путь: ссылку убрали — напоминание есть', async t => {
+  const { dataDir, clone } = await setup(t);
+  const links = await tempDir(t, 'links');
+  const link = path.join(links, 'worklog');
+  await symlink(clone, link);
+  assert.deepEqual(await recordMigration(dataDir, link, new Date(AT)), { clone, at: AT });
+  await rm(link);
+  assert.deepEqual(await view(dataDir, 'program', after(8)), { mode: 'program', clone, remind: true });
+});
+
+test('.git файлом (worktree): переезд записывается и напоминание есть', async t => {
+  const { dataDir, clone } = await setup(t);
+  await rm(path.join(clone, '.git'), { recursive: true });
+  await writeFile(path.join(clone, '.git'), 'gitdir: /elsewhere/.git/worktrees/worklog\n');
+  assert.deepEqual(await recordMigration(dataDir, clone, new Date(AT)), { clone, at: AT });
+  assert.equal((await view(dataDir, 'program', after(8))).remind, true);
 });
 
 async function start(t: TestContext, dataDir: string, mode: InstallMode, now: () => Date): Promise<string> {
