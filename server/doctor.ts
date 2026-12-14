@@ -53,8 +53,8 @@ export interface DoctorMachine {
   apps: { chrome: string[]; terminals: Record<Terminal, string> };
 }
 
-/** how snapshots of the data are kept: git (the default) or, in the program, copies in `snapshotsDir` */
-export type DoctorConfig = DoctorFields & SnapshotPlace;
+/** how snapshots of the data are kept: git (the default) or, in the program, copies in `snapshotsDir`; the program's command and skills lead into `programHome` */
+export type DoctorConfig = DoctorFields & (SnapshotPlace & { installMode: 'program'; programHome: string } | SnapshotPlace & { installMode?: 'clone'; programHome?: undefined });
 
 interface DoctorFields {
   dataDir: string;
@@ -220,9 +220,9 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     program ? null : appCheck(machine, probes),
     jiraChecks,
     portCheck(config.port, machine.rootDir, probes),
-    skillsCheck(machine, config.agents),
+    skillsCheck(machine, config),
     codexDataCheck(machine, config),
-    cliCheck(machine),
+    cliCheck(machine, config),
     terminalCheck(machine, config.terminal),
     editorCheck(config.editor),
     transcribeCheck(config.transcribe, probes),
@@ -432,22 +432,31 @@ async function linkTarget(file: string): Promise<string | null> {
   }
 }
 
-async function skillsCheck(machine: DoctorMachine, setup: AgentSetup): Promise<Check> {
+const PROGRAM_LINKS_FIX = 'открой программу Worklog: она ставит команду и навыки при каждом запуске';
+
+/** where the links of the command and the skills lead, what to call a foreign one, and how to put them back */
+function linksPlace(machine: DoctorMachine, config: DoctorConfig): { root: string; foreign: string; fix: string } {
+  if (config.installMode === 'program') return { root: config.programHome, foreign: 'не из этой программы', fix: PROGRAM_LINKS_FIX };
+  return { root: machine.rootDir, foreign: 'не из этого клона', fix: `в ${machine.rootDir}: npm run skills` };
+}
+
+async function skillsCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {
+  const place = linksPlace(machine, config);
   const entries = await readdir(path.join(machine.rootDir, 'skills'), { withFileTypes: true });
   const names = entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
   const missing: string[] = [];
   const foreign: string[] = [];
-  for (const agent of installedAgents(setup.bins)) {
+  for (const agent of installedAgents(config.agents.bins)) {
     const dir = machine.skillsDirs[agent];
     for (const name of names) {
       const target = await linkTarget(path.join(dir, name));
       if (target === null) missing.push(path.join(dir, name));
-      else if (target !== path.join(machine.rootDir, 'skills', name)) foreign.push(path.join(dir, name));
+      else if (target !== path.join(place.root, 'skills', name)) foreign.push(path.join(dir, name));
     }
   }
-  if (foreign.length > 0) return check('skills', 'fail', `не из этого клона: ${foreign.join(', ')}`, 'спроси коллегу, что делать с этими скиллами; без его ответа не трогать');
-  if (missing.length > 0) return check('skills', 'fail', `не установлены: ${missing.join(', ')}`, `в ${machine.rootDir}: npm run skills`);
-  return check('skills', 'ok', installedAgents(setup.bins).map(agent => machine.skillsDirs[agent]).join(', '));
+  if (foreign.length > 0) return check('skills', 'fail', `${place.foreign}: ${foreign.join(', ')}`, 'спроси коллегу, что делать с этими скиллами; без его ответа не трогать');
+  if (missing.length > 0) return check('skills', 'fail', `не установлены: ${missing.join(', ')}`, place.fix);
+  return check('skills', 'ok', installedAgents(config.agents.bins).map(agent => machine.skillsDirs[agent]).join(', '));
 }
 
 /** Codex keeps the CLI in its sandbox: without the data folder among its writable roots it asks before every record */
@@ -459,11 +468,12 @@ async function codexDataCheck(machine: DoctorMachine, config: DoctorConfig): Pro
   return check('codex-data', 'warn', 'Codex будет спрашивать разрешение на каждую запись в данные Worklog', `INSTALL.md, шаг 7: ${config.dataDir} в writable_roots в ${machine.codexConfig}`);
 }
 
-async function cliCheck(machine: DoctorMachine): Promise<Check> {
+async function cliCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {
+  const place = linksPlace(machine, config);
   const link = path.join(machine.binDir, 'worklog');
   const target = await linkTarget(link);
-  if (target === null) return check('cli', 'fail', `нет ${link}`, `в ${machine.rootDir}: npm run skills`);
-  if (target !== path.join(machine.rootDir, 'bin', 'worklog')) return check('cli', 'fail', `${link} не из этого клона`, 'спроси коллегу, что это за файл; без его ответа не трогать');
+  if (target === null) return check('cli', 'fail', `нет ${link}`, place.fix);
+  if (target !== path.join(place.root, 'bin', 'worklog')) return check('cli', 'fail', `${link} ${place.foreign}`, 'спроси коллегу, что это за файл; без его ответа не трогать');
   return check('cli', 'ok', link);
 }
 

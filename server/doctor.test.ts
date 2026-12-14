@@ -206,7 +206,7 @@ test('doctor в программе: снимки данных копиями, gi
   const snapshotsDir = path.join(path.dirname(config.dataDir), 'program-snapshots');
   await mkdir(dataDir);
   await writeFile(path.join(dataDir, 'todos.json'), '[]');
-  const program: DoctorConfig = { ...config, dataDir, installMode: 'program', snapshotsDir };
+  const program: DoctorConfig = { ...config, dataDir, installMode: 'program', snapshotsDir, programHome: path.dirname(config.dataDir) };
 
   const none = byId(await runDoctor(machine, program, probes), 'data');
   assert.equal(none.status, 'warn');
@@ -470,7 +470,7 @@ test('doctor в программе: без проверок swiftc и прило
   const { machine, config, probes } = await rig(t);
   const snapshotsDir = path.join(path.dirname(config.dataDir), 'program-snapshots');
   const noChrome: DoctorMachine = { ...machine, apps: { ...machine.apps, chrome: [path.join(path.dirname(config.dataDir), 'NoChrome.app')] } };
-  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir, linksBrowser: 'system', chromeDir: path.join(path.dirname(config.dataDir), 'no-chrome-profile') };
+  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir, programHome: path.dirname(config.dataDir), linksBrowser: 'system', chromeDir: path.join(path.dirname(config.dataDir), 'no-chrome-profile') };
 
   const system = await runDoctor(noChrome, program, probes);
   assert.equal(system.some(item => item.id === 'swiftc' || item.id === 'app'), false);
@@ -482,6 +482,37 @@ test('doctor в программе: без проверок swiftc и прило
   assert.equal(byId(wantsChrome, 'chrome').detail, 'Google Chrome не установлен');
 
   assert.equal(byId(await runDoctor(machine, { ...program, linksBrowser: 'chrome', chromeDir: config.chromeDir }, probes), 'chrome').status, 'ok');
+});
+
+test('doctor в программе: команда и навыки ведут в папку программы', async t => {
+  const { machine, config, probes, root } = await rig(t);
+  const dir = path.dirname(config.dataDir);
+  const programHome = path.join(dir, 'Мой Worklog');
+  await mkdir(path.join(programHome, 'skills', 'worklog-update'), { recursive: true });
+  await mkdir(path.join(programHome, 'bin'));
+  await executable(path.join(programHome, 'bin', 'worklog'));
+  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir: path.join(dir, 'program-snapshots'), programHome };
+
+  const clone = await runDoctor(machine, program, probes);
+  assert.equal(byId(clone, 'skills').status, 'fail');
+  assert.match(byId(clone, 'skills').detail, /не из этой программы: .*worklog-update/);
+  assert.equal(byId(clone, 'cli').status, 'fail');
+  assert.match(byId(clone, 'cli').detail, /не из этой программы/);
+
+  await rm(path.join(machine.skillsDirs.claude, 'worklog-update'));
+  await symlink(path.join(programHome, 'skills', 'worklog-update'), path.join(machine.skillsDirs.claude, 'worklog-update'));
+  await rm(path.join(machine.binDir, 'worklog'));
+  await symlink(path.join(programHome, 'bin', 'worklog'), path.join(machine.binDir, 'worklog'));
+  const linked = await runDoctor(machine, program, probes);
+  assert.equal(byId(linked, 'skills').status, 'ok');
+  assert.equal(byId(linked, 'cli').status, 'ok');
+
+  await mkdir(path.join(root, 'skills', 'worklog-notes'));
+  await rm(path.join(machine.binDir, 'worklog'));
+  const missing = await runDoctor(machine, program, probes);
+  assert.match(byId(missing, 'skills').detail, /не установлены: .*worklog-notes/);
+  assert.equal(byId(missing, 'skills').fix, 'открой программу Worklog: она ставит команду и навыки при каждом запуске');
+  assert.equal(byId(missing, 'cli').fix, 'открой программу Worklog: она ставит команду и навыки при каждом запуске');
 });
 
 test('doctor в клоне: Chrome по-прежнему обязателен, swiftc и приложение проверяются', async t => {
