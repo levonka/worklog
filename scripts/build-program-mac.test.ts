@@ -11,6 +11,8 @@ import type { ProgramMacDeps } from './build-program-mac.ts';
 const MAC_ONLY = process.platform === 'darwin' ? false : 'zip программы упаковывает ditto, он есть только на macOS';
 const VERSION = '2026.12.14';
 const NODE_VERSION = '24.24.0';
+/** what a version cannot run without, as server/content-dir.ts checks it */
+const CONTENT_FILES = ['server/main.ts', 'cli/worklog.ts', 'web/dist/web/browser/index.html'];
 const SUMS = { 'darwin-arm64': 'a'.repeat(64), 'darwin-x64': 'b'.repeat(64), 'win-x64': 'c'.repeat(64) };
 
 interface Calls {
@@ -19,16 +21,20 @@ interface Calls {
 }
 
 /** a release folder with the content archive, as `npm run content` leaves it */
-function releaseDir(t: TestContext, version = VERSION): string {
+function releaseDir(t: TestContext, version = VERSION, without: string[] = []): string {
   const dir = mkdtempSync(join(tmpdir(), 'wl-program-mac-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const stage = join(dir, 'stage');
-  mkdirSync(join(stage, 'server'), { recursive: true });
+  mkdirSync(stage);
   writeFileSync(join(stage, 'package.json'), `${JSON.stringify({ name: 'worklog', version }, null, 2)}\n`);
-  writeFileSync(join(stage, 'server', 'program-launch-main.ts'), '// launcher\n');
+  for (const file of ['server/program-launch-main.ts', ...CONTENT_FILES.filter(file => !without.includes(file))]) {
+    mkdirSync(join(stage, file, '..'), { recursive: true });
+    writeFileSync(join(stage, file), file === 'server/program-launch-main.ts' ? '// launcher\n' : '');
+  }
   const release = join(dir, 'release');
   mkdirSync(release);
-  const tar = spawnSync('tar', ['-czf', join(release, `worklog-content-${VERSION}.tar.gz`), '-C', stage, 'package.json', 'server'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  const top = readdirSync(stage).sort();
+  const tar = spawnSync('tar', ['-czf', join(release, `worklog-content-${VERSION}.tar.gz`), '-C', stage, ...top], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
   assert.equal(tar.status, 0);
   return release;
 }
@@ -73,7 +79,7 @@ test('программа для мака: release/Worklog-mac-arm64.zip, вну�
   assert.equal(JSON.parse(readFileSync(join(content, 'package.json'), 'utf8')).version, VERSION);
   assert.equal(readFileSync(join(content, 'server', 'program-launch-main.ts'), 'utf8'), '// launcher\n');
   assert.deepEqual(calls.fetchNode, [{ version: NODE_VERSION, platform: 'darwin', arch: 'arm64', expectedSha256: SUMS['darwin-arm64'] }]);
-  assert.deepEqual(calls.buildApp, [{ arch: 'arm64', version: VERSION, contentFiles: ['package.json', 'server'] }]);
+  assert.deepEqual(calls.buildApp, [{ arch: 'arm64', version: VERSION, contentFiles: ['cli', 'package.json', 'server', 'web'] }]);
   assert.deepEqual(readdirSync(release).sort(), ['Worklog-mac-arm64.zip', `worklog-content-${VERSION}.tar.gz`]);
 });
 
@@ -120,6 +126,17 @@ test('программа для мака: версия в архиве не та
   const { deps, calls } = stubs();
   await assert.rejects(buildProgramMac({ version: VERSION, arch: 'arm64', releaseDir: release, nodeVersion: NODE_VERSION, nodeSums: SUMS, deps }), /2026\.12\.01/);
   assert.deepEqual(calls.buildApp, []);
+  assert.equal(existsSync(join(release, 'Worklog-mac-arm64.zip')), false);
+});
+
+test('программа для мака: в архиве содержимого нет обязательного файла — ошибка до загрузки и сборки, zip не появляется', async t => {
+  const release = releaseDir(t, VERSION, ['web/dist/web/browser/index.html']);
+  const { deps, calls } = stubs();
+  await assert.rejects(
+    buildProgramMac({ version: VERSION, arch: 'arm64', releaseDir: release, nodeVersion: NODE_VERSION, nodeSums: SUMS, deps }),
+    /В архиве содержимого нет web\/dist\/web\/browser\/index\.html/,
+  );
+  assert.deepEqual(calls, { fetchNode: [], buildApp: [] });
   assert.equal(existsSync(join(release, 'Worklog-mac-arm64.zip')), false);
 });
 

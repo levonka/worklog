@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { missingFiles } from '../server/content-dir.ts';
 import { VERSION_PATTERN } from '../shared/model.ts';
 import { fetchNode, httpBytes } from './fetch-node.ts';
 import type { FetchNodeOptions } from './fetch-node.ts';
@@ -68,6 +69,8 @@ export async function buildProgramMac(opts: {
     run('tar', ['-xzf', archive, '-C', content]);
     const inside = versionOf(join(content, 'package.json'));
     if (inside !== version) throw new Error(`В архиве содержимого версия «${inside}», а выпуск ${version}`);
+    const missing = await missingFiles(content);
+    if (missing.length > 0) throw new Error(`В архиве содержимого нет ${missing.join(', ')}: программа с ним не запустится`);
     const node = await deps.fetchNode({ version: nodeVersion, platform: 'darwin', arch, outDir: join(work, 'node'), expectedSha256: pin });
     const out = join(work, 'app');
     deps.buildApp({ arch: PROGRAM_ARCHES[arch], node, content, version, out });

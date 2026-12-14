@@ -83,6 +83,7 @@ test('build-launcher.sh builds Worklog.app with the clone path and the source ha
 
   assert.equal(await plistValue(app, 'CFBundleIdentifier'), 'local.worklog.app');
   assert.equal(await plistValue(app, 'CFBundleName'), 'Worklog');
+  assert.equal(await plistValue(app, 'CFBundleVersion'), '1');
   assert.equal(await plistValue(app, 'WorklogRoot'), await realRoot(root));
   assert.match(await plistValue(app, 'WorklogSourceHash'), /^[0-9a-f]{64}$/);
   assert.equal(await plistValue(app, 'NSAppTransportSecurity.NSAllowsLocalNetworking'), 'true');
@@ -297,6 +298,7 @@ test('build-launcher.sh --program собирает программу со вс�
   assert.ok(await exists(path.join(outApp, 'Contents', 'MacOS', 'Worklog')));
   assert.equal(await plistValue(outApp, 'CFBundleIdentifier'), 'local.worklog.program');
   assert.equal(await plistValue(outApp, 'CFBundleShortVersionString'), '2026.12.20');
+  assert.equal(await plistValue(outApp, 'CFBundleVersion'), '2026.12.20');
   assert.equal(await plistValue(outApp, 'WorklogMode'), 'program');
   assert.equal(await plistValue(outApp, 'WorklogShellVersion'), '2026.12.20');
   await assert.rejects(plistValue(outApp, 'WorklogRoot'));

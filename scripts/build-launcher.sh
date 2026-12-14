@@ -84,12 +84,14 @@ read_program_args() {
 }
 
 short_version=1.0
+bundle_version=1
 if $program; then
   read_program_args "$@"
   APP_DIR=$out
   APP=$APP_DIR/Worklog.app
   BUNDLE_ID=$PROGRAM_BUNDLE_ID
   short_version=$version
+  bundle_version=$version
 fi
 
 ours=false
@@ -135,7 +137,7 @@ for key value in \
   CFBundlePackageType APPL \
   CFBundleIconFile Worklog \
   CFBundleShortVersionString $short_version \
-  CFBundleVersion 1 \
+  CFBundleVersion $bundle_version \
   LSMinimumSystemVersion 14.0 \
   NSAppleEventsUsageDescription 'Worklog открывает вкладку терминала, когда вы поручаете задачу агенту.' \
   $plist_extra; do
