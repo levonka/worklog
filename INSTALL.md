@@ -91,7 +91,11 @@ What is not part of the install. The window's «Интеграции» page show
 
 **«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Finish with `~/.local/bin/worklog integration restart`: then the window offers both agents. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
 
-**«подключи jira в worklog».** Send the colleague to the «Интеграции» page: the certificate file, its password and the token are entered there, and the page turns Jira on when every step passes. Without the page: nothing — the agent never types the secrets.
+**«подключи jira в worklog».** Connect Jira from scratch or check a connected one; the colleague may press it at any time. Start with `~/.local/bin/worklog integration list` and `doctor`, and skip what already passes.
+1. The certificate (only when the profile asks for one): ask where the `.p12` the company gave them lies, or look for `*.p12`/`*.pfx` in `~/Downloads`, `~/Desktop` and `~/Documents` and ask which one it is. Copy it, with the colleague's yes, to `~/.config/worklog/jira.p12` (`umask 077`); their original stays where it was.
+2. The password and the token: send the colleague to the «Интеграции» page, Jira, and wait until they say both are saved (the page shows «✓ В связке ключей»). For the token, the page has the link to the token page.
+3. If the page says the certificate has the old format, repack it as «перепакуй сертификат jira для worklog» says.
+4. `~/.local/bin/worklog integration set jira on`, then `integration list`: Jira «подключена — отвечает». Otherwise follow «почини jira в worklog».
 
 **«перепакуй сертификат jira для worklog».** The page says the certificate has the old format (RC2). Repack it with the same password. Ask the colleague first and make sure their original `.p12` is still where they keep it: it is the copy to go back to. It needs OpenSSL 3 (`brew install openssl@3`); macOS's own `/usr/bin/openssl` is LibreSSL and writes the old format again. The password goes through a variable and is never printed; `jira.p12` is replaced only once the new file is written, and the decrypted key in `jira.tmp.pem` is removed whatever happens:
 ```bash
@@ -101,6 +105,12 @@ cd ~/.config/worklog && umask 077 && export P12PASS="$(security find-generic-pas
 Then `~/.local/bin/worklog integration restart` if Jira is on.
 
 **«почини jira в worklog».** Follow the `fix` of `p12`, `token`, `jira` in `doctor`. A network error usually means the VPN is off. If the server certificate is not trusted, ask the colleague for the company's root certificate and save it as `~/.config/worklog/jira-ca.crt`, then `~/.local/bin/worklog integration restart`. A new token or password — the «Интеграции» page.
+
+**«подключи толк в worklog».** Connect Talk from scratch or check a connected one. `integration list` first; if it is connected and works, say so and stop. Otherwise ask the colleague to open any recording in Talk and paste its address into the Talk field on the «Интеграции» page, then to issue a personal key in Talk (avatar → Настройки → API ключи → «Выпустить ключ», up to a year) and paste it there, and press «Сохранить». Wait until they say it is saved, then `integration list`. A network error usually means the VPN is off.
+
+**«подключи rocket.chat в worklog».** Connect Rocket.Chat from scratch or check a connected one. `integration list` first; if it works, stop. Otherwise ask the colleague to paste the chat's address into the Rocket.Chat field on the page, then in the chat: avatar → «Учетная запись» → «Токены для личного доступа» → «Добавить» (the token is shown once, the user id with it), paste both on the page and press «Сохранить». Wait, then `integration list`.
+
+**«подключи jenkins в worklog».** Connect the Jenkins servers of the profile or check them. `integration list` shows each one. For each one not connected: ask the colleague to press «Выпустить токен» next to it on the page (avatar → Security → API Token → «Add new Token»), paste the login and the token there and press «Сохранить». Jenkins uses Jira's client certificate: if Jira is not connected, do «подключи jira в worklog» first. Wait, then `integration list`.
 
 **Terminal, editor, Jira on and off.** `worklog integration set terminal warp|iterm|terminal`, `worklog integration set editor jetbrains|vscode|cursor|none`, `worklog integration set jira on|off` — no questions needed. Jira turns on only when the certificate, password and token are in place; otherwise the command says what is missing.
 

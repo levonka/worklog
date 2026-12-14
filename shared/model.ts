@@ -2444,7 +2444,19 @@ export function transcriptSnippet(transcript: string, query: string): string | n
 // end of calls
 
 // integrations
-export const INTEGRATION_TASKS = ['transcribe-connect', 'transcribe-fix', 'transcribe-remove', 'second-agent-connect', 'second-agent-fix', 'jira-repack', 'jira-fix'] as const;
+export const INTEGRATION_TASKS = [
+  'transcribe-connect',
+  'transcribe-fix',
+  'transcribe-remove',
+  'second-agent-connect',
+  'second-agent-fix',
+  'jira-repack',
+  'jira-fix',
+  'jira-connect',
+  'talk-connect',
+  'chat-connect',
+  'jenkins-connect',
+] as const;
 export type IntegrationTask = (typeof INTEGRATION_TASKS)[number];
 
 /** the phrase the agent gets; INSTALL.md «Integrations» answers each */
@@ -2456,6 +2468,10 @@ export const INTEGRATION_TASK_PHRASES: Record<IntegrationTask, string> = {
   'second-agent-fix': 'почини второго агента в worklog',
   'jira-repack': 'перепакуй сертификат jira для worklog',
   'jira-fix': 'почини jira в worklog',
+  'jira-connect': 'подключи jira в worklog',
+  'talk-connect': 'подключи толк в worklog',
+  'chat-connect': 'подключи rocket.chat в worklog',
+  'jenkins-connect': 'подключи jenkins в worklog',
 };
 
 /** what the page and `worklog integration set` switch */

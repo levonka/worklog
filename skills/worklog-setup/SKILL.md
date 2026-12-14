@@ -1,6 +1,6 @@
 ---
 name: worklog-setup
-description: Use when the user asks to install, finish installing, update, re-check, repair or remove Worklog, to update its company profile, or to connect, repair or remove a Worklog integration — «обнови worklog», «обнови профиль worklog», «продолжи установку worklog», «worklog не работает», «проверь worklog», «удали worklog», «подключи расшифровку созвонов в worklog», «подключи второго агента в worklog», «подключи jira в worklog», «перепакуй сертификат jira для worklog», «удали расшифровку созвонов из worklog», «поменяй редактор в worklog».
+description: Use when the user asks to install, finish installing, update, re-check, repair or remove Worklog, to update its company profile, or to connect, repair or remove a Worklog integration — «обнови worklog», «обнови профиль worklog», «продолжи установку worklog», «worklog не работает», «проверь worklog», «удали worklog», «подключи расшифровку созвонов в worklog», «подключи второго агента в worklog», «подключи jira в worklog», «подключи толк в worklog», «подключи rocket.chat в worklog», «подключи jenkins в worklog», «перепакуй сертификат jira для worklog», «удали расшифровку созвонов из worklog», «поменяй редактор в worklog».
 ---
 
 # Worklog: install, update, repair

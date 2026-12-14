@@ -1023,6 +1023,15 @@ test('jiraTokenPageUrl joins without a double slash', () => {
   assert.equal(jiraTokenPageUrl('https://jira.example.com'), `https://jira.example.com${page}`);
 });
 
+test('agentPrompt для подключения Толка через агента: фраза и правило неудачи', () => {
+  const prompt = agentPrompt(agentState(), { template: 'integration', integration: 'talk-connect', include: [], extra: '', branch: 'dev' }, 'r2', TEST_PROFILE);
+  assert.match(prompt, /Фраза: «подключи толк в worklog»/);
+  assert.match(prompt, /agent done r2 --failed/);
+  assert.equal(INTEGRATION_TASK_PHRASES['jira-connect'], 'подключи jira в worklog');
+  assert.equal(INTEGRATION_TASK_PHRASES['chat-connect'], 'подключи rocket.chat в worklog');
+  assert.equal(INTEGRATION_TASK_PHRASES['jenkins-connect'], 'подключи jenkins в worklog');
+});
+
 test('agentPrompt for an integration names the phrase and leaves git and records alone', () => {
   const prompt = agentPrompt(agentState(), { template: 'integration', integration: 'transcribe-connect', include: [], extra: '', branch: 'dev' }, 'r1', TEST_PROFILE);
   assert.match(prompt, /разделы «Rules» и «Integrations»/);

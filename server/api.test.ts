@@ -743,6 +743,7 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
   assert.match(await readFile(calls, 'utf8'), new RegExp(`worklog-run-${(await json<AgentRun>(tabs)).id}`));
   assert.equal((await call(base, 'POST', '/api/agent/runs/nope/finish')).status, 404);
 
+  assert.equal((await call(base, 'POST', '/api/agent/runs', { template: 'integration', integration: 'jenkins-connect', branch: 'dev' })).status, 201);
   const stuck = await json<AgentRun>(await call(base, 'POST', '/api/agent/runs', { template: 'integration', integration: 'jira-repack', branch: 'dev' }));
   assert.equal((await call(base, 'POST', `/api/agent/runs/${stuck.id}/finish`, { reset: 'x' })).status, 400);
   assert.equal((await call(base, 'POST', `/api/agent/runs/${stuck.id}/finish`, { reset: true })).status, 200);
