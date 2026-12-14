@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { buildProgramWin, findIscc, INSTALLER_SCRIPT } from './build-program-win.ts';
+import { buildProgramWin, findIscc, INSTALLER_SCRIPT, programWinArgs } from './build-program-win.ts';
 import type { ProgramWinDeps } from './build-program-win.ts';
 import { tarCommand } from './fetch-node.ts';
 
@@ -44,7 +44,7 @@ function releaseDir(t: TestContext, version = VERSION, without: string[] = [], a
   const stage = join(dir, 'stage');
   mkdirSync(stage);
   writeFileSync(join(stage, 'package.json'), `${JSON.stringify({ name: 'worklog', version }, null, 2)}\n`);
-  for (const file of ['server/program-launch-main.ts', ...CONTENT_FILES.filter(file => !without.includes(file))]) {
+  for (const file of ['server/program-launch-main.ts', ...CONTENT_FILES].filter(file => !without.includes(file))) {
     mkdirSync(join(stage, file, '..'), { recursive: true });
     writeFileSync(join(stage, file), file === 'server/program-launch-main.ts' ? '// launcher\n' : '');
   }
@@ -209,6 +209,13 @@ test('программа для Windows: в архиве содержимого 
   assert.equal(existsSync(join(release, 'win-x64', 'Worklog')), false);
 });
 
+test('программа для Windows: в архиве нет server/program-launch-main.ts — ошибка, папка не появляется', async t => {
+  const release = releaseDir(t, VERSION, ['server/program-launch-main.ts']);
+  const { deps } = stubs(release);
+  await assert.rejects(build(release, deps), /content\/server\/program-launch-main\.ts/);
+  assert.equal(existsSync(join(release, 'win-x64', 'Worklog')), false);
+});
+
 test('программа для Windows: сборка упала — прежняя папка не тронута, временных файлов не осталось', async t => {
   const release = releaseDir(t);
   const folder = join(release, 'win-x64', 'Worklog');
@@ -287,4 +294,13 @@ test('installer.iss: без прав администратора, в %LOCALAPPD
   assert.doesNotMatch(code, /\{userappdata\}|\{%LOCALAPPDATA/i);
   const uninstall = /\[UninstallDelete\]([^[]*)/.exec(code)?.[1] ?? '';
   for (const entry of uninstall.split('\n').filter(line => line.trim() !== '')) assert.match(entry, /Name: "\{app\}/, entry);
+});
+
+test('аргументы program:win: версия и --no-installer в любом порядке, лишнее — ошибка с подсказкой', () => {
+  assert.deepEqual(programWinArgs(['2026.12.14']), { version: '2026.12.14', installer: true });
+  assert.deepEqual(programWinArgs(['2026.12.14', '--no-installer']), { version: '2026.12.14', installer: false });
+  assert.deepEqual(programWinArgs(['--no-installer', '2026.12.14']), { version: '2026.12.14', installer: false });
+  assert.deepEqual(programWinArgs([]), { version: '', installer: true });
+  assert.throws(() => programWinArgs(['2026.12.14', '--no-instaler']), /--no-instaler.*program:win -- <версия> \[--no-installer\]/);
+  assert.throws(() => programWinArgs(['2026.12.14', 'x64']), /x64.*program:win -- <версия>/);
 });

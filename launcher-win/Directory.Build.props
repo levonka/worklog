@@ -9,6 +9,10 @@
     <WarningsNotAsErrors>NU1900</WarningsNotAsErrors>
     <Deterministic>true</Deterministic>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- a release build restores exactly what the lock files pin -->
+    <RestoreLockedMode Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</RestoreLockedMode>
+    <!-- the version is passed on as is: no +commit suffix -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <!-- items are evaluated after all properties, so a project's own TargetFramework counts here -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">

@@ -9,8 +9,6 @@
     <!-- 64-bit on x64 Windows, so ProgramFiles is the 64-bit one and WebView2 loads its matching loader -->
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <!-- the shell version is passed to the launcher as is: no +commit suffix -->
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Core\CommandLine.cs" Link="Core\CommandLine.cs" />

@@ -1,6 +1,9 @@
 ; Worklog for Windows: per-user install, no administrator rights.
 ; ISCC /DAppVersion=<version> /DSourceDir=<program folder> /DOutputDir=<dir> /DOutputBaseFilename=<name> installer.iss
 
+#if Ver < EncodeVer(6, 3, 0)
+  #error Inno Setup 6.3 or newer is required (x64compatible, UTF-8 script without BOM)
+#endif
 #ifndef AppVersion
   #error Pass /DAppVersion=<version>
 #endif

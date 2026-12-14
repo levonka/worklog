@@ -22,6 +22,7 @@ const REQUIRED = [
   'runtimes/win-x64/native/WebView2Loader.dll',
   'node/node.exe',
   'node/LICENSE',
+  'content/server/program-launch-main.ts',
   'bin/worklog.exe',
   'bin/worklog-secrets.exe',
 ] as const;
@@ -57,6 +58,8 @@ export function findIscc(env: NodeJS.ProcessEnv, exists: (path: string) => boole
 export const programWinDeps: ProgramWinDeps = {
   fetchNode: opts => fetchNode({ ...opts, fetchBytes: httpBytes }),
   publish({ project, args }) {
+    // a stale obj\ from an earlier build must not leak into a release
+    rmSync(join(LAUNCHER_DIR, project, 'obj'), { recursive: true, force: true });
     runTool(process.env.DOTNET || 'dotnet', args, `dotnet publish ${project} не собрал проект`);
   },
   iscc(args) {
@@ -147,14 +150,23 @@ export async function buildProgramWin(opts: {
   return { folder, installer };
 }
 
+const USAGE = 'npm run program:win -- <версия> [--no-installer]';
+
+/** `<version> [--no-installer]`, nothing else */
+export function programWinArgs(argv: readonly string[]): { version: string; installer: boolean } {
+  const flags = argv.filter(arg => arg.startsWith('-'));
+  const positional = argv.filter(arg => !arg.startsWith('-'));
+  const unknown = flags.filter(arg => arg !== '--no-installer');
+  if (unknown.length > 0) throw new Error(`Неизвестный ключ ${unknown.join(', ')}: ${USAGE}`);
+  if (positional.length > 1) throw new Error(`Лишние аргументы ${positional.slice(1).join(', ')}: ${USAGE}`);
+  return { version: positional[0] ?? '', installer: !flags.includes('--no-installer') };
+}
+
 if (import.meta.main) {
-  const argv = process.argv.slice(2);
   try {
-    const unknown = argv.filter(arg => arg.startsWith('-') && arg !== '--no-installer');
-    if (unknown.length > 0) throw new Error(`Неизвестный ключ ${unknown.join(', ')}: npm run program:win -- <версия> [--no-installer]`);
-    const version = argv.find(arg => !arg.startsWith('-')) ?? '';
+    const { version, installer } = programWinArgs(process.argv.slice(2));
     const pins = nodePins(JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8')));
-    const result = await buildProgramWin({ version, releaseDir: join(ROOT_DIR, 'release'), installer: !argv.includes('--no-installer'), ...pins });
+    const result = await buildProgramWin({ version, releaseDir: join(ROOT_DIR, 'release'), installer, ...pins });
     process.stdout.write(`${result.folder}\n${result.installer === null ? '' : `${result.installer}\n`}`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
