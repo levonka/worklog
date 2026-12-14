@@ -191,7 +191,12 @@ export function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   return writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-export async function writeTextAtomic(file: string, text: string): Promise<void> {
+export interface AtomicWriteOptions extends RenameOps {
+  /** wait out a busy target: only Windows holds files open against a rename, elsewhere the error comes at once */
+  retryRename?: boolean;
+}
+
+export async function writeTextAtomic(file: string, text: string, opts: AtomicWriteOptions = {}): Promise<void> {
   const tmp = `${file}${TMP_MARKER}${process.pid}-${randomBytes(4).toString('hex')}`;
   await mkdir(path.dirname(file), { recursive: true });
   try {
@@ -202,7 +207,8 @@ export async function writeTextAtomic(file: string, text: string): Promise<void>
     } finally {
       await handle.close();
     }
-    await renameWithRetry(tmp, file);
+    if (opts.retryRename ?? process.platform === 'win32') await renameWithRetry(tmp, file, opts);
+    else await (opts.rename ?? fsRename)(tmp, file);
   } catch (error) {
     await rm(tmp, { force: true });
     throw error;

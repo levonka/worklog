@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DataError, LIVE_LOCK_MAX_MS, readJsonFile, renameWithRetry, withLock, withLockDir, writeJsonAtomic } from './fs-utils.ts';
+import { DataError, LIVE_LOCK_MAX_MS, readJsonFile, renameWithRetry, withLock, withLockDir, writeJsonAtomic, writeTextAtomic } from './fs-utils.ts';
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-fs-'));
@@ -190,6 +190,40 @@ test('renameWithRetry: настоящее переименование без п
   await writeFile(path.join(dir, 'a'), 'текст');
   await renameWithRetry(path.join(dir, 'a'), path.join(dir, 'b'));
   assert.equal(await readFile(path.join(dir, 'b'), 'utf8'), 'текст');
+});
+
+test('writeTextAtomic: на маке занятый файл — ошибка сразу, без повторов и без временного файла', async t => {
+  const dir = await tempDir(t);
+  let calls = 0;
+  await assert.rejects(
+    writeTextAtomic(path.join(dir, 'a.txt'), 'текст', {
+      retryRename: false,
+      rename: async () => {
+        calls++;
+        throw busy('EPERM');
+      },
+      sleep: async () => assert.fail('без пауз'),
+    }),
+    /EPERM/,
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(await readdir(dir), []);
+});
+
+test('writeTextAtomic: на Windows занятый файл переименовывается повтором', async t => {
+  const dir = await tempDir(t);
+  const file = path.join(dir, 'a.txt');
+  let calls = 0;
+  await writeTextAtomic(file, 'текст', {
+    retryRename: true,
+    rename: async (from, to) => {
+      if (++calls === 1) throw busy('EBUSY');
+      await rename(from, to);
+    },
+    sleep: async () => {},
+  });
+  assert.equal(calls, 2);
+  assert.equal(await readFile(file, 'utf8'), 'текст');
 });
 
 test('writeJsonAtomic writes formatted JSON and leaves no temp file', async t => {
