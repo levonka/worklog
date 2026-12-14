@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { localDate } from '../shared/model.ts';
+import { localDate, RUN_RESET_FAILURE } from '../shared/model.ts';
 import type { AgentRun, BranchesState, Call, Direction, FocusData, Link, Note, Profile, QuickLink, QuickLinkGroup, Ticket, Todo, UpdateFacts, UpdateStatus, WorkEvent, WorklogState } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import type { CodeConfig } from './code-files.ts';
@@ -742,6 +742,11 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
   assert.equal(tabs.status, 201);
   assert.match(await readFile(calls, 'utf8'), new RegExp(`worklog-run-${(await json<AgentRun>(tabs)).id}`));
   assert.equal((await call(base, 'POST', '/api/agent/runs/nope/finish')).status, 404);
+
+  const stuck = await json<AgentRun>(await call(base, 'POST', '/api/agent/runs', { template: 'integration', integration: 'jira-repack', branch: 'dev' }));
+  assert.equal((await call(base, 'POST', `/api/agent/runs/${stuck.id}/finish`, { reset: 'x' })).status, 400);
+  assert.equal((await call(base, 'POST', `/api/agent/runs/${stuck.id}/finish`, { reset: true })).status, 200);
+  assert.equal((await json<WorklogState>(await call(base, 'GET', '/api/state'))).runs.find(item => item.id === stuck.id)?.failure, RUN_RESET_FAILURE);
   assert.deepEqual(await json(await call(base, 'GET', '/api/agent/branch?name=feature/APP-7301')), { place: 'none' });
   assert.equal((await call(base, 'GET', '/api/agent/branch?name=a%20b')).status, 400);
 });

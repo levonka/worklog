@@ -1786,6 +1786,7 @@ export function activeRuns(runs: readonly AgentRun[]): AgentRun[] {
 }
 
 export const RUN_RESET_FAILURE = 'запуск сброшен вручную, результат неизвестен - посмотрите вывод в терминале';
+export const RESET_RUN_TITLE = 'Если вкладку агента закрыли, а отметка осталась';
 
 /** the agent process ended before the agent said how it went */
 export function runExitFailure(code: number): string {

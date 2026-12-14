@@ -1,6 +1,6 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import type { IntegrationSetting, IntegrationsView, IntegrationTask, SecretKind } from '@worklog/model';
-import { baseBranch } from '@worklog/model';
+import { baseBranch, integrationFailures } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
 import { inBackground } from '../core/background';
@@ -39,6 +39,9 @@ export class IntegrationsStore {
   readonly running = computed<ReadonlySet<IntegrationTask>>(
     () => new Set([...this.starting(), ...this.worklog.activeRuns().flatMap(run => (run.integration === undefined ? [] : [run.integration]))]),
   );
+
+  /** why the latest finished run of a task did not work out */
+  readonly failures = computed(() => integrationFailures(this.worklog.state().runs));
 
   constructor() {
     // a run that ended may have connected something
@@ -167,6 +170,12 @@ export class IntegrationsStore {
     } finally {
       this.starting.update(tasks => new Set([...tasks].filter(other => other !== task)));
     }
+  }
+
+  /** runs of these tasks stuck after their tab was closed: finished with an unknown result */
+  async reset(tasks: readonly IntegrationTask[]): Promise<void> {
+    const stuck = this.worklog.activeRuns().filter(run => run.integration !== undefined && tasks.includes(run.integration));
+    await Promise.all(stuck.map(run => this.worklog.finishAgent(run.id, true)));
   }
 
   /** Jira on, working or not: the server restarts after a new secret or certificate */

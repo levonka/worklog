@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import type { IntegrationsView, JiraStepState, SecretKind } from '@worklog/model';
-import { jiraStepsDone } from '@worklog/model';
+import type { IntegrationsView, IntegrationTask, JiraStepState, SecretKind } from '@worklog/model';
+import { jiraStepsDone, RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { IntegrationsStore } from './integrations-store';
 
@@ -18,6 +18,8 @@ export class JiraConnect {
   protected readonly store = inject(IntegrationsStore);
 
   readonly jira = input.required<Jira>();
+
+  protected readonly resetTitle = RESET_RUN_TITLE;
 
   private readonly unfolded = signal(false);
   /** a step done already, shown again to replace what it holds */
@@ -85,6 +87,10 @@ export class JiraConnect {
 
   protected repack(): void {
     inBackground(this.store.start('jira-repack'));
+  }
+
+  protected reset(task: IntegrationTask): void {
+    inBackground(this.store.reset([task]));
   }
 
   protected fix(): void {

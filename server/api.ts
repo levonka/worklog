@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import type { Agent, BranchesState, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
-import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, STATUSES } from '../shared/model.ts';
+import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, RUN_RESET_FAILURE, STATUSES } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { branchPlace, launchAgent } from './agent-launch.ts';
@@ -304,7 +304,10 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
       return { status: NO_CONTENT };
     }),
 
-    route('POST', /^\/api\/agent\/runs\/([^/]+)\/finish$/, async ctx => ({ status: OK, body: await store.finishRun(ctx.params[0]) })),
+    route('POST', /^\/api\/agent\/runs\/([^/]+)\/finish$/, async ctx => {
+      const reset = optionalBoolean(await readObject(ctx), 'reset') === true;
+      return { status: OK, body: await store.finishRun(ctx.params[0], new Date(), reset ? RUN_RESET_FAILURE : undefined) };
+    }),
   ];
   return [
     ...routes.map(item => route(item.method, item.pattern, ctx => history.track(() => item.handler(ctx)))),

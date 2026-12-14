@@ -12,6 +12,8 @@ const JIRA: Jira = { state: 'none', detail: 'не подключена', steps: 
 function fakeIntegrations() {
   return {
     running: signal<ReadonlySet<IntegrationTask>>(new Set()),
+    failures: signal<ReadonlyMap<IntegrationTask, string>>(new Map()),
+    reset: vi.fn(async () => undefined),
     set: vi.fn(async () => undefined),
     start: vi.fn(async () => undefined),
     saveCert: vi.fn(async () => true),
@@ -97,6 +99,49 @@ describe('JiraConnect', () => {
     expect(host.textContent).toContain('Старый формат');
     button('Перепаковать через агента')?.click();
     expect(store.start).toHaveBeenCalledWith('jira-repack');
+  });
+
+  function failed(task: IntegrationTask, reason: string): void {
+    store.failures.set(new Map([[task, reason]]));
+    fixture.detectChanges();
+  }
+
+  function working(task: IntegrationTask): void {
+    store.running.set(new Set([task]));
+    fixture.detectChanges();
+  }
+
+  it('неудачная перепаковка видна рядом с кнопкой повтора', () => {
+    render({ ...JIRA, steps: { cert: 'legacy', password: 'done', token: 'done' } });
+    failed('jira-repack', 'нет OpenSSL 3');
+    expect(host.textContent).toContain('Не получилось: нет OpenSSL 3');
+    expect(button('Перепаковать через агента')).toBeDefined();
+  });
+
+  it('пока перепаковка идёт, причины нет, а «Сбросить» сбрасывает запуск', () => {
+    render({ ...JIRA, steps: { cert: 'legacy', password: 'done', token: 'done' } });
+    failed('jira-repack', 'нет OpenSSL 3');
+    working('jira-repack');
+    expect(host.textContent).toContain('Агент работает в терминале…');
+    expect(host.textContent).not.toContain('Не получилось');
+    button('Сбросить')?.click();
+    expect(store.reset).toHaveBeenCalledWith(['jira-repack']);
+  });
+
+  it('сертификат уже в порядке - старой причины нет', () => {
+    render({ ...JIRA, steps: { cert: 'done', password: 'done', token: 'done' } });
+    failed('jira-repack', 'нет OpenSSL 3');
+    expect(host.textContent).not.toContain('Не получилось');
+  });
+
+  it('неудачная починка видна у «Починить через агента», идущую можно сбросить', () => {
+    render({ ...JIRA, state: 'error', detail: 'сеть недоступна', steps: { cert: 'done', password: 'done', token: 'done' } });
+    failed('jira-fix', 'VPN выключен');
+    expect(host.textContent).toContain('Не получилось: VPN выключен');
+    expect(button('Починить через агента')).toBeDefined();
+    working('jira-fix');
+    button('Сбросить')?.click();
+    expect(store.reset).toHaveBeenCalledWith(['jira-fix']);
   });
 
   it('a broken Jira shows the reason, the steps and the agent to fix it', () => {

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, Terminal } from '@worklog/model';
-import { AGENT_LABELS } from '@worklog/model';
+import { AGENT_LABELS, RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { ChatConnect } from './chat-connect';
 import { JenkinsConnect } from './jenkins-connect';
@@ -31,6 +31,9 @@ export class IntegrationsView {
   protected readonly store = inject(IntegrationsStore);
   protected readonly stateLabels = STATE_LABELS;
   protected readonly agentLabels = AGENT_LABELS;
+  protected readonly resetTitle = RESET_RUN_TITLE;
+  protected readonly transcribeTasks: readonly IntegrationTask[] = ['transcribe-connect', 'transcribe-fix', 'transcribe-remove'];
+  protected readonly secondAgentTasks: readonly IntegrationTask[] = ['second-agent-connect', 'second-agent-fix'];
   /** «Удалить» of the transcription asks once more in its row */
   protected readonly confirmingRemove = signal(false);
 
@@ -45,6 +48,10 @@ export class IntegrationsView {
   protected start(task: IntegrationTask): void {
     this.confirmingRemove.set(false);
     inBackground(this.store.start(task));
+  }
+
+  protected reset(tasks: readonly IntegrationTask[]): void {
+    inBackground(this.store.reset(tasks));
   }
 
   protected switchOffSecondAgent(): void {

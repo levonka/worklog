@@ -309,8 +309,8 @@ export class WorklogStore {
     return this.send(this.api.startAgent(request));
   }
 
-  finishAgent(id: string): Promise<void> {
-    return this.send(this.api.finishAgent(id));
+  finishAgent(id: string, reset = false): Promise<void> {
+    return this.send(this.api.finishAgent(id, reset));
   }
 
   /** in the editor; a refusal (file gone, no editor) goes to actionError like a failed change */

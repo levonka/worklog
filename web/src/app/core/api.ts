@@ -326,8 +326,9 @@ export class ApiClient {
     return this.http.post<{ result: UpdateCheckResult; status: UpdateStatus }>('/api/update/check', null);
   }
 
-  finishAgent(id: string): Observable<AgentRun> {
-    return this.http.post<AgentRun>(`/api/agent/runs/${encodeURIComponent(id)}/finish`, null);
+  /** reset: the run was stuck, its result is unknown */
+  finishAgent(id: string, reset = false): Observable<AgentRun> {
+    return this.http.post<AgentRun>(`/api/agent/runs/${encodeURIComponent(id)}/finish`, reset ? { reset: true } : null);
   }
 
   agentLauncher(): Observable<AgentLauncher> {

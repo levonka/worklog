@@ -38,17 +38,27 @@
       <div class="iv__actions">
         @if (store.running().has('transcribe-connect') || store.running().has('transcribe-fix') || store.running().has('transcribe-remove')) {
           <span class="iv__working">Агент работает в терминале…</span>
+          <button type="button" class="iv__button" [title]="resetTitle" (click)="reset(transcribeTasks)">Сбросить</button>
         } @else if (view.transcribe.state === 'none') {
           <button type="button" class="iv__button iv__button_primary" (click)="start('transcribe-connect')">Подключить</button>
           <span class="iv__hint">Откроется агент в терминале с готовым заданием; перед установкой он спросит разрешение</span>
+          @if (store.failures().get('transcribe-connect'); as reason) {
+            <span class="iv__failed">Не получилось: {{ reason }}</span>
+          }
         } @else if (view.transcribe.state === 'error') {
           <button type="button" class="iv__button iv__button_primary" (click)="start('transcribe-fix')">Починить</button>
+          @if (store.failures().get('transcribe-fix'); as reason) {
+            <span class="iv__failed">Не получилось: {{ reason }}</span>
+          }
         } @else if (confirmingRemove()) {
           <span class="iv__hint">Убрать программы и модель расшифровки?</span>
           <button type="button" class="iv__button iv__button_danger" (click)="start('transcribe-remove')">Удалить</button>
           <button type="button" class="iv__button" (click)="confirmingRemove.set(false)">Отмена</button>
         } @else {
           <button type="button" class="iv__button" (click)="confirmingRemove.set(true)">Удалить</button>
+          @if (store.failures().get('transcribe-remove'); as reason) {
+            <span class="iv__failed">Не получилось: {{ reason }}</span>
+          }
         }
       </div>
     </section>
@@ -85,13 +95,20 @@
         <div class="iv__actions">
           @if (store.running().has('second-agent-connect') || store.running().has('second-agent-fix')) {
             <span class="iv__working">Агент работает в терминале…</span>
+            <button type="button" class="iv__button" [title]="resetTitle" (click)="reset(secondAgentTasks)">Сбросить</button>
           } @else if (agent.state === 'on') {
             <button type="button" class="iv__button" (click)="switchOffSecondAgent()">Отключить</button>
           } @else if (agent.state === 'error') {
             <button type="button" class="iv__button iv__button_primary" (click)="start('second-agent-fix')">Починить</button>
+            @if (store.failures().get('second-agent-fix'); as reason) {
+              <span class="iv__failed">Не получилось: {{ reason }}</span>
+            }
           } @else {
             <button type="button" class="iv__button iv__button_primary" (click)="start('second-agent-connect')">Подключить</button>
             <span class="iv__hint">Откроется агент в терминале с готовым заданием; разрешения он попросит сам</span>
+            @if (store.failures().get('second-agent-connect'); as reason) {
+              <span class="iv__failed">Не получилось: {{ reason }}</span>
+            }
           }
         </div>
       </section>

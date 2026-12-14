@@ -25,6 +25,8 @@ function fakeIntegrations(view: View | null) {
     restarting: signal(false),
     failure: signal<string | null>(null),
     running: signal<ReadonlySet<IntegrationTask>>(new Set()),
+    failures: signal<ReadonlyMap<IntegrationTask, string>>(new Map()),
+    reset: vi.fn(async () => undefined),
     load: vi.fn(async () => undefined),
     reloadIfWatched: vi.fn(),
     set: vi.fn(async (): Promise<boolean> => true),
@@ -76,7 +78,7 @@ describe('IntegrationsView', () => {
     store.running.set(new Set(['transcribe-connect']));
     fixture.detectChanges();
     expect(transcribe?.textContent).toContain('Агент работает в терминале…');
-    expect(Array.from(transcribe?.querySelectorAll('button') ?? []).map(item => item.textContent?.trim())).toEqual([]);
+    expect(Array.from(transcribe?.querySelectorAll('button') ?? []).map(item => item.textContent?.trim())).toEqual(['Сбросить']);
   });
 
   it('Удалить asks again in its row before the agent removes the transcription', () => {
@@ -94,6 +96,33 @@ describe('IntegrationsView', () => {
     expect(host.textContent).toContain('/opt/codex не найден или не запускается');
     button('Починить')?.click();
     expect(store.start).toHaveBeenCalledWith('second-agent-fix');
+  });
+
+  function section(label: string): Element | null {
+    return host.querySelector(`[aria-label="${label}"]`);
+  }
+
+  it('неудачная починка расшифровки видна у «Починить», идущую можно сбросить', () => {
+    render({ ...VIEW, transcribe: { state: 'error', detail: 'нет модели' } });
+    store.failures.set(new Map([['transcribe-fix', 'модель не скачалась']]));
+    fixture.detectChanges();
+    expect(section('Расшифровка созвонов')?.textContent).toContain('Не получилось: модель не скачалась');
+    store.running.set(new Set(['transcribe-fix']));
+    fixture.detectChanges();
+    expect(section('Расшифровка созвонов')?.textContent).not.toContain('Не получилось');
+    Array.from(section('Расшифровка созвонов')?.querySelectorAll('button') ?? []).find(item => item.textContent?.trim() === 'Сбросить')?.click();
+    expect(store.reset).toHaveBeenCalledWith(['transcribe-connect', 'transcribe-fix', 'transcribe-remove']);
+  });
+
+  it('неудачное подключение второго агента видно у «Подключить», идущее можно сбросить', () => {
+    render(VIEW);
+    store.failures.set(new Map([['second-agent-connect', 'нет прав на папку']]));
+    fixture.detectChanges();
+    expect(section('Второй агент')?.textContent).toContain('Не получилось: нет прав на папку');
+    store.running.set(new Set(['second-agent-connect']));
+    fixture.detectChanges();
+    Array.from(section('Второй агент')?.querySelectorAll('button') ?? []).find(item => item.textContent?.trim() === 'Сбросить')?.click();
+    expect(store.reset).toHaveBeenCalledWith(['second-agent-connect', 'second-agent-fix']);
   });
 
   it('the second agent is switched off in place', () => {

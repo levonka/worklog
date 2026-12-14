@@ -70,6 +70,13 @@
   color: var(--wl-danger);
 }
 
+.jc__failed {
+  flex-basis: 100%;
+  color: var(--wl-danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .jc__steps {
   display: flex;
   flex-direction: column;

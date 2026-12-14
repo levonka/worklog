@@ -182,6 +182,13 @@
   gap: 8px;
 }
 
+.iv__failed {
+  flex-basis: 100%;
+  color: var(--wl-danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .iv__hint,
 .iv__working {
   color: var(--wl-text-2);

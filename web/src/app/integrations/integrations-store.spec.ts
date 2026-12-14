@@ -172,6 +172,38 @@ describe('IntegrationsStore', () => {
     expect(store.restarting()).toBe(false);
   });
 
+  it('failures: причина последнего законченного запуска задачи', async () => {
+    const worklogStore = TestBed.inject(WorklogStore);
+    const refreshing = worklogStore.refresh();
+    const failed: AgentRun = { ...run('2026-12-02T09:10:00.000Z'), integration: 'jira-repack', failure: 'нет OpenSSL 3' };
+    http.expectOne(STATE).flush(worklog([failed]));
+    await refreshing;
+    expect(store.failures().get('jira-repack')).toBe('нет OpenSSL 3');
+  });
+
+  it('reset сбрасывает только идущие запуски названных задач', async () => {
+    const worklogStore = TestBed.inject(WorklogStore);
+    const refreshing = worklogStore.refresh();
+    const runs: AgentRun[] = [
+      { ...run(), id: 'a', integration: 'transcribe-connect' },
+      { ...run(), id: 'b', integration: 'transcribe-fix' },
+      { ...run(), id: 'c', integration: 'jira-fix' },
+      { ...run('2026-12-02T09:10:00.000Z'), id: 'd', integration: 'transcribe-remove' },
+    ];
+    http.expectOne(STATE).flush(worklog(runs));
+    await refreshing;
+    const resetting = store.reset(['transcribe-connect', 'transcribe-fix', 'transcribe-remove']);
+    const finishes = http.match(request => request.method === 'POST' && request.url.endsWith('/finish'));
+    expect(finishes.map(request => [request.request.url, request.request.body])).toEqual([
+      ['/api/agent/runs/a/finish', { reset: true }],
+      ['/api/agent/runs/b/finish', { reset: true }],
+    ]);
+    finishes.forEach(request => request.flush(runs[0]));
+    await settle();
+    http.match(STATE).forEach(request => request.flush(worklog(runs)));
+    await resetting;
+  });
+
   it('starts the agent once per task and reads the view again when its run ends', async () => {
     await load();
     const starting = store.start('transcribe-connect');
