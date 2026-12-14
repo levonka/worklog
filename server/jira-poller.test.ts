@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { JiraFetch } from './jira.ts';
-import { JiraError } from './jira.ts';
+import { createJiraFetch, JiraError } from './jira.ts';
+import { secretStore } from './secrets.ts';
 import type { JiraPoller } from './jira-poller.ts';
 import { createJiraPoller } from './jira-poller.ts';
 import type { JiraIssue } from './store.ts';
@@ -143,6 +144,17 @@ test('setup finished while running: the next refresh connects and polls', async 
   assert.equal((await jira.refresh()).state, 'off');
   assert.equal((await jira.refresh()).state, 'ok');
   assert.equal((await store.read()).directions[0].tickets[0].jira?.status, 'Open');
+});
+
+test('Windows без программы секретов: опрос показывает причину и не падает', async t => {
+  const store = await tempStore(t);
+  await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  const secrets = secretStore('win', { securityBin: '/nonexistent/security', secretsBin: '' });
+  const config = { url: 'https://jira.example.com', clientCert: false, p12Path: '/nonexistent/jira.p12', caPath: '/nonexistent/ca.crt', keychainService: 'worklog-jira-p12', tokenService: 'worklog-jira-token', secretsPlatform: 'win' } as const;
+  const jira = connecting(t, store, () => createJiraFetch(config, service => secrets.read(service)));
+  const health = await jira.refresh();
+  assert.equal(health.state, 'error');
+  assert.equal(health.message, 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)');
 });
 
 test('after an error the client is built again, so a replaced token is read', async t => {

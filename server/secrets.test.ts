@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { secretStore, securityAddCommand } from './secrets.ts';
+import { NO_SECRETS_BIN, secretStore, secretWriteError, SecretsUnavailable, securityAddCommand } from './secrets.ts';
 
 const SECRET = 'p a"s\\s $x\'1 ключ ✓ 🔑';
 
@@ -84,16 +84,43 @@ test('win: нет записи → null; сбой программы → оши�
   const echoing = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: await script(path.join(dir, 'echoing'), 'cat >&2; exit 5') });
   await assert.rejects(echoing.write('worklog-talk-token', SECRET), (error: unknown) => error instanceof Error && !error.message.includes('ключ'));
 
-  const missing = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: path.join(dir, 'no-such-program') });
-  await assert.rejects(missing.read('worklog-talk-token'), Error);
-  await assert.rejects(missing.write('worklog-talk-token', SECRET), Error);
 });
 
-test('win: нет WORKLOG_SECRETS_BIN — чтение null, запись — понятная ошибка', async t => {
+test('win: программы по пути WORKLOG_SECRETS_BIN нет — SecretsUnavailable', async t => {
+  const dir = await tempDir(t);
+  const missing = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: path.join(dir, 'no-such-program') });
+  await assert.rejects(missing.read('worklog-talk-token'), (error: unknown) => error instanceof SecretsUnavailable && error.message === NO_SECRETS_BIN);
+  await assert.rejects(missing.write('worklog-talk-token', SECRET), (error: unknown) => error instanceof SecretsUnavailable);
+});
+
+test('win: программа секретов зависла — понятная ошибка по таймауту', async t => {
+  const dir = await tempDir(t);
+  const hung = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: await script(path.join(dir, 'hung'), 'exec sleep 5'), timeoutMs: 200 });
+  await assert.rejects(hung.read('worklog-talk-token'), { message: 'Программа секретов Worklog не ответила за 0.2 с (worklog-talk-token)' });
+});
+
+test('secretWriteError: нет программы — как есть, иначе отказ хранилища, слова программы — только в лог и без секрета', async t => {
+  const dir = await tempDir(t);
+  const echoing = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: await script(path.join(dir, 'echoing'), 'cat >&2; echo " хранилище заблокировано" >&2; exit 5') });
+  const failure = await echoing.write('worklog-chat-token', SECRET).then(() => null, (error: unknown) => error);
+  const logged: string[] = [];
+  const shown = secretWriteError('win', 'worklog-chat-token', failure, line => void logged.push(line));
+  assert.equal(shown.message, 'Диспетчер учётных данных Windows не принял значение (worklog-chat-token)');
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /хранилище заблокировано/);
+  assert.equal(logged[0].includes('ключ'), false);
+
+  const unavailable = new SecretsUnavailable();
+  assert.equal(secretWriteError('win', 'worklog-chat-token', unavailable, line => void logged.push(line)), unavailable);
+  assert.equal(secretWriteError('mac', 'worklog-chat-token', new Error('Связка ключей не приняла значение (worklog-chat-token)'), line => void logged.push(line)).message, 'Связка ключей не приняла значение (worklog-chat-token)');
+  assert.equal(logged.length, 1);
+});
+
+test('win: нет WORKLOG_SECRETS_BIN — чтение и запись дают SecretsUnavailable с понятным текстом', async t => {
   const dir = await tempDir(t);
   const store = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: '' });
-  assert.equal(await store.read('worklog-jira-token'), null);
-  await assert.rejects(store.write('worklog-jira-token', SECRET), { message: 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)' });
+  await assert.rejects(store.read('worklog-jira-token'), (error: unknown) => error instanceof SecretsUnavailable && error.message === 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)');
+  await assert.rejects(store.write('worklog-jira-token', SECRET), (error: unknown) => error instanceof SecretsUnavailable && error.message === 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)');
 });
 
 test('mac: чтение через security find-generic-password -w, без перевода строки в конце; нет записи — null', async t => {
@@ -105,11 +132,11 @@ test('mac: чтение через security find-generic-password -w, без п�
   assert.equal(await readFile(path.join(dir, 'argv'), 'utf8'), 'find-generic-password\n-s\nworklog-jira-token\n-w\nfind-generic-password\n-s\nworklog-missing\n-w\n');
 });
 
-test('securityAddCommand quotes every value and escapes backslash and double quote', () => {
+test('securityAddCommand: каждое значение в кавычках, обратная черта и кавычка экранированы', () => {
   assert.equal(securityAddCommand('worklog-jira-p12', 'user', 'p a"s\\s$x\'1'), 'add-generic-password -U -s "worklog-jira-p12" -a "user" -w "p a\\"s\\\\s$x\'1"\n');
 });
 
-test('mac: запись hands the secret through stdin, not the arguments', async t => {
+test('mac: запись передаёт секрет через stdin, а не аргументами', async t => {
   const dir = await tempDir(t);
   const bin = await script(path.join(dir, 'security'), `printf '%s\\n' "$@" > "${dir}/argv"; cat > "${dir}/stdin"`);
   await secretStore('mac', { securityBin: bin, secretsBin: '' }).write('worklog-jira-token', 's3cr3t-value');
@@ -119,7 +146,7 @@ test('mac: запись hands the secret through stdin, not the arguments', asyn
   assert.match(stdin, /^add-generic-password -U -s "worklog-jira-token" -a "[^"]+" -w "s3cr3t-value"\n$/);
 });
 
-test('mac: запись fails without the secret in its message', async t => {
+test('mac: отказ записи — без секрета в тексте', async t => {
   const dir = await tempDir(t);
   const bin = await script(path.join(dir, 'security'), 'cat >&2; exit 1');
   await assert.rejects(secretStore('mac', { securityBin: bin, secretsBin: '' }).write('worklog-jira-token', 's3cr3t-value'), (error: unknown) => {
@@ -129,7 +156,7 @@ test('mac: запись fails without the secret in its message', async t => {
   });
 });
 
-test('mac: запись sends only the add command: security -i fails on any other line, quit included', async t => {
+test('mac: запись шлёт только команду add: security -i падает на любой другой строке, quit тоже', async t => {
   const dir = await tempDir(t);
   const bin = await script(path.join(dir, 'security'), 'while IFS= read -r line; do case "$line" in add-generic-password*) ;; *) echo "security: unknown command \\"$line\\"" >&2; exit 1;; esac; done');
   await secretStore('mac', { securityBin: bin, secretsBin: '' }).write('worklog-jira-token', 's3cr3t-value');

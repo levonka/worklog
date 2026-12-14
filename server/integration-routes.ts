@@ -6,8 +6,8 @@ import { INTEGRATION_SETTINGS, SECRET_KINDS } from '../shared/model.ts';
 import type { IntegrationsEnv } from './integrations.ts';
 import { applyIntegrationSetting, readIntegrations, saveChat, saveJenkins, saveTalk } from './integrations.ts';
 import { saveP12, secretProblem } from './integration-secrets.ts';
-import { secretRefused } from './platform.ts';
 import type { SecretWrite } from './secrets.ts';
+import { secretWriteError } from './secrets.ts';
 import { ValidationError } from './store.ts';
 
 const OK = 200;
@@ -105,9 +105,9 @@ export function createIntegrationRoutes(options: IntegrationRoutesOptions | unde
           const service = kind === 'token' ? env.jiraFiles.tokenService : env.jiraFiles.keychainService;
           try {
             await opts.writeSecret(service, value);
-          } catch {
+          } catch (error) {
             // the writer's own message may be anything: only ours reaches the window
-            throw new HttpError(FAILED, secretRefused(env.probes.secretsPlatform, service));
+            throw new HttpError(FAILED, secretWriteError(env.probes.secretsPlatform, service, error).message);
           }
         }),
     },

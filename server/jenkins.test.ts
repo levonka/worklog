@@ -65,6 +65,26 @@ test('states: нет задачи, чужой токен, нет связи, н�
   }
 });
 
+test('states: секрет не прочитан — ячейка с причиной, следующий запрос читает заново', async () => {
+  const { request } = fake(() => json({ inQueue: false, lastBuild: { number: 7, result: 'SUCCESS', building: false, url: 'u' } }));
+  let reads = 0;
+  let tlsReads = 0;
+  const flaky = createJenkins({
+    readPassword: async service => {
+      if (++reads === 1) throw new Error('Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)');
+      return SECRETS[service] ?? null;
+    },
+    tls: async () => {
+      if (++tlsReads === 1) throw new Error('сертификат не прочитан');
+      return {};
+    },
+    request,
+  });
+  assert.deepEqual(await flaky.states([JOB]), [{ platform: 'App', segment: 'EU', state: 'error', detail: 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)' }]);
+  assert.deepEqual(await flaky.states([JOB]), [{ platform: 'App', segment: 'EU', state: 'error', detail: 'сертификат не прочитан' }]);
+  assert.equal((await flaky.states([JOB]))[0].state, 'success');
+});
+
 test('states: токен без логина не считается токеном', async () => {
   const { request, calls } = fake(() => json({}));
   const [cell] = await jenkins(request, { [jenkinsService('ci.example.com')]: 'abc123' }).states([JOB]);

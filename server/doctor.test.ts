@@ -12,7 +12,8 @@ import { TEST_PROFILE } from '../shared/test-profile.ts';
 import { initDataRepo } from './data-git.ts';
 import { takeSnapshot } from './data-snapshot.ts';
 import type { Check, CheckId, DoctorConfig, DoctorMachine, DoctorProbes } from './doctor.ts';
-import { formatChecks, runDoctor, worklogHealth } from './doctor.ts';
+import { CHECK_IDS, formatChecks, runDoctor, worklogHealth } from './doctor.ts';
+import { secretStore } from './secrets.ts';
 import { launcherSourceHash } from './app-bundle.ts';
 import type { JiraRequest } from './jira.ts';
 
@@ -337,6 +338,18 @@ test('doctor на Windows называет Диспетчер учётных д�
   assert.equal(byId(await runDoctor(machine, config, probes), 'token').detail, 'нет токена в Диспетчере учётных данных Windows (test-token)');
   probes.readPassword = keychain({ 'test-token': 'secret' });
   assert.equal(byId(await runDoctor(machine, config, probes), 'token').detail, 'в Диспетчере учётных данных Windows (test-token)');
+});
+
+test('doctor на Windows без программы секретов: строки с причиной, остальные проверки на месте', async t => {
+  const { machine, config, probes } = await rig(t, TEST_PROFILE);
+  await writeFile(config.jiraFiles.p12Path, 'not a real certificate', { mode: 0o600 });
+  const store = secretStore('win', { securityBin: path.join(config.dataDir, 'no-security'), secretsBin: '' });
+  probes.secretsPlatform = 'win';
+  probes.readPassword = service => store.read(service);
+  const checks = await runDoctor(machine, config, probes);
+  assert.deepEqual(checks.map(item => item.id).toSorted(), [...CHECK_IDS].toSorted());
+  for (const id of ['p12', 'token'] as const) assert.deepEqual([byId(checks, id).status, byId(checks, id).detail], ['fail', 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)']);
+  assert.equal(byId(checks, 'jira').status, 'skip');
 });
 
 test('doctor never prints secrets', async t => {

@@ -9,6 +9,7 @@ import { createApp } from './app.ts';
 import { HttpError, matchRoute } from './http.ts';
 import type { IntegrationRoutesOptions } from './integration-routes.ts';
 import { createIntegrationRoutes } from './integration-routes.ts';
+import { secretStore } from './secrets.ts';
 
 const IDLE_MS = 60_000;
 const SECRET = 's3cr3t-value';
@@ -73,6 +74,11 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
   return { base: app.url, options, restarts, written, live };
 }
 
+async function errorOf(answer: Response): Promise<unknown> {
+  const body: unknown = await answer.json();
+  return typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
+}
+
 function put(base: string, route: string, body: unknown): Promise<Response> {
   return fetch(base + route, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 }
@@ -114,6 +120,27 @@ test('a failing keychain answers 500 without the secret', async t => {
   const answer = await put(base, '/api/integrations/jira/secret', { kind: 'cert-password', value: SECRET });
   assert.equal(answer.status, 500);
   assert.doesNotMatch(await answer.text(), new RegExp(SECRET));
+});
+
+test('Windows без программы секретов: окно получает «Не найдена программа…», страница отвечает', async t => {
+  const { base, options } = await rig(t);
+  const store = secretStore('win', { securityBin: '/nonexistent/security', secretsBin: '' });
+  const env = options.env;
+  options.env = () => {
+    const current = env();
+    return { ...current, probes: { ...current.probes, secretsPlatform: 'win', readPassword: service => store.read(service) } };
+  };
+  options.writeSecret = (service, secret) => store.write(service, secret);
+  const missing = 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)';
+  const jira = await put(base, '/api/integrations/jira/secret', { kind: 'token', value: SECRET });
+  assert.equal(jira.status, 500);
+  assert.equal(await errorOf(jira), missing);
+  const chat = await put(base, '/api/integrations/chat', { url: 'https://chat.example.com', userId: 'abc123', token: SECRET });
+  assert.equal(chat.status, 500);
+  assert.equal(await errorOf(chat), missing);
+  const view = await fetch(`${base}/api/integrations`);
+  assert.equal(view.status, 200);
+  assert.deepEqual((await view.json()).talk, { state: 'error', detail: missing, url: null });
 });
 
 test('with Jira on, a new secret or certificate restarts the server', async t => {

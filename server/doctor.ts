@@ -360,7 +360,12 @@ export async function p12Check(jira: ProfileJira | undefined, files: JiraFiles, 
   }
   const mode = (await stat(files.p12Path)).mode & 0o777;
   if ((mode & 0o077) !== 0) return check('p12', 'fail', `сертификат доступен другим (права ${mode.toString(8)})`, `chmod 600 '${files.p12Path}'`);
-  const passphrase = await probes.readPassword(files.keychainService);
+  let passphrase: string | null;
+  try {
+    passphrase = await probes.readPassword(files.keychainService);
+  } catch (error) {
+    return check('p12', 'fail', errorMessage(error), fix);
+  }
   if (passphrase === null) return check('p12', 'fail', `нет пароля от сертификата в ${SECRET_STORE_LABEL[probes.secretsPlatform]} (${files.keychainService})`, fix);
   const opened = p12Opens(pfx, passphrase);
   if (opened === 'legacy') return check('p12', 'fail', 'Node не открывает сертификат старого формата (RC2)', `перепакуй: ${fix}`);
@@ -380,7 +385,12 @@ export function p12Opens(pfx: Buffer, passphrase: string): 'ok' | 'legacy' | 'wr
 
 export async function tokenCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
   if (jira === undefined) return check('token', 'skip', 'в профиле нет Jira');
-  const token = (await probes.readPassword(files.tokenService))?.trim() ?? '';
+  let token: string;
+  try {
+    token = (await probes.readPassword(files.tokenService))?.trim() ?? '';
+  } catch (error) {
+    return check('token', 'fail', errorMessage(error), 'INSTALL.md, раздел про токен Jira');
+  }
   if (token === '') return check('token', 'fail', `нет токена в ${SECRET_STORE_LABEL[probes.secretsPlatform]} (${files.tokenService})`, 'INSTALL.md, раздел про токен Jira');
   return check('token', 'ok', `в ${SECRET_STORE_LABEL[probes.secretsPlatform]} (${files.tokenService})`);
 }

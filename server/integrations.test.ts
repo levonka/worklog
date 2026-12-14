@@ -9,6 +9,7 @@ import { TEST_PROFILE } from '../shared/test-profile.ts';
 import type { IntegrationsEnv } from './integrations.ts';
 import { applyIntegrationSetting, readIntegrations, saveChat } from './integrations.ts';
 import type { SecretWrite } from './secrets.ts';
+import { secretStore } from './secrets.ts';
 
 const NO_CERT: Profile = { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: false, stages: {} } };
 
@@ -230,6 +231,23 @@ test('Windows: тексты о токенах называют Диспетче�
     throw new Error('нет доступа');
   };
   await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', 'chat-secret-token', refused), { message: 'Диспетчер учётных данных Windows не принял значение (worklog-chat-token)' });
+});
+
+test('Windows: программа секретов упала — строки с причиной, страница отвечает', async t => {
+  const { dir, env } = await rig(t);
+  const helper = path.join(dir, 'worklog-secrets');
+  await writeFile(helper, '#!/bin/sh\necho "хранилище заблокировано" >&2\nexit 2\n');
+  await chmod(helper, 0o755);
+  const store = secretStore('win', { securityBin: path.join(dir, 'no-security'), secretsBin: helper });
+  env.probes.secretsPlatform = 'win';
+  env.probes.readPassword = service => store.read(service);
+  const view = await readIntegrations({ ...env, talkOrigin: 'https://talk.example.com', chatOrigin: 'https://chat.example.com', chatUser: 'abc123' });
+  const reason = /^Программа секретов Worklog не справилась \([^)]+\): хранилище заблокировано$/;
+  for (const line of [view.talk, view.chat, ...view.jenkins, view.jira ?? { state: 'none', detail: '' }]) {
+    assert.equal(line.state, 'error');
+    assert.match(line.detail, reason);
+  }
+  assert.ok(view.jenkins.length > 0);
 });
 
 test('saveChat: ошибки не называют токен', async t => {

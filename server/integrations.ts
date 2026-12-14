@@ -11,12 +11,14 @@ import type { Check, DoctorProbes } from './doctor.ts';
 import { binProblem, jiraCheck, p12Check, p12Opens, tokenCheck, transcribeCheck } from './doctor.ts';
 import type { SettingName } from './env-file.ts';
 import { NO_EDITOR, setEnvValue } from './env-file.ts';
+import { errorMessage } from './fs-utils.ts';
 import type { JiraFiles } from './jira.ts';
 import { ValidationError } from './store.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 import { secretProblem } from './integration-secrets.ts';
-import { SECRET_STORE_LABEL, secretRefused } from './platform.ts';
+import { SECRET_STORE_LABEL } from './platform.ts';
 import type { SecretWrite } from './secrets.ts';
+import { secretWriteError } from './secrets.ts';
 import { talkOrigin } from './talk.ts';
 import { chatOrigin } from './chat.ts';
 import type { Jenkins } from './jenkins.ts';
@@ -108,7 +110,17 @@ async function jiraSteps(jira: ProfileJira, env: IntegrationsEnv): Promise<JiraS
   return { cert: opened === 'legacy' ? 'legacy' : 'done', password: opened === 'wrong-password' ? 'todo' : 'done', token };
 }
 
+/** a secret that cannot be read makes the line an error with the reason, not the whole page */
 async function jiraLine(jira: ProfileJira, env: IntegrationsEnv): Promise<NonNullable<IntegrationsView['jira']>> {
+  try {
+    return await jiraLineOf(jira, env);
+  } catch (error) {
+    const step = jira.clientCert ? 'todo' : 'skip';
+    return { state: 'error', detail: errorMessage(error), steps: { cert: step, password: step, token: 'todo' }, tokenPageUrl: jiraTokenPageUrl(jira.url) };
+  }
+}
+
+async function jiraLineOf(jira: ProfileJira, env: IntegrationsEnv): Promise<NonNullable<IntegrationsView['jira']>> {
   const steps = await jiraSteps(jira, env);
   const tokenPageUrl = jiraTokenPageUrl(jira.url);
   if (!env.jiraOn) {
@@ -155,8 +167,13 @@ async function installedEditors(env: IntegrationsEnv): Promise<Editor[]> {
 }
 
 async function talkLine(env: IntegrationsEnv): Promise<IntegrationsView['talk']> {
-  const key = ((await env.probes.readPassword(env.talkService)) ?? '').trim() !== '';
   const url = env.talkOrigin;
+  let key: boolean;
+  try {
+    key = ((await env.probes.readPassword(env.talkService)) ?? '').trim() !== '';
+  } catch (error) {
+    return { state: 'error', detail: errorMessage(error), url };
+  }
   if (url !== null && key) return { state: 'on', detail: `ключ в ${SECRET_STORE_LABEL[env.probes.secretsPlatform]}`, url };
   const missing = url === null && !key ? 'нет адреса пространства и ключа' : url === null ? 'нет адреса пространства' : 'нет ключа';
   return { state: 'none', detail: missing, url };
@@ -172,8 +189,8 @@ export async function saveTalk(env: IntegrationsEnv, url: string, key: string, w
     if (problem !== null) throw new ValidationError(`Ключ не сохранён: ${problem}`);
     try {
       await writeSecret(env.talkService, key);
-    } catch {
-      throw new Error(secretRefused(env.probes.secretsPlatform, env.talkService));
+    } catch (error) {
+      throw secretWriteError(env.probes.secretsPlatform, env.talkService, error);
     }
   }
   await setEnvValue(env.envFile, 'WORKLOG_TALK_URL', origin);
@@ -182,8 +199,13 @@ export async function saveTalk(env: IntegrationsEnv, url: string, key: string, w
 const CHAT_USER_ID = /^[A-Za-z0-9]+$/;
 
 async function chatLine(env: IntegrationsEnv): Promise<IntegrationsView['chat']> {
-  const token = ((await env.probes.readPassword(env.chatService)) ?? '').trim() !== '';
   const { chatOrigin: url, chatUser: userId } = env;
+  let token: boolean;
+  try {
+    token = ((await env.probes.readPassword(env.chatService)) ?? '').trim() !== '';
+  } catch (error) {
+    return { state: 'error', detail: errorMessage(error), url, userId };
+  }
   if (url !== null && userId !== null && token) return { state: 'on', detail: `токен в ${SECRET_STORE_LABEL[env.probes.secretsPlatform]}`, url, userId };
   const missing = [url === null ? 'нет адреса' : null, userId === null ? 'нет user id' : null, token ? null : 'нет токена'].filter(item => item !== null);
   return { state: 'none', detail: missing.join(', '), url, userId };
@@ -200,8 +222,8 @@ export async function saveChat(env: IntegrationsEnv, url: string, userId: string
     if (problem !== null) throw new ValidationError(`Токен не сохранён: ${problem}`);
     try {
       await writeSecret(env.chatService, token);
-    } catch {
-      throw new Error(secretRefused(env.probes.secretsPlatform, env.chatService));
+    } catch (error) {
+      throw secretWriteError(env.probes.secretsPlatform, env.chatService, error);
     }
   }
   await setEnvValue(env.envFile, 'WORKLOG_CHAT_URL', origin);
@@ -211,7 +233,13 @@ export async function saveChat(env: IntegrationsEnv, url: string, userId: string
 async function jenkinsLines(env: IntegrationsEnv): Promise<JenkinsLine[]> {
   return Promise.all(
     buildHosts(env.profile).map(async (host): Promise<JenkinsLine> => {
-      const user = jenkinsLogin(((await env.probes.readPassword(jenkinsService(host))) ?? '').trim());
+      let secret: string | null;
+      try {
+        secret = await env.probes.readPassword(jenkinsService(host));
+      } catch (error) {
+        return { host, user: null, tokenPageUrl: jenkinsTokenPage(host), state: 'error', detail: errorMessage(error) };
+      }
+      const user = jenkinsLogin((secret ?? '').trim());
       const base = { host, user, tokenPageUrl: jenkinsTokenPage(host) };
       if (user === null) return { ...base, state: 'none', detail: 'нет токена' };
       if (env.jenkins === undefined) return { ...base, state: 'on', detail: `токен ${user} в ${SECRET_STORE_LABEL[env.probes.secretsPlatform]}` };
@@ -233,8 +261,8 @@ export async function saveJenkins(env: IntegrationsEnv, host: string, user: stri
   if (problem !== null) throw new ValidationError(`Токен не сохранён: ${problem}`);
   try {
     await writeSecret(jenkinsService(host), `${user}:${token}`);
-  } catch {
-    throw new Error(secretRefused(env.probes.secretsPlatform, jenkinsService(host)));
+  } catch (error) {
+    throw secretWriteError(env.probes.secretsPlatform, jenkinsService(host), error);
   }
 }
 

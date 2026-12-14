@@ -154,9 +154,16 @@ export function createJenkins({ readPassword, tls: readTls, request = httpsJenki
     const base = { platform: job.platform, segment: job.segment };
     const host = hostOf(job.url);
     if (host === null) return { cell: { ...base, state: 'error', detail: 'адрес сборки в профиле — не ссылка' } };
-    const auth = await s.auth(host);
-    if (auth === null) return { cell: { ...base, state: 'off', detail: `нет токена для ${host}: страница «Интеграции»` } };
-    const options = await s.tls();
+    let auth: string | null;
+    let options: JenkinsTls;
+    try {
+      auth = await s.auth(host);
+      if (auth === null) return { cell: { ...base, state: 'off', detail: `нет токена для ${host}: страница «Интеграции»` } };
+      options = await s.tls();
+    } catch (error) {
+      // a secret that cannot be read: the cell says why, the other cells go on
+      return { cell: { ...base, state: 'error', detail: error instanceof Error ? error.message : String(error) } };
+    }
     let answer: JenkinsAnswer;
     try {
       answer = await request(jobPath(job, `api/json?tree=${encodeURIComponent(JOB_TREE)}`), { method: 'GET', auth, tls: options });
