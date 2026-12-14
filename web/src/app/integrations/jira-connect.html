@@ -83,7 +83,7 @@
   } @else if (current.state === 'error') {
     <button type="button" class="jc__button jc__button_primary" (click)="fix()">Починить через агента</button>
     <button type="button" class="jc__button" (click)="turn(false)">Отключить</button>
-    @if (store.failures().get('jira-fix'); as reason) {
+    @if (store.failures().get('jira-fix') ?? store.failures().get('jira-connect'); as reason) {
       <span class="jc__failed">Не получилось: {{ reason }}</span>
     }
   } @else if (current.state === 'off') {

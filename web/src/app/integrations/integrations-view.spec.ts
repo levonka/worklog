@@ -137,6 +137,11 @@ describe('IntegrationsView', () => {
     expect(store.start.mock.calls).toEqual([['talk-connect'], ['chat-connect'], ['jenkins-connect']]);
   });
 
+  it('без Jenkins в профиле нет и его кнопки агента', () => {
+    render(VIEW);
+    expect(host.querySelectorAll('wl-agent-action').length).toBe(2);
+  });
+
   it('подключённые расшифровку и второго агента можно проверить через агента', () => {
     render({ ...VIEW, transcribe: { state: 'on', detail: 'whisper' }, secondAgent: { agent: 'codex', state: 'on', detail: 'Codex' } });
     sectionButton('Расшифровка созвонов', 'Проверить через агента')?.click();

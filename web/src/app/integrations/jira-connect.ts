@@ -28,16 +28,17 @@ export class JiraConnect {
   protected readonly replacing = signal<ReadonlySet<'cert' | 'password' | 'token'>>(new Set());
   protected readonly sending = signal(false);
 
+  /** one Jira run at a time: its line and «Сбросить» stand in the actions */
+  protected readonly agentWorks = computed(() => JIRA_TASKS.some(task => this.store.running().has(task)));
   /** «не подключена» with a step done opens unfolded: the colleague came back to finish */
   protected readonly open = computed(() => {
     const jira = this.jira();
-    if (jira.state === 'error') return true;
+    // the agent sends the colleague here for the password and the token
+    if (jira.state === 'error' || this.agentWorks()) return true;
     if (jira.state !== 'none') return this.unfolded();
     return this.unfolded() || Object.values(jira.steps).some(step => step === 'done' || step === 'legacy');
   });
   protected readonly ready = computed(() => jiraStepsDone(this.jira().steps));
-  /** one Jira run at a time: its line and «Сбросить» stand in the actions */
-  protected readonly agentWorks = computed(() => JIRA_TASKS.some(task => this.store.running().has(task)));
 
   protected unfold(): void {
     this.unfolded.set(true);

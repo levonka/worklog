@@ -157,6 +157,21 @@ describe('JiraConnect', () => {
     expect(button('Починить через агента')).toBeDefined();
   });
 
+  it('пока агент подключает Jira, шаги открыты: пароль и токен можно ввести', () => {
+    render(JIRA);
+    expect(host.querySelector('.jc__steps')).toBeNull();
+    button('Через агента')?.click();
+    working('jira-connect');
+    expect(host.querySelector('.jc__steps')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Токен Jira"]')).not.toBeNull();
+  });
+
+  it('Jira в ошибке после подключения через агента показывает его причину', () => {
+    render({ ...JIRA, state: 'error', detail: 'сеть недоступна', steps: { cert: 'done', password: 'done', token: 'done' } });
+    failed('jira-connect', 'VPN выключен');
+    expect(host.textContent).toContain('Не получилось: VPN выключен');
+  });
+
   it('пока работает любой агент Jira - одна строка и сброс всех задач Jira', () => {
     render({ ...JIRA, steps: { cert: 'legacy', password: 'done', token: 'done' } });
     working('jira-repack');
