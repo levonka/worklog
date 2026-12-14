@@ -3,6 +3,7 @@ import type { IntegrationSetting, IntegrationsView, IntegrationTask, SecretKind 
 import { baseBranch, integrationFailures } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
+import { Clock } from '../core/clock';
 import { inBackground } from '../core/background';
 import { messageOf } from '../core/error-message';
 import { ProfileStore } from '../core/profile-store';
@@ -22,6 +23,7 @@ export class IntegrationsStore {
   private readonly api = inject(ApiClient);
   private readonly worklog = inject(WorklogStore);
   private readonly profiles = inject(ProfileStore);
+  private readonly clock = inject(Clock);
   private readonly current = signal<IntegrationsView | null>(null);
   private readonly busy = signal(false);
   private readonly waitingRestart = signal(false);
@@ -41,7 +43,10 @@ export class IntegrationsStore {
   );
 
   /** why the latest finished run of a task did not work out */
-  readonly failures = computed(() => integrationFailures(this.worklog.state().runs));
+  readonly failures = computed(() => {
+    this.clock.today();
+    return integrationFailures(this.worklog.state().runs, new Date());
+  });
 
   constructor() {
     // a run that ended may have connected something

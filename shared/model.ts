@@ -1793,15 +1793,29 @@ export function runExitFailure(code: number): string {
   return code === 0 ? 'агент завершился, не сообщив результат' : 'агент завершился с ошибкой - подробности в терминале';
 }
 
-/** the failure of each integration task's latest finished run, if it failed */
-export function integrationFailures(runs: readonly AgentRun[]): ReadonlyMap<IntegrationTask, string> {
-  const latest = new Map<IntegrationTask, AgentRun>();
+// a reason older than this is likely stale: the integration may have been fixed by hand since
+const FAILURE_FRESH_MS = 24 * 60 * 60_000;
+
+/** the integration a task belongs to: its tasks supersede each other */
+function integrationOf(task: IntegrationTask): string {
+  return task.slice(0, task.lastIndexOf('-'));
+}
+
+/** a failure for the task of each integration's latest finished run, if that run failed within a day */
+export function integrationFailures(runs: readonly AgentRun[], now: Date): ReadonlyMap<IntegrationTask, string> {
+  const latest = new Map<string, AgentRun>();
   for (const run of runs) {
     if (run.integration === undefined || run.finishedAt === undefined) continue;
-    const seen = latest.get(run.integration);
-    if (seen === undefined || compareText(seen.startedAt, run.startedAt) < 0) latest.set(run.integration, run);
+    const key = integrationOf(run.integration);
+    const seen = latest.get(key);
+    if (seen === undefined || compareText(seen.startedAt, run.startedAt) < 0) latest.set(key, run);
   }
-  return new Map([...latest].flatMap(([task, run]) => (run.failure === undefined ? [] : [[task, run.failure] as const])));
+  const failures = new Map<IntegrationTask, string>();
+  for (const run of latest.values()) {
+    const fresh = run.finishedAt !== undefined && now.getTime() - Date.parse(run.finishedAt) < FAILURE_FRESH_MS;
+    if (run.integration !== undefined && run.failure !== undefined && fresh) failures.set(run.integration, run.failure);
+  }
+  return failures;
 }
 
 export interface AgentContext {

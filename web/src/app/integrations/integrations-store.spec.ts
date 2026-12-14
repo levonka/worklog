@@ -175,7 +175,7 @@ describe('IntegrationsStore', () => {
   it('failures: причина последнего законченного запуска задачи', async () => {
     const worklogStore = TestBed.inject(WorklogStore);
     const refreshing = worklogStore.refresh();
-    const failed: AgentRun = { ...run('2026-12-02T09:10:00.000Z'), integration: 'jira-repack', failure: 'нет OpenSSL 3' };
+    const failed: AgentRun = { ...run(new Date().toISOString()), integration: 'jira-repack', failure: 'нет OpenSSL 3' };
     http.expectOne(STATE).flush(worklog([failed]));
     await refreshing;
     expect(store.failures().get('jira-repack')).toBe('нет OpenSSL 3');

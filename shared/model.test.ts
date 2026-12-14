@@ -242,16 +242,27 @@ test('integrationFailures: причина последнего закончен�
     run('a', iso(5, 9), { integration: 'jira-repack', finishedAt: iso(5, 10), failure: 'нет OpenSSL 3' }),
     run('b', iso(5, 11), { integration: 'jira-repack', finishedAt: iso(5, 12) }),
   ];
-  assert.equal(integrationFailures(failedThenOk).size, 0);
+  assert.equal(integrationFailures(failedThenOk, new Date(iso(5, 18))).size, 0);
   const okThenFailed = [
     run('b', iso(5, 11), { integration: 'jira-repack', finishedAt: iso(5, 12), failure: 'нет OpenSSL 3' }),
     run('a', iso(5, 9), { integration: 'jira-repack', finishedAt: iso(5, 10) }),
   ];
-  assert.equal(integrationFailures(okThenFailed).get('jira-repack'), 'нет OpenSSL 3');
+  assert.equal(integrationFailures(okThenFailed, new Date(iso(5, 18))).get('jira-repack'), 'нет OpenSSL 3');
   const running = [run('c', iso(5, 13), { integration: 'jira-fix', failure: 'x' })];
-  assert.equal(integrationFailures(running).size, 0);
+  assert.equal(integrationFailures(running, new Date(iso(5, 18))).size, 0);
   const plain = [{ ...run('d', iso(5, 9), { finishedAt: iso(5, 10), failure: 'x' }), template: 'execute' as const }];
-  assert.equal(integrationFailures(plain).size, 0);
+  assert.equal(integrationFailures(plain, new Date(iso(5, 18))).size, 0);
+});
+
+test('integrationFailures: более поздний запуск той же интеграции или прошедшие сутки снимают причину', () => {
+  const run = (id: string, startedAt: string, extra: Partial<AgentRun>): AgentRun => ({ id, template: 'integration', branch: 'dev', title: id, startedAt, ...extra });
+  const now = new Date(iso(5, 18));
+  const failedConnect = run('a', iso(5, 9), { integration: 'transcribe-connect', finishedAt: iso(5, 10), failure: 'нет ffmpeg' });
+  const laterRemove = run('b', iso(5, 11), { integration: 'transcribe-remove', finishedAt: iso(5, 12) });
+  assert.equal(integrationFailures([failedConnect, laterRemove], now).size, 0);
+  const otherIntegration = run('c', iso(5, 11), { integration: 'jira-fix', finishedAt: iso(5, 12) });
+  assert.equal(integrationFailures([failedConnect, otherIntegration], now).get('transcribe-connect'), 'нет ffmpeg');
+  assert.equal(integrationFailures([failedConnect], new Date(Date.parse(iso(5, 10)) + 25 * 3_600_000)).size, 0);
 });
 
 test('runExitFailure: без отчёта или с ошибкой', () => {
