@@ -13,6 +13,7 @@ import { programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
 import { deployBundled, handOff, launchProgram, parseLaunchResult, programServerEnv } from './program-launch.ts';
 import { runtimeNode } from './program-links.ts';
+import { WIN_SKIP } from './win-skip.ts';
 
 const BUNDLED = '2026.12.20';
 const PORT = 4398;
@@ -42,7 +43,7 @@ async function fullVersion(dir: string, version: string): Promise<void> {
 async function setup(t: TestContext): Promise<{ home: string; bundled: string; paths: ReturnType<typeof programPaths> }> {
   const root = await mkdtemp(path.join(tmpdir(), 'worklog launch '));
   t.after(async () => {
-    execFileSync('chmod', ['-R', 'u+w', root]);
+    if (!WIN_SKIP) execFileSync('chmod', ['-R', 'u+w', root]);
     await rm(root, { recursive: true, force: true });
   });
   const home = path.join(root, 'Папка программы');
@@ -169,7 +170,7 @@ test('новая оболочка со встроенным новее — curre
   assert.deepEqual(server.state.starts, [BUNDLED]);
 });
 
-test('встроенное лежит только для чтения (как из «Загрузок»)', async t => {
+test('встроенное лежит только для чтения (как из «Загрузок»)', { skip: WIN_SKIP && 'chmod a-w и биты прав есть только на маке' }, async t => {
   const { home, bundled, paths } = await setup(t);
   execFileSync('chmod', ['-R', 'a-w', bundled]);
 
@@ -405,7 +406,7 @@ function runLaunch(env: NodeJS.ProcessEnv, bundled: string): Promise<{ code: num
   });
 }
 
-test('запускальщик печатает одну строку JSON и запускает сервер встроенной версии', async t => {
+test('запускальщик печатает одну строку JSON и запускает сервер встроенной версии', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled } = await setup(t);
   await realBundle(bundled);
   const port = await freePort();
@@ -427,7 +428,7 @@ test('запускальщик печатает одну строку JSON и з
   assert.ok(commandOf(health.pid).startsWith(`${runtimeNode(home, BUNDLED, 'mac')} `), commandOf(health.pid));
 });
 
-test('запускальщик: Node не скопировался — сервер работает на Node оболочки, в логе причина', async t => {
+test('запускальщик: Node не скопировался — сервер работает на Node оболочки, в логе причина', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled } = await setup(t);
   await realBundle(bundled);
   // a file where the runtime folder should be: the copy cannot be made
@@ -455,7 +456,7 @@ test('окружение сервера программы: папка его No
   assert.equal(env.OTHER, 'x');
 });
 
-test('запуск передаётся запускальщику текущей версии', async t => {
+test('запуск передаётся запускальщику текущей версии', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled, paths } = await setup(t);
   const newer = versionDir(paths, '2026.12.25');
   await fullVersion(newer, '2026.12.25');
@@ -474,7 +475,7 @@ test('запуск передаётся запускальщику текуще�
   assert.ok(await exists(path.join(versionDir(paths, BUNDLED), 'server', 'main.ts')));
 });
 
-test('ошибка запуска — текст в stderr, код 1, stdout пуст', async t => {
+test('ошибка запуска — текст в stderr, код 1, stdout пуст', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled } = await setup(t);
   const foreign = createServer((_req, res) => res.end('не Worklog'));
   foreign.listen(0, '127.0.0.1');
@@ -576,7 +577,7 @@ function stopServerAfter(t: TestContext, port: number): void {
   });
 }
 
-test('запускальщик текущей версии напечатал непонятное — запускает встроенный, сломанная версия падает, работает встроенная', async t => {
+test('запускальщик текущей версии напечатал непонятное — запускает встроенный, сломанная версия падает, работает встроенная', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled, paths } = await setup(t);
   await realBundle(bundled);
   const broken = versionDir(paths, '2026.12.25');
@@ -600,7 +601,7 @@ test('запускальщик текущей версии напечатал н
   assert.match(log, /на этот раз запускаю 2026\.12\.20, app\/current не меняю/);
 });
 
-test('запускальщик текущей версии упал и встроенный не смог — оба текста в stderr, код 1', async t => {
+test('запускальщик текущей версии упал и встроенный не смог — оба текста в stderr, код 1', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled, paths } = await setup(t);
   const broken = versionDir(paths, '2026.12.25');
   await fullVersion(broken, '2026.12.25');

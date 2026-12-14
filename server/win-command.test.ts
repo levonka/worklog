@@ -9,6 +9,7 @@ import { editorCommands } from './integrations.ts';
 import { openTarget, winSystemBin } from './platform.ts';
 import type { ProgramRun } from './win-command.ts';
 import { cmdStart, commandFor, findOnPath, findProgram, spawnCommand, treeKill, winCommand } from './win-command.ts';
+import { WIN_SKIP } from './win-skip.ts';
 
 const CLAUDE_CMD = 'C:\\Users\\Тест Тестов\\AppData\\Roaming\\npm\\claude.cmd';
 const FORBIDDEN = ['"', '%', '!', '^', '&', '|', '<', '>', '\r', '\n'];
@@ -147,7 +148,7 @@ test('findProgram на Windows: поиск по PATH без запуска пр�
   assert.equal(ran, 0);
 });
 
-test('findProgram на маке: command -v в login zsh, затем настоящий путь', async t => {
+test('findProgram на маке: command -v в login zsh, затем настоящий путь', { skip: WIN_SKIP && 'command -v в zsh и абсолютные пути с «/», на Windows их нет' }, async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-find-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const bin = path.join(dir, 'code');

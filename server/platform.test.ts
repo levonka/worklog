@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { chromeDir, platformFrom, platformOf, SECRET_STORE_LABEL, secretRefused } from './platform.ts';
+import { WIN_SKIP } from './win-skip.ts';
 
 test('platformOf: win32 — win, остальное — mac', () => {
   assert.equal(platformOf('win32'), 'win');
@@ -41,10 +42,13 @@ function configWith(extra: Record<string, string>) {
   });
 }
 
-test('config: PLATFORM и CHROME_DIR из WORKLOG_PLATFORM, SECRETS_BIN из WORKLOG_SECRETS_BIN', () => {
+test('config: без WORKLOG_PLATFORM платформа системная, CHROME_DIR мака от HOME, SECRETS_BIN пуст', { skip: WIN_SKIP && 'ожидается Chrome мака от HOME, а на Windows папка берётся из LOCALAPPDATA' }, () => {
   const mac = configWith({});
   assert.equal(mac.status, 0, mac.stderr);
   assert.deepEqual(JSON.parse(mac.stdout), { platform: platformOf(process.platform), chromeDir: '/Users/test/Library/Application Support/Google/Chrome', secretsBin: '' });
+});
+
+test('config: PLATFORM и CHROME_DIR из WORKLOG_PLATFORM, SECRETS_BIN из WORKLOG_SECRETS_BIN', () => {
   const win = configWith({ WORKLOG_PLATFORM: 'win', LOCALAPPDATA: 'C:\\Users\\Тест Тестов\\AppData\\Local', WORKLOG_SECRETS_BIN: '/opt/worklog-secrets' });
   assert.equal(win.status, 0, win.stderr);
   assert.deepEqual(JSON.parse(win.stdout), { platform: 'win', chromeDir: 'C:\\Users\\Тест Тестов\\AppData\\Local\\Google\\Chrome\\User Data', secretsBin: '/opt/worklog-secrets' });

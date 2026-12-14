@@ -11,6 +11,7 @@ import type { AgentRun, Terminal } from '../shared/model.ts';
 import { branchPlace, launchAgent, promptFile, runScript, runScriptFile, tabConfig, tabFile, terminalCommand } from './agent-launch.ts';
 import { Store } from './store.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
+import { WIN_SKIP } from './win-skip.ts';
 
 async function tempDir(t: TestContext, prefix: string): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
@@ -79,7 +80,7 @@ async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Termina
   return { store, config, direction, worktrees, calls: open.calls, osascriptCalls: osascript.calls, cliCalls: cli.calls };
 }
 
-test('launchAgent records the run, prepares its worktree, writes the prompt and the tab config, and opens it in Warp', async t => {
+test('launchAgent records the run, prepares its worktree, writes the prompt and the tab config, and opens it in Warp', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction, worktrees, calls } = await setup(t);
   const run = await launchAgent(store, config, { template: 'execute', directionId: direction.id, include: ['tickets'], extra: '', branch: 'feature/APP-6120' });
 
@@ -94,7 +95,7 @@ test('launchAgent records the run, prepares its worktree, writes the prompt and 
   assert.equal(await readFile(calls, 'utf8'), `warp://tab_config/worklog-run-${run.id}\n`);
 });
 
-test('tabs and integration runs stay in the code root without a worktree', async t => {
+test('tabs and integration runs stay in the code root without a worktree', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, worktrees } = await setup(t);
   const run = await launchAgent(store, config, { template: 'tabs', include: [], extra: '', branch: 'dev' });
   assert.deepEqual(worktrees, []);
@@ -119,11 +120,11 @@ test('tabConfig runs claude in the code root with the prompt file, after removin
   const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(text)?.[1] ?? '""');
   assert.equal(
     command,
-    `rm -f '${config.warpTabDir}/worklog-run-abc.toml'; WORKLOG_RUN_ID=abc '/opt/it'\\''s/claude' "$(cat '${config.runsDir}/abc.md')"${exitTail(config, 'abc')}`,
+    `rm -f '${path.join(config.warpTabDir, 'worklog-run-abc.toml')}'; WORKLOG_RUN_ID=abc '/opt/it'\\''s/claude' "$(cat '${path.join(config.runsDir, 'abc.md')}')"${exitTail(config, 'abc')}`,
   );
 });
 
-test('the tab command hands the prompt over unchanged and reports the agent\'s exit', async t => {
+test('the tab command hands the prompt over unchanged and reports the agent\'s exit', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { config, cliCalls } = await setup(t);
   const dir = path.dirname(config.openBin);
   const fakeClaude = path.join(dir, 'claude');
@@ -141,7 +142,7 @@ test('the tab command hands the prompt over unchanged and reports the agent\'s e
   assert.equal(await readFile(cliCalls, 'utf8'), 'agent exit r1 0\n');
 });
 
-test('an agent that fails reports exit 1 after itself', async t => {
+test('an agent that fails reports exit 1 after itself', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { config, cliCalls } = await setup(t);
   const dir = path.dirname(config.openBin);
   const failing = path.join(dir, 'claude');
@@ -156,7 +157,7 @@ test('an agent that fails reports exit 1 after itself', async t => {
 });
 
 for (const terminal of ['terminal', 'iterm'] as const) {
-  test(`${terminal} gets the command as an argument, not inside the script`, async t => {
+  test(`${terminal} gets the command as an argument, not inside the script`, { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
     const { store, config, direction, osascriptCalls } = await setup(t, { terminal });
     const run = await launchAgent(store, config, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' });
 
@@ -173,11 +174,11 @@ test('terminal command keeps a code root with a quote and a space as one word', 
   const { config } = await setup(t, { terminal: 'terminal' });
   assert.equal(
     terminalCommand(config, { id: 'r1', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, "/tmp/it's dir"),
-    `cd '/tmp/it'\\''s dir' && WORKLOG_RUN_ID=r1 '/usr/local/bin/claude' "$(cat '${config.runsDir}/r1.md')"${exitTail(config, 'r1')}`,
+    `cd '/tmp/it'\\''s dir' && WORKLOG_RUN_ID=r1 '/usr/local/bin/claude' "$(cat '${path.join(config.runsDir, 'r1.md')}')"${exitTail(config, 'r1')}`,
   );
 });
 
-test('a failed osascript leaves no run and says which terminal', async t => {
+test('a failed osascript leaves no run and says which terminal', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t, { fails: true, terminal: 'terminal' });
   await assert.rejects(
     launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }),
@@ -187,7 +188,7 @@ test('a failed osascript leaves no run and says which terminal', async t => {
   assert.deepEqual(await readdir(config.runsDir).catch(() => []), []);
 });
 
-test('a failed osascript shows its own words, not the command', async t => {
+test('a failed osascript shows its own words, not the command', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t, { fails: true, terminal: 'terminal', stderr: '0:42: execution error: что-то сломалось (-1)' });
   await assert.rejects(launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }), (error: unknown) => {
     assert.ok(error instanceof Error);
@@ -196,7 +197,7 @@ test('a failed osascript shows its own words, not the command', async t => {
   });
 });
 
-test('a refused Automation permission says where to allow it', async t => {
+test('a refused Automation permission says where to allow it', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t, { fails: true, terminal: 'terminal', stderr: '0:57: execution error: Not authorized to send Apple events to Terminal. (-1743)' });
   await assert.rejects(
     launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }),
@@ -204,7 +205,7 @@ test('a refused Automation permission says where to allow it', async t => {
   );
 });
 
-test('a failed open leaves no run, prompt or tab config', async t => {
+test('a failed open leaves no run, prompt or tab config', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t, { fails: true });
   await assert.rejects(
     launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }),
@@ -215,7 +216,7 @@ test('a failed open leaves no run, prompt or tab config', async t => {
   assert.deepEqual(await readdir(config.warpTabDir).catch(() => []), []);
 });
 
-test('a launch removes tab configs Warp never opened, and only those of Worklog', async t => {
+test('a launch removes tab configs Warp never opened, and only those of Worklog', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t);
   await mkdir(config.warpTabDir, { recursive: true });
   const old = path.join(config.warpTabDir, 'worklog-run-old1.toml');
@@ -274,7 +275,7 @@ test('terminal command starts codex in the given folder with the prompt', async 
   const both = { ...config, bins: { claude: '/usr/local/bin/claude', codex: '/opt/bin/codex' } };
   assert.equal(
     terminalCommand(both, { id: 'r1', agent: 'codex', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, WORKTREE),
-    `cd '${WORKTREE}' && WORKLOG_RUN_ID=r1 '/opt/bin/codex' -C '${WORKTREE}' "$(cat '${config.runsDir}/r1.md')"${exitTail(config, 'r1')}`,
+    `cd '${WORKTREE}' && WORKLOG_RUN_ID=r1 '/opt/bin/codex' -C '${WORKTREE}' "$(cat '${path.join(config.runsDir, 'r1.md')}')"${exitTail(config, 'r1')}`,
   );
 });
 
@@ -285,7 +286,7 @@ test('Warp tab config runs codex', async t => {
   assert.match(command, /WORKLOG_RUN_ID=abc '\/opt\/bin\/codex' -C '/);
 });
 
-test('launchAgent records the agent and refuses one that is not installed', async t => {
+test('launchAgent records the agent and refuses one that is not installed', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t, { terminal: 'terminal' });
   const both = { ...config, bins: { claude: '/usr/local/bin/claude', codex: '/opt/bin/codex' }, defaultAgent: 'codex' as const };
   const run = await launchAgent(store, both, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' });

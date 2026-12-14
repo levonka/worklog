@@ -12,6 +12,7 @@ import type { LinkFs, LinkTargets, PowerShellRun, ProgramLinksOptions } from './
 import { winSystemBin } from './platform.ts';
 import { withLaunchLock } from './program-launch.ts';
 import { ensureRuntime, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
+import { WIN_SKIP } from './win-skip.ts';
 
 const V1 = '2026.12.10';
 const V2 = '2026.12.20';
@@ -61,7 +62,7 @@ async function exists(file: string): Promise<boolean> {
   );
 }
 
-test('ставит команду и навыки в пустые папки', async t => {
+test('ставит команду и навыки в пустые папки', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await s.install();
 
@@ -78,7 +79,7 @@ test('ставит команду и навыки в пустые папки', a
   assert.deepEqual((await readdir(s.home)).sort(), ['app', 'bin', 'skills']);
 });
 
-test('команда запускает cli текущей версии', async t => {
+test('команда запускает cli текущей версии', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await s.install();
   const command = path.join(s.targets.binDir, 'worklog');
@@ -90,7 +91,7 @@ test('команда запускает cli текущей версии', async 
   assert.match(run(), new RegExp(`args:${path.join(s.home, 'app', V2, 'cli', 'worklog.ts').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} todo a b`));
 });
 
-test('команда работает, когда в пути кавычки, доллар и обратная кавычка', async t => {
+test('команда работает, когда в пути кавычки, доллар и обратная кавычка', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const dir = await realTemp('worklog-links-');
   t.after(() => rm(dir, { recursive: true, force: true }));
   const home = path.join(dir, 'a "b" $HOME `c` \\d');
@@ -105,7 +106,7 @@ test('команда работает, когда в пути кавычки, д
   assert.equal(execFileSync(path.join(binDir, 'worklog'), ['x'], { encoding: 'utf8' }), `args:${path.join(home, 'app', V1, 'cli', 'worklog.ts')} x\nhome:${home}\n`);
 });
 
-test('ссылка на живой клон не заменяется', async t => {
+test('ссылка на живой клон не заменяется', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   const clone = path.join(s.dir, 'clone');
   await mkdir(path.join(clone, 'bin'), { recursive: true });
@@ -125,7 +126,7 @@ test('ссылка на живой клон не заменяется', async t 
   assert.deepEqual(s.logs.sort(), [`worklog: оставляю, уже ведёт в ${path.join(clone, 'bin', 'worklog')}`, `worklog: оставляю, уже ведёт в ${path.join(clone, 'skills', 'worklog')}`].sort());
 });
 
-test('относительная ссылка на живой клон тоже остаётся', async t => {
+test('относительная ссылка на живой клон тоже остаётся', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   const clone = path.join(s.dir, 'clone');
   await mkdir(path.join(clone, 'bin'), { recursive: true });
@@ -139,7 +140,7 @@ test('относительная ссылка на живой клон тоже 
   assert.match(s.logs[0], /оставляю, уже ведёт в /);
 });
 
-test('битая или своя ссылка обновляется, чужой файл — нет', async t => {
+test('битая или своя ссылка обновляется, чужой файл — нет', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   const [claude] = s.targets.skillDirs;
   await mkdir(s.targets.binDir, { recursive: true });
@@ -170,7 +171,7 @@ test('битая или своя ссылка обновляется, чужой
   assert.equal(kept().length, 2);
 });
 
-test('навык исчез в новой версии — его ссылка убрана, чужие остались', async t => {
+test('навык исчез в новой версии — его ссылка убрана, чужие остались', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await s.install();
   const [claude] = s.targets.skillDirs;
@@ -187,7 +188,7 @@ test('навык исчез в новой версии — его ссылка �
   assert.equal(await exists(path.join(claude, 'foreign-file')), true);
 });
 
-test('копия навыков заменяется целиком, без остатков прежней и временных папок', async t => {
+test('копия навыков заменяется целиком, без остатков прежней и временных папок', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await s.install();
   await addVersion(s.home, V2, ['worklog']);
@@ -197,7 +198,7 @@ test('копия навыков заменяется целиком, без ос
   assert.deepEqual(await readdir(path.join(s.home, 'skills', 'worklog')), ['SKILL.md']);
 });
 
-test('у версии нет навыков — копия пустая, ссылки на прежние убраны', async t => {
+test('у версии нет навыков — копия пустая, ссылки на прежние убраны', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await s.install();
   await mkdir(path.join(s.home, 'app', V2), { recursive: true });
@@ -207,7 +208,7 @@ test('у версии нет навыков — копия пустая, ссы�
   assert.deepEqual(await readdir(s.targets.skillDirs[0]), []);
 });
 
-test('сбой одного шага не мешает остальным: только строка в лог', async t => {
+test('сбой одного шага не мешает остальным: только строка в лог', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   // a file where the folder of the second agent's skills should be
   await writeFile(s.targets.skillDirs[1], 'not a folder');
@@ -240,7 +241,7 @@ test('linkTargets: папки по тем же правилам, что у scrip
   assert.deepEqual(linkTargets({ CODEX_HOME: path.join(bare, 'nope') }, bare).skillDirs, []);
 });
 
-test('живая ссылка на клон под реальным путём не заменяется, живая ссылка внутри папки программы обновляется', async t => {
+test('живая ссылка на клон под реальным путём не заменяется, живая ссылка внутри папки программы обновляется', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   assert.equal(s.dir, await realpath(s.dir));
   const clone = path.join(s.dir, 'clone');
@@ -264,7 +265,7 @@ test('живая ссылка на клон под реальным путём �
   assert.deepEqual(s.logs.sort(), [`worklog: оставляю, уже ведёт в ${path.join(clone, 'bin', 'worklog')}`, `worklog: оставляю, уже ведёт в ${path.join(clone, 'skills', 'worklog')}`].sort());
 });
 
-test('папка программы за ссылкой: живая ссылка внутрь неё своя, на клон рядом — чужая', async t => {
+test('папка программы за ссылкой: живая ссылка внутрь неё своя, на клон рядом — чужая', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   const alias = path.join(s.dir, 'alias');
   await symlink(s.home, alias);
@@ -279,7 +280,7 @@ test('папка программы за ссылкой: живая ссылка
   assert.equal(s.logs.length, 1);
 });
 
-test('скрипт без app/current или с пустым — понятная строка в stderr и код 1', async t => {
+test('скрипт без app/current или с пустым — понятная строка в stderr и код 1', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await s.install();
   const command = path.join(s.targets.binDir, 'worklog');
@@ -293,7 +294,7 @@ test('скрипт без app/current или с пустым — понятна�
   }
 });
 
-test('остатки прерванной копии навыков убираются', async t => {
+test('остатки прерванной копии навыков убираются', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await mkdir(path.join(s.home, 'skills.new-1-aa', 'x'), { recursive: true });
   await mkdir(path.join(s.home, 'skills.old-2-bb'), { recursive: true });
@@ -302,7 +303,7 @@ test('остатки прерванной копии навыков убираю
   assert.deepEqual((await readdir(s.home)).sort(), ['app', 'bin', 'skills']);
 });
 
-test('рантайм: Node копируется один раз, исполняемый, скрипт указывает на копию', async t => {
+test('рантайм: Node копируется один раз, исполняемый, скрипт указывает на копию', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   const copy = await ensureRuntime(s.home, V1, 'mac', s.nodePath, message => void s.logs.push(message));
 
@@ -325,7 +326,7 @@ test('рантайм: Node копируется один раз, исполня�
   assert.deepEqual(s.logs, []);
 });
 
-test('рантайм: старая копия и остатки прерванной копии убираются только после записи команды', async t => {
+test('рантайм: старая копия и остатки прерванной копии убираются только после записи команды', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await ensureRuntime(s.home, V1, 'mac', s.nodePath, () => {});
   await mkdir(path.join(s.home, 'runtime', 'other'), { recursive: true });
@@ -339,7 +340,7 @@ test('рантайм: старая копия и остатки прерванн
   assert.deepEqual(s.logs, []);
 });
 
-test('рантайм: команда не записалась — прежние копии Node остаются', async t => {
+test('рантайм: команда не записалась — прежние копии Node остаются', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await ensureRuntime(s.home, V1, 'mac', s.nodePath, () => {});
   const copy = await ensureRuntime(s.home, V2, 'mac', s.nodePath, () => {});
@@ -352,7 +353,7 @@ test('рантайм: команда не записалась — прежни�
   assert.ok(s.logs.some(line => line.startsWith(`Команда ${path.join(s.home, 'bin', 'worklog')}`)), s.logs.join('\n'));
 });
 
-test('рантайм: команда на Node оболочки, а не на копии, — копии не трогаются, остатки прерванной копии убираются', async t => {
+test('рантайм: команда на Node оболочки, а не на копии, — копии не трогаются, остатки прерванной копии убираются', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await ensureRuntime(s.home, V1, 'mac', s.nodePath, () => {});
   await mkdir(path.join(s.home, 'runtime', `.node-${V2}.tmp-1-aa`), { recursive: true });
@@ -362,7 +363,7 @@ test('рантайм: команда на Node оболочки, а не на к
   assert.deepEqual(await readdir(path.join(s.home, 'runtime')), [`node-${V1}`]);
 });
 
-test('после обновления команда и навыки ждут, пока блокировку запуска держит запуск', async t => {
+test('после обновления команда и навыки ждут, пока блокировку запуска держит запуск', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   let release = (): void => undefined;
   let entered = (): void => undefined;
@@ -500,7 +501,8 @@ test('Windows: worklog.cmd с путём с пробелом и кириллиц
 });
 
 test('Windows: в пути программы % или " — команда не пишется, в логе причина', async t => {
-  for (const name of ['100% Worklog', 'Мой "Worklog"']) {
+  // a quote cannot be in a Windows file name
+  for (const name of WIN_SKIP ? ['100% Worklog'] : ['100% Worklog', 'Мой "Worklog"']) {
     const dir = await realTemp('worklog-links-');
     t.after(() => rm(dir, { recursive: true, force: true }));
     const home = path.join(dir, name);
@@ -560,7 +562,7 @@ test('Windows: копия worklog.cmd из папки программы, кот
   assert.equal(runs.length, 1);
 });
 
-test('Windows: навыки — junction, своя заменяется удалением и новой junction без rename, чужая остаётся', async t => {
+test('Windows: навыки — junction, своя заменяется удалением и новой junction без rename, чужая остаётся', { skip: WIN_SKIP && 'в теле теста обычный symlink (на Windows нужны привилегии) и сверка readlink junction, вид которого на Windows не проверен' }, async t => {
   const s = await setup(t);
   const [claude, agents] = s.targets.skillDirs;
   const calls: FsCall[] = [];
@@ -651,7 +653,7 @@ test('Windows: сбой PowerShell — только строка в лог, ко
   }
 });
 
-test('на маке PowerShell не запускается и worklog.cmd не пишется', async t => {
+test('на маке PowerShell не запускается и worklog.cmd не пишется', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
   await installProgramLinks({ platform: 'mac', home: s.home, version: V1, nodePath: s.nodePath, targets: s.targets, log: message => void s.logs.push(message), runPowerShell: async () => assert.fail('PowerShell на маке') });
 
