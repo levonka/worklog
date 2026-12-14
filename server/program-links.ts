@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { VERSION_PATTERN } from '../shared/model.ts';
-import { errorMessage, isErrorCode } from './fs-utils.ts';
+import { errorMessage, isErrorCode, renameWithRetry } from './fs-utils.ts';
 import { withLaunchLock } from './program-launch.ts';
 
 /** where the program puts its links: the folder of the `worklog` command and the skills folder of each coding agent on the machine */
@@ -63,11 +63,11 @@ async function copySkills(home: string, version: string): Promise<void> {
       if (!isErrorCode(error, 'ENOENT')) throw error;
     });
     const replaced = await present(target);
-    if (replaced) await rename(target, old);
+    if (replaced) await renameWithRetry(target, old);
     try {
-      await rename(fresh, target);
+      await renameWithRetry(fresh, target);
     } catch (error) {
-      if (replaced) await rename(old, target).catch(() => undefined);
+      if (replaced) await renameWithRetry(old, target).catch(() => undefined);
       throw error;
     }
     await rm(old, { recursive: true, force: true });
@@ -97,7 +97,7 @@ export async function ensureRuntime(home: string, shellVersion: string, nodePath
     await copyFile(nodePath, path.join(staging, 'bin', 'node'));
     await chmod(path.join(staging, 'bin', 'node'), 0o755);
     await rm(dir, { recursive: true, force: true });
-    await rename(staging, dir);
+    await renameWithRetry(staging, dir);
   } catch (error) {
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
     log(`Node не скопирован в ${runtime}: ${errorMessage(error)}`);
@@ -137,7 +137,7 @@ async function writeCommand(home: string, nodePath: string): Promise<string> {
   try {
     await writeFile(tmp, text);
     await chmod(tmp, 0o755);
-    await rename(tmp, file);
+    await renameWithRetry(tmp, file);
   } catch (error) {
     await rm(tmp, { force: true });
     throw error;
@@ -185,7 +185,7 @@ async function putLink(link: string, source: string, home: string, realHome: str
   const staging = path.join(path.dirname(link), `.${name}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`);
   try {
     await symlink(source, staging);
-    await rename(staging, link);
+    await renameWithRetry(staging, link);
   } catch (error) {
     await rm(staging, { force: true });
     throw error;

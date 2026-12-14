@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { copyFile, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -10,7 +10,7 @@ import { UPDATE_HEALTH_MS, UPDATE_STUCK, VERSION_PATTERN, releaseCheckOf, update
 import type { ProgramPaths } from './content-dir.ts';
 import { missingFiles, NEXT_SUFFIX, pruneVersions, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { restoreSnapshot, takeSnapshot } from './data-snapshot.ts';
-import { errorMessage, isErrorCode } from './fs-utils.ts';
+import { errorMessage, isErrorCode, renameWithRetry } from './fs-utils.ts';
 import { UNSIGNED_RELEASE } from './release-check.ts';
 
 const run = promisify(execFile);
@@ -177,7 +177,7 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
       const stamped = await stampedVersion(next);
       if (stamped !== version) throw new Error(`в архиве версия ${stamped ?? 'без номера'} вместо ${version}`);
       await rm(target, { recursive: true, force: true });
-      await rename(next, target);
+      await renameWithRetry(next, target);
     });
     if ((await deps.cli(version, ['profile', 'check'])).code === PROFILE_OLD) {
       await step(NEEDS_PROFILE, async () => {

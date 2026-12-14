@@ -1,7 +1,7 @@
-import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { localDate } from '../shared/model.ts';
-import { LOCK_DIR_NAMES, TMP_MARKER, isErrorCode } from './fs-utils.ts';
+import { LOCK_DIR_NAMES, TMP_MARKER, isErrorCode, renameWithRetry } from './fs-utils.ts';
 import { commitData, snapshotData } from './data-git.ts';
 
 export const SNAPSHOT_KEEP = 14;
@@ -70,7 +70,7 @@ export async function takeSnapshot(dataDir: string, snapshotsDir: string, now: D
   const partial = `${target}${TMP_MARKER}copy`;
   try {
     await cp(dataDir, partial, { recursive: true, filter: copied });
-    await rename(partial, target);
+    await renameWithRetry(partial, target);
   } catch (error) {
     await rm(partial, { recursive: true, force: true });
     throw error;
@@ -117,7 +117,7 @@ export interface RestoreOps {
  */
 export async function restoreSnapshot(snapshot: string, dataDir: string, ops: RestoreOps = {}): Promise<boolean> {
   const copy = ops.copy ?? ((from: string, to: string) => cp(from, to, { recursive: true }));
-  const move = ops.rename ?? rename;
+  const move = ops.rename ?? renameWithRetry;
   if (!SNAPSHOT_NAME.test(path.basename(snapshot)) || !(await stat(snapshot).then(info => info.isDirectory(), () => false))) {
     throw new Error(`${snapshot} — не снимок данных`);
   }
@@ -145,7 +145,7 @@ export async function restoreSnapshot(snapshot: string, dataDir: string, ops: Re
     }
   } catch (error) {
     for (const name of placed) await rm(path.join(dataDir, name), { recursive: true, force: true });
-    for (const name of taken) await rename(path.join(backup, name), path.join(dataDir, name));
+    for (const name of taken) await renameWithRetry(path.join(backup, name), path.join(dataDir, name));
     await clean();
     throw error;
   }

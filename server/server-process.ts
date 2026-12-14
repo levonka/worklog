@@ -1,8 +1,10 @@
 import { execFile, spawn } from 'node:child_process';
-import { closeSync, mkdirSync, openSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { compareVersions, VERSION_PATTERN } from '../shared/model.ts';
 import { worklogHealth } from './doctor.ts';
+import { runtimeNode } from './program-links.ts';
 
 const run = promisify(execFile);
 const STOP_WAIT_MS = 10_000;
@@ -42,12 +44,38 @@ export async function stopServer(port: number, pid: number): Promise<void> {
   if (!(await waitFor(() => portFree(port), STOP_WAIT_MS))) throw new Error(`порт ${port} занят`);
 }
 
+const RUNTIME_PREFIX = 'node-';
+
+/**
+ * the Node for a detached helper (update, restart): the running one while its file is there; a launch of another shell version
+ * prunes the copy under <home>/runtime that an older server still runs on, then the newest surviving copy; none: the running one, said in the log.
+ * A clone passes home = null
+ */
+export function liveNode(execPath: string, home: string | null, log: (message: string) => void = message => console.error(message)): string {
+  if (home === null || existsSync(execPath)) return execPath;
+  const entries = (() => {
+    try {
+      return readdirSync(path.join(home, 'runtime'), { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  })();
+  const copies = entries
+    .flatMap(entry => (entry.isDirectory() && entry.name.startsWith(RUNTIME_PREFIX) ? [entry.name.slice(RUNTIME_PREFIX.length)] : []))
+    .filter(version => VERSION_PATTERN.test(version) && existsSync(runtimeNode(home, version)))
+    .sort((a, b) => compareVersions(b, a));
+  const [newest] = copies;
+  if (newest !== undefined) return runtimeNode(home, newest);
+  log(`Node ${execPath} удалён, копии в ${path.join(home, 'runtime')} нет: запуск на нём не удастся`);
+  return execPath;
+}
+
 /** the server of the clone or program on that Node, detached, its output into server.log of the logs folder; its pid */
 export async function startServer(rootDir: string, logsDir: string, env: NodeJS.ProcessEnv, onError: (message: string) => void = () => undefined, nodePath = process.execPath): Promise<number> {
   mkdirSync(logsDir, { recursive: true });
   const out = openSync(path.join(logsDir, 'server.log'), 'a');
   try {
-    const child = spawn(nodePath, [path.join(rootDir, 'server', 'main.ts')], { cwd: rootDir, env, detached: true, stdio: ['ignore', out, out] });
+    const child = spawn(nodePath, [path.join(rootDir, 'server', 'main.ts')], { cwd: rootDir, env, detached: true, windowsHide: true, stdio: ['ignore', out, out] });
     // without a listener a failed spawn (node gone after an upgrade) would crash the caller
     child.on('error', error => onError(`Сервер не запустился: ${error.message}`));
     child.unref();
@@ -91,13 +119,13 @@ export async function listenerPid(port: number): Promise<number | null> {
   }
 }
 
-/** node server/restart-main.ts [--pid N], detached: it outlives the server it restarts */
-export function launchRestart(rootDir: string, logsDir: string, pid?: number): void {
+/** node server/restart-main.ts [--pid N], detached: it outlives the server it restarts; a program passes its home for the Node fallback */
+export function launchRestart(rootDir: string, logsDir: string, pid?: number, home: string | null = null): void {
   mkdirSync(logsDir, { recursive: true });
   const out = openSync(path.join(logsDir, 'server.log'), 'a');
   try {
     const args = [path.join(rootDir, 'server', 'restart-main.ts'), ...(pid === undefined ? [] : ['--pid', String(pid)])];
-    const child = spawn(process.execPath, args, { cwd: rootDir, env: process.env, detached: true, stdio: ['ignore', out, out] });
+    const child = spawn(liveNode(process.execPath, home), args, { cwd: rootDir, env: process.env, detached: true, windowsHide: true, stdio: ['ignore', out, out] });
     child.on('error', error => console.error('Перезапуск не запустился:', error.message));
     if (child.pid === undefined) throw new Error('процесс перезапуска не запустился');
     child.unref();

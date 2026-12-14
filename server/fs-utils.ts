@@ -1,11 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename as fsRename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const LOCK_RETRY_MS = 25;
 const LOCK_STALE_MS = 10_000;
 const LOCK_TIMEOUT_MARGIN_MS = 5_000;
+/** a living holder keeps its lock this long at most: a hung process must not block every launch for good */
+export const LIVE_LOCK_MAX_MS = 10 * 60_000;
+const RENAME_ATTEMPTS = 10;
+const RENAME_FIRST_PAUSE_MS = 100;
+const RENAME_MAX_PAUSE_MS = 1_000;
+/** on Windows a file held open by another process (antivirus, indexer, a running Node) fails the rename for a moment */
+const RENAME_BUSY_CODES = ['EPERM', 'EBUSY', 'EACCES'];
 const LOCK_NAME = '.lock';
 const LOCK_BREAKER_NAME = '.lock-breaker';
 
@@ -20,7 +27,7 @@ export interface LockOptions {
   timeoutMs?: number;
   /** the error when the lock is not got in time */
   timeoutMessage?: string;
-  /** the holder writes its pid into the lock: a lock of a process that is gone is stale at once, of a living one never */
+  /** the holder writes its pid into the lock: a lock of a process that is gone is stale at once, of a living one after LIVE_LOCK_MAX_MS */
   ownerPid?: boolean;
 }
 
@@ -127,11 +134,11 @@ export async function lockOwner(lockDir: string): Promise<number | null> {
   return Number.isInteger(pid) && pid > 0 ? pid : null;
 }
 
-// a living holder keeps its lock however long it takes; the age only counts while no pid is to be read
+// a living holder keeps its lock up to LIVE_LOCK_MAX_MS; staleMs only counts while no pid is to be read
 async function isLockStale(lock: LockSpec): Promise<boolean> {
   if (lock.ownerPid) {
     const owner = await lockOwner(lock.lockDir);
-    if (owner !== null) return !processAlive(owner);
+    if (owner !== null) return !processAlive(owner) || (await isStale(lock.lockDir, LIVE_LOCK_MAX_MS));
   }
   return isStale(lock.lockDir, lock.staleMs);
 }
@@ -159,6 +166,27 @@ async function isStale(dir: string, staleMs: number): Promise<boolean> {
   }
 }
 
+export interface RenameOps {
+  rename?: (from: string, to: string) => Promise<void>;
+  sleep?: (ms: number) => Promise<unknown>;
+}
+
+/** rename that waits out a file another process holds for a moment: up to 10 tries, 100 ms growing to 1 s, then the first error */
+export async function renameWithRetry(from: string, to: string, ops: RenameOps = {}): Promise<void> {
+  const move = ops.rename ?? fsRename;
+  const pause = ops.sleep ?? sleep;
+  let wait = RENAME_FIRST_PAUSE_MS;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await move(from, to);
+    } catch (error) {
+      if (attempt >= RENAME_ATTEMPTS || !RENAME_BUSY_CODES.some(code => isErrorCode(error, code))) throw error;
+    }
+    await pause(wait);
+    wait = Math.min(wait * 2, RENAME_MAX_PAUSE_MS);
+  }
+}
+
 export function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   return writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }
@@ -174,7 +202,7 @@ export async function writeTextAtomic(file: string, text: string): Promise<void>
     } finally {
       await handle.close();
     }
-    await rename(tmp, file);
+    await renameWithRetry(tmp, file);
   } catch (error) {
     await rm(tmp, { force: true });
     throw error;

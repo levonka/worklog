@@ -42,7 +42,7 @@ export type BotSpawn = (bin: string, args: readonly string[], opts: { cwd: strin
 
 const processSpawn: BotSpawn = (bin, args, opts) =>
   new Promise(resolve => {
-    const child = spawn(bin, args, { cwd: opts.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(bin, args, { cwd: opts.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let timedOut = false;

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmod, cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { chmod, cp, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { compareVersions, parseUpdateRun, UPDATE_HEALTH_MS, VERSION_PATTERN } from '../shared/model.ts';
@@ -7,7 +7,7 @@ import type { ProgramPaths } from './content-dir.ts';
 import { missingFiles, NEXT_SUFFIX, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import type { LinksBrowser } from './env-file.ts';
 import { LINKS_BROWSERS } from './env-file.ts';
-import { errorMessage, lockOwner, processAlive, withLockDir } from './fs-utils.ts';
+import { errorMessage, lockOwner, processAlive, renameWithRetry, withLockDir } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import { linksBrowserOf, programPaths } from './install-mode.ts';
 
@@ -114,7 +114,7 @@ export async function deployBundled(paths: ProgramPaths, bundled: string): Promi
     await cp(bundled, next, { recursive: true });
     await addOwnerWrite(next);
     await rm(target, { recursive: true, force: true });
-    await rename(next, target);
+    await renameWithRetry(next, target);
   }
   const current = await readCurrent(paths);
   if (current === null || compareVersions(current, version) < 0) await writeCurrent(paths, version);
@@ -277,7 +277,7 @@ export interface HandOffOutcome {
 /** runs the launcher of the current version with --from-current; a broken one never keeps the program from starting */
 export function handOff(opts: { nodePath: string; launcher: string; args: string[]; env: NodeJS.ProcessEnv; home: string; timeoutMs: number }): Promise<HandOffOutcome> {
   return new Promise(resolve => {
-    const child = spawn(opts.nodePath, [opts.launcher, ...opts.args, '--from-current'], { env: opts.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(opts.nodePath, [opts.launcher, ...opts.args, '--from-current'], { env: opts.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let timedOut = false;

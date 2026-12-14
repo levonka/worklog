@@ -25,6 +25,7 @@ import {
   OSASCRIPT_BIN,
   PORT,
   PROFILE_PATH,
+  PROGRAM_HOME,
   RELEASES_URL,
   ROOT_DIR,
   setting,
@@ -51,7 +52,7 @@ import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
 import { keychainWriter } from './integration-secrets.ts';
 import { findBin } from './integrations.ts';
-import { launchRestart } from './server-process.ts';
+import { launchRestart, liveNode } from './server-process.ts';
 import { isErrorCode } from './fs-utils.ts';
 import { createJiraFetch, jiraConfig, keychainPassword } from './jira.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
@@ -91,13 +92,16 @@ async function updateOptions(): Promise<NonNullable<AppOptions['update']>> {
   return { ...common, release: { latest: () => fetchLatest(httpText, RELEASES_URL, key), content: CONTENT_VERSION ?? '', shell: SHELL_VERSION }, version: CONTENT_VERSION };
 }
 
+/** where a detached helper looks for a surviving copy of Node: the program's runtime folder */
+const NODE_HOME = INSTALL_MODE === 'program' ? PROGRAM_HOME : null;
+
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
 function launchUpdate(startedAt: string): void {
   mkdirSync(LOGS_DIR, { recursive: true });
   const out = openSync(path.join(LOGS_DIR, 'update.log'), 'a');
   try {
     const args = [path.join(ROOT_DIR, 'server', 'update-main.ts'), '--pid', String(process.pid), '--started-at', startedAt];
-    const child = spawn(process.execPath, args, { cwd: ROOT_DIR, env: process.env, detached: true, stdio: ['ignore', out, out] });
+    const child = spawn(liveNode(process.execPath, NODE_HOME), args, { cwd: ROOT_DIR, env: process.env, detached: true, windowsHide: true, stdio: ['ignore', out, out] });
     // a node binary removed by an upgrade fails the spawn: the live server must not crash on it
     child.on('error', error => console.error('Обновление не запустилось:', error.message));
     if (child.pid === undefined) throw new Error('процесс обновления не запустился');
@@ -178,7 +182,7 @@ try {
         probes: { ...defaultProbes, findBin },
       }),
       writeSecret: keychainWriter(),
-      restart: () => launchRestart(ROOT_DIR, LOGS_DIR, process.pid),
+      restart: () => launchRestart(ROOT_DIR, LOGS_DIR, process.pid, NODE_HOME),
     },
     update: UPDATE_CHECK_ON ? await updateOptions() : undefined,
     contentVersion: CONTENT_VERSION,

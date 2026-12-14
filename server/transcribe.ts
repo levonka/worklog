@@ -65,7 +65,7 @@ export async function transcribe(video: string, config: TranscribeConfig, run: T
 
 export const spawnRunner: TranscribeRunner = (bin, args) =>
   new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-STDERR_TAIL);

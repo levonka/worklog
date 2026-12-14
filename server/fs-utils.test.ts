@@ -5,7 +5,7 @@ import { access, chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from '
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DataError, readJsonFile, withLock, withLockDir, writeJsonAtomic } from './fs-utils.ts';
+import { DataError, LIVE_LOCK_MAX_MS, readJsonFile, renameWithRetry, withLock, withLockDir, writeJsonAtomic } from './fs-utils.ts';
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-fs-'));
@@ -82,10 +82,10 @@ test('lock timeout and corrupt files raise DataError', async t => {
   await assert.rejects(withLock(dir, async () => {}, { staleMs: 60_000, timeoutMs: 100 }), DataError);
 });
 
-test('блокировка с pid живого процесса не устаревает по возрасту, без pid — устаревает', async t => {
+test('блокировка с pid живого процесса младше LIVE_LOCK_MAX_MS не устаревает, без pid — устаревает', async t => {
   const dir = await tempDir(t);
   const lockDir = path.join(dir, 'launch.lock');
-  const past = new Date(Date.now() - 60 * 60_000);
+  const past = new Date(Date.now() - LIVE_LOCK_MAX_MS / 2);
   await mkdir(lockDir);
   await writeFile(path.join(lockDir, 'pid'), String(process.pid));
   await utimes(lockDir, past, past);
@@ -95,6 +95,101 @@ test('блокировка с pid живого процесса не устар�
   await rm(path.join(lockDir, 'pid'));
   await utimes(lockDir, past, past);
   assert.equal(await withLockDir(lockDir, async () => 'взял', { ownerPid: true, staleMs: 50, timeoutMs: 300 }), 'взял');
+});
+
+test('блокировка с pid живого процесса старше LIVE_LOCK_MAX_MS устаревает: зависший владелец не держит её вечно', async t => {
+  const dir = await tempDir(t);
+  const lockDir = path.join(dir, 'launch.lock');
+  const past = new Date(Date.now() - LIVE_LOCK_MAX_MS - 60_000);
+  await mkdir(lockDir);
+  await writeFile(path.join(lockDir, 'pid'), String(process.pid));
+  await utimes(lockDir, past, past);
+
+  assert.equal(await withLockDir(lockDir, async () => 'взял', { ownerPid: true, staleMs: 50, timeoutMs: 300 }), 'взял');
+});
+
+test('блокировка с pid умершего процесса устаревает сразу', async t => {
+  const dir = await tempDir(t);
+  const lockDir = path.join(dir, 'launch.lock');
+  await mkdir(lockDir);
+  // pid, которого нет: больше любого pid_max
+  await writeFile(path.join(lockDir, 'pid'), '2147483646');
+
+  assert.equal(await withLockDir(lockDir, async () => 'взял', { ownerPid: true, staleMs: 60_000, timeoutMs: 300 }), 'взял');
+});
+
+function busy(code: string): Error {
+  return Object.assign(new Error(`${code}: занято`), { code });
+}
+
+test('renameWithRetry: EBUSY дважды, потом успех; паузы растут от 100 мс', async () => {
+  const pauses: number[] = [];
+  let calls = 0;
+  await renameWithRetry('a', 'b', {
+    rename: async () => {
+      calls++;
+      if (calls <= 2) throw busy('EBUSY');
+    },
+    sleep: async ms => void pauses.push(ms),
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(pauses, [100, 200]);
+});
+
+test('renameWithRetry: EPERM и EACCES тоже повторяются', async () => {
+  for (const code of ['EPERM', 'EACCES']) {
+    let calls = 0;
+    await renameWithRetry('a', 'b', {
+      rename: async () => {
+        if (++calls === 1) throw busy(code);
+      },
+      sleep: async () => {},
+    });
+    assert.equal(calls, 2, code);
+  }
+});
+
+test('renameWithRetry: всегда занято — исходная ошибка после 10 попыток, пауза не больше секунды', async () => {
+  const pauses: number[] = [];
+  let calls = 0;
+  const error = busy('EBUSY');
+  await assert.rejects(
+    renameWithRetry('a', 'b', {
+      rename: async () => {
+        calls++;
+        throw error;
+      },
+      sleep: async ms => void pauses.push(ms),
+    }),
+    thrown => thrown === error,
+  );
+  assert.equal(calls, 10);
+  assert.equal(pauses.length, 9);
+  assert.equal(pauses[0], 100);
+  assert.equal(Math.max(...pauses), 1000);
+  assert.deepEqual(pauses, [...pauses].sort((x, y) => x - y));
+});
+
+test('renameWithRetry: другая ошибка — сразу, без повторов', async () => {
+  let calls = 0;
+  await assert.rejects(
+    renameWithRetry('a', 'b', {
+      rename: async () => {
+        calls++;
+        throw busy('ENOENT');
+      },
+      sleep: async () => {},
+    }),
+    /ENOENT/,
+  );
+  assert.equal(calls, 1);
+});
+
+test('renameWithRetry: настоящее переименование без подделок', async t => {
+  const dir = await tempDir(t);
+  await writeFile(path.join(dir, 'a'), 'текст');
+  await renameWithRetry(path.join(dir, 'a'), path.join(dir, 'b'));
+  assert.equal(await readFile(path.join(dir, 'b'), 'utf8'), 'текст');
 });
 
 test('writeJsonAtomic writes formatted JSON and leaves no temp file', async t => {
