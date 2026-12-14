@@ -11,7 +11,7 @@ import { programPaths } from './install-mode.ts';
 import type { LinkFs, LinkTargets, PowerShellRun, ProgramLinksOptions } from './program-links.ts';
 import { winSystemBin } from './platform.ts';
 import { withLaunchLock } from './program-launch.ts';
-import { agentCliCommand, ensureRuntime, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
+import { agentCliCommand, ensureRuntime, formatBashWrapper, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode, wrapperHome } from './program-links.ts';
 import { NOT_REAL_WINDOWS, REAL_WINDOWS, WIN_SKIP } from './win-skip.ts';
 
 const V1 = '2026.12.10';
@@ -545,8 +545,9 @@ test('Windows: worklog.exe и worklog-secrets.exe из папки оболочк
   assert.notDeepEqual([...pointer.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
   assert.equal(pointer.toString('utf8'), pointerText(s.home, s.nodePath));
 
-  assert.deepEqual((await readdir(s.targets.binDir)).sort(), ['worklog-program.txt', 'worklog.exe']);
+  assert.deepEqual((await readdir(s.targets.binDir)).sort(), ['worklog', 'worklog-program.txt', 'worklog.exe']);
   assert.equal(await readFile(path.join(s.targets.binDir, 'worklog.exe'), 'utf8'), EXE_V1);
+  assert.equal(await readFile(path.join(s.targets.binDir, 'worklog'), 'utf8'), formatBashWrapper(s.home));
   assert.equal(await readFile(path.join(s.targets.binDir, 'worklog-program.txt'), 'utf8'), pointerText(s.home, s.nodePath));
   assert.equal(runs.length, 1);
   assert.equal(runs[0].env.WORKLOG_ADD_PATH, s.targets.binDir);
@@ -571,7 +572,7 @@ test('Windows: путь программы с %, & и ! — указатель �
 test('Windows: те же байты не переписываются', async t => {
   const s = await setup(t);
   await installWin(s);
-  const files = [path.join(s.home, 'bin', 'worklog.exe'), path.join(s.home, 'bin', 'worklog-secrets.exe'), path.join(s.home, 'bin', 'worklog-program.txt'), path.join(s.targets.binDir, 'worklog.exe'), path.join(s.targets.binDir, 'worklog-program.txt')];
+  const files = [path.join(s.home, 'bin', 'worklog.exe'), path.join(s.home, 'bin', 'worklog-secrets.exe'), path.join(s.home, 'bin', 'worklog-program.txt'), path.join(s.targets.binDir, 'worklog.exe'), path.join(s.targets.binDir, 'worklog-program.txt'), path.join(s.targets.binDir, 'worklog')];
   const past = new Date('2020-01-01T00:00:00Z');
   for (const file of files) await utimes(file, past, past);
   const fs: LinkFs = {
@@ -695,6 +696,98 @@ test('Windows: копия в папке команды — своя и из мё
     // the program's own copy is in place all the same
     assert.equal(await readFile(path.join(s.home, 'bin', 'worklog.exe'), 'utf8'), EXE_V1);
   }
+});
+
+test('Windows: sh-обёртка для Git Bash — LF, UTF-8 без BOM, папка программы во второй строке, worklog.exe рядом без преобразования путей MSYS', () => {
+  const home = 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog';
+  const text = formatBashWrapper(home);
+  assert.equal(text, `#!/bin/sh\n# worklog-program ${home}\nMSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' exec "$(dirname "$0")/worklog.exe" "$@"\n`);
+  assert.equal(text.includes('\r'), false);
+  assert.notEqual(text.charCodeAt(0), 0xfeff);
+  assert.equal(wrapperHome(text), home);
+  assert.equal(wrapperHome(text.replaceAll('\n', '\r\n')), home);
+  for (const foreign of ['#!/bin/sh\nexec worklog.exe "$@"\n', '#!/bin/sh\n# worklog-program \n', '', '# worklog-program C:\\x\n']) assert.equal(wrapperHome(foreign), null, foreign);
+  for (const bad of ['', '  ', 'C:\\a\nb', 'C:\\a\rb']) assert.throws(() => formatBashWrapper(bad));
+});
+
+test('Windows: обёртка в папке команды — своя и из мёртвой папки программы переписываются, чужая и живой чужой программы остаются; в bin программы её нет', async t => {
+  const s = await setup(t);
+  const { binDir } = s.targets;
+  const wrapper = path.join(binDir, 'worklog');
+  await installWin(s);
+  assert.equal(await readFile(wrapper, 'utf8'), formatBashWrapper(s.home));
+  assert.equal(await exists(path.join(s.home, 'bin', 'worklog')), false);
+
+  // ours of an older install
+  await writeFile(wrapper, `#!/bin/sh\n# worklog-program ${s.home}\nexec "$(dirname "$0")/worklog.exe" "$@"\n`);
+  s.logs.length = 0;
+  await installWin(s);
+  assert.equal(await readFile(wrapper, 'utf8'), formatBashWrapper(s.home));
+  assert.deepEqual(s.logs, []);
+
+  // a program folder without app\current
+  const gone = path.join(s.dir, 'Старый Worklog');
+  await mkdir(path.join(gone, 'app'), { recursive: true });
+  await writeFile(wrapper, formatBashWrapper(gone));
+  s.logs.length = 0;
+  await installWin(s);
+  assert.equal(await readFile(wrapper, 'utf8'), formatBashWrapper(s.home));
+  assert.deepEqual(s.logs, [`worklog: заменяю устаревшую команду из ${gone}`]);
+
+  const other = path.join(s.dir, 'Другой Worklog');
+  await addVersion(other, V1, []);
+  await writeCurrent(programPaths(other), V1);
+  for (const [text, line] of [
+    [formatBashWrapper(other), `worklog: оставляю, он запускает Worklog из ${other}`],
+    ['#!/bin/sh\necho мой\n', `worklog: оставляю, в ${binDir} уже есть worklog не из Worklog`],
+  ] as const) {
+    await writeFile(wrapper, text);
+    s.logs.length = 0;
+    await installWin(s);
+    assert.equal(await readFile(wrapper, 'utf8'), text);
+    assert.deepEqual(s.logs, [line]);
+    // the exe beside it is ours all the same
+    assert.equal(await readFile(path.join(binDir, 'worklog.exe'), 'utf8'), EXE_V1);
+  }
+
+  // a folder or a link by that name is not ours either
+  await rm(wrapper);
+  await mkdir(wrapper);
+  s.logs.length = 0;
+  await installWin(s);
+  assert.equal((await lstat(wrapper)).isDirectory(), true);
+  assert.deepEqual(s.logs, [`worklog: оставляю, в ${binDir} уже есть worklog не из Worklog`]);
+});
+
+test('Windows: обёртка пишется только вместе со своим worklog.exe в папке команды', async t => {
+  // someone else's worklog.exe there: the wrapper would run it
+  const s = await setup(t);
+  const { binDir } = s.targets;
+  await mkdir(binDir, { recursive: true });
+  await writeFile(path.join(binDir, 'worklog.exe'), 'MZ чужой');
+  await installWin(s);
+  assert.equal(await exists(path.join(binDir, 'worklog')), false);
+  assert.deepEqual(s.logs, [`worklog.exe: оставляю, в ${binDir} уже есть worklog.exe не из Worklog`]);
+
+  // no worklog.exe in the program's bin yet: no command at all
+  const fresh = await setup(t);
+  await installWin(fresh, { shellBin: undefined });
+  assert.equal(await exists(path.join(fresh.targets.binDir, 'worklog')), false);
+
+  // a failed write of the wrapper is only a log line
+  const failing = await setup(t);
+  const fs: LinkFs = {
+    ...recordingFs([]),
+    writeFile: async (file, data, options) => {
+      if (path.basename(String(file)).startsWith('worklog.tmp-')) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      await writeFile(file, data, options);
+    },
+  };
+  await installWin(failing, { fs });
+  assert.equal(await exists(path.join(failing.targets.binDir, 'worklog')), false);
+  assert.equal(failing.logs.length, 1, failing.logs.join('\n'));
+  assert.match(failing.logs[0], /EACCES/);
+  assert.ok(await exists(path.join(failing.targets.binDir, 'worklog.exe')));
 });
 
 test('Windows: свои worklog.cmd прежней команды убираются, чужие остаются', async t => {

@@ -23,7 +23,7 @@ import type { Platform } from './platform.ts';
 import { chromeApps, platformOf, samePath, SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
 import type { PortOwner } from './port-owner.ts';
 import { execRun, portOwner } from './port-owner.ts';
-import { pointerHome } from './program-links.ts';
+import { pointerHome, wrapperHome } from './program-links.ts';
 import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
@@ -511,7 +511,7 @@ function sameLinkTarget(a: string, b: string, platform: Platform): boolean {
   return platform === 'win' ? samePath('win', a, b) : a === b;
 }
 
-/** Windows: worklog.exe is a copy, ours when worklog-program.txt beside it names the folder */
+/** Windows: worklog.exe is a copy, ours when worklog-program.txt beside it names the folder; then the Git Bash wrapper */
 async function exeCheck(binDir: string, place: { root: string; foreign: string; fix: string }): Promise<Check> {
   const file = path.join(binDir, 'worklog.exe');
   const pointer = path.join(binDir, 'worklog-program.txt');
@@ -523,7 +523,19 @@ async function exeCheck(binDir: string, place: { root: string; foreign: string; 
   const owner = text === null ? null : pointerHome(text);
   if (owner === null) return check('cli', 'fail', `нет ${pointer}`, ask);
   if (!samePath('win', owner, place.root)) return check('cli', 'fail', `${file} запускает Worklog из ${owner}`, ask);
-  return check('cli', 'ok', file);
+  return bashWrapperCheck(binDir, file, place, ask);
+}
+
+/** the exe works without the Git Bash wrapper beside it, only arguments starting with / break there: a warning */
+async function bashWrapperCheck(binDir: string, exe: string, place: { root: string; foreign: string; fix: string }, ask: string): Promise<Check> {
+  const file = path.join(binDir, 'worklog');
+  const note = 'в Git Bash аргументы worklog с / в начале станут путями Windows';
+  const info = await lstat(file).catch(() => null);
+  if (info === null) return check('cli', 'warn', `${exe}; нет ${file} — ${note}`, place.fix);
+  const owner = info.isFile() ? wrapperHome(await readFile(file, 'utf8').catch(() => '')) : null;
+  if (owner === null) return check('cli', 'warn', `${exe}; ${file} ${place.foreign} — ${note}`, ask);
+  if (!samePath('win', owner, place.root)) return check('cli', 'warn', `${exe}; ${file} запускает Worklog из ${owner} — ${note}`, ask);
+  return check('cli', 'ok', exe);
 }
 
 async function cliCheck(machine: DoctorMachine, config: DoctorConfig, platform: Platform): Promise<Check> {

@@ -177,6 +177,8 @@ const SECRETS_EXE = 'worklog-secrets.exe';
 const POINTER_NAME = 'worklog-program.txt';
 const OLD_CMD_NAME = 'worklog.cmd';
 const OLD_CMD_MARKER = 'rem worklog-program ';
+const WRAPPER_NAME = 'worklog';
+const WRAPPER_MARKER = '# worklog-program ';
 /** a replaced exe that may still run: removed at a later install */
 const OLD_SUFFIX = '.old-';
 
@@ -208,6 +210,23 @@ export function pointerHome(text: string): string | null {
     else if (line.startsWith('node=')) node = line.slice('node='.length);
   }
   return home === null || node === null || home.trim() === '' || node.trim() === '' ? null : home;
+}
+
+/**
+ * the extensionless `worklog` Git Bash finds before worklog.exe: MSYS would turn every argument starting with / into a Windows path.
+ * LF only, the second line names the program folder
+ */
+export function formatBashWrapper(home: string): string {
+  if (home.trim() === '' || /[\r\n]/.test(home)) throw new Error(`путь «${home}» пустой или с переводом строки — обёртка для Git Bash не записана`);
+  return ['#!/bin/sh', `${WRAPPER_MARKER}${home}`, `MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' exec "$(dirname "$0")/${CLI_EXE}" "$@"`, ''].join('\n');
+}
+
+/** the program folder whose wrapper this is (its second line); null: not one of Worklog's */
+export function wrapperHome(text: string): string | null {
+  const lines = text.split(/\r?\n/);
+  const marker = lines[0] === '#!/bin/sh' ? lines[1] : undefined;
+  const home = marker?.startsWith(WRAPPER_MARKER) ? marker.slice(WRAPPER_MARKER.length) : '';
+  return home.trim() === '' ? null : home;
 }
 
 /** writes the file through a temp one unless it already says that */
@@ -338,6 +357,27 @@ async function putCommandCopy(binDir: string, bin: string, pointer: string, home
   await writeIfChanged(path.join(binDir, POINTER_NAME), pointer, fs);
   await putProgramFile(source, exe, fs, log);
   return true;
+}
+
+/** the Git Bash wrapper beside our worklog.exe in the folder on PATH; whose it is says its second line, by the rules of the exe and its pointer */
+async function putBashWrapper(binDir: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+  const file = path.join(binDir, WRAPPER_NAME);
+  const info = await fs.lstat(file).catch(() => null);
+  if (info !== null) {
+    const owner = info.isFile() ? wrapperHome(await fs.readFile(file, 'utf8')) : null;
+    if (owner === null) {
+      log(`${WRAPPER_NAME}: оставляю, в ${binDir} уже есть ${WRAPPER_NAME} не из Worklog`);
+      return;
+    }
+    if (!samePath('win', owner, home)) {
+      if (await programAlive(owner, fs)) {
+        log(`${WRAPPER_NAME}: оставляю, он запускает Worklog из ${owner}`);
+        return;
+      }
+      log(`${WRAPPER_NAME}: заменяю устаревшую команду из ${owner}`);
+    }
+  }
+  await writeIfChanged(file, formatBashWrapper(home), fs);
 }
 
 /**
@@ -502,6 +542,7 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
       await mkdir(targets.binDir, { recursive: true });
       placed = await putCommandCopy(targets.binDir, bin, written, home, fs, log);
     });
+    if (placed) await step(`Команда для Git Bash в ${targets.binDir}`, () => putBashWrapper(targets.binDir, home, fs, log));
     if (placed) await step(`Прежняя команда в ${targets.binDir}`, () => removeOldCommand(targets.binDir, home, fs, log));
     // the folder holds someone else's worklog.exe: PATH would lead to it, not to ours
     if (placed) await step(`PATH пользователя (${targets.binDir})`, async () => {

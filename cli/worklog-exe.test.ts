@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { writeCurrent } from '../server/content-dir.ts';
 import { programPaths } from '../server/install-mode.ts';
-import { formatPointer } from '../server/program-links.ts';
+import { formatBashWrapper, formatPointer } from '../server/program-links.ts';
 import { NOT_REAL_WINDOWS, REAL_WINDOWS } from '../server/win-skip.ts';
 
 const VERSION = '2026.01.01';
@@ -68,4 +69,24 @@ test('настоящий worklog.exe: код выхода Node возвраща�
   const env = await run(exe, ['env']);
   assert.equal(env.code, 0);
   assert.deepEqual(JSON.parse(env.stdout), ['program', home]);
+});
+
+/** Git Bash of Git for Windows; plain `bash` on PATH may be WSL's */
+const GIT_BASH = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
+
+test('настоящий worklog.exe из Git Bash через обёртку worklog: аргументы с / в начале и --x=/y доходят как есть', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, async t => {
+  if (!existsSync(GIT_BASH)) {
+    t.skip(`нет ${GIT_BASH}`);
+    return;
+  }
+  const { exe, home } = await shim(t);
+  const wrapper = path.join(path.dirname(exe), 'worklog');
+  await writeFile(wrapper, formatBashWrapper(home));
+  const args = ['todo', '/api проверить', '--x=/y', '/c/Users', 'a b', 'кириллица'];
+  // as a skill calls it: a forward-slash path, the way bash reaches ~/.local/bin/worklog
+  const result = await run(GIT_BASH, ['-c', 'exec "$0" "$@"', wrapper.replaceAll('\\', '/'), ...args]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), args);
+  const straight = await run(GIT_BASH, ['-c', 'exec "$0" "$@"', exe.replaceAll('\\', '/'), ...args]);
+  t.diagnostic(`worklog.exe без обёртки получил: ${straight.stdout}`);
 });

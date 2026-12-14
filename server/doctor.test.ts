@@ -15,6 +15,7 @@ import type { Check, CheckId, DoctorConfig, DoctorMachine, DoctorProbes } from '
 import { CHECK_IDS, defaultMachine, formatChecks, runDoctor, worklogHealth } from './doctor.ts';
 import { secretStore } from './secrets.ts';
 import { launcherSourceHash } from './app-bundle.ts';
+import { formatBashWrapper } from './program-links.ts';
 import type { JiraRequest } from './jira.ts';
 
 const { jira: _jira, ...NO_JIRA } = TEST_PROFILE;
@@ -583,6 +584,9 @@ async function winRig(t: TestContext, profile: Profile | null = NO_JIRA): Promis
   await writeFile(chromeExe, '');
   await writeFile(path.join(base.machine.binDir, 'worklog.exe'), 'MZ');
   await writeFile(path.join(base.machine.binDir, 'worklog-program.txt'), `home=${base.root}\r\nnode=C:\\node.exe\r\n`);
+  // the Git Bash wrapper takes the place of the Mac's link
+  await rm(path.join(base.machine.binDir, 'worklog'));
+  await writeFile(path.join(base.machine.binDir, 'worklog'), formatBashWrapper(base.root));
   const netstat: string[][] = [];
   const git = base.probes.run;
   const probes: DoctorProbes = {
@@ -718,15 +722,29 @@ test('doctor на Windows: команда — worklog.exe и указатель 
   const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir: path.join(dir, 'program-snapshots'), programHome };
   const command = path.join(machine.binDir, 'worklog.exe');
   const pointer = path.join(machine.binDir, 'worklog-program.txt');
+  const wrapper = path.join(machine.binDir, 'worklog');
   const cli = async (): Promise<Check> => byId(await runDoctor(machine, program, probes), 'cli');
   const ask = 'спроси коллегу, что это за файл; без его ответа не трогать';
 
   await writeFile(pointer, `home=${programHome}\r\nnode=${path.join(programHome, 'runtime', 'node-1', 'node.exe')}\r\n`);
+  await writeFile(wrapper, formatBashWrapper(programHome));
   assert.deepEqual(await cli(), { id: 'cli', status: 'ok', detail: command });
-  // the Mac's link next to it is not the command on Windows, an old worklog.cmd neither
-  await rm(path.join(machine.binDir, 'worklog'));
+  // an old worklog.cmd next to it is not the command
   await writeFile(path.join(machine.binDir, 'worklog.cmd'), '@echo off\r\n');
   assert.equal((await cli()).status, 'ok');
+
+  // the exe works without the wrapper, only Git Bash turns arguments starting with / into paths: a warning
+  const bashNote = 'в Git Bash аргументы worklog с / в начале станут путями Windows';
+  await writeFile(wrapper, formatBashWrapper(path.join(dir, 'other')));
+  assert.deepEqual(await cli(), { id: 'cli', status: 'warn', detail: `${command}; ${wrapper} запускает Worklog из ${path.join(dir, 'other')} — ${bashNote}`, fix: ask });
+  await writeFile(wrapper, '#!/bin/sh\necho мой\n');
+  assert.deepEqual(await cli(), { id: 'cli', status: 'warn', detail: `${command}; ${wrapper} не из этой программы — ${bashNote}`, fix: ask });
+  await rm(wrapper);
+  await symlink(path.join(programHome, 'bin', 'worklog'), wrapper);
+  assert.deepEqual(await cli(), { id: 'cli', status: 'warn', detail: `${command}; ${wrapper} не из этой программы — ${bashNote}`, fix: ask });
+  await rm(wrapper);
+  assert.deepEqual(await cli(), { id: 'cli', status: 'warn', detail: `${command}; нет ${wrapper} — ${bashNote}`, fix: 'открой программу Worklog: она ставит команду и навыки при каждом запуске' });
+  await writeFile(wrapper, formatBashWrapper(programHome));
 
   const other = path.join(dir, 'other');
   await writeFile(pointer, `home=${other}\r\nnode=C:\\node.exe\r\n`);
