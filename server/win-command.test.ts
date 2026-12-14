@@ -8,7 +8,7 @@ import { EDITOR_BINS } from './code-files.ts';
 import { editorCommands } from './integrations.ts';
 import { openTarget, winSystemBin } from './platform.ts';
 import type { ProgramRun } from './win-command.ts';
-import { commandFor, findOnPath, findProgram, spawnCommand, treeKill, winCommand } from './win-command.ts';
+import { cmdStart, commandFor, findOnPath, findProgram, spawnCommand, treeKill, winCommand } from './win-command.ts';
 
 const CLAUDE_CMD = 'C:\\Users\\Тест Тестов\\AppData\\Roaming\\npm\\claude.cmd';
 const FORBIDDEN = ['"', '%', '!', '^', '&', '|', '<', '>', '\r', '\n'];
@@ -176,4 +176,16 @@ test('пути приложения Rocket.Chat по платформе: на м
     'C:\\Users\\Тест Тестов\\AppData\\Local\\Programs\\Rocket.Chat\\Rocket.Chat.exe',
     'C:\\Program Files\\Rocket.Chat\\Rocket.Chat.exe',
   ]);
+});
+
+test('cmdStart: start открывает программу в папке, каждая часть в кавычках и проверена', () => {
+  assert.deepEqual(cmdStart(CMD, 'C:\\Users\\Тест Тестов\\D’Angelo', 'C:\\Windows\\powershell.exe', ['-File', 'C:\\Тест\\r1.ps1']), {
+    file: CMD,
+    args: ['/d', '/s', '/c', '"start "" /D "C:\\Users\\Тест Тестов\\D’Angelo" "C:\\Windows\\powershell.exe" "-File" "C:\\Тест\\r1.ps1""'],
+    options: { windowsVerbatimArguments: true, shell: false },
+  });
+  for (const char of ['"', '%', '!', '^', '&', '|', '<', '>', '\r', '\n']) {
+    assert.throws(() => cmdStart(CMD, `C:\\а${char}б`, 'C:\\p.exe', []), /Недопустимый символ в аргументе для cmd/, JSON.stringify(char));
+    assert.throws(() => cmdStart(CMD, 'C:\\а', 'C:\\p.exe', [`а${char}б`]), /Недопустимый символ в аргументе для cmd/, JSON.stringify(char));
+  }
 });

@@ -40,7 +40,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
     jenkins: createJenkins({ readPassword: readSecret, tls: companyTls(config.JIRA_FILES, readSecret) }),
-    terminalApps: config.terminalApps(defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals),
+    terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE, config.PLATFORM, config.WT_BIN).apps.terminals,
     probes: { ...doctorProbes(config.PLATFORM, secrets), findBin },
   };
 }

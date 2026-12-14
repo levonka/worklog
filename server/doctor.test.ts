@@ -12,7 +12,7 @@ import { TEST_PROFILE } from '../shared/test-profile.ts';
 import { initDataRepo } from './data-git.ts';
 import { takeSnapshot } from './data-snapshot.ts';
 import type { Check, CheckId, DoctorConfig, DoctorMachine, DoctorProbes } from './doctor.ts';
-import { CHECK_IDS, formatChecks, runDoctor, worklogHealth } from './doctor.ts';
+import { CHECK_IDS, defaultMachine, formatChecks, runDoctor, worklogHealth } from './doctor.ts';
 import { secretStore } from './secrets.ts';
 import { launcherSourceHash } from './app-bundle.ts';
 import type { JiraRequest } from './jira.ts';
@@ -555,4 +555,11 @@ test('doctor without swiftc warns: Worklog stays in the Chrome window', async t 
 
   assert.deepEqual(byId(checks, 'swiftc'), { id: 'swiftc', status: 'warn', detail: 'swiftc не найден: без него нет приложения Worklog, только окно Chrome', fix: 'xcode-select --install' });
   assert.equal(byId(checks, 'app').status, 'warn');
+});
+
+test('терминалы машины по платформе настроек: Windows Terminal — только найденный wt.exe', () => {
+  const WT = 'C:\\Users\\Тест Тестов\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe';
+  assert.deepEqual(Object.keys(defaultMachine('/r', '/e', 'win', null).apps.terminals), ['powershell']);
+  assert.deepEqual(defaultMachine('/r', '/e', 'win', WT).apps.terminals['windows-terminal'], WT);
+  assert.deepEqual(Object.keys(defaultMachine('/r', '/e', 'mac', WT).apps.terminals), ['warp', 'iterm', 'terminal']);
 });

@@ -38,6 +38,12 @@ export function winCommand(bin: string, args: readonly string[], env: WinSystemE
   return { file: winSystemBin(env, 'cmd'), args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true, shell: false } };
 }
 
+/** cmd's `start` opens the program in a new visible console in the folder; every part checked and quoted */
+export function cmdStart(cmdBin: string, folder: string, bin: string, args: readonly string[]): WinCommand {
+  const line = ['start', '""', '/D', cmdQuoted(folder), cmdQuoted(bin), ...args.map(cmdQuoted)].join(' ');
+  return { file: cmdBin, args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true, shell: false } };
+}
+
 export function commandFor(platform: Platform, bin: string, args: readonly string[], options: SpawnOptions, env: WinSystemEnv): { file: string; args: string[]; options: SpawnOptions } {
   if (platform === 'mac') return { file: bin, args: [...args], options };
   const command = winCommand(bin, args, env);

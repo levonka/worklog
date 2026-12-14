@@ -33,6 +33,7 @@ export const PLATFORM: Platform = platformFrom(process.env.WORKLOG_PLATFORM, pro
 /** Windows Terminal's wt.exe the way PATH finds it; null on the Mac or when it is not installed */
 export const WT_BIN: string | null = PLATFORM === 'win' ? await findProgram('win', 'wt.exe') : null;
 export const POWERSHELL_BIN = winSystemBin(process.env, 'powershell');
+export const CMD_BIN = winSystemBin(process.env, 'cmd');
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const INSTALL_MODE: InstallMode = installModeOf(ROOT_DIR, setting('WORKLOG_INSTALL_MODE'));
 /** where links open: WORKLOG_LINKS_BROWSER, otherwise Chrome in a clone and the default browser in the program */
@@ -111,11 +112,6 @@ export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM, process.env).bin;
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
-
-/** where the terminals are installed, Windows Terminal where PATH finds it */
-export function terminalApps(apps: Partial<Record<Terminal, string>>): Partial<Record<Terminal, string>> {
-  return WT_BIN === null ? apps : { ...apps, 'windows-terminal': WT_BIN };
-}
 
 export const PROFILE_PATH = path.resolve(setting('WORKLOG_PROFILE') || path.join(CONFIG_DIR, 'profile.json'));
 /** where the profile was fetched from: a GitLab file link or a full path */

@@ -297,6 +297,7 @@ const WIN_HOME = "C:\\Users\\Тест Тестов";
 const WIN_FOLDER = `${WIN_HOME}\\Projects\\it's app-APP-6120`;
 const WT_BIN = `${WIN_HOME}\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe`;
 const POWERSHELL_BIN = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+const CMD_BIN = 'C:\\Windows\\System32\\cmd.exe';
 const BOM = '\uFEFF';
 
 /** Windows: the terminal is started by a recorder instead of a real process */
@@ -309,7 +310,7 @@ async function winSetup(t: TestContext, opts: { terminal: Terminal; wtBin?: stri
     codeRoot: opts.codeRoot ?? `${WIN_HOME}\\Projects\\app`,
     bins: { claude: `${WIN_HOME}\\AppData\\Roaming\\npm\\claude.cmd`, codex: `${WIN_HOME}\\AppData\\Roaming\\npm\\codex.cmd` },
     cliCommand: 'worklog',
-    windows: { wtBin: opts.wtBin === undefined ? WT_BIN : opts.wtBin, powershellBin: POWERSHELL_BIN },
+    windows: { wtBin: opts.wtBin === undefined ? WT_BIN : opts.wtBin, powershellBin: POWERSHELL_BIN, cmdBin: CMD_BIN },
     spawnTerminal: async (bin, args, options) => {
       spawns.push({ bin, args: [...args], options });
       if (opts.spawnFails) throw new Error('spawn UNKNOWN');
@@ -346,14 +347,15 @@ test('Windows Terminal: новая вкладка в папке, PowerShell со
   assert.doesNotMatch(text, /Get-Content/);
 });
 
-test('окно PowerShell: в папке, отдельной консолью, тот же скрипт', async t => {
+test('окно PowerShell: start через cmd открывает видимую консоль в папке, каждая часть в кавычках', async t => {
   const { store, config, direction, spawns } = await winSetup(t, { terminal: 'powershell' });
   const run = await launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' });
+  const script = runScriptFile(config, run.id);
   assert.deepEqual(spawns, [
     {
-      bin: POWERSHELL_BIN,
-      args: ['-NoExit', '-ExecutionPolicy', 'Bypass', '-File', runScriptFile(config, run.id)],
-      options: { cwd: WIN_FOLDER, detached: true, windowsHide: false, stdio: 'ignore' },
+      bin: CMD_BIN,
+      args: ['/d', '/s', '/c', `"start "" /D "${WIN_FOLDER}" "${POWERSHELL_BIN}" "-NoExit" "-ExecutionPolicy" "Bypass" "-File" "${script}""`],
+      options: { windowsVerbatimArguments: true, shell: false, windowsHide: true, stdio: 'ignore' },
     },
   ]);
   assert.equal(await readFile(runScriptFile(config, run.id), 'utf8'), BOM + runScript(config, run, WIN_FOLDER));
@@ -361,23 +363,41 @@ test('окно PowerShell: в папке, отдельной консолью, �
 
 test('скрипт запуска: пути в одинарных кавычках с удвоенной кавычкой, агенту — строка с путём к файлу промпта, код выхода агенту worklog', async t => {
   const { config } = await winSetup(t, { terminal: 'powershell' });
-  const local: AgentConfig = { ...config, runsDir: `${WIN_HOME}\\Worklog's data\\runs`, bins: { claude: `${WIN_HOME}\\it's\\claude.cmd` } };
+  const local: AgentConfig = { ...config, runsDir: `${WIN_HOME}\\Worklog’s data\\runs`, bins: { claude: `${WIN_HOME}\\it's\\claude.cmd` } };
   const prompt = promptFile(local, 'abc');
   const script = runScriptFile(local, 'abc');
-  assert.ok(prompt.includes("Worklog's data") && script.endsWith('abc.ps1'));
-  const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+  assert.ok(prompt.includes('Worklog’s data') && script.endsWith('abc.ps1'));
+  const quoted = (text: string) => `'${text.replaceAll("'", "''").replaceAll('’', '’’')}'`;
   assert.equal(
     runScript(local, winRun('abc'), WIN_FOLDER),
     [
+      "Set-Location -LiteralPath 'C:\\Users\\Тест Тестов\\Projects\\it''s app-APP-6120'",
       "$env:WORKLOG_RUN_ID = 'abc'",
       `$task = ${quoted(`Прочитай задание в файле ${prompt} и выполни его.`)}`,
+      '$global:LASTEXITCODE = 1',
       "& 'C:\\Users\\Тест Тестов\\it''s\\claude.cmd' $task",
       "if ($LASTEXITCODE -eq 0) { & 'worklog' agent exit abc 0 } else { & 'worklog' agent exit abc 1 }",
       `Remove-Item -LiteralPath ${quoted(script)} -Force -ErrorAction SilentlyContinue`,
       '',
     ].join('\r\n'),
   );
-  assert.ok(quoted(prompt).includes("Worklog''s data"));
+  assert.ok(quoted(prompt).includes('Worklog’’s data'));
+});
+
+test('скрипт запуска: типографские апострофы в пути удвоены, сессия сначала встаёт в папку', async t => {
+  const { config } = await winSetup(t, { terminal: 'powershell' });
+  const folder = `${WIN_HOME}\\Projects\\D’Angelo ‘x’ ‚‛`;
+  const text = runScript(config, winRun('r1'), folder);
+  assert.equal(text.split('\r\n')[0], `Set-Location -LiteralPath '${WIN_HOME}\\Projects\\D’’Angelo ‘‘x’’ ‚‚‛‛'`);
+  assert.match(runScript(config, winRun('r2', 'codex'), folder), /-C '.*D’’Angelo/);
+});
+
+test('скрипт запуска: без агента код выхода не остаётся успешным от профиля', async t => {
+  const { config } = await winSetup(t, { terminal: 'powershell' });
+  const lines = runScript(config, winRun('r1'), WIN_FOLDER).split('\r\n');
+  const call = lines.findIndex(line => line.startsWith('& '));
+  assert.equal(lines[call - 1], '$global:LASTEXITCODE = 1');
+  assert.match(lines[call + 1], /^if \(\$LASTEXITCODE -eq 0\)/);
 });
 
 test('скрипт запуска: codex получает папку через -C', async t => {
@@ -428,6 +448,7 @@ for (const [what, change] of [
   ['папка', (config: AgentConfig) => ({ ...config, codeRoot: `${WIN_HOME}\\100%\\app` })],
   ['агент', (config: AgentConfig) => ({ ...config, bins: { claude: `${WIN_HOME}\\a&b\\claude.cmd` } })],
   ['файл промпта', (config: AgentConfig) => ({ ...config, runsDir: path.join(config.runsDir, 'a!b') })],
+  ['PowerShell', (config: AgentConfig) => ({ ...config, windows: { wtBin: null, powershellBin: 'C:\\W^n\\powershell.exe', cmdBin: CMD_BIN } })],
 ] as const) {
   test(`Windows: ${what} с символом, который не пройдёт через cmd, — отказ без запуска и без файлов`, async t => {
     const { store, config, spawns } = await winSetup(t, { terminal: 'powershell' });

@@ -26,6 +26,9 @@ import {
   parseNoteLink,
   placeDirection,
   statusFromAlias,
+  TERMINALS,
+  TERMINALS_BY_PLATFORM,
+  terminalFor,
   ticketFromKey,
   ticketKeysIn,
   withScheme,
@@ -1293,7 +1296,6 @@ test('выпуск: битая версия содержимого — ниче�
   assert.equal(releaseCheckOf(latest, '2026.12.15', 'мусор'), 'available');
 });
 
-import { TERMINALS, TERMINALS_BY_PLATFORM, terminalFor } from './model.ts';
 
 test('терминалы по платформам: на маке три прежних, на Windows два своих', () => {
   assert.deepEqual(TERMINALS_BY_PLATFORM.mac, ['warp', 'iterm', 'terminal']);

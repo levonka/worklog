@@ -10,7 +10,7 @@ import { HttpError, STATUS_INTERNAL_ERROR } from './http.ts';
 import type { Store } from './store.ts';
 import { ValidationError } from './store.ts';
 import { winSystemBin } from './platform.ts';
-import { cmdSafe } from './win-command.ts';
+import { cmdSafe, cmdStart } from './win-command.ts';
 import { hasRef, prepareWorktree } from './worktree.ts';
 
 const run = promisify(execFile);
@@ -35,8 +35,8 @@ export interface AgentConfig {
   cliCommand: string;
   /** the folder of the session's worktree; tests put a fake here */
   prepareWorktree?: typeof prepareWorktree;
-  /** Windows Terminal (null: not found) and PowerShell by full path */
-  windows?: { wtBin: string | null; powershellBin: string };
+  /** Windows Terminal (null: not found), PowerShell and cmd.exe by full path */
+  windows?: { wtBin: string | null; powershellBin: string; cmdBin: string };
   /** starts the Windows terminal detached; tests put a recorder here */
   spawnTerminal?: TerminalSpawn;
 }
@@ -76,9 +76,9 @@ export function runScriptFile(config: AgentConfig, runId: string): string {
   return path.join(config.runsDir, `${runId}${RUN_SCRIPT_EXT}`);
 }
 
-/** a PowerShell string nothing in which expands */
+/** a PowerShell string nothing in which expands; PowerShell takes the typographic single quotes for quotes too */
 function psQuoted(text: string): string {
-  return `'${text.replaceAll("'", "''")}'`;
+  return `'${text.replace(/['\u2018-\u201B]/g, '$&$&')}'`;
 }
 
 function agentBin(config: AgentConfig, run: AgentRun): string {
@@ -91,8 +91,12 @@ export function runScript(config: AgentConfig, run: AgentRun, folder: string): s
   const root = run.agent === 'codex' ? ` -C ${psQuoted(folder)}` : '';
   const exit = (code: number) => `& ${psQuoted(config.cliCommand)} agent exit ${run.id} ${code}`;
   return [
+    // the user's $PROFILE may have moved the session elsewhere
+    `Set-Location -LiteralPath ${psQuoted(folder)}`,
     `$env:WORKLOG_RUN_ID = ${psQuoted(run.id)}`,
     `$task = ${psQuoted(`Прочитай задание в файле ${promptFile(config, run.id)} и выполни его.`)}`,
+    // a missing agent leaves the code of the profile's last program; global, or the script would read its own copy
+    '$global:LASTEXITCODE = 1',
     `& ${psQuoted(agentBin(config, run))}${root} $task`,
     `if ($LASTEXITCODE -eq 0) { ${exit(0)} } else { ${exit(1)} }`,
     `Remove-Item -LiteralPath ${psQuoted(runScriptFile(config, run.id))} -Force -ErrorAction SilentlyContinue`,
@@ -189,11 +193,11 @@ const spawnDetached: TerminalSpawn = (bin, args, options) =>
 const DETACHED: SpawnOptions = { detached: true, windowsHide: false, stdio: 'ignore' };
 
 async function openWindows(config: AgentConfig, terminal: 'windows-terminal' | 'powershell', started: AgentRun, folder: string, now: Date): Promise<void> {
-  const windows = config.windows ?? { wtBin: null, powershellBin: winSystemBin(process.env, 'powershell') };
+  const windows = config.windows ?? { wtBin: null, powershellBin: winSystemBin(process.env, 'powershell'), cmdBin: winSystemBin(process.env, 'cmd') };
   const script = runScriptFile(config, started.id);
   const powershell = [windows.powershellBin, '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', script];
   const start = config.spawnTerminal ?? spawnDetached;
-  const unsafe = [promptFile(config, started.id), folder, agentBin(config, started)].find(part => !cmdSafe(part));
+  const unsafe = [promptFile(config, started.id), folder, agentBin(config, started), script, windows.powershellBin].find(part => !cmdSafe(part));
   if (unsafe !== undefined) throw new Error(`Путь содержит символ, который не пройдёт через cmd: ${unsafe}`);
   if (terminal === 'windows-terminal') {
     if (windows.wtBin === null) throw new Error('не найден wt.exe');
@@ -204,7 +208,11 @@ async function openWindows(config: AgentConfig, terminal: 'windows-terminal' | '
   await removeStale(config.runsDir, RUN_SCRIPT_FILE, now.getTime());
   await writeTextAtomic(script, BOM + runScript(config, started, folder));
   if (terminal === 'windows-terminal' && windows.wtBin !== null) await start(windows.wtBin, ['-w', '0', 'new-tab', '-d', folder, ...powershell], DETACHED);
-  else await start(windows.powershellBin, powershell.slice(1), { cwd: folder, ...DETACHED });
+  else {
+    // a detached console with ignored stdio gets NUL handles: `start` gives PowerShell a real one
+    const command = cmdStart(windows.cmdBin, folder, windows.powershellBin, powershell.slice(1));
+    await start(command.file, command.args, { ...command.options, windowsHide: true, stdio: 'ignore' });
+  }
 }
 
 const NOT_ALLOWED = '(-1743)';

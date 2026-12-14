@@ -21,7 +21,7 @@ import { isRecord } from './guards.ts';
 import type { JiraErrorKind, JiraFiles, JiraRequest, ReadPassword } from './jira.ts';
 import { JiraError, httpsRequest, jiraConfig, jiraUser } from './jira.ts';
 import type { Platform } from './platform.ts';
-import { SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
+import { platformOf, SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
 import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
@@ -125,7 +125,8 @@ async function isExecutable(file: string): Promise<boolean> {
   }
 }
 
-export function defaultMachine(rootDir: string, envFile: string): DoctorMachine {
+/** `platform` and `wtBin` from the settings: Windows Terminal is offered only where PATH finds its wt.exe */
+export function defaultMachine(rootDir: string, envFile: string, platform: Platform = platformOf(process.platform), wtBin: string | null = null): DoctorMachine {
   const home = homedir();
   return {
     platform: process.platform,
@@ -140,8 +141,8 @@ export function defaultMachine(rootDir: string, envFile: string): DoctorMachine 
     apps: {
       chrome: ['/Applications/Google Chrome.app', path.join(home, 'Applications', 'Google Chrome.app')],
       terminals:
-        process.platform === 'win32'
-          ? { 'windows-terminal': path.win32.join(process.env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local'), 'Microsoft', 'WindowsApps', 'wt.exe'), powershell: winSystemBin(process.env, 'powershell') }
+        platform === 'win'
+          ? { ...(wtBin === null ? {} : { 'windows-terminal': wtBin }), powershell: winSystemBin(process.env, 'powershell') }
           : { warp: '/Applications/Warp.app', iterm: '/Applications/iTerm.app', terminal: '/System/Applications/Utilities/Terminal.app' },
     },
   };
@@ -234,7 +235,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     skillsCheck(machine, config),
     codexDataCheck(machine, config),
     cliCheck(machine, config),
-    terminalCheck(machine, config.terminal),
+    terminalCheck(machine, config.terminal, probes.secretsPlatform),
     editorCheck(config.editor, probes.secretsPlatform),
     transcribeCheck(config.transcribe, probes),
     dataCheck(config),
@@ -498,9 +499,9 @@ async function cliCheck(machine: DoctorMachine, config: DoctorConfig): Promise<C
   return check('cli', 'ok', link);
 }
 
-async function terminalCheck(machine: DoctorMachine, terminal: Terminal): Promise<Check> {
+async function terminalCheck(machine: DoctorMachine, terminal: Terminal, platform: Platform): Promise<Check> {
   const app = machine.apps.terminals[terminal];
-  const choices = TERMINALS_BY_PLATFORM[machine.platform === 'win32' ? 'win' : 'mac'].join('|');
+  const choices = TERMINALS_BY_PLATFORM[platform].join('|');
   if (app === undefined || !(await exists(app))) return check('terminal', 'fail', `${TERMINAL_LABELS[terminal]} не установлен${app === undefined ? '' : ` (${app})`}`, `worklog config set WORKLOG_TERMINAL ${choices} — из установленных`);
   // only iTerm2 and Terminal.app are driven through Automation
   return check('terminal', 'ok', terminal === 'iterm' || terminal === 'terminal' ? `${TERMINAL_LABELS[terminal]}; ${AUTOMATION_NOTE}` : TERMINAL_LABELS[terminal]);
