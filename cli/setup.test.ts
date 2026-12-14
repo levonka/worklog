@@ -77,6 +77,48 @@ test('worklog without arguments lists setup commands', async t => {
   assert.equal(result.code, 2);
   assert.match(result.stderr, /worklog config set <NAME> <value>/);
   assert.match(result.stderr, /worklog doctor \[--json\]/);
+  assert.match(result.stderr, /worklog where \[--json\]/);
+});
+
+const REPO = path.resolve(import.meta.dirname, '..');
+
+test('where answers in the clone without a server or settings, --json parses', async t => {
+  const dir = await tempDir(t);
+  const env = { WORKLOG_ENV_FILE: path.join(dir, 'missing-env'), WORKLOG_DATA_DIR: path.join(dir, 'data'), WORKLOG_INSTALL_MODE: '', WORKLOG_HOME: '' };
+  const json = await runBin(['where', '--json'], env);
+  assert.equal(json.code, 0, json.stderr);
+  const places: unknown = JSON.parse(json.stdout);
+  assert.deepEqual(places, { mode: 'clone', root: REPO, home: null, data: path.join(dir, 'data'), install: path.join(REPO, 'INSTALL.md') });
+  await stat(path.join(REPO, 'INSTALL.md'));
+
+  const text = await runBin(['where'], env);
+  assert.equal(text.code, 0, text.stderr);
+  assert.equal(text.stdout, `mode: clone\nroot: ${REPO}\nhome: null\ndata: ${path.join(dir, 'data')}\ninstall: ${path.join(REPO, 'INSTALL.md')}\n`);
+});
+
+test('where in the program takes the mode and folders from the env file, data inside the program folder', async t => {
+  const dir = await tempDir(t);
+  const home = path.join(dir, 'program');
+  const envFile = path.join(dir, 'env');
+  await writeFile(envFile, `WORKLOG_INSTALL_MODE=program\nWORKLOG_HOME=${home}\nWORKLOG_TERMINAL=termnal\n`);
+  const result = await runBin(['where', '--json'], { WORKLOG_ENV_FILE: envFile, WORKLOG_DATA_DIR: '', WORKLOG_INSTALL_MODE: '', WORKLOG_HOME: '' });
+  assert.equal(result.code, 0, result.stderr);
+  const places: unknown = JSON.parse(result.stdout);
+  assert.deepEqual(places, { mode: 'program', root: REPO, home, data: path.join(home, 'data'), install: path.join(REPO, 'INSTALL.md') });
+});
+
+test('where with an unreadable env file still answers from the environment and says why', async t => {
+  const dir = await tempDir(t);
+  const envFile = path.join(dir, 'env');
+  await writeFile(envFile, 'WORKLOG_HOME\n');
+  const result = await runBin(['where'], { WORKLOG_ENV_FILE: envFile, WORKLOG_DATA_DIR: path.join(dir, 'data'), WORKLOG_INSTALL_MODE: 'program', WORKLOG_HOME: path.join(dir, 'h') });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /^mode: program$/m);
+  assert.match(result.stdout, new RegExp(`^home: ${path.join(dir, 'h')}$`, 'm'));
+  assert.match(result.stderr, /Не понял строку 1/);
+  const extra = await runSetup(['where', 'extra'], { envFile });
+  assert.equal(extra.code, 2);
+  assert.match(extra.stderr, /worklog where \[--json\]/);
 });
 
 async function profileEnv(t: TestContext) {

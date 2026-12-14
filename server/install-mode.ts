@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { InstallMode } from '../shared/model.ts';
+import type { InstallMode, Platform } from '../shared/model.ts';
 import { INSTALL_MODES } from '../shared/model.ts';
 import type { LinksBrowser } from './env-file.ts';
 import { LINKS_BROWSERS } from './env-file.ts';
@@ -25,14 +25,51 @@ export function programHome(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
   return path.posix.join(home, '.local', 'share', 'worklog');
 }
 
-export function programPaths(home: string): { app: string; current: string; data: string; snapshots: string; logs: string; downloads: string } {
-  const app = path.join(home, 'app');
+type PathApi = typeof path.posix;
+
+export function programPaths(home: string, paths: PathApi = path): { app: string; current: string; data: string; snapshots: string; logs: string; downloads: string } {
+  const app = paths.join(home, 'app');
   return {
     app,
-    current: path.join(app, 'current'),
-    data: path.join(home, 'data'),
-    snapshots: path.join(home, 'snapshots'),
-    logs: path.join(home, 'logs'),
-    downloads: path.join(home, 'downloads'),
+    current: paths.join(app, 'current'),
+    data: paths.join(home, 'data'),
+    snapshots: paths.join(home, 'snapshots'),
+    logs: paths.join(home, 'logs'),
+    downloads: paths.join(home, 'downloads'),
+  };
+}
+
+/** WORKLOG_DATA_DIR, otherwise the program folder's data or the clone's own data/ */
+export function dataDirOf(mode: InstallMode, rootDir: string, home: string, override: string | undefined, paths: PathApi = path): string {
+  return paths.resolve(override || (mode === 'program' ? programPaths(home, paths).data : paths.join(rootDir, 'data')));
+}
+
+export interface InstallPlaces {
+  mode: InstallMode;
+  /** the running content: the clone or the program's app/<version> */
+  root: string;
+  /** the program folder; null in a clone */
+  home: string | null;
+  data: string;
+  install: string;
+}
+
+export interface PlaceSettings {
+  installMode?: string;
+  home?: string;
+  dataDir?: string;
+}
+
+/** what `worklog where` reports; Windows paths go through path.win32 */
+export function installPlaces(platform: Platform, rootDir: string, settings: PlaceSettings, env: { LOCALAPPDATA?: string }, userHome: string): InstallPlaces {
+  const paths = platform === 'win' ? path.win32 : path.posix;
+  const mode = installModeOf(rootDir, settings.installMode);
+  const home = paths.resolve(programHome(platform === 'win' ? 'win32' : 'darwin', { WORKLOG_HOME: settings.home, LOCALAPPDATA: env.LOCALAPPDATA }, userHome));
+  return {
+    mode,
+    root: rootDir,
+    home: mode === 'program' ? home : null,
+    data: dataDirOf(mode, rootDir, home, settings.dataDir, paths),
+    install: paths.join(rootDir, 'INSTALL.md'),
   };
 }

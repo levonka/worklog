@@ -9,7 +9,7 @@ import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { LinksBrowser, SettingName } from './env-file.ts';
 import { AGENT_MODEL_SETTINGS, botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
-import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
+import { dataDirOf, installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { Platform } from './platform.ts';
 import { chromeDir, openTarget, platformFrom, winSystemBin } from './platform.ts';
 import { findProgram } from './win-command.ts';
@@ -41,7 +41,7 @@ export const LINKS_BROWSER: LinksBrowser = linksBrowserOf(INSTALL_MODE, setting(
 /** the folder of the installed program; in a clone it is not used */
 export const PROGRAM_HOME = path.resolve(programHome(process.platform, { WORKLOG_HOME: setting('WORKLOG_HOME'), LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()));
 const PROGRAM = programPaths(PROGRAM_HOME);
-export const DATA_DIR = path.resolve(setting('WORKLOG_DATA_DIR') || (INSTALL_MODE === 'program' ? PROGRAM.data : path.join(ROOT_DIR, 'data')));
+export const DATA_DIR = dataDirOf(INSTALL_MODE, ROOT_DIR, PROGRAM_HOME, setting('WORKLOG_DATA_DIR'));
 export const LOGS_DIR = INSTALL_MODE === 'program' ? PROGRAM.logs : path.join(ROOT_DIR, 'logs');
 /** copies of the data in the program; a clone commits into the data's own git */
 export const SNAPSHOT_PLACE: SnapshotPlace = INSTALL_MODE === 'program' ? { installMode: 'program', snapshotsDir: PROGRAM.snapshots } : { installMode: 'clone' };

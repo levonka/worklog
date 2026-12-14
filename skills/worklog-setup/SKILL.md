@@ -5,8 +5,8 @@ description: Use when the user asks to install, finish installing, update, re-ch
 
 # Worklog: install, update, repair
 
-1. Find the clone: `readlink ~/.local/bin/worklog` gives `<clone>/bin/worklog`. No link — ask the user where Worklog lies.
-2. Read `<clone>/INSTALL.md` — its «Rules» first, then the section for the request:
+1. Find Worklog: `~/.local/bin/worklog where --json` gives `mode` (`clone` or `program`), `root`, `home`, `data` and `install`, the path to `INSTALL.md`. No such command — ask the user where Worklog lies.
+2. Read the `INSTALL.md` at `install` — its «Rules» first, then the section for the request:
    - «продолжи установку worklog», «установи worklog» — «Install», from the first step whose `doctor` checks do not pass;
    - «обнови worklog» — «Update Worklog»;
    - «обнови профиль worklog» — «Update the profile»;

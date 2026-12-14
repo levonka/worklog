@@ -5,7 +5,7 @@ description: Use when the user asks to record something in Worklog, their person
 
 # Worklog: record by phrase
 
-Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/worklog`); its data is the user's real work log. Write only through the CLI.
+Worklog's folders are what `~/.local/bin/worklog where` prints (`root` is its code, `data` its data); its data is the user's real work log. Write only through the CLI.
 
 ## CLI
 

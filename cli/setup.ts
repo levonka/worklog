@@ -1,8 +1,12 @@
 import { parseArgs } from 'node:util';
+import { homedir } from 'node:os';
 import path from 'node:path';
-import { SETTINGS, isSettingName, setEnvValue, settingProblem } from '../server/env-file.ts';
+import type { SettingName } from '../server/env-file.ts';
+import { SETTINGS, isSettingName, readEnvFile, setEnvValue, settingIn, settingProblem } from '../server/env-file.ts';
 import type { DoctorConfig, DoctorProbes } from '../server/doctor.ts';
 import { errorMessage } from '../server/fs-utils.ts';
+import { installPlaces } from '../server/install-mode.ts';
+import { platformFrom } from '../server/platform.ts';
 import type { CliResult } from './commands.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
 
@@ -19,6 +23,7 @@ export async function runSetup(argv: string[], env: SetupEnv): Promise<CliResult
   try {
     if (command === 'config' && rest[0] === 'set') return ok(await configSet(rest.slice(1), env));
     if (command === 'doctor') return await doctor(rest, env);
+    if (command === 'where') return where(rest, env);
     if (command === 'integration') return await (await import('./integration.ts')).runIntegration(rest);
     return { code: EXIT_USAGE, stdout: '', stderr: `Использование: worklog ${SETUP_USAGES['config set']}\n` };
   } catch (error) {
@@ -89,4 +94,29 @@ async function doctor(args: string[], env: SetupEnv): Promise<CliResult> {
   const failed = checks.some(item => item.status === 'fail');
   const stdout = values.json === true ? JSON.stringify({ ok: !failed, checks }, null, 2) : formatChecks(checks);
   return { code: failed ? EXIT_ERROR : 0, stdout: `${stdout}\n`, stderr: '' };
+}
+
+/** the mode and folders of this Worklog: a broken env file or setting is a warning, not a failure */
+function where(args: string[], env: SetupEnv): CliResult {
+  const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  if (positionals.length > 0) return { code: EXIT_USAGE, stdout: '', stderr: `Использование: worklog ${SETUP_USAGES.where}\n` };
+  const warnings: string[] = [];
+  let file: Record<string, string> = {};
+  try {
+    file = readEnvFile(env.envFile);
+  } catch (error) {
+    warnings.push(errorMessage(error));
+  }
+  const get = (name: SettingName): string | undefined => {
+    try {
+      return settingIn(file, name);
+    } catch (error) {
+      warnings.push(errorMessage(error));
+      return undefined;
+    }
+  };
+  const settings = { installMode: get('WORKLOG_INSTALL_MODE'), home: get('WORKLOG_HOME'), dataDir: get('WORKLOG_DATA_DIR') };
+  const places = installPlaces(platformFrom(process.env.WORKLOG_PLATFORM, process.platform), ROOT_DIR, settings, process.env, homedir());
+  const stdout = values.json === true ? JSON.stringify(places, null, 2) : Object.entries(places).map(([key, value]) => `${key}: ${value ?? 'null'}`).join('\n');
+  return { code: 0, stdout: `${stdout}\n`, stderr: warnings.map(line => `${line}\n`).join('') };
 }
