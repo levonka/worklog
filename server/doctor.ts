@@ -89,7 +89,7 @@ const JIRA_FIXES: Record<JiraErrorKind, string> = {
   cert: 'сертификат не тот, истёк или не открывается: INSTALL.md, раздел про сертификат Jira',
   'server-cert': 'Node не доверяет сертификату сервера Jira: положи корневой сертификат компании в файл из WORKLOG_JIRA_CA (~/.config/worklog/jira-ca.crt)',
   network: 'нет связи с Jira: включи VPN и повтори',
-  other: 'повтори позже; не проходит — посмотри logs/server.log',
+  other: 'повтори позже; не проходит — посмотри server.log в папке logs',
 };
 export const INTEGRATIONS_PAGE = 'страница «Интеграции» в окне Worklog';
 const AUTOMATION_NOTE = 'при первом запуске агента macOS спросит, можно ли управлять терминалом («Автоматизация») — нажать «Разрешить»';

@@ -17,9 +17,11 @@ const OFF = 'Обновление по кнопке выключено';
 /** the self-update; none (tests, the demo, WORKLOG_UPDATE_CHECK=off) answers «nothing new» and refuses to update */
 export interface UpdateOptions {
   checker: UpdateChecker;
+  /** the page of the newest release, where a program too old for it is installed again */
+  page?: () => string | null;
   /** the code this server runs */
   version: string | null;
-  /** logs/update.json: the last run, shared with server/update-main.ts */
+  /** update.json in the logs folder: the last run, shared with server/update-main.ts */
   runFile: string;
   /** starts server/update-main.ts, detached, which writes its own pid into the run; throws when it could not start */
   launch: (startedAt: string) => void;
@@ -53,8 +55,9 @@ export async function updateRunning(update: UpdateOptions | undefined): Promise<
 }
 
 async function status(update: UpdateOptions | undefined): Promise<UpdateStatus> {
-  if (update === undefined) return { check: 'none', version: null, run: null };
-  return { check: update.checker.check(), version: update.version, run: await readUpdateRun(update) };
+  if (update === undefined) return { check: 'none', version: null, run: null, page: null };
+  const check = update.checker.check();
+  return { check, version: update.version, run: await readUpdateRun(update), page: check === 'new-shell' ? (update.page?.() ?? null) : null };
 }
 
 /** all outside the undo history: an update is no change of the user's data */
@@ -88,6 +91,7 @@ export function createUpdateRoutes(update: UpdateOptions | undefined): Route[] {
           const check = await update.checker.refresh();
           if (check === 'unreachable') throw new HttpError(CONFLICT, 'Нет связи с GitHub — попробуйте позже');
           if (check === 'none') throw new HttpError(CONFLICT, 'Новой версии нет');
+          if (check === 'new-shell') throw new HttpError(CONFLICT, 'Эта версия требует новой программы Worklog — скачайте её на странице выпуска');
           if (check === 'local-changes') throw new HttpError(CONFLICT, 'В папке Worklog есть свои правки — обновите её через git');
           // written before the launch: the update process writes after it, its pid first and its result last
           const run: UpdateRun = { phase: 'running', startedAt };

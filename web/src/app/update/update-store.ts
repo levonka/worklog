@@ -90,7 +90,7 @@ export class UpdateStore {
     this.startingAt.set(new Date().toISOString());
     try {
       const { run } = await firstValueFrom(this.api.startUpdate());
-      this.current.update(status => ({ check: status?.check ?? 'available', version: status?.version ?? null, run }));
+      this.current.update(status => ({ check: status?.check ?? 'available', version: status?.version ?? null, run, page: status?.page ?? null }));
     } catch (error) {
       this.refusal.set(messageOf(error, 'Не удалось запустить обновление'));
       this.refusedWith = undefined;

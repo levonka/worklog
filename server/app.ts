@@ -32,7 +32,9 @@ import { createLiveHub } from './live.ts';
 import type { LiveHub } from './live.ts';
 import { serveStatic } from './static.ts';
 import { Store } from './store.ts';
-import type { UpdateFacts } from '../shared/model.ts';
+import type { ReleaseManifest, UpdateFacts } from '../shared/model.ts';
+import { createReleaseChecker } from './release-check.ts';
+import type { UpdateChecker } from './update-check.ts';
 import { createUpdateChecker } from './update-check.ts';
 import { updateRunning } from './update-routes.ts';
 
@@ -88,9 +90,10 @@ export interface AppOptions {
   /** Jenkins builds of a branch; none, the list is empty and starting answers 503 */
   builds?: BuildRoutesOptions;
   appBundle?: AppBundleOptions;
-  /** the look at GitHub for a newer Worklog and the update by the button; none, both are off */
+  /** the look at GitHub for a newer Worklog and the update by the button; none, both are off; `facts` for a clone, `release` for the installed program */
   update?: {
-    facts: () => Promise<UpdateFacts | null>;
+    facts?: () => Promise<UpdateFacts | null>;
+    release?: { latest: () => Promise<ReleaseManifest>; content: string; shell: string | null };
     intervalMs: number;
     version: string | null;
     runFile: string;
@@ -119,8 +122,16 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const bot = opts.bot === undefined ? undefined : createBot({ ...opts.bot.deps, onChange: live.notify });
   const branches = opts.branches === undefined ? undefined : createBranches({ store, codeRoot: opts.branches.codeRoot, lsRemote: opts.branches.lsRemote, onChange: live.notify });
   // a change of what the check found reaches the windows like a change of data
-  const checker = opts.update === undefined ? undefined : createUpdateChecker({ facts: opts.update.facts, intervalMs: opts.update.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) });
-  const update = opts.update === undefined || checker === undefined ? undefined : { ...opts.update, checker, notify: live.notify };
+  const checks = (source: NonNullable<AppOptions['update']>): { checker: UpdateChecker; page?: () => string | null } | undefined => {
+    const common = { intervalMs: source.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) };
+    if (source.release !== undefined) {
+      const checker = createReleaseChecker({ ...common, ...source.release });
+      return { checker, page: () => checker.manifest()?.page ?? null };
+    }
+    return source.facts === undefined ? undefined : { checker: createUpdateChecker({ ...common, facts: source.facts }) };
+  };
+  const found = opts.update === undefined ? undefined : checks(opts.update);
+  const update = opts.update === undefined || found === undefined ? undefined : { ...opts.update, ...found, notify: live.notify };
   // the end of a pomodoro or a break is written when it comes, so the count is right without an open window
   let focusTimer: NodeJS.Timeout | undefined;
   let focusClosed = false;
@@ -202,7 +213,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   jira?.start();
   chat?.start();
   void bot?.sync();
-  checker?.start();
+  found?.checker.start();
   let branchTimer: NodeJS.Timeout | undefined;
   if (opts.branches !== undefined && branches !== undefined) {
     void branches.scan();
@@ -220,7 +231,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       jira?.close();
       chat?.close();
       bot?.close();
-      checker?.close();
+      found?.checker.close();
       clearInterval(branchTimer);
       await new Promise<void>((resolve, reject) => {
         live.close();

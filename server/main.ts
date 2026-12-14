@@ -1,3 +1,4 @@
+import type { AppOptions } from './app.ts';
 import { createApp } from './app.ts';
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
@@ -18,11 +19,15 @@ import {
   JIRA_POLL_MS,
   LOGS_DIR,
   CHAT_POLL_MS,
+  CONTENT_VERSION,
   OPEN_BIN,
   OSASCRIPT_BIN,
   PORT,
   PROFILE_PATH,
+  RELEASES_URL,
   ROOT_DIR,
+  setting,
+  SHELL_VERSION,
   SNAPSHOTS_DIR,
   STATIC_DIR,
   TERMINAL,
@@ -50,6 +55,7 @@ import { createJiraFetch, jiraConfig, keychainPassword } from './jira.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
 import { dataSnapshotsFor } from './data-snapshot.ts';
 import { loadProfile } from './profile.ts';
+import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
 
 const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
@@ -74,6 +80,14 @@ function botCode(): BotCode | null {
 }
 
 const claudeBin = AGENT_SETUP.bins.claude ?? null;
+
+/** the program looks at the releases of the public repository, a clone at its git remote */
+async function updateOptions(): Promise<NonNullable<AppOptions['update']>> {
+  const common = { intervalMs: UPDATE_CHECK_MS, runFile: UPDATE_RUN_FILE, launch: launchUpdate };
+  if (INSTALL_MODE === 'clone') return { ...common, facts: () => updateFacts(clone), version: await currentVersion(clone) };
+  const key = releaseKeyOf(RELEASES_URL, setting('WORKLOG_RELEASE_PUBLIC_KEY'));
+  return { ...common, release: { latest: () => fetchLatest(httpText, RELEASES_URL, key), content: CONTENT_VERSION ?? '', shell: SHELL_VERSION }, version: CONTENT_VERSION };
+}
 
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
 function launchUpdate(startedAt: string): void {
@@ -157,7 +171,7 @@ try {
       writeSecret: keychainWriter(),
       restart: () => launchRestart(ROOT_DIR, LOGS_DIR, process.pid),
     },
-    update: UPDATE_CHECK_ON ? { facts: () => updateFacts(clone), intervalMs: UPDATE_CHECK_MS, version: await currentVersion(clone), runFile: UPDATE_RUN_FILE, launch: launchUpdate } : undefined,
+    update: UPDATE_CHECK_ON ? await updateOptions() : undefined,
   });
   console.log(`Worklog: http://localhost:${new URL(app.url).port}`);
 } catch (error) {

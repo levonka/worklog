@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { BotSettings } from '../shared/model.ts';
-import { AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, TERMINALS } from '../shared/model.ts';
+import { AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, isReleaseUrl, TERMINALS } from '../shared/model.ts';
 import { errorMessage, isErrorCode, writeTextAtomic } from './fs-utils.ts';
 import { oneOf } from './guards.ts';
 
@@ -92,6 +92,7 @@ export function settingProblem(name: SettingName, value: string): string | null 
   const max = NUMBERS[name];
   if (max !== undefined) return /^\d+$/.test(value) && Number(value) <= max ? null : max === Number.MAX_SAFE_INTEGER ? 'нужно целое число' : `нужно целое число до ${max}`;
   if (name === 'WORKLOG_CODE_ROOT' && !path.isAbsolute(value)) return 'нужен полный путь';
+  if (name === 'WORKLOG_RELEASES_URL' && !isReleaseUrl(value)) return 'нужен адрес https:// (или http://127.0.0.1)';
   return null;
 }
 

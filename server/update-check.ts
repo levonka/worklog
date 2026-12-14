@@ -79,8 +79,11 @@ export interface UpdateChecker {
   close(): void;
 }
 
-/** `busy`: an update is running, and the checks on start and on the timer leave the clone alone */
-export function createUpdateChecker(opts: { facts: () => Promise<UpdateFacts | null>; intervalMs: number; onChange: () => void; busy?: () => Promise<boolean> }): UpdateChecker {
+/**
+ * The state, the timer and the shared run of a check; `ask` says what the source found and throws when it could not be asked.
+ * `busy`: an update is running, and the checks on start and on the timer leave the source alone.
+ */
+export function createChecker(opts: { ask: () => Promise<UpdateCheck>; intervalMs: number; onChange: () => void; busy?: () => Promise<boolean> }): UpdateChecker {
   let current: UpdateCheck = 'none';
   let running: Promise<UpdateCheckResult> | null = null;
   let timer: NodeJS.Timeout | undefined;
@@ -89,7 +92,7 @@ export function createUpdateChecker(opts: { facts: () => Promise<UpdateFacts | n
   const ask = async (): Promise<UpdateCheckResult> => {
     let result: UpdateCheckResult;
     try {
-      result = updateCheckOf(await opts.facts());
+      result = await opts.ask();
     } catch (error) {
       console.error('Проверка новой версии:', error instanceof Error ? error.message : error);
       result = 'unreachable';
@@ -134,4 +137,9 @@ export function createUpdateChecker(opts: { facts: () => Promise<UpdateFacts | n
       clearTimeout(retry);
     },
   };
+}
+
+/** the clone against its tracked branch */
+export function createUpdateChecker(opts: { facts: () => Promise<UpdateFacts | null>; intervalMs: number; onChange: () => void; busy?: () => Promise<boolean> }): UpdateChecker {
+  return createChecker({ ...opts, ask: async () => updateCheckOf(await opts.facts()) });
 }

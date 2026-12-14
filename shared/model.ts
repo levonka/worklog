@@ -1565,9 +1565,11 @@ export interface UpdateRun {
 
 export interface UpdateStatus {
   check: UpdateCheck;
-  /** the code the server runs, a short commit hash; null outside git */
+  /** the code the server runs: a short commit hash in a clone, the content version in the program; null when unknown */
   version: string | null;
   run: UpdateRun | null;
+  /** the page of the release to install the program from again; only while the check is new-shell */
+  page: string | null;
 }
 
 export const UPDATE_CHECK_MS = 6 * 60 * 60_000;
@@ -1597,10 +1599,11 @@ export interface ReleaseManifest {
   page: string;
 }
 
-const VERSION_PATTERN = /^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
+export const VERSION_PATTERN = /^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
-function isReleaseUrl(value: unknown): value is string {
+/** https, or http on this machine for a test server; no credentials in it */
+export function isReleaseUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const url = URL.canParse(value) ? new URL(value) : null;
   if (url === null || url.username !== '' || url.password !== '') return false;

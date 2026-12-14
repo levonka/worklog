@@ -11,7 +11,7 @@ const SCROLL_KEY = 'worklog.scroll.v1';
 const RUNNING: UpdateRun = { phase: 'running', startedAt: STARTED, pid: 7 };
 
 function status(version: string, run: UpdateRun | null = null, check: UpdateCheck = 'available'): UpdateStatus {
-  return { check, version, run };
+  return { check, version, run, page: null };
 }
 
 async function settle(): Promise<void> {

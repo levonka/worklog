@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSettings, InstallMode, Terminal } from '../shared/model.ts';
-import { EDITORS, TERMINALS } from '../shared/model.ts';
+import { EDITORS, TERMINALS, VERSION_PATTERN } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
@@ -117,6 +118,12 @@ export const JIRA_FILES: JiraFiles = {
 export const JIRA_POLL_MS = intSetting('WORKLOG_JIRA_POLL_MS', 300_000);
 export const CHAT_POLL_MS = intSetting('WORKLOG_CHAT_POLL_MS', 300_000);
 export const JIRA_ON = START.jiraOn;
+/** the releases of the public repository, where the installed program looks for a newer version */
+export const RELEASES_URL = setting('WORKLOG_RELEASES_URL') ?? 'https://github.com/levonka/worklog/releases';
+/** the shell around the program, told by the shell itself; null when it does not say */
+export const SHELL_VERSION = setting('WORKLOG_SHELL_VERSION') ?? null;
+/** the version of the code the server runs, stamped into package.json by a release; null in a clone */
+export const CONTENT_VERSION = contentVersionIn(ROOT_DIR);
 export const UPDATE_CHECK_ON = setting('WORKLOG_UPDATE_CHECK') !== 'off';
 export const TRANSCRIBE: TranscribeConfig = START.transcribe;
 /** the last update by the button: written by server/update-main.ts, read by the server after its restart */
@@ -126,4 +133,14 @@ export const UPDATE_RUN_FILE = path.join(LOGS_DIR, 'update.json');
 function intSetting(name: SettingName, fallback: number): number {
   const raw = setting(name);
   return raw === undefined ? fallback : Number(raw);
+}
+
+function contentVersionIn(root: string): string | null {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const version = typeof raw === 'object' && raw !== null && 'version' in raw ? raw.version : null;
+    return typeof version === 'string' && VERSION_PATTERN.test(version) ? version : null;
+  } catch {
+    return null;
+  }
 }

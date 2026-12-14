@@ -950,12 +950,53 @@ async function errorOf(response: Response): Promise<[number, string]> {
 test('GET /api/update shows the check, the version and the last run', async t => {
   const app = await startUpdateApp(t, async () => BEHIND);
   await waitForCheck(app.base, 'available');
-  assert.deepEqual(await updateStatus(app.base), { check: 'available', version: 'abc1234', run: null });
+  assert.deepEqual(await updateStatus(app.base), { check: 'available', version: 'abc1234', run: null, page: null });
 
   const run = { phase: 'failed', startedAt: new Date().toISOString(), error: 'не удалось собрать окно' };
   await mkdir(path.dirname(app.runFile), { recursive: true });
   await writeFile(app.runFile, JSON.stringify(run));
   assert.deepEqual((await updateStatus(app.base)).run, run);
+});
+
+test('программа: статус new-shell несёт страницу выпуска, а кнопка обновления отказывает', async t => {
+  const manifest = {
+    version: '2026.12.20',
+    shellMin: '2026.12.10',
+    content: { url: 'https://example.com/r/content.tgz', sha256: 'a'.repeat(64) },
+    shells: {},
+    page: 'https://example.com/r/latest',
+  };
+  const dir = await tempDir(t, 'worklog-api-release-');
+  const runFile = path.join(dir, 'logs', 'update.json');
+  let launches = 0;
+  const base = await startAppWith(t, dir, {
+    release: { latest: async () => manifest, content: '2026.12.01', shell: '2026.12.05' },
+    intervalMs: 60_000,
+    version: '2026.12.01',
+    runFile,
+    launch: () => void launches++,
+  });
+  await waitForCheck(base, 'new-shell');
+  assert.deepEqual(await updateStatus(base), { check: 'new-shell', version: '2026.12.01', run: null, page: 'https://example.com/r/latest' });
+  assert.equal((await call(base, 'POST', '/api/update')).status, 409);
+  assert.equal(launches, 0);
+});
+
+test('программа: найденная новая версия — available без страницы', async t => {
+  const dir = await tempDir(t, 'worklog-api-release-');
+  const base = await startAppWith(t, dir, {
+    release: {
+      latest: async () => ({ version: '2026.12.20', shellMin: '2026.12.01', content: { url: 'https://example.com/r/c.tgz', sha256: 'b'.repeat(64) }, shells: {}, page: 'https://example.com/r/latest' }),
+      content: '2026.12.01',
+      shell: '2026.12.05',
+    },
+    intervalMs: 60_000,
+    version: '2026.12.01',
+    runFile: path.join(dir, 'logs', 'update.json'),
+    launch: () => {},
+  });
+  await waitForCheck(base, 'available');
+  assert.equal((await updateStatus(base)).page, null);
 });
 
 test('POST /api/update starts once and refuses a second click', async t => {
@@ -1113,7 +1154,7 @@ test('POST /api/undo does not take back an update request', async t => {
 
 test('without update options the server answers none and 503', async t => {
   const base = await startApp(t);
-  assert.deepEqual(await updateStatus(base), { check: 'none', version: null, run: null });
+  assert.deepEqual(await updateStatus(base), { check: 'none', version: null, run: null, page: null });
   assert.deepEqual(await errorOf(await call(base, 'POST', '/api/update')), [503, 'Обновление по кнопке выключено']);
   assert.equal((await call(base, 'POST', '/api/update/check')).status, 503);
   assert.equal((await call(base, 'DELETE', '/api/update/run')).status, 204);

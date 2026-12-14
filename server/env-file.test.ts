@@ -99,3 +99,9 @@ test('settingProblem принимает режим работы clone и program
   assert.equal(settingProblem('WORKLOG_INSTALL_MODE', 'program'), null);
   assert.equal(settingProblem('WORKLOG_INSTALL_MODE', 'cloud'), 'clone, program');
 });
+
+test('settingProblem: адрес выпусков — https или 127.0.0.1, без пароля', () => {
+  assert.equal(settingProblem('WORKLOG_RELEASES_URL', 'https://example.com/o/r/releases'), null);
+  assert.equal(settingProblem('WORKLOG_RELEASES_URL', 'http://127.0.0.1:4500'), null);
+  for (const raw of ['http://example.com/r', 'ftp://example.com', 'example.com', 'https://user:pw@example.com/r']) assert.notEqual(settingProblem('WORKLOG_RELEASES_URL', raw), null);
+});

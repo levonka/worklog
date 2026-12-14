@@ -10,7 +10,7 @@ const GET = { method: 'GET', url: '/api/update' };
 const NOW = new Date('2026-11-13T09:00:00.000Z');
 
 function status(check: UpdateCheck, version = 'aaa111', run: UpdateRun | null = null): UpdateStatus {
-  return { check, version, run };
+  return { check, version, run, page: null };
 }
 
 describe('UpdateButton', () => {
