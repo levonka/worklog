@@ -5,7 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { parseEnvFile, readEnvFile, settingProblem, withEnvValue } from './env-file.ts';
+import type { SettingName } from './env-file.ts';
+import { botSettingsIn, parseEnvFile, readEnvFile, settingProblem, withEnvValue } from './env-file.ts';
+import { BOT_DEFAULTS } from '../shared/model.ts';
 
 test('parseEnvFile keeps the value verbatim after the first =', () => {
   assert.deepEqual(parseEnvFile('WORKLOG_CODE_ROOT=/Users/x/My Projects/a=b\n'), { WORKLOG_CODE_ROOT: '/Users/x/My Projects/a=b' });
@@ -74,4 +76,20 @@ test('settingProblem lets the editor be none and Jira be switched off', () => {
   assert.equal(settingProblem('WORKLOG_UPDATE_CHECK', 'off'), null);
   assert.equal(settingProblem('WORKLOG_UPDATE_CHECK', 'on'), null);
   assert.equal(settingProblem('WORKLOG_UPDATE_CHECK', 'never'), 'on, off');
+});
+
+test('settingProblem: настройки бота', () => {
+  assert.equal(settingProblem('WORKLOG_BOT', 'yes'), 'on, off');
+  assert.equal(settingProblem('WORKLOG_BOT', 'on'), null);
+  assert.equal(settingProblem('WORKLOG_BOT_LIMIT', '1001'), 'нужно целое число до 1000');
+  assert.equal(settingProblem('WORKLOG_BOT_LIMIT', '20'), null);
+});
+
+test('botSettingsIn: значения по умолчанию, список логинов, включение без списка', () => {
+  const from = (values: Partial<Record<SettingName, string>>) => botSettingsIn(name => values[name]);
+  assert.deepEqual(from({}), { on: false, people: [], trigger: 'бот', model: 'haiku', limit: 20, prefix: BOT_DEFAULTS.prefix });
+  assert.deepEqual(from({ WORKLOG_BOT_PEOPLE: ' ivanov_aa, ,petrova_bb ' }).people, ['ivanov_aa', 'petrova_bb']);
+  assert.equal(from({ WORKLOG_BOT: 'on' }).on, false);
+  assert.equal(from({ WORKLOG_BOT: 'on', WORKLOG_BOT_PEOPLE: 'ivanov_aa' }).on, true);
+  assert.deepEqual(from({ WORKLOG_BOT_TRIGGER: 'робот', WORKLOG_BOT_MODEL: 'sonnet', WORKLOG_BOT_LIMIT: '5', WORKLOG_BOT_PREFIX: '🤖 Ответ:' }), { on: false, people: [], trigger: 'робот', model: 'sonnet', limit: 5, prefix: '🤖 Ответ:' });
 });

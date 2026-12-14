@@ -1,13 +1,13 @@
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Terminal } from '../shared/model.ts';
+import type { BotSettings, Terminal } from '../shared/model.ts';
 import { EDITORS, TERMINALS } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { SettingName } from './env-file.ts';
-import { envFilePath, readEnvFile, settingProblem } from './env-file.ts';
+import { botSettingsIn, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 import { TALK_TOKEN_SERVICE, talkOrigin } from './talk.ts';
@@ -55,6 +55,7 @@ export interface IntegrationSettings {
   chatUser: string | null;
   /** the keychain item of the personal token; tests and the demo name one that does not exist */
   chatService: string;
+  bot: BotSettings;
 }
 
 function integrationSettingsIn(file: Record<string, string>): IntegrationSettings {
@@ -73,6 +74,7 @@ function integrationSettingsIn(file: Record<string, string>): IntegrationSetting
     chatOrigin: chatOrigin(get('WORKLOG_CHAT_URL') ?? ''),
     chatUser: get('WORKLOG_CHAT_USER')?.trim() || null,
     chatService: get('WORKLOG_CHAT_KEYCHAIN') || CHAT_TOKEN_SERVICE,
+    bot: botSettingsIn(get),
   };
 }
 

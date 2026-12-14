@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { AGENTS, EDITORS, TERMINALS } from '../shared/model.ts';
+import type { BotSettings } from '../shared/model.ts';
+import { AGENTS, BOT_DEFAULTS, EDITORS, TERMINALS } from '../shared/model.ts';
 import { errorMessage, isErrorCode, writeTextAtomic } from './fs-utils.ts';
 import { oneOf } from './guards.ts';
 
@@ -43,6 +44,12 @@ export const SETTINGS = [
   'WORKLOG_CHAT_URL',
   'WORKLOG_CHAT_USER',
   'WORKLOG_CHAT_KEYCHAIN',
+  'WORKLOG_BOT',
+  'WORKLOG_BOT_PEOPLE',
+  'WORKLOG_BOT_TRIGGER',
+  'WORKLOG_BOT_MODEL',
+  'WORKLOG_BOT_LIMIT',
+  'WORKLOG_BOT_PREFIX',
 ] as const;
 export type SettingName = (typeof SETTINGS)[number];
 
@@ -54,17 +61,22 @@ export const NO_EDITOR = 'none';
 export const JIRA_SWITCH = ['on', 'off'] as const;
 /** WORKLOG_UPDATE_CHECK=off: no look at GitHub for a newer Worklog (tests, the demo) */
 export const UPDATE_CHECK_SWITCH = ['on', 'off'] as const;
+/** WORKLOG_BOT=on: the chat bot answers, and comes back after a restart */
+export const BOT_SWITCH = ['on', 'off'] as const;
+const BOT_LIMIT_MAX = 1000;
 const CHOICES: Partial<Record<SettingName, readonly string[]>> = {
   WORKLOG_TERMINAL: TERMINALS,
   WORKLOG_EDITOR: [...EDITORS, NO_EDITOR],
   WORKLOG_AGENT: AGENTS,
   WORKLOG_JIRA: JIRA_SWITCH,
   WORKLOG_UPDATE_CHECK: UPDATE_CHECK_SWITCH,
+  WORKLOG_BOT: BOT_SWITCH,
 };
 const NUMBERS: Partial<Record<SettingName, number>> = {
   WORKLOG_PORT: 65535,
   WORKLOG_IDLE_MS: Number.MAX_SAFE_INTEGER,
   WORKLOG_JIRA_POLL_MS: Number.MAX_SAFE_INTEGER,
+  WORKLOG_BOT_LIMIT: BOT_LIMIT_MAX,
 };
 
 /** why the value does not fit the setting, or null; both reading the settings and `config set` ask here */
@@ -141,4 +153,21 @@ export async function setEnvValue(file: string, name: SettingName, value: string
   }
   await writeTextAtomic(file, withEnvValue(text, name, value));
   await chmod(file, 0o600);
+}
+
+/** the bot's settings; without anyone to answer it stays off */
+export function botSettingsIn(get: (name: SettingName) => string | undefined): BotSettings {
+  const people = (get('WORKLOG_BOT_PEOPLE') ?? '')
+    .split(',')
+    .map(login => login.trim())
+    .filter(login => login !== '');
+  const limit = get('WORKLOG_BOT_LIMIT');
+  return {
+    on: get('WORKLOG_BOT') === 'on' && people.length > 0,
+    people,
+    trigger: get('WORKLOG_BOT_TRIGGER')?.trim() || BOT_DEFAULTS.trigger,
+    model: get('WORKLOG_BOT_MODEL')?.trim() || BOT_DEFAULTS.model,
+    limit: limit === undefined ? BOT_DEFAULTS.limit : Number(limit),
+    prefix: get('WORKLOG_BOT_PREFIX')?.trim() || BOT_DEFAULTS.prefix,
+  };
 }
