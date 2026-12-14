@@ -87,7 +87,7 @@ export function createBranches(opts: BranchesOptions): Branches {
     try {
       const open = ownDirections((await store.read()).directions).filter(direction => direction.status !== 'done');
       const bases = new Map(open.flatMap(direction => {
-        const base = directionBranch(direction.tickets, store.profile);
+        const base = directionBranch(direction, store.profile);
         return base === null ? [] : [[direction.id, base] as const];
       }));
       const byBase = await scanBranches(codeRoot, [...new Set(bases.values())], lsRemote);

@@ -38,7 +38,7 @@ export class DirectionLinks {
 
   private readonly atBranches = computed(() => {
     const direction = this.direction();
-    const base = directionBranch(direction.tickets, this.profiles.profile());
+    const base = directionBranch(direction, this.profiles.profile());
     const state = this.branches.state();
     if (base === null || state?.enabled !== true) return new Set<number>();
     return new Set(ownBranches(base, state.directions[direction.id] ?? []).flatMap(branch => branch.mr ?? []));

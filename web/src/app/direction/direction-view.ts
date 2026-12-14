@@ -52,7 +52,7 @@ export class DirectionView {
   protected readonly direction = computed(() => this.store.directionById(this.directionId()));
   protected readonly branch = computed(() => {
     const direction = this.direction();
-    return direction === undefined ? null : directionBranch(direction.tickets, this.profiles.profile());
+    return direction === undefined ? null : directionBranch(direction, this.profiles.profile());
   });
   protected readonly keyExample = computed(() => ticketKeyExamples(this.profiles.profile())[0]);
   protected readonly dot = computed(() => {

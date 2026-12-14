@@ -121,6 +121,8 @@ export interface Direction {
   doneAt?: string;
   /** the onboarding example: kept out of History, Jira, MR lookups and agent runs */
   example?: true;
+  /** set by hand or found in origin; without it the profile's template */
+  branch?: string;
 }
 
 export interface Todo {
@@ -1827,11 +1829,17 @@ export const WORKLOG_CLI = '~/.local/bin/worklog';
 const BRANCHLESS_TEMPLATES: readonly AgentTemplate[] = ['question', 'docs', 'tabs', 'integration'];
 
 /** the first ticket of each profile project, in the profile's order, joined by its branch format; other tickets never make a branch */
-export function directionBranch(tickets: readonly Ticket[], profile: Profile | null): string | null {
+export function templateBranch(tickets: readonly Ticket[], profile: Profile | null): string | null {
   const branch = profile?.branch;
   if (profile === null || branch === undefined) return null;
   const keys = profile.projects.flatMap(project => tickets.find(t => t.platform === project.label)?.key ?? []);
   return keys.length === 0 ? null : `${branch.prefix}${keys.join(branch.separator)}`;
+}
+
+/** its own branch over the template; none without tickets of the profile's projects */
+export function directionBranch(direction: Pick<Direction, 'tickets' | 'branch'>, profile: Profile | null): string | null {
+  const template = templateBranch(direction.tickets, profile);
+  return template === null ? null : (direction.branch ?? template);
 }
 
 /** a branch in origin next to the direction's one: `<base>_aliases`; never another direction's `<base>_WEB-2` or `<base>3` */
@@ -1872,9 +1880,9 @@ export interface BranchesState {
 }
 
 /** the direction's branch; questions, reading docs and directions without one stay on the base branch */
-export function suggestBranch(tickets: readonly Ticket[], template: AgentTemplate, profile: Profile | null): string {
+export function suggestBranch(branch: string | null, template: AgentTemplate, profile: Profile | null): string {
   if (BRANCHLESS_TEMPLATES.includes(template)) return baseBranch(profile);
-  return directionBranch(tickets, profile) ?? baseBranch(profile);
+  return branch ?? baseBranch(profile);
 }
 
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;

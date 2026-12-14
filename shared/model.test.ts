@@ -241,7 +241,7 @@ test('noteMatches looks for every word in the note and its directions', () => {
 // --- agent ---
 
 import type { AgentRequest, AgentRun } from './model.ts';
-import { activeRuns, agentContext, backgroundTodos, agentPrompt, agentRunTitle, baseBranch, directionBranch, integrationFailures, isBranchName, runExitFailure, suggestBranch } from './model.ts';
+import { activeRuns, agentContext, backgroundTodos, agentPrompt, agentRunTitle, baseBranch, directionBranch, integrationFailures, isBranchName, runExitFailure, suggestBranch, templateBranch } from './model.ts';
 
 test('integrationFailures: причина последнего законченного запуска каждой задачи', () => {
   const run = (id: string, startedAt: string, extra: Partial<AgentRun>): AgentRun => ({ id, template: 'integration', branch: 'dev', title: id, startedAt, ...extra });
@@ -277,40 +277,44 @@ test('runExitFailure: без отчёта или с ошибкой', () => {
   assert.equal(runExitFailure(130), 'агент завершился с ошибкой - подробности в терминале');
 });
 
-test('directionBranch joins one key per project in the profile order', () => {
+test('templateBranch joins one key per project in the profile order', () => {
   const keys = (...list: string[]) => list.map(key => ticketFromKey(key, TEST_PROFILE));
-  assert.equal(directionBranch(keys('WEB-4410', 'APP-7301'), TEST_PROFILE), 'feature/APP-7301_WEB-4410');
-  assert.equal(directionBranch(keys('CORE-580', 'APP-6120', 'WEB-3380'), TEST_PROFILE), 'feature/APP-6120_WEB-3380');
-  assert.equal(directionBranch(keys('WEB-5489'), TEST_PROFILE), 'feature/WEB-5489');
-  assert.equal(directionBranch(keys('APP-8260', 'APP-8259'), TEST_PROFILE), 'feature/APP-8260');
-  assert.equal(directionBranch(keys('CRM-1190'), TEST_PROFILE), null);
-  assert.equal(directionBranch([], TEST_PROFILE), null);
+  assert.equal(templateBranch(keys('WEB-4410', 'APP-7301'), TEST_PROFILE), 'feature/APP-7301_WEB-4410');
+  assert.equal(templateBranch(keys('CORE-580', 'APP-6120', 'WEB-3380'), TEST_PROFILE), 'feature/APP-6120_WEB-3380');
+  assert.equal(templateBranch(keys('WEB-5489'), TEST_PROFILE), 'feature/WEB-5489');
+  assert.equal(templateBranch(keys('APP-8260', 'APP-8259'), TEST_PROFILE), 'feature/APP-8260');
+  assert.equal(templateBranch(keys('CRM-1190'), TEST_PROFILE), null);
+  assert.equal(templateBranch([], TEST_PROFILE), null);
 });
 
-test('suggestBranch takes the profile order, one key alone, other tickets never make a branch', () => {
-  const keys = (...list: string[]) => list.map(key => ticketFromKey(key, TEST_PROFILE));
-  assert.equal(suggestBranch(keys('WEB-4410', 'APP-7301'), 'execute', TEST_PROFILE), 'feature/APP-7301_WEB-4410');
-  assert.equal(suggestBranch(keys('CORE-580', 'APP-6120', 'WEB-3380'), 'decompose', TEST_PROFILE), 'feature/APP-6120_WEB-3380');
-  assert.equal(suggestBranch(keys('WEB-5489'), 'execute', TEST_PROFILE), 'feature/WEB-5489');
-  assert.equal(suggestBranch(keys('CORE-580', 'CORE-581'), 'custom', TEST_PROFILE), 'dev');
-  assert.equal(suggestBranch([], 'execute', TEST_PROFILE), 'dev');
+test('directionBranch: своя ветка важнее шаблона, без задач проектов профиля ветки нет', () => {
+  const tickets = ['APP-7301', 'WEB-4410'].map(key => ticketFromKey(key, TEST_PROFILE));
+  assert.equal(directionBranch({ tickets }, TEST_PROFILE), 'feature/APP-7301_WEB-4410');
+  assert.equal(directionBranch({ tickets, branch: 'WEB-4410_APP-7301' }, TEST_PROFILE), 'WEB-4410_APP-7301');
+  assert.equal(directionBranch({ tickets: [ticketFromKey('CRM-1190', TEST_PROFILE)], branch: 'x-1' }, TEST_PROFILE), null);
+  assert.equal(directionBranch({ tickets, branch: 'x' }, null), null);
+});
+
+test('suggestBranch takes the direction branch, the base without one', () => {
+  assert.equal(suggestBranch('feature/APP-7301_WEB-4410', 'execute', TEST_PROFILE), 'feature/APP-7301_WEB-4410');
+  assert.equal(suggestBranch('WEB-5489', 'decompose', TEST_PROFILE), 'WEB-5489');
+  assert.equal(suggestBranch(null, 'custom', TEST_PROFILE), 'dev');
 });
 
 test('suggestBranch keeps questions and reading docs on dev', () => {
-  const tickets = [ticketFromKey('APP-7301', TEST_PROFILE)];
-  assert.equal(suggestBranch(tickets, 'question', TEST_PROFILE), 'dev');
-  assert.equal(suggestBranch(tickets, 'docs', TEST_PROFILE), 'dev');
+  assert.equal(suggestBranch('feature/APP-7301', 'question', TEST_PROFILE), 'dev');
+  assert.equal(suggestBranch('feature/APP-7301', 'docs', TEST_PROFILE), 'dev');
 });
 
-test('directionBranch is null without a branch in the profile', () => {
+test('templateBranch is null without a branch in the profile', () => {
   const { branch: _branch, ...withoutBranch } = TEST_PROFILE;
-  assert.equal(directionBranch([ticketFromKey('APP-1', TEST_PROFILE)], withoutBranch), null);
-  assert.equal(directionBranch([ticketFromKey('APP-1', TEST_PROFILE)], null), null);
+  assert.equal(templateBranch([ticketFromKey('APP-1', TEST_PROFILE)], withoutBranch), null);
+  assert.equal(templateBranch([ticketFromKey('APP-1', TEST_PROFILE)], null), null);
 });
 
 test('suggestBranch falls back to main without a profile', () => {
-  assert.equal(suggestBranch([ticketFromKey('APP-1', TEST_PROFILE)], 'execute', null), 'main');
-  assert.equal(suggestBranch([], 'question', null), 'main');
+  assert.equal(suggestBranch(null, 'execute', null), 'main');
+  assert.equal(suggestBranch(null, 'question', null), 'main');
 });
 
 test('isBranchName accepts feature branches and refuses what a shell or git would choke on', () => {
@@ -449,7 +453,7 @@ test('agentPrompt for tabs sorts Chrome tabs by the skill and leaves git alone',
   assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1/);
   assert.doesNotMatch(prompt, /git status|переключись|Коммить/);
   assert.equal(agentRunTitle({ direction: undefined, todo: undefined }, 'tabs'), 'Worklog · разобрать вкладки chrome');
-  assert.equal(suggestBranch([], 'tabs', TEST_PROFILE), baseBranch(TEST_PROFILE));
+  assert.equal(suggestBranch('feature/APP-1', 'tabs', TEST_PROFILE), baseBranch(TEST_PROFILE));
 });
 
 test('agentPrompt leaves out unchecked and empty parts; on dev the worktree has no task branch', () => {

@@ -131,11 +131,15 @@ export class AgentSheetView {
     const launcher = this.launcher();
     return launcher === null ? null : `Откроется ${TERMINAL_OPEN_LABELS[launcher.terminal]}, отдельный worktree рядом с ${launcher.codeRoot}`;
   });
-  protected readonly branch = computed(() => this.typedBranch() ?? suggestBranch(this.context().tickets, this.template(), this.profiles.profile()));
+  private readonly directionBranch = computed(() => {
+    const direction = this.context().direction;
+    return direction === undefined ? null : directionBranch(direction, this.profiles.profile());
+  });
+  protected readonly branch = computed(() => this.typedBranch() ?? suggestBranch(this.directionBranch(), this.template(), this.profiles.profile()));
   /** the direction's own branch and its child branches in origin, when there is more than one */
   protected readonly branchPicks = computed<BranchPick[]>(() => {
     const direction = this.context().direction;
-    const main = direction === undefined ? null : directionBranch(direction.tickets, this.profiles.profile());
+    const main = this.directionBranch();
     const state = this.branches.state();
     if (direction === undefined || main === null || state?.enabled !== true) return [];
     const children = ownBranches(main, state.directions[direction.id] ?? []).filter(item => item.name !== main);

@@ -516,7 +516,7 @@ export class Store {
     return this.mutate(s => {
       let added = 0;
       for (const direction of s.directions) {
-        const base = directionBranch(direction.tickets, this.profile);
+        const base = directionBranch(direction, this.profile);
         if (direction.status === 'done' || isExample(direction) || base === null) continue;
         for (const branch of found.get(direction.id) ?? []) {
           if (branch.name !== base && !isChildBranch(base, branch.name)) continue;
