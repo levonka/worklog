@@ -18,6 +18,8 @@ export class DataError extends Error {}
 export interface LockOptions {
   staleMs?: number;
   timeoutMs?: number;
+  /** the error when the lock is not got in time */
+  timeoutMessage?: string;
 }
 
 /** the text of anything thrown */
@@ -30,12 +32,20 @@ export function isErrorCode(error: unknown, code: string): boolean {
 }
 
 export async function withLock<T>(dataDir: string, fn: () => Promise<T>, opts: LockOptions = {}): Promise<T> {
+  await mkdir(dataDir, { recursive: true });
+  return lockedBy(path.join(dataDir, LOCK_NAME), path.join(dataDir, LOCK_BREAKER_NAME), fn, opts);
+}
+
+/** the same lock as a named folder, its breaker beside it; the parent folder must exist */
+export function withLockDir<T>(lockDir: string, fn: () => Promise<T>, opts: LockOptions = {}): Promise<T> {
+  return lockedBy(lockDir, `${lockDir}-breaker`, fn, opts);
+}
+
+async function lockedBy<T>(lockDir: string, breakerDir: string, fn: () => Promise<T>, opts: LockOptions): Promise<T> {
   const staleMs = opts.staleMs ?? LOCK_STALE_MS;
   // a waiter has to outlast a lock abandoned by a crash
   const timeoutMs = opts.timeoutMs ?? staleMs + LOCK_TIMEOUT_MARGIN_MS;
-  const lockDir = path.join(dataDir, LOCK_NAME);
-  await mkdir(dataDir, { recursive: true });
-  await acquireLock(lockDir, path.join(dataDir, LOCK_BREAKER_NAME), staleMs, timeoutMs);
+  await acquireLock(lockDir, breakerDir, staleMs, timeoutMs, opts.timeoutMessage ?? `Не удалось получить блокировку данных: ${lockDir}`);
   let result: T;
   try {
     result = await fn();
@@ -47,12 +57,12 @@ export async function withLock<T>(dataDir: string, fn: () => Promise<T>, opts: L
   return result;
 }
 
-async function acquireLock(lockDir: string, breakerDir: string, staleMs: number, timeoutMs: number): Promise<void> {
+async function acquireLock(lockDir: string, breakerDir: string, staleMs: number, timeoutMs: number, timeoutMessage: string): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await tryCreateDir(lockDir)) return;
     if ((await isStale(lockDir, staleMs)) && (await breakStaleLock(lockDir, breakerDir, staleMs))) continue;
-    if (Date.now() >= deadline) throw new DataError(`Не удалось получить блокировку данных: ${lockDir}`);
+    if (Date.now() >= deadline) throw new DataError(timeoutMessage);
     await sleep(LOCK_RETRY_MS);
   }
 }

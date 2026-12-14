@@ -38,6 +38,7 @@ export const SETTINGS = [
   'WORKLOG_INSTALL_MODE',
   'WORKLOG_HOME',
   'WORKLOG_SHELL_VERSION',
+  'WORKLOG_LINKS_BROWSER',
   'WORKLOG_RELEASES_URL',
   'WORKLOG_RELEASE_PUBLIC_KEY',
   'WORKLOG_WHISPER_BIN',
@@ -68,6 +69,9 @@ export const JIRA_SWITCH = ['on', 'off'] as const;
 export const UPDATE_CHECK_SWITCH = ['on', 'off'] as const;
 /** WORKLOG_BOT=on: the chat bot answers, and comes back after a restart */
 export const BOT_SWITCH = ['on', 'off'] as const;
+/** WORKLOG_LINKS_BROWSER: where the window opens links — the default browser or Chrome */
+export const LINKS_BROWSERS = ['system', 'chrome'] as const;
+export type LinksBrowser = (typeof LINKS_BROWSERS)[number];
 const BOT_LIMIT_MAX = 1000;
 const CHOICES: Partial<Record<SettingName, readonly string[]>> = {
   WORKLOG_TERMINAL: TERMINALS,
@@ -77,6 +81,7 @@ const CHOICES: Partial<Record<SettingName, readonly string[]>> = {
   WORKLOG_UPDATE_CHECK: UPDATE_CHECK_SWITCH,
   WORKLOG_INSTALL_MODE: INSTALL_MODES,
   WORKLOG_BOT: BOT_SWITCH,
+  WORKLOG_LINKS_BROWSER: LINKS_BROWSERS,
 };
 const NUMBERS: Partial<Record<SettingName, number>> = {
   WORKLOG_PORT: 65535,
@@ -94,6 +99,14 @@ export function settingProblem(name: SettingName, value: string): string | null 
   if (name === 'WORKLOG_CODE_ROOT' && !path.isAbsolute(value)) return 'нужен полный путь';
   if (name === 'WORKLOG_RELEASES_URL' && !isReleaseUrl(value)) return 'нужен адрес https:// (или http://127.0.0.1)';
   return null;
+}
+
+/** the environment first, then the env file; empty is unset; a value that does not fit throws */
+export function settingIn(file: Record<string, string>, name: SettingName): string | undefined {
+  const raw = process.env[name] || file[name] || undefined;
+  const problem = raw === undefined ? null : settingProblem(name, raw);
+  if (problem !== null) throw new Error(`Некорректное значение ${name}: ${raw} (${problem})`);
+  return raw;
 }
 
 export function envFilePath(): string {

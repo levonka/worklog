@@ -1,0 +1,132 @@
+// node server/program-launch-main.ts --bundled <dir> --shell-version <v> [--from-current] — run by the program's shell.
+// Prints one line of JSON { url, links } and exits 0; an error goes to stderr with code 1. Its own log is <home>/logs/launch.log.
+// Never imports server/config.ts: a broken env file must come out as a message, not a stack.
+import { spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import net from 'node:net';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { readCurrent, versionDir } from './content-dir.ts';
+import type { SettingName } from './env-file.ts';
+import { envFilePath, readEnvFile, settingIn } from './env-file.ts';
+import { errorMessage, isErrorCode } from './fs-utils.ts';
+import { isRecord } from './guards.ts';
+import { programHome, programPaths } from './install-mode.ts';
+import type { LaunchDeps } from './program-launch.ts';
+import { deployBundled, launchProgram, withLaunchLock } from './program-launch.ts';
+import { listenerPid, startServer, stopServer } from './server-process.ts';
+
+const DEFAULT_PORT = 4317;
+const PROBE_TIMEOUT_MS = 2_000;
+const USAGE = 'Использование: node server/program-launch-main.ts --bundled <папка> --shell-version <версия> [--from-current]';
+
+let log = (_message: string): void => undefined;
+
+async function health(port: number): Promise<{ version: string | null; pid: number } | null> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    const body: unknown = await response.json();
+    if (!isRecord(body) || body.ok !== true || typeof body.clients !== 'number') return null;
+    // a server of a version before /api/health told its pid
+    const pid = typeof body.pid === 'number' ? body.pid : ((await listenerPid(port)) ?? 0);
+    return { version: typeof body.version === 'string' ? body.version : null, pid };
+  } catch {
+    return null;
+  }
+}
+
+function portBusy(port: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    socket.setTimeout(PROBE_TIMEOUT_MS, () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on('error', error => resolve(!isErrorCode(error, 'ECONNREFUSED')));
+  });
+}
+
+/** the launcher of the current version, which may know better than this bundled one; its output is the answer */
+function handOff(launcher: string, args: string[]): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [launcher, ...args, '--from-current'], { env: process.env, stdio: ['ignore', 'inherit', 'inherit'] });
+    child.on('error', reject);
+    child.on('exit', code => resolve(code ?? 1));
+  });
+}
+
+async function main(): Promise<void> {
+  const { values } = parseArgs({ options: { bundled: { type: 'string' }, 'shell-version': { type: 'string' }, 'from-current': { type: 'boolean', default: false } }, strict: true });
+  const shellVersion = values['shell-version'];
+  if (values.bundled === undefined || values.bundled === '' || shellVersion === undefined || shellVersion === '') throw new Error(USAGE);
+  const bundled = path.resolve(values.bundled);
+
+  const file = readEnvFile(envFilePath());
+  const get = (name: SettingName): string | undefined => settingIn(file, name);
+  const home = path.resolve(programHome(process.platform, { WORKLOG_HOME: get('WORKLOG_HOME'), LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()));
+  const paths = programPaths(home);
+  log = message => {
+    try {
+      mkdirSync(paths.logs, { recursive: true });
+      appendFileSync(path.join(paths.logs, 'launch.log'), `${new Date().toISOString()} ${message}\n`);
+    } catch {
+      // the log is a help, never a reason not to start
+    }
+  };
+  const port = Number(get('WORKLOG_PORT') ?? DEFAULT_PORT);
+  const links = get('WORKLOG_LINKS_BROWSER');
+
+  if (!values['from-current']) {
+    const deployed = await withLaunchLock(home, () => deployBundled(paths, bundled));
+    const current = await readCurrent(paths);
+    const launcher = current === null ? '' : path.join(versionDir(paths, current), 'server', 'program-launch-main.ts');
+    if (current !== null && current !== deployed && existsSync(launcher)) {
+      log(`Запуск передан версии ${current}`);
+      process.exitCode = await handOff(launcher, ['--bundled', bundled, '--shell-version', shellVersion]);
+      return;
+    }
+  }
+
+  // the server takes the rest of its settings from the env file itself
+  const serverEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    WORKLOG_INSTALL_MODE: 'program',
+    WORKLOG_HOME: home,
+    WORKLOG_SHELL_VERSION: shellVersion,
+    // the shell starts with a bare PATH: the server's tools may be scripts that need node
+    PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ''}`,
+  };
+  const deps: LaunchDeps = {
+    home,
+    bundled,
+    shellVersion,
+    port,
+    nodePath: process.execPath,
+    env: { ...process.env, ...(links === undefined ? {} : { WORKLOG_LINKS_BROWSER: links }) },
+    health,
+    portBusy,
+    start: async versionRoot => {
+      await startServer(versionRoot, paths.logs, serverEnv, log);
+    },
+    stop: pid => stopServer(port, pid),
+    afterDeploy: async () => undefined,
+    now: () => new Date(),
+    log,
+  };
+  const result = await launchProgram(deps);
+  log(`Готово: ${result.url}`);
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+}
+
+try {
+  await main();
+} catch (error) {
+  log(`Не запустился: ${errorMessage(error)}`);
+  process.stderr.write(`${errorMessage(error)}\n`);
+  process.exitCode = 1;
+}

@@ -72,7 +72,7 @@ export interface ApiOptions {
 
 export function createApiRoutes(store: Store, history: History, clientCount: () => number, { code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, builds, bot, contentVersion }: ApiOptions = {}): Route[] {
   const routes = [
-    route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount(), version: contentVersion ?? null } })),
+    route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount(), version: contentVersion ?? null, pid: process.pid } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
     route('GET', /^\/api\/calls\/([^/]+)$/, async ctx => {
       const call = (await store.read()).calls.find(c => c.id === ctx.params[0]);

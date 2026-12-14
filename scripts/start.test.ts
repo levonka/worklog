@@ -91,8 +91,11 @@ async function sandbox(t: TestContext): Promise<Sandbox> {
   };
 }
 
+/** the health answer without the server's pid, which the test cannot know */
 async function healthOf(port: number): Promise<unknown> {
-  return (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+  const body: unknown = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+  if (typeof body !== 'object' || body === null) return body;
+  return Object.fromEntries(Object.entries(body).filter(([key, value]) => key !== 'pid' || typeof value !== 'number'));
 }
 
 async function startServer(box: Sandbox): Promise<void> {

@@ -8,7 +8,7 @@ import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { SettingName } from './env-file.ts';
-import { botSettingsIn, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
+import { botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { installModeOf, programHome, programPaths } from './install-mode.ts';
 import type { JiraFiles } from './jira.ts';
 import type { SnapshotPlace } from './data-snapshot.ts';
@@ -23,13 +23,6 @@ const FILE_SETTINGS = readEnvFile(ENV_FILE);
 /** the environment first, then ~/.config/worklog/env; empty is unset */
 export function setting(name: SettingName): string | undefined {
   return settingIn(FILE_SETTINGS, name);
-}
-
-function settingIn(file: Record<string, string>, name: SettingName): string | undefined {
-  const raw = process.env[name] || file[name] || undefined;
-  const problem = raw === undefined ? null : settingProblem(name, raw);
-  if (problem !== null) throw new Error(`Некорректное значение ${name}: ${raw} (${problem})`);
-  return raw;
 }
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');

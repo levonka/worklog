@@ -1,4 +1,4 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { access, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { VERSION_PATTERN } from '../shared/model.ts';
 import { isErrorCode, writeTextAtomic } from './fs-utils.ts';
@@ -9,8 +9,28 @@ export type ProgramPaths = ReturnType<typeof programPaths>;
 /** the unpacking of a version before it gets its own name */
 export const NEXT_SUFFIX = '.next';
 
+/** what a version cannot run without: the server, the CLI and the window */
+const REQUIRED_FILES = [
+  ['server', 'main.ts'],
+  ['cli', 'worklog.ts'],
+  ['web', 'dist', 'web', 'browser', 'index.html'],
+] as const;
+
 export function versionDir(paths: ProgramPaths, version: string): string {
   return path.join(paths.app, version);
+}
+
+/** the files of REQUIRED_FILES missing from the folder */
+export async function missingFiles(dir: string): Promise<string[]> {
+  const missing: string[] = [];
+  for (const parts of REQUIRED_FILES) {
+    const present = await access(path.join(dir, ...parts)).then(
+      () => true,
+      () => false,
+    );
+    if (!present) missing.push(parts.join('/'));
+  }
+  return missing;
 }
 
 /** the version app/current names; null when there is none or it is not a version */

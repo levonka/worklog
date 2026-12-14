@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { access, copyFile, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import type { ReleaseManifest, UpdateRun } from '../shared/model.ts';
 import { UPDATE_HEALTH_MS, UPDATE_STUCK, VERSION_PATTERN, releaseCheckOf, updateFailureText } from '../shared/model.ts';
 import type { ProgramPaths } from './content-dir.ts';
-import { NEXT_SUFFIX, pruneVersions, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
+import { missingFiles, NEXT_SUFFIX, pruneVersions, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { restoreSnapshot, takeSnapshot } from './data-snapshot.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
 import { UNSIGNED_RELEASE } from './release-check.ts';
@@ -47,18 +47,6 @@ const NEEDS_PROFILE = 'нужен новый профиль компании';
 const BROKEN = 'архив новой версии повреждён';
 const NOT_DOWNLOADED = 'не удалось скачать новую версию';
 const NO_SPACE = 'не хватает места на диске';
-/** what a version cannot run without: the server, the CLI and the window */
-const REQUIRED_FILES = [
-  ['server', 'main.ts'],
-  ['cli', 'worklog.ts'],
-  ['web', 'dist', 'web', 'browser', 'index.html'],
-] as const;
-
-const exists = (file: string): Promise<boolean> =>
-  access(file).then(
-    () => true,
-    () => false,
-  );
 
 class StepFailed extends Error {}
 
@@ -182,7 +170,8 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
       await rm(next, { recursive: true, force: true });
       await mkdir(next, { recursive: true });
       await deps.extract(archive, next);
-      for (const parts of REQUIRED_FILES) if (!(await exists(path.join(next, ...parts)))) throw new Error(`нет ${parts.join('/')}`);
+      const [missing] = await missingFiles(next);
+      if (missing !== undefined) throw new Error(`нет ${missing}`);
       const stamped = await stampedVersion(next);
       if (stamped !== version) throw new Error(`в архиве версия ${stamped ?? 'без номера'} вместо ${version}`);
       await rm(target, { recursive: true, force: true });
