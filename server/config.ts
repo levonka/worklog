@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { BotSettings, Terminal } from '../shared/model.ts';
+import type { BotSettings, InstallMode, Terminal } from '../shared/model.ts';
 import { EDITORS, TERMINALS } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
@@ -8,6 +8,7 @@ import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { SettingName } from './env-file.ts';
 import { botSettingsIn, envFilePath, readEnvFile, settingProblem } from './env-file.ts';
+import { installModeOf, programHome, programPaths } from './install-mode.ts';
 import type { JiraFiles } from './jira.ts';
 import type { TranscribeConfig } from './transcribe.ts';
 import { TALK_TOKEN_SERVICE, talkOrigin } from './talk.ts';
@@ -30,7 +31,14 @@ function settingIn(file: Record<string, string>, name: SettingName): string | un
 }
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
-export const DATA_DIR = path.resolve(setting('WORKLOG_DATA_DIR') || path.join(ROOT_DIR, 'data'));
+export const INSTALL_MODE: InstallMode = installModeOf(ROOT_DIR, setting('WORKLOG_INSTALL_MODE'));
+/** the folder of the installed program; in a clone it is not used */
+export const PROGRAM_HOME = path.resolve(programHome(process.platform, { WORKLOG_HOME: setting('WORKLOG_HOME'), LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()));
+const PROGRAM = programPaths(PROGRAM_HOME);
+export const DATA_DIR = path.resolve(setting('WORKLOG_DATA_DIR') || (INSTALL_MODE === 'program' ? PROGRAM.data : path.join(ROOT_DIR, 'data')));
+export const LOGS_DIR = INSTALL_MODE === 'program' ? PROGRAM.logs : path.join(ROOT_DIR, 'logs');
+/** copies of the data before an update; only the program makes them, a clone has git */
+export const SNAPSHOTS_DIR = PROGRAM.snapshots;
 export const PORT = intSetting('WORKLOG_PORT', 4317);
 export const IDLE_MS = intSetting('WORKLOG_IDLE_MS', 180_000);
 export const CHROME_DIR = path.resolve(setting('WORKLOG_CHROME_DIR') || path.join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome'));
@@ -112,7 +120,7 @@ export const JIRA_ON = START.jiraOn;
 export const UPDATE_CHECK_ON = setting('WORKLOG_UPDATE_CHECK') !== 'off';
 export const TRANSCRIBE: TranscribeConfig = START.transcribe;
 /** the last update by the button: written by server/update-main.ts, read by the server after its restart */
-export const UPDATE_RUN_FILE = path.join(ROOT_DIR, 'logs', 'update.json');
+export const UPDATE_RUN_FILE = path.join(LOGS_DIR, 'update.json');
 
 /** a number setting; setting() has already refused anything but digits within the limit */
 function intSetting(name: SettingName, fallback: number): number {

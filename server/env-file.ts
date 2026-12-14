@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { BotSettings } from '../shared/model.ts';
-import { AGENTS, BOT_DEFAULTS, EDITORS, TERMINALS } from '../shared/model.ts';
+import { AGENTS, BOT_DEFAULTS, EDITORS, INSTALL_MODES, TERMINALS } from '../shared/model.ts';
 import { errorMessage, isErrorCode, writeTextAtomic } from './fs-utils.ts';
 import { oneOf } from './guards.ts';
 
@@ -35,6 +35,11 @@ export const SETTINGS = [
   'WORKLOG_JIRA_POLL_MS',
   'WORKLOG_CHAT_POLL_MS',
   'WORKLOG_UPDATE_CHECK',
+  'WORKLOG_INSTALL_MODE',
+  'WORKLOG_HOME',
+  'WORKLOG_SHELL_VERSION',
+  'WORKLOG_RELEASES_URL',
+  'WORKLOG_RELEASE_PUBLIC_KEY',
   'WORKLOG_WHISPER_BIN',
   'WORKLOG_WHISPER_MODEL',
   'WORKLOG_WHISPER_LANG',
@@ -70,6 +75,7 @@ const CHOICES: Partial<Record<SettingName, readonly string[]>> = {
   WORKLOG_AGENT: AGENTS,
   WORKLOG_JIRA: JIRA_SWITCH,
   WORKLOG_UPDATE_CHECK: UPDATE_CHECK_SWITCH,
+  WORKLOG_INSTALL_MODE: INSTALL_MODES,
   WORKLOG_BOT: BOT_SWITCH,
 };
 const NUMBERS: Partial<Record<SettingName, number>> = {

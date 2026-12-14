@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import type { UpdateRun } from '../shared/model.ts';
-import { DATA_DIR, PORT, PROFILE_PATH, ROOT_DIR, UPDATE_RUN_FILE } from './config.ts';
+import { DATA_DIR, LOGS_DIR, PORT, PROFILE_PATH, ROOT_DIR, UPDATE_RUN_FILE } from './config.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
 import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
 import { gitBatchEnv, gitIn } from './update-check.ts';
@@ -30,7 +30,7 @@ const stopServer = (): Promise<void> => stopServerOn(PORT, serverPid);
 const healthy = (timeoutMs: number): Promise<boolean> => healthyOn(PORT, timeoutMs);
 
 async function startServer(): Promise<void> {
-  serverPid = await startServerIn(ROOT_DIR, env, log);
+  serverPid = await startServerIn(ROOT_DIR, LOGS_DIR, env, log);
 }
 
 async function cli(args: string[]): Promise<{ code: number; output: string }> {
@@ -51,6 +51,7 @@ try {
   await runUpdate(
     {
       rootDir: ROOT_DIR,
+      logsDir: LOGS_DIR,
       dataDir: DATA_DIR,
       profilePath: PROFILE_PATH,
       git: gitIn(ROOT_DIR),

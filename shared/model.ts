@@ -1693,6 +1693,10 @@ export type Agent = (typeof AGENTS)[number];
 export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude', codex: 'Codex' };
 
 /** where a code file opens on its line */
+/** a clone with git, or the installed program without it */
+export const INSTALL_MODES = ['clone', 'program'] as const;
+export type InstallMode = (typeof INSTALL_MODES)[number];
+
 export const EDITORS = ['jetbrains', 'vscode', 'cursor'] as const;
 export type Editor = (typeof EDITORS)[number];
 

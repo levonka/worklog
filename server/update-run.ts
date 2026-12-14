@@ -9,6 +9,8 @@ import type { GitRun } from './update-check.ts';
 /** everything an update touches outside plain files, so tests can stand in for git remotes, npm and the server */
 export interface UpdateDeps {
   rootDir: string;
+  /** where the update leaves its logs and the profile copy */
+  logsDir: string;
   dataDir: string;
   profilePath: string;
   /** git in the clone */
@@ -45,7 +47,7 @@ export async function runUpdate(deps: UpdateDeps, startedAt: string): Promise<Up
   const dist = path.join(web, 'dist');
   const next = path.join(web, 'dist-next');
   const prev = path.join(web, 'dist-prev');
-  const profileCopy = path.join(deps.rootDir, 'logs', 'profile-before-update.json');
+  const profileCopy = path.join(deps.logsDir, 'profile-before-update.json');
   let profileSaved = false;
 
   const finish = async (run: UpdateRun): Promise<UpdateRun> => {

@@ -65,6 +65,7 @@ async function setup(t: TestContext, fakes: Partial<UpdateDeps> = {}): Promise<S
   const runs: UpdateRun[] = [];
   const deps: UpdateDeps = {
     rootDir: clone,
+    logsDir: path.join(clone, 'logs'),
     dataDir,
     profilePath,
     git: gitIn(clone),

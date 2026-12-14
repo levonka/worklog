@@ -93,3 +93,9 @@ test('botSettingsIn: значения по умолчанию, список ло
   assert.equal(from({ WORKLOG_BOT: 'on', WORKLOG_BOT_PEOPLE: 'ivanov_aa' }).on, true);
   assert.deepEqual(from({ WORKLOG_BOT_TRIGGER: 'робот', WORKLOG_BOT_MODEL: 'sonnet', WORKLOG_BOT_LIMIT: '5', WORKLOG_BOT_PREFIX: '🤖 Ответ:' }), { on: false, people: [], trigger: 'робот', model: 'sonnet', limit: 5, prefix: '🤖 Ответ:' });
 });
+
+test('settingProblem принимает режим работы clone и program и только их', () => {
+  assert.equal(settingProblem('WORKLOG_INSTALL_MODE', 'clone'), null);
+  assert.equal(settingProblem('WORKLOG_INSTALL_MODE', 'program'), null);
+  assert.equal(settingProblem('WORKLOG_INSTALL_MODE', 'cloud'), 'clone, program');
+});

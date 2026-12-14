@@ -15,6 +15,7 @@ import {
   JIRA_FILES,
   JIRA_ON,
   JIRA_POLL_MS,
+  LOGS_DIR,
   CHAT_POLL_MS,
   OPEN_BIN,
   OSASCRIPT_BIN,
@@ -73,9 +74,8 @@ const claudeBin = AGENT_SETUP.bins.claude ?? null;
 
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
 function launchUpdate(startedAt: string): void {
-  const logs = path.join(ROOT_DIR, 'logs');
-  mkdirSync(logs, { recursive: true });
-  const out = openSync(path.join(logs, 'update.log'), 'a');
+  mkdirSync(LOGS_DIR, { recursive: true });
+  const out = openSync(path.join(LOGS_DIR, 'update.log'), 'a');
   try {
     const args = [path.join(ROOT_DIR, 'server', 'update-main.ts'), '--pid', String(process.pid), '--started-at', startedAt];
     const child = spawn(process.execPath, args, { cwd: ROOT_DIR, env: process.env, detached: true, stdio: ['ignore', out, out] });
@@ -151,7 +151,7 @@ try {
         probes: { ...defaultProbes, findBin },
       }),
       writeSecret: keychainWriter(),
-      restart: () => launchRestart(ROOT_DIR, process.pid),
+      restart: () => launchRestart(ROOT_DIR, LOGS_DIR, process.pid),
     },
     update: UPDATE_CHECK_ON ? { facts: () => updateFacts(clone), intervalMs: UPDATE_CHECK_MS, version: await currentVersion(clone), runFile: UPDATE_RUN_FILE, launch: launchUpdate } : undefined,
   });

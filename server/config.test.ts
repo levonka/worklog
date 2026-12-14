@@ -118,3 +118,53 @@ test('chat settings: the address is its https origin, the user id is trimmed, an
   assert.deepEqual(run('WORKLOG_CHAT_URL=https://chat.example.com/home\nWORKLOG_CHAT_USER=  uid1 \n'), { origin: 'https://chat.example.com', user: 'uid1' });
   assert.deepEqual(run('WORKLOG_CHAT_URL=http://chat.example.com\nWORKLOG_CHAT_USER=   \n'), { origin: null, user: null });
 });
+
+function dirsIn(extra: Record<string, string>) {
+  const script = "const c = await import('./server/config.ts'); console.log(JSON.stringify({ mode: c.INSTALL_MODE, home: c.PROGRAM_HOME, data: c.DATA_DIR, logs: c.LOGS_DIR, snapshots: c.SNAPSHOTS_DIR, update: c.UPDATE_RUN_FILE }))";
+  const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WORKLOG_') || name === 'WORKLOG_UPDATE_CHECK'));
+  return spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: path.resolve(import.meta.dirname, '..'),
+    env: { ...base, WORKLOG_ENV_FILE: '/nonexistent/worklog-env', ...extra },
+    encoding: 'utf8',
+  });
+}
+
+test('config в режиме программы кладёт данные, логи и снимки в папку программы', t => {
+  const home = mkdtempSync(path.join(tmpdir(), 'worklog-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const result = dirsIn({ WORKLOG_INSTALL_MODE: 'program', WORKLOG_HOME: home });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    mode: 'program',
+    home,
+    data: path.join(home, 'data'),
+    logs: path.join(home, 'logs'),
+    snapshots: path.join(home, 'snapshots'),
+    update: path.join(home, 'logs', 'update.json'),
+  });
+});
+
+test('config в клоне держит данные и логи в папке клона', () => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const result = dirsIn({ WORKLOG_INSTALL_MODE: 'clone' });
+  assert.equal(result.status, 0, result.stderr);
+  const dirs = JSON.parse(result.stdout);
+  assert.equal(dirs.mode, 'clone');
+  assert.equal(dirs.data, path.join(root, 'data'));
+  assert.equal(dirs.logs, path.join(root, 'logs'));
+  assert.equal(dirs.update, path.join(root, 'logs', 'update.json'));
+});
+
+test('config отвергает режим вне clone и program', () => {
+  const result = dirsIn({ WORKLOG_INSTALL_MODE: 'cloud' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /WORKLOG_INSTALL_MODE/);
+});
+
+test('config: WORKLOG_DATA_DIR перекрывает папку данных программы', t => {
+  const home = mkdtempSync(path.join(tmpdir(), 'worklog-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const result = dirsIn({ WORKLOG_INSTALL_MODE: 'program', WORKLOG_HOME: home, WORKLOG_DATA_DIR: path.join(home, 'elsewhere') });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).data, path.join(home, 'elsewhere'));
+});
