@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatLines, chatMessageLink, chatOrigin, chatPersonName, chatRoomRef, fetchChatHistory, fetchChatPerson, postChatMessage } from './chat.ts';
+import { chatLines, chatMessageLink, chatOrigin, chatPersonName, chatRoomRef, fetchChatHistory, fetchChatPerson, postChatMessage, updateChatMessage, deleteChatMessage } from './chat.ts';
 import type { ChatFetch, ChatMessage } from './chat.ts';
 
 const ORIGIN = 'https://chat.example.com';
@@ -405,4 +405,21 @@ test('postChatMessage: 401 — просьба создать новый токе
   };
   assert.equal(await postChatMessage(SPACE, busy, { roomId: 'r1', text: 't', tmid: 'm1' }, { sleep: async ms => void waits.push(ms) }), 'm3');
   assert.deepEqual(waits, [3000]);
+});
+
+test('updateChatMessage и deleteChatMessage: POST chat.update и chat.delete со своим токеном; отказ чата — ошибка', async () => {
+  const seen: { url: string; body?: string }[] = [];
+  const fetch: ChatFetch = async (url, init) => {
+    seen.push({ url, body: init.body });
+    return { status: 200, text: async () => JSON.stringify({ success: true, message: { _id: 'm2' } }) };
+  };
+  await updateChatMessage(SPACE, fetch, { roomId: 'r1', msgId: 'm2', text: 'готово' });
+  await deleteChatMessage(SPACE, fetch, { roomId: 'r1', msgId: 'm2' });
+  assert.deepEqual(seen.map(s => [s.url, JSON.parse(s.body ?? '')]), [
+    [`${ORIGIN}/api/v1/chat.update`, { roomId: 'r1', msgId: 'm2', text: 'готово' }],
+    [`${ORIGIN}/api/v1/chat.delete`, { roomId: 'r1', msgId: 'm2', asUser: true }],
+  ]);
+  const late: ChatFetch = async () => ({ status: 400, text: async () => JSON.stringify({ success: false, error: 'error-action-not-allowed' }) });
+  await assert.rejects(updateChatMessage(SPACE, late, { roomId: 'r1', msgId: 'm2', text: 't' }));
+  await assert.rejects(deleteChatMessage(SPACE, late, { roomId: 'r1', msgId: 'm2' }));
 });

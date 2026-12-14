@@ -2787,6 +2787,13 @@ export function botAskedToday(entries: readonly BotEntry[], login: string, now: 
   return entries.filter(e => e.login === login && e.failure !== 'limit' && e.failure !== 'not-code' && e.failure !== 'unclear' && localDate(new Date(e.at)) === today).length;
 }
 
+/** posted while the agent reads the code, then edited into the answer */
+export function botPendingText(branch: string): string {
+  return `🤖 Ищу ответ в коде ветки ${branch}…`;
+}
+
+export const BOT_CANCELLED_TEXT = '🤖 Ответ отменён — вопрос увидит хозяин аккаунта';
+
 export function botReply(prefix: string, answer: string): string {
   const text = `${prefix}\n${answer.trim()}`;
   if (text.length <= BOT_REPLY_MAX) return text;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BotEntry, BotSettings, ChatDirect } from '../shared/model.ts';
-import { botFailureText } from '../shared/model.ts';
+import { BOT_CANCELLED_TEXT, botFailureText, botPendingText } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
@@ -47,6 +47,11 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
   const prepared: (string | null)[] = [];
   const histories: { roomId: string; since: string }[] = [];
   const routes: { prompt: string; model: string }[] = [];
+  /** every message posted, placeholders included; `posts` is what the chat shows after edits and deletes */
+  const sent: { roomId: string; text: string; tmid: string }[] = [];
+  const updates: { roomId: string; msgId: string; text: string }[] = [];
+  const removes: string[] = [];
+  const shownById = new Map<string, { roomId: string; text: string; tmid: string }>();
   let cleaned = 0;
   let changes = 0;
   let ids = 0;
@@ -56,7 +61,9 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
     prepare: async (branch: string | null): Promise<BotCopy> => (branch === null ? { folder: '/code-bot', ref: 'dev', diffFile: null, diffDir: null } : { folder: `/code-bot-${branch}`, ref: branch, diffFile: `/code-bot-diffs/${branch}.diff`, diffDir: '/code-bot-diffs' }),
     thread: async (_id: string): Promise<ChatMessage[]> => [],
     history: async (): Promise<ChatMessage[]> => [],
-    post: async (): Promise<string> => 'sent1',
+    post: async (): Promise<string> => `sent${sent.length}`,
+    update: async (): Promise<void> => undefined,
+    remove: async (): Promise<void> => undefined,
     style: async (): Promise<string> => '',
     route: async (_prompt: string): Promise<string | null> => '{"kind":"code","key":null}',
     directions: [{ name: 'Карта пунктов выдачи', keys: ['APP-1'] }],
@@ -99,8 +106,24 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
       return fake.agent(call);
     },
     post: async (_chat, message) => {
-      posts.push(message);
-      return fake.post();
+      const shown = { ...message };
+      posts.push(shown);
+      sent.push(message);
+      const id = await fake.post();
+      shownById.set(id, shown);
+      return id;
+    },
+    update: async (_chat, message) => {
+      updates.push(message);
+      await fake.update();
+      const shown = shownById.get(message.msgId);
+      if (shown !== undefined) shown.text = message.text;
+    },
+    remove: async (_chat, message) => {
+      removes.push(message.msgId);
+      await fake.remove();
+      const shown = shownById.get(message.msgId);
+      if (shown !== undefined) posts.splice(posts.indexOf(shown), 1);
     },
     log: {
       read: async () => [...entries],
@@ -147,7 +170,7 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
     live().onMessage({ _id: id, rid: ROOM, msg: text, ts: { $date: clock.now.getTime() - 1000 }, u: { _id: 'u2', username: 'ivanov_aa', name: 'Иван Иванов' }, ...extra });
     return id;
   };
-  return { bot, deps, clock, settings, realtimes, posts, runs, entries, finds, prepared, histories, routes, fake, live, start, say, cleaned: () => cleaned, changes: () => changes };
+  return { bot, deps, clock, settings, realtimes, posts, runs, entries, finds, prepared, histories, routes, sent, updates, removes, fake, live, start, say, cleaned: () => cleaned, changes: () => changes };
 }
 
 test('включение: соединение только с комнатами разрешённых собеседников', async t => {
@@ -359,7 +382,7 @@ test('переподключение: добор с последнего уви�
   );
 });
 
-test('выключение во время ответа: запуск отменён, очередь пуста, в чат ничего', async t => {
+test('выключение во время ответа: запуск отменён, очередь пуста, заглушка — «ответ отменён»', async t => {
   const h = harness(t);
   const hang = deferred<BotAgentResult>();
   h.fake.agent = async () => hang.promise;
@@ -373,7 +396,7 @@ test('выключение во время ответа: запуск отмен
   assert.equal(h.realtimes[0]?.closed, true);
   hang.resolve({ ok: true, text: 'поздно' });
   await settle();
-  assert.equal(h.posts.length, 0);
+  assert.deepEqual(h.posts.map(p => p.text), [BOT_CANCELLED_TEXT]);
   assert.equal(h.runs.length, 1);
   assert.deepEqual(h.bot.state(), { status: 'off', error: null, queue: 0, busy: false });
 });
@@ -407,7 +430,7 @@ test('чат бросил ошибку при включении — down с т�
   assert.deepEqual(h.bot.state(), { status: 'down', error: 'Связка ключей недоступна', queue: 0, busy: false });
 });
 
-test('выключение, пока готовится код: агент не запускается, в чат ничего', async t => {
+test('выключение, пока готовится код: агент не запускается, заглушка — «ответ отменён»', async t => {
   const h = harness(t);
   const copy = deferred<BotCopy>();
   h.fake.prepare = async () => copy.promise;
@@ -419,7 +442,7 @@ test('выключение, пока готовится код: агент не 
   copy.resolve({ folder: '/code-bot', ref: 'dev', diffFile: null, diffDir: null });
   await settle();
   assert.equal(h.runs.length, 0);
-  assert.equal(h.posts.length, 0);
+  assert.deepEqual(h.posts.map(p => p.text), [BOT_CANCELLED_TEXT]);
 });
 
 test('вопрос с цитатой: вызов после ссылки-цитаты распознаётся', async t => {
@@ -474,7 +497,8 @@ test('смена настроек при включённом боте: вопр
   h.live().onState({ status: 'live', reconnected: false });
   await settle();
   assert.deepEqual(h.posts.map(p => p.tmid), [a, b]);
-  assert.ok(h.posts.every(p => !p.text.includes('поздно')));
+  assert.ok(h.posts.every(p => !p.text.includes('поздно') && p.text !== BOT_CANCELLED_TEXT));
+  assert.equal(h.removes.length, 1);
 });
 
 test('ответ в треде, найденный добором: лимит уходит в корень треда', async t => {
@@ -657,4 +681,67 @@ test('разбор: не удался — ответ как раньше, по �
   await settle();
   assert.equal(h.routes.length, before);
   assert.equal(h.runs.at(-1)?.session.resume, true);
+});
+
+test('заглушка: сначала «ищу ответ» с веткой, потом она правится готовым ответом', async t => {
+  const h = harness(t);
+  h.fake.find = async () => ({ branch: 'feature/APP-1_map', missingKey: null });
+  await h.start();
+  const id = h.say('бот, а на карте есть кнопка «рядом»?');
+  await settle();
+  assert.deepEqual(h.sent.map(p => [p.tmid, p.text]), [[id, botPendingText('feature/APP-1_map')]]);
+  assert.match(h.sent[0]?.text ?? '', /^🤖 Ищу ответ в коде ветки feature\/APP-1_map/);
+  assert.deepEqual(h.updates, [{ roomId: ROOM, msgId: 'sent1', text: '🤖 П:\nответ' }]);
+  assert.deepEqual(h.posts.map(p => p.text), ['🤖 П:\nответ']);
+  assert.equal(h.entries[0]?.answer, 'ответ');
+});
+
+test('заглушка: без ветки — по базовой; сбой агента и кода тоже правят её', async t => {
+  const h = harness(t);
+  h.fake.agent = async () => ({ ok: false, failure: 'timeout' });
+  await h.start();
+  h.say('бот, где экран входа?');
+  await settle();
+  assert.equal(h.sent[0]?.text, botPendingText('dev'));
+  assert.deepEqual(h.posts.map(p => p.text), [botFailureText('timeout', 20)]);
+
+  const h2 = harness(t);
+  h2.fake.prepare = async () => {
+    throw new Error('git упал');
+  };
+  await h2.start();
+  h2.say('бот, где экран входа?');
+  await settle();
+  assert.equal(h2.sent.length, 1);
+  assert.deepEqual(h2.posts.map(p => p.text), [botFailureText('no-code', 20)]);
+});
+
+test('заглушка: чат не дал править — ответ новым сообщением, заглушка удаляется', async t => {
+  const h = harness(t);
+  h.fake.update = async () => {
+    throw new Error('Чат ответил непонятно (400)');
+  };
+  await h.start();
+  const id = h.say('бот, где экран входа?');
+  await settle();
+  assert.deepEqual(h.removes, ['sent1']);
+  assert.deepEqual(h.posts.map(p => [p.tmid, p.text]), [[id, '🤖 П:\nответ']]);
+  assert.equal(h.entries[0]?.unsent, undefined);
+  assert.equal(h.bot.state().error, null);
+});
+
+test('заглушка: не отправилась — ответ всё равно приходит отдельным сообщением', async t => {
+  const h = harness(t);
+  let calls = 0;
+  h.fake.post = async () => {
+    calls += 1;
+    if (calls === 1) throw new Error('Чат ответил непонятно (500)');
+    return 'sent9';
+  };
+  await h.start();
+  h.say('бот, где экран входа?');
+  await settle();
+  assert.equal(h.updates.length, 0);
+  assert.equal(h.sent.at(-1)?.text, '🤖 П:\nответ');
+  assert.equal(h.entries[0]?.unsent, undefined);
 });

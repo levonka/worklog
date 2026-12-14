@@ -418,6 +418,15 @@ export async function postChatMessage(space: ChatSpace, fetch: ChatFetch, messag
   return sent;
 }
 
+/** the chat may refuse an edit or delete after some minutes: the caller falls back to a new message */
+export async function updateChatMessage(space: ChatSpace, fetch: ChatFetch, message: { roomId: string; msgId: string; text: string }, options: ChatOptions = {}): Promise<void> {
+  await get({ space, fetch, options }, 'chat.update', 'правка сообщения', 'page', { roomId: message.roomId, msgId: message.msgId, text: message.text });
+}
+
+export async function deleteChatMessage(space: ChatSpace, fetch: ChatFetch, message: { roomId: string; msgId: string }, options: ChatOptions = {}): Promise<void> {
+  await get({ space, fetch, options }, 'chat.delete', 'удаление сообщения', 'page', { roomId: message.roomId, msgId: message.msgId, asUser: true });
+}
+
 /** everyone who wrote or was quoted, by login, the user left out, names as «Имя Фамилия» */
 export function chatPeople(messages: readonly ChatMessage[]): { login: string; name: string }[] {
   const mine = new Set(messages.flatMap(m => (m.mine && m.login !== undefined ? [m.login] : [])));

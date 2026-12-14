@@ -39,7 +39,7 @@ import {
 import { appBundlePath, systemAppBundle } from './app-bundle.ts';
 import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
 import type { ChatFetch, ChatSpace } from './chat.ts';
-import { chatFetch, fetchChatDirects, fetchChatHistory, fetchChatThread, postChatMessage } from './chat.ts';
+import { chatFetch, fetchChatDirects, fetchChatHistory, fetchChatThread, postChatMessage, updateChatMessage, deleteChatMessage } from './chat.ts';
 import { connectChatRealtime } from './chat-realtime.ts';
 import type { BotCode } from './bot.ts';
 import { BOT_ROUTE_TIMEOUT_MS, botAgentArgs, botRouteArgs, runBotAgent } from './bot-agent.ts';
@@ -148,6 +148,8 @@ try {
         code: botCode(),
         runAgent: ({ prompt, cwd, diffDir, model, signal, session }) => runBotAgent({ bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir, session }), prompt, cwd, signal }),
         post: (chat, message) => postChatMessage(chat.space, chat.fetch, message),
+        update: (chat, message) => updateChatMessage(chat.space, chat.fetch, message),
+        remove: (chat, message) => deleteChatMessage(chat.space, chat.fetch, message),
         log: { read: () => readBotLog(DATA_DIR), save: entry => saveBotEntry(DATA_DIR, entry) },
         style: () => readBotStyle(DATA_DIR),
         route: async ({ prompt, model, signal }) => {

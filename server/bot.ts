@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BotDirection, BotEntry, BotFailure, BotSettings, BotState, BotStatus, ChatDirect, Profile } from '../shared/model.ts';
-import { BOT_FRESH_MS, botAskedToday, botFailureText, botFollowUp, botIsFresh, botPrompt, botQuestion, botReply, botRoute, botRoutePrompt, botTicketKeys, botWrote } from '../shared/model.ts';
+import { BOT_FRESH_MS, botAskedToday, botFailureText, botFollowUp, botIsFresh, BOT_CANCELLED_TEXT, botPendingText, botPrompt, botQuestion, botReply, botRoute, botRoutePrompt, botTicketKeys, botWrote } from '../shared/model.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
 import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
@@ -35,6 +35,8 @@ export interface BotDeps {
   /** session — the thread's agent session: a new id, or the one to go on with */
   runAgent: (input: { prompt: string; cwd: string; diffDir: string | null; model: string; signal: AbortSignal; session: { id: string; resume: boolean } }) => Promise<BotAgentResult>;
   post: (chat: BotChat, message: { roomId: string; text: string; tmid: string }) => Promise<string>;
+  update: (chat: BotChat, message: { roomId: string; msgId: string; text: string }) => Promise<void>;
+  remove: (chat: BotChat, message: { roomId: string; msgId: string }) => Promise<void>;
   log: { read(): Promise<BotEntry[]>; save(entry: BotEntry): Promise<void> };
   /** the owner's manner of writing, read for every answer */
   style: () => Promise<string>;
@@ -136,11 +138,32 @@ export function createBot(deps: BotDeps): Bot {
     changed();
   };
 
-  const finish = async (sess: Session, entry: BotEntry, roomId: string, tmid: string, text: string, result: { answer: string } | { failure: BotFailure }): Promise<void> => {
-    if (sess.abort.signal.aborted) return;
+  /** the placeholder becomes the answer; an edit the chat refuses — a new message, the placeholder deleted */
+  const deliver = async (sess: Session, roomId: string, tmid: string, text: string, pending: string | null): Promise<void> => {
+    if (pending !== null) {
+      try {
+        await deps.update(sess.chat, { roomId, msgId: pending, text });
+        return;
+      } catch (updateError) {
+        console.error('Бот в чате: не смог поправить сообщение', errorText(updateError));
+      }
+    }
+    await deps.post(sess.chat, { roomId, text, tmid });
+    if (pending !== null) await deps.remove(sess.chat, { roomId, msgId: pending }).catch(removeError => console.error('Бот в чате: не смог удалить сообщение', errorText(removeError)));
+  };
+
+  /** the bot turned off — the placeholder says so; a restart answers the question again — the placeholder goes */
+  const cancel = async (sess: Session, roomId: string, pending: string | null): Promise<void> => {
+    if (pending === null) return;
+    const done = status === 'off' ? deps.update(sess.chat, { roomId, msgId: pending, text: BOT_CANCELLED_TEXT }) : deps.remove(sess.chat, { roomId, msgId: pending });
+    await done.catch(cancelError => console.error('Бот в чате:', errorText(cancelError)));
+  };
+
+  const finish = async (sess: Session, entry: BotEntry, roomId: string, tmid: string, text: string, result: { answer: string } | { failure: BotFailure }, pending: string | null = null): Promise<void> => {
+    if (sess.abort.signal.aborted) return cancel(sess, roomId, pending);
     let saved: BotEntry;
     try {
-      await deps.post(sess.chat, { roomId, text, tmid });
+      await deliver(sess, roomId, tmid, text, pending);
       saved = { ...entry, ...result, answeredAt: now().toISOString() };
     } catch (postError) {
       error = errorText(postError);
@@ -185,17 +208,23 @@ export function createBot(deps: BotDeps): Bot {
       if (routed?.kind === 'unclear') return finish(sess, entry, message.roomId, tmid, botFailureText('unclear', settings.limit), { failure: 'unclear' });
       if (routed?.kind === 'code' && routed.key !== null) keys.unshift(...(keys.includes(routed.key) ? [] : [routed.key]));
     }
+    let pending: string | null = null;
     try {
       let found: QuestionBranch;
       let copy: BotCopy;
       try {
         found = await code.find(texts, keys);
+        if (sess.abort.signal.aborted) return;
+        pending = await deps.post(sess.chat, { roomId: message.roomId, text: botPendingText(found.branch ?? code.base), tmid }).catch(postError => {
+          console.error('Бот в чате:', errorText(postError));
+          return null;
+        });
         copy = await code.prepare(found.branch);
       } catch (codeError) {
         console.error('Бот в чате:', errorText(codeError));
-        return await finish(sess, entry, message.roomId, tmid, botFailureText('no-code', settings.limit), { failure: 'no-code' });
+        return await finish(sess, entry, message.roomId, tmid, botFailureText('no-code', settings.limit), { failure: 'no-code' }, pending);
       }
-      if (sess.abort.signal.aborted) return;
+      if (sess.abort.signal.aborted) return await cancel(sess, message.roomId, pending);
       entry.branch = found.branch;
       const style = await deps.style().catch(() => '');
       const run = (prompt: string, session: { id: string; resume: boolean }): Promise<BotAgentResult> => deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal, session });
@@ -212,8 +241,8 @@ export function createBot(deps: BotDeps): Bot {
       if (result.ok) {
         const folders = copy.diffDir === null ? [copy.folder] : [copy.folder, copy.diffDir];
         const text = folders.reduce((t, dir) => t.split(`${dir}/`).join(''), result.text);
-        await finish(sess, entry, message.roomId, tmid, botReply(settings.prefix, text), { answer: text });
-      } else await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure });
+        await finish(sess, entry, message.roomId, tmid, botReply(settings.prefix, text), { answer: text }, pending);
+      } else await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure }, pending);
     } finally {
       await code.clean().catch(cleanError => console.error('Бот в чате:', errorText(cleanError)));
     }
