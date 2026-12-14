@@ -1531,7 +1531,7 @@ export function placeDirection(directions: Direction[], id: string, status: Stat
   return directions.map(d => renumbered.get(d.id) ?? d);
 }
 
-export const UPDATE_CHECKS = ['none', 'available', 'local-changes'] as const;
+export const UPDATE_CHECKS = ['none', 'available', 'local-changes', 'new-shell'] as const;
 /** what the window learns about a newer Worklog on GitHub */
 export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
 /** the result of a check asked for by the user: also when GitHub could not be reached */
@@ -1578,6 +1578,76 @@ export const UPDATE_HEALTH_MS = 30_000;
 export function updateCheckOf(facts: UpdateFacts | null): UpdateCheck {
   if (facts === null || facts.behind === 0) return 'none';
   return facts.ahead > 0 || facts.dirty ? 'local-changes' : 'available';
+}
+
+export const RELEASE_SHELLS = ['mac-arm64', 'mac-x64', 'win-x64'] as const;
+export type ReleaseShell = (typeof RELEASE_SHELLS)[number];
+
+export interface ReleaseFile {
+  url: string;
+  sha256: string;
+}
+
+/** latest.json of a release: the content version, the oldest shell it runs on and the files */
+export interface ReleaseManifest {
+  version: string;
+  shellMin: string;
+  content: ReleaseFile;
+  shells: Partial<Record<ReleaseShell, ReleaseFile>>;
+  page: string;
+}
+
+const VERSION_PATTERN = /^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+
+function isReleaseUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (url === null || url.username !== '' || url.password !== '') return false;
+  return url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1');
+}
+
+function parseReleaseFile(raw: unknown): ReleaseFile | null {
+  if (typeof raw !== 'object' || raw === null || !('url' in raw) || !('sha256' in raw)) return null;
+  const { url, sha256 } = raw;
+  if (!isReleaseUrl(url) || typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) return null;
+  return { url, sha256 };
+}
+
+export function parseReleaseManifest(raw: unknown): ReleaseManifest | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  if (!('version' in raw) || !('shellMin' in raw) || !('content' in raw) || !('shells' in raw) || !('page' in raw)) return null;
+  const { version, shellMin, page } = raw;
+  if (typeof version !== 'string' || !VERSION_PATTERN.test(version)) return null;
+  if (typeof shellMin !== 'string' || !VERSION_PATTERN.test(shellMin)) return null;
+  if (!isReleaseUrl(page)) return null;
+  const content = parseReleaseFile(raw.content);
+  if (content === null || typeof raw.shells !== 'object' || raw.shells === null) return null;
+  const shells: Partial<Record<ReleaseShell, ReleaseFile>> = {};
+  for (const [name, entry] of Object.entries(raw.shells)) {
+    const shell = RELEASE_SHELLS.find(item => item === name);
+    const file = parseReleaseFile(entry);
+    if (shell === undefined || file === null) return null;
+    shells[shell] = file;
+  }
+  return { version, shellMin, content, shells, page };
+}
+
+/** by number, part by part; a missing .N is 0 */
+export function compareVersions(a: string, b: string): number {
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+/** a newer content runs on the current shell, or the shell itself has to be installed again */
+export function releaseCheckOf(latest: ReleaseManifest, content: string, shell: string | null): UpdateCheck {
+  if (compareVersions(latest.version, content) <= 0) return 'none';
+  return shell === null || compareVersions(shell, latest.shellMin) >= 0 ? 'available' : 'new-shell';
 }
 
 /** a run read back from its file; a running one whose process is gone, or without a process and too old, was interrupted */
@@ -1692,11 +1762,11 @@ export const AGENTS = ['claude', 'codex'] as const;
 export type Agent = (typeof AGENTS)[number];
 export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude', codex: 'Codex' };
 
-/** where a code file opens on its line */
 /** a clone with git, or the installed program without it */
 export const INSTALL_MODES = ['clone', 'program'] as const;
 export type InstallMode = (typeof INSTALL_MODES)[number];
 
+/** where a code file opens on its line */
 export const EDITORS = ['jetbrains', 'vscode', 'cursor'] as const;
 export type Editor = (typeof EDITORS)[number];
 

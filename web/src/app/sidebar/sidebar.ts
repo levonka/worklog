@@ -24,6 +24,7 @@ const CHECK_RESULTS: Record<UpdateCheckResult, string> = {
   unreachable: 'Не удалось проверить',
   available: 'Есть новая версия',
   'local-changes': 'Есть новая версия',
+  'new-shell': 'Нужно установить новую версию',
 };
 const CHECK_RESULT_MS = 2_000;
 

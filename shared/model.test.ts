@@ -1220,3 +1220,52 @@ test('parseTodoInput: «к среде» is a test environment, not a deadline', 
   }
   assert.equal(dueOfInput('Отчёт до среды'), '2026-12-02');
 });
+
+import type { ReleaseManifest } from './model.ts';
+import { compareVersions, parseReleaseManifest, releaseCheckOf } from './model.ts';
+
+const HEX64 = 'a'.repeat(64);
+const GOOD_MANIFEST: ReleaseManifest = {
+  version: '2026.12.10',
+  shellMin: '2026.12.01',
+  content: { url: 'https://example.com/content.tgz', sha256: HEX64 },
+  shells: { 'mac-arm64': { url: 'https://example.com/shell-mac-arm64.zip', sha256: HEX64 } },
+  page: 'https://example.com/releases/2026.12.10',
+};
+
+test('версии сравниваются почисленно', () => {
+  assert.ok(compareVersions('2026.12.9', '2026.12.10') < 0);
+  assert.ok(compareVersions('2026.12.10', '2026.12.10.1') < 0);
+  assert.equal(compareVersions('2026.12.10.0', '2026.12.10'), 0);
+  assert.ok(compareVersions('2027.01.01', '2026.12.31.5') > 0);
+});
+
+test('манифест: чужая схема, плохая версия или сумма — null', () => {
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, version: '12.20' }), null);
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, shellMin: 'мусор' }), null);
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, content: { url: 'http://example.com/a', sha256: HEX64 } }), null);
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, content: { url: GOOD_MANIFEST.content.url, sha256: 'abc' } }), null);
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, page: 'http://example.com/x' }), null);
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, shells: { 'linux-x64': GOOD_MANIFEST.content } }), null);
+  assert.equal(parseReleaseManifest(null), null);
+  assert.equal(parseReleaseManifest('{}'), null);
+  assert.deepEqual(parseReleaseManifest(GOOD_MANIFEST), GOOD_MANIFEST);
+});
+
+test('манифест: локальный http://127.0.0.1 допустим, чужой http — нет', () => {
+  const local = { ...GOOD_MANIFEST, content: { url: 'http://127.0.0.1:8080/content.tgz', sha256: HEX64 } };
+  assert.deepEqual(parseReleaseManifest(local), local);
+  const tricky = { ...GOOD_MANIFEST, content: { url: 'http://127.0.0.1.example.com/content.tgz', sha256: HEX64 } };
+  assert.equal(parseReleaseManifest(tricky), null);
+  const userinfo = { ...GOOD_MANIFEST, content: { url: 'http://127.0.0.1@example.com/content.tgz', sha256: HEX64 } };
+  assert.equal(parseReleaseManifest(userinfo), null);
+});
+
+test('новая оболочка нужна, только если она старше shellMin', () => {
+  const latest = { ...GOOD_MANIFEST, version: '2026.12.20', shellMin: '2026.12.18' };
+  assert.equal(releaseCheckOf(latest, '2026.12.20', '2026.12.18'), 'none');
+  assert.equal(releaseCheckOf(latest, '2026.12.15', '2026.12.18'), 'available');
+  assert.equal(releaseCheckOf(latest, '2026.12.15', '2026.12.01'), 'new-shell');
+  assert.equal(releaseCheckOf(latest, '2026.12.15', null), 'available');
+  assert.equal(releaseCheckOf(latest, '2026.12.21', '2026.12.01'), 'none');
+});
