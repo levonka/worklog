@@ -1633,10 +1633,15 @@ export function parseReleaseManifest(raw: unknown): ReleaseManifest | null {
   return { version, shellMin, content, shells, page };
 }
 
-/** by number, part by part; a missing .N is 0 */
+function versionPart(part: string): number {
+  const value = Number(part);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** by number, part by part; a missing .N and a part that is not a number are 0 */
 export function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number);
-  const right = b.split('.').map(Number);
+  const left = a.split('.').map(versionPart);
+  const right = b.split('.').map(versionPart);
   for (let index = 0; index < Math.max(left.length, right.length); index++) {
     const difference = (left[index] ?? 0) - (right[index] ?? 0);
     if (difference !== 0) return difference;
@@ -1644,10 +1649,11 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** a newer content runs on the current shell, or the shell itself has to be installed again */
+/** a newer content runs on the current shell, or the shell itself has to be installed again; a malformed content version offers nothing, a malformed shell version counts as unknown */
 export function releaseCheckOf(latest: ReleaseManifest, content: string, shell: string | null): UpdateCheck {
-  if (compareVersions(latest.version, content) <= 0) return 'none';
-  return shell === null || compareVersions(shell, latest.shellMin) >= 0 ? 'available' : 'new-shell';
+  if (!VERSION_PATTERN.test(content) || compareVersions(latest.version, content) <= 0) return 'none';
+  const known = shell !== null && VERSION_PATTERN.test(shell);
+  return !known || compareVersions(shell, latest.shellMin) >= 0 ? 'available' : 'new-shell';
 }
 
 /** a run read back from its file; a running one whose process is gone, or without a process and too old, was interrupted */

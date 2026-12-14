@@ -10,11 +10,18 @@ const PUBLIC_FILE = fileURLToPath(new URL('../shared/release-key.ts', import.met
 export interface ReleaseKeyDeps {
   setSecret(privatePem: string): void;
   saveBackup(privatePem: string): void;
+  /** what the keychain holds now, for comparing with `backupValue`; null when nothing is stored */
+  readBackup(): string | null;
   writePublic(publicPem: string): void;
   backupExists(): boolean;
   ghAuthorized(): boolean;
   out(text: string): void;
   err(text: string): void;
+}
+
+/** the PEM as one line of base64: what the keychain item holds */
+export function backupValue(privatePem: string): string {
+  return Buffer.from(privatePem).toString('base64');
 }
 
 export function publicKeyModule(publicPem: string): string {
@@ -44,9 +51,13 @@ const defaults: ReleaseKeyDeps = {
   // `security -w` without a value asks on the terminal, so the command goes to `security -i` through stdin;
   // the PEM is stored as one line of base64 (`base64 -d` gives the PEM back)
   saveBackup(privatePem) {
-    const line = `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a worklog -w ${Buffer.from(privatePem).toString('base64')}\n`;
+    const line = `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a worklog -w ${backupValue(privatePem)}\n`;
     spawnSync('security', ['-i'], { input: line, stdio: ['pipe', 'ignore', 'ignore'] });
-    if (!backupExists()) throw new Error('security');
+  },
+  // read back in memory only: `security -i` exits 0 even when the command failed, and with -U the old item would survive
+  readBackup() {
+    const run = spawnSync('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-w'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return run.status === 0 ? run.stdout.trim() : null;
   },
   writePublic(publicPem) {
     writeFileSync(PUBLIC_FILE, publicKeyModule(publicPem));
@@ -77,13 +88,20 @@ export async function createReleaseKey(args: string[], given: Partial<ReleaseKey
     deps.err(`Не удалось сохранить секрет ${SECRET_NAME} в GitHub; ничего не изменено.`);
     return 1;
   }
+  const backupFailed = `Секрет ${SECRET_NAME} в GitHub уже заменён, а копию в связку ключей сохранить не удалось: запустите снова с --replace.`;
   try {
     deps.saveBackup(privatePem);
+    if (deps.readBackup() !== backupValue(privatePem)) throw new Error('копия не совпала');
   } catch {
-    deps.err(`Секрет ${SECRET_NAME} в GitHub уже заменён, а копию в связку ключей сохранить не удалось: запустите снова с --replace.`);
+    deps.err(backupFailed);
     return 1;
   }
-  deps.writePublic(publicPem);
+  try {
+    deps.writePublic(publicPem);
+  } catch {
+    deps.err('Ключ сохранён в GitHub и в связке ключей, но файл shared/release-key.ts записать не удалось: открытый ключ восстанавливается из копии в связке ключей.');
+    return 1;
+  }
   deps.out('секрет сохранён');
   return 0;
 }

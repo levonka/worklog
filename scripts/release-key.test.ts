@@ -1,16 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPublicKey, createPrivateKey, sign, verify } from 'node:crypto';
-import { createReleaseKey, publicKeyModule } from './release-key.ts';
+import { backupValue, createReleaseKey, publicKeyModule } from './release-key.ts';
 import type { ReleaseKeyDeps } from './release-key.ts';
 
 function setup(overrides: Partial<ReleaseKeyDeps> = {}) {
-  const calls = { setSecret: [] as string[], saveBackup: [] as string[], writePublic: [] as string[] };
+  const calls: { setSecret: string[]; saveBackup: string[]; writePublic: string[] } = { setSecret: [], saveBackup: [], writePublic: [] };
   const out: string[] = [];
   const err: string[] = [];
   const deps: ReleaseKeyDeps = {
     setSecret: pem => { calls.setSecret.push(pem); },
     saveBackup: pem => { calls.saveBackup.push(pem); },
+    readBackup: () => {
+      const saved = calls.saveBackup.at(-1);
+      return saved === undefined ? null : backupValue(saved);
+    },
     writePublic: pem => { calls.writePublic.push(pem); },
     backupExists: () => false,
     ghAuthorized: () => true,
@@ -79,4 +83,23 @@ test('ключ выпусков: сбой копии — файл не трон�
 test('ключ выпусков: файл с открытым ключом — одна константа', () => {
   const text = publicKeyModule('-----BEGIN PUBLIC KEY-----\nabc\n-----END PUBLIC KEY-----\n');
   assert.equal(text, "export const RELEASE_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\\nabc\\n-----END PUBLIC KEY-----\\n';\n");
+});
+
+test('ключ выпусков: в связке осталась старая копия — отказ, файл не тронут, ключа в выводе нет', async () => {
+  const { deps, calls, out, err } = setup({ backupExists: () => true, readBackup: () => 'старое-значение' });
+  assert.equal(await createReleaseKey(['--replace'], deps), 1);
+  assert.deepEqual(calls.writePublic, []);
+  const printed = [...out, ...err].join('\n');
+  assert.ok(printed.includes('--replace'));
+  assert.ok(!printed.includes('секрет сохранён'));
+  assert.ok(!printed.includes('PRIVATE'));
+});
+
+test('ключ выпусков: файл с открытым ключом не записался — фиксированный текст без стека', async () => {
+  const { deps, out, err } = setup({ writePublic: () => { throw new Error('EACCES /secret/path'); } });
+  assert.equal(await createReleaseKey([], deps), 1);
+  const printed = [...out, ...err].join('\n');
+  assert.ok(printed.includes('release-key.ts'));
+  assert.ok(!printed.includes('EACCES'));
+  assert.ok(!printed.includes('секрет сохранён'));
 });

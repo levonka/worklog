@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Direction, Note, RepeatRule } from './model.ts';
+import type { Direction, Note, ReleaseManifest, RepeatRule } from './model.ts';
 import {
   EMPTY_STATE,
+  compareVersions,
+  parseReleaseManifest,
+  releaseCheckOf,
   chatAppLink,
   isChatRoomId,
   parseUpdateRun,
@@ -1221,8 +1224,6 @@ test('parseTodoInput: «к среде» is a test environment, not a deadline', 
   assert.equal(dueOfInput('Отчёт до среды'), '2026-12-02');
 });
 
-import type { ReleaseManifest } from './model.ts';
-import { compareVersions, parseReleaseManifest, releaseCheckOf } from './model.ts';
 
 const HEX64 = 'a'.repeat(64);
 const GOOD_MANIFEST: ReleaseManifest = {
@@ -1268,4 +1269,17 @@ test('новая оболочка нужна, только если она ст�
   assert.equal(releaseCheckOf(latest, '2026.12.15', '2026.12.01'), 'new-shell');
   assert.equal(releaseCheckOf(latest, '2026.12.15', null), 'available');
   assert.equal(releaseCheckOf(latest, '2026.12.21', '2026.12.01'), 'none');
+});
+
+test('версии: часть не число — ноль, результат всегда число', () => {
+  assert.equal(compareVersions('мусор', '0'), 0);
+  assert.ok(!Number.isNaN(compareVersions('2026.12.x', '2026.12.10')));
+  assert.ok(compareVersions('2026.12.x', '2026.12.10') < 0);
+});
+
+test('выпуск: битая версия содержимого — ничего нового, битая версия оболочки — как неизвестная', () => {
+  const latest = { ...GOOD_MANIFEST, version: '2026.12.20', shellMin: '2026.12.18' };
+  assert.equal(releaseCheckOf(latest, 'мусор', '2026.12.18'), 'none');
+  assert.equal(releaseCheckOf(latest, '', null), 'none');
+  assert.equal(releaseCheckOf(latest, '2026.12.15', 'мусор'), 'available');
 });
