@@ -43,6 +43,21 @@ test('check-leaks skips integrity hashes only', async t => {
   assert.match(result.stdout, /package-lock\.json:3:/);
 });
 
+test('check-leaks skips base64 contentHash lines of NuGet lock files only', async t => {
+  const hash = '"contentHash": "abcSECRETCORPdef+/0Q=="';
+  const lock = (resolved: string): string => `{\n  "dependencies": {\n    ".NETFramework,Version=v4.8": {\n      "X": {\n        "resolved": "${resolved}",\n        ${hash},\n        "type": "Direct"\n      }\n    }\n  }\n}\n`;
+  const clean = await repo(t, { 'packages.lock.json': lock('1.0.0') });
+  assert.equal(check(clean.dir, { WORKLOG_DENYLIST: clean.list }).status, 0);
+  const leaked = await repo(t, { 'packages.lock.json': lock('1.0.0-secretcorp') });
+  const result = check(leaked.dir, { WORKLOG_DENYLIST: leaked.list });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /packages\.lock\.json:5:/);
+  assert.doesNotMatch(result.stdout, /packages\.lock\.json:6:/);
+  // the same line anywhere else is not a lock file's hash
+  const elsewhere = await repo(t, { 'notes.json': `{\n  ${hash}\n}\n` });
+  assert.equal(check(elsewhere.dir, { WORKLOG_DENYLIST: elsewhere.list }).status, 1);
+});
+
 test('check-leaks refuses a denylisted author', async t => {
   const { dir, list } = await repo(t, { 'a.ts': 'ok\n' });
   const result = check(dir, { WORKLOG_DENYLIST: list, GIT_AUTHOR_EMAIL: 'me@laptop.secretcorp.local' });

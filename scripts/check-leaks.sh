@@ -23,8 +23,8 @@ report() {
 }
 
 report 'имя файла: ' "$(git ls-files | grep -i -F -f "$patterns")"
-# integrity hashes in lock files are base64 and hold any short word by chance
-report '' "$(git grep --cached -n -I -i -F -f "$patterns" | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*"integrity": "sha[0-9]+-[A-Za-z0-9+/=]+",?$')"
+# integrity hashes in lock files and contentHash in NuGet's packages.lock.json are base64 and hold any short word by chance
+report '' "$(git grep --cached -n -I -i -F -f "$patterns" | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*"integrity": "sha[0-9]+-[A-Za-z0-9+/=]+",?$' | grep -v -E '^([^:]*/)?packages\.lock\.json:[0-9]+:[[:space:]]*"contentHash": "[A-Za-z0-9+/=]+",?$')"
 author=$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed -E 's/ [0-9]+ [+-][0-9]{4}$//')
 report 'автор: ' "$(print -r -- "$author" | grep -i -F -f "$patterns")"
 if [[ ${1:-} == --message ]]; then
