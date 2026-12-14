@@ -1,0 +1,24 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.tgz binary
+*.p12 binary
+*.exe binary
+*.dll binary
+*.mp4 binary
+*.mov binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
