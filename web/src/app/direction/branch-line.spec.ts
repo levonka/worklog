@@ -14,6 +14,7 @@ const STATE: BranchesState = {
   enabled: true,
   current: `${B}_aliases`,
   directions: { [DIR]: [{ name: B, mr: 3015 }, { name: `${B}_aliases`, mr: 3016 }, { name: `${B}_imports`, mr: null }] },
+  candidates: {},
 };
 
 describe('BranchLine', () => {
@@ -120,7 +121,7 @@ describe('BranchLine', () => {
     expect(rows()[0].querySelector('.bl__error')).toBeNull();
   });
   it('ветки прежней основной после смены тикетов не показываются', async () => {
-    await setup({ enabled: true, current: 'dev', directions: { [DIR]: [{ name: 'feature/APP-1', mr: 7 }, { name: 'feature/APP-1_x', mr: null }] } });
+    await setup({ enabled: true, current: 'dev', directions: { [DIR]: [{ name: 'feature/APP-1', mr: 7 }, { name: 'feature/APP-1_x', mr: null }] }, candidates: {} });
 
     expect(rows().map(row => text(row.querySelector('.bl__name')))).toEqual([B]);
     expect(buttonIn(rows()[0], 'Перейти')).toBeNull();
@@ -140,7 +141,7 @@ describe('BranchLine', () => {
     expect(host.querySelector('.bl__error')).toBeNull();
   });
   it('ветка с именем, на которое нельзя перейти, только копируется', async () => {
-    await setup({ enabled: true, current: 'dev', directions: { [DIR]: [{ name: B, mr: null }, { name: `${B}_фикс`, mr: null }] } });
+    await setup({ enabled: true, current: 'dev', directions: { [DIR]: [{ name: B, mr: null }, { name: `${B}_фикс`, mr: null }] }, candidates: {} });
 
     expect(rows().map(row => text(row.querySelector('.bl__name')))).toEqual([B, '└ _фикс']);
     expect(buttonIn(rows()[1], 'Перейти')).toBeNull();

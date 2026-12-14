@@ -17,6 +17,7 @@ const VIEW: View = {
   chat: { state: 'none', detail: 'нет адреса, нет user id, нет токена', url: null, userId: null },
   jenkins: [],
   platform: 'mac',
+  branch: null,
 };
 
 function fakeIntegrations(view: View | null) {
