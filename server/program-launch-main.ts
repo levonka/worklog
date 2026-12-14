@@ -1,7 +1,6 @@
 // node server/program-launch-main.ts --bundled <dir> --shell-version <v> [--from-current] — run by the program's shell.
 // Prints one line of JSON { url, links } and exits 0; an error goes to stderr with code 1. Its own log is <home>/logs/launch.log.
 // Never imports server/config.ts: a broken env file must come out as a message, not a stack.
-import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
@@ -10,11 +9,11 @@ import { parseArgs } from 'node:util';
 import { readCurrent, versionDir } from './content-dir.ts';
 import type { SettingName } from './env-file.ts';
 import { envFilePath, readEnvFile, settingIn } from './env-file.ts';
-import { errorMessage, isErrorCode } from './fs-utils.ts';
+import { errorMessage, isErrorCode, processAlive } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import { programHome, programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
-import { deployBundled, launchProgram, withLaunchLock } from './program-launch.ts';
+import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, withLaunchLock } from './program-launch.ts';
 import { listenerPid, startServer, stopServer } from './server-process.ts';
 
 const DEFAULT_PORT = 4317;
@@ -51,15 +50,6 @@ function portBusy(port: number): Promise<boolean> {
   });
 }
 
-/** the launcher of the current version, which may know better than this bundled one; its output is the answer */
-function handOff(launcher: string, args: string[]): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [launcher, ...args, '--from-current'], { env: process.env, stdio: ['ignore', 'inherit', 'inherit'] });
-    child.on('error', reject);
-    child.on('exit', code => resolve(code ?? 1));
-  });
-}
-
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { bundled: { type: 'string' }, 'shell-version': { type: 'string' }, 'from-current': { type: 'boolean', default: false } }, strict: true });
   const shellVersion = values['shell-version'];
@@ -81,17 +71,6 @@ async function main(): Promise<void> {
   const port = Number(get('WORKLOG_PORT') ?? DEFAULT_PORT);
   const links = get('WORKLOG_LINKS_BROWSER');
 
-  if (!values['from-current']) {
-    const deployed = await withLaunchLock(home, () => deployBundled(paths, bundled));
-    const current = await readCurrent(paths);
-    const launcher = current === null ? '' : path.join(versionDir(paths, current), 'server', 'program-launch-main.ts');
-    if (current !== null && current !== deployed && existsSync(launcher)) {
-      log(`Запуск передан версии ${current}`);
-      process.exitCode = await handOff(launcher, ['--bundled', bundled, '--shell-version', shellVersion]);
-      return;
-    }
-  }
-
   // the server takes the rest of its settings from the env file itself
   const serverEnv: NodeJS.ProcessEnv = {
     ...process.env,
@@ -111,16 +90,40 @@ async function main(): Promise<void> {
     health,
     portBusy,
     start: async versionRoot => {
-      await startServer(versionRoot, paths.logs, serverEnv, log);
+      const pid = await startServer(versionRoot, paths.logs, serverEnv, log);
+      return { exited: () => !processAlive(pid) };
     },
     stop: pid => stopServer(port, pid),
     afterDeploy: async () => undefined,
     now: () => new Date(),
     log,
   };
-  const result = await launchProgram(deps);
-  log(`Готово: ${result.url}`);
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+
+  let handedStderr = '';
+  if (!values['from-current']) {
+    const deployed = await withLaunchLock(home, () => deployAfterUpdate(deps));
+    const current = await readCurrent(paths);
+    const launcher = current === null ? '' : path.join(versionDir(paths, current), 'server', 'program-launch-main.ts');
+    if (current !== null && current !== deployed && existsSync(launcher)) {
+      log(`Запуск передан версии ${current}`);
+      const handed = await handOff({ nodePath: process.execPath, launcher, args: ['--bundled', bundled, '--shell-version', shellVersion], env: process.env, home, timeoutMs: HANDOFF_TIMEOUT_MS });
+      if (handed.result !== null) {
+        process.stdout.write(`${JSON.stringify(handed.result)}\n`);
+        return;
+      }
+      log(`Запускальщик версии ${current} не справился (${handed.problem}) — запускаю сам`);
+      handedStderr = handed.stderr;
+    }
+  }
+
+  try {
+    const result = await launchProgram(deps);
+    log(`Готово: ${result.url}`);
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+  } catch (error) {
+    if (handedStderr.trim() !== '') process.stderr.write(handedStderr.endsWith('\n') ? handedStderr : `${handedStderr}\n`);
+    throw error;
+  }
 }
 
 try {

@@ -8,9 +8,10 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { readCurrent, versionDir, writeCurrent } from './content-dir.ts';
+import { processAlive } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
-import { deployBundled, launchProgram } from './program-launch.ts';
+import { deployBundled, handOff, launchProgram, parseLaunchResult } from './program-launch.ts';
 
 const BUNDLED = '2026.12.20';
 const PORT = 4398;
@@ -49,13 +50,25 @@ async function setup(t: TestContext): Promise<{ home: string; bundled: string; p
   return { home, bundled, paths: programPaths(home) };
 }
 
-/** the server on the port as the launcher sees it: the version it runs and the versions that do not come up */
-function fakeServer(home: string, opts: { running?: string | null; broken?: string[] } = {}) {
-  const state: { running: string | null; starts: string[]; stops: number[]; healthCalls: number; busy: boolean } = { running: opts.running ?? null, starts: [], stops: [], healthCalls: 0, busy: false };
+/** the server on the port as the launcher sees it: the version it runs, the versions that crash and those that take `slow` looks to answer (Infinity: never) */
+function fakeServer(home: string, opts: { running?: string | null; broken?: string[]; slow?: number } = {}) {
+  const state: { running: string | null; starting: string | null; looksLeft: number; starts: string[]; stops: number[]; healthCalls: number; busy: boolean } = {
+    running: opts.running ?? null,
+    starting: null,
+    looksLeft: 0,
+    starts: [],
+    stops: [],
+    healthCalls: 0,
+    busy: false,
+  };
   return {
     state,
     health: async () => {
       state.healthCalls++;
+      if (state.starting !== null && --state.looksLeft <= 0) {
+        state.running = state.starting;
+        state.starting = null;
+      }
       return state.running === null ? null : { version: state.running, pid: SERVER_PID };
     },
     portBusy: async () => state.busy || state.running !== null,
@@ -65,9 +78,14 @@ function fakeServer(home: string, opts: { running?: string | null; broken?: stri
       if (opts.broken?.includes(version)) {
         await mkdir(path.join(home, 'logs'), { recursive: true });
         await appendFile(path.join(home, 'logs', 'server.log'), `SyntaxError: сломана версия ${version}\n    at main.ts:1\n\nNode.js v24.2.0\n`);
-        return;
+        return { exited: () => true };
       }
-      state.running = version;
+      if (opts.slow === undefined) state.running = version;
+      else {
+        state.starting = version;
+        state.looksLeft = opts.slow;
+      }
+      return { exited: () => false };
     },
     stop: async (pid: number) => {
       state.stops.push(pid);
@@ -199,6 +217,8 @@ test('на порту Worklog без версии (клон) — не остан
 
 test('идёт обновление — ждём, второй сервер не запускаем', async t => {
   const { home, bundled, paths } = await setup(t);
+  await fullVersion(versionDir(paths, BUNDLED), BUNDLED);
+  await writeCurrent(paths, BUNDLED);
   await mkdir(paths.logs, { recursive: true });
   await writeFile(path.join(paths.logs, 'update.json'), JSON.stringify({ phase: 'running', startedAt: new Date().toISOString(), pid: process.pid }));
   const server = fakeServer(home);
@@ -212,6 +232,43 @@ test('идёт обновление — ждём, второй сервер не
   assert.ok(server.state.healthCalls > 1);
 });
 
+test('пока идёт обновление, встроенное не развёртывается', async t => {
+  const { home, bundled, paths } = await setup(t);
+  await fullVersion(versionDir(paths, '2026.12.10'), '2026.12.10');
+  await writeCurrent(paths, '2026.12.10');
+  await mkdir(paths.logs, { recursive: true });
+  await writeFile(path.join(paths.logs, 'update.json'), JSON.stringify({ phase: 'running', startedAt: new Date().toISOString(), pid: process.pid }));
+  const server = fakeServer(home);
+  const deployedWhileUpdating: boolean[] = [];
+  const timer = setTimeout(() => (server.state.running = '2026.12.10'), 300);
+  t.after(() => clearTimeout(timer));
+  const health = async (port: number) => {
+    if (server.state.running === null) deployedWhileUpdating.push(await exists(versionDir(paths, BUNDLED)));
+    return server.health();
+  };
+
+  await launchProgram(deps(home, bundled, server, { health, portBusy: async () => false }));
+
+  assert.ok(deployedWhileUpdating.length > 0);
+  assert.deepEqual([...new Set(deployedWhileUpdating)], [false]);
+  // after the update the bundled newer content still wins
+  assert.equal(await readCurrent(paths), BUNDLED);
+  assert.deepEqual(server.state.starts, [BUNDLED]);
+});
+
+test('блокировка запуска умершего процесса не держит следующий запуск', async t => {
+  const { home, bundled } = await setup(t);
+  await mkdir(path.join(home, 'launch.lock'), { recursive: true });
+  await writeFile(path.join(home, 'launch.lock', 'pid'), String(2 ** 22 + 1));
+  const server = fakeServer(home);
+  const started = Date.now();
+
+  await launchProgram(deps(home, bundled, server));
+
+  assert.ok(Date.now() - started < 5_000);
+  assert.deepEqual(server.state.starts, [BUNDLED]);
+});
+
 test('обновление прервалось (процесса нет) — сервер запускается сразу', async t => {
   const { home, bundled, paths } = await setup(t);
   await mkdir(paths.logs, { recursive: true });
@@ -223,7 +280,7 @@ test('обновление прервалось (процесса нет) — с
   assert.deepEqual(server.state.starts, [BUNDLED]);
 });
 
-test('current не стартует — запускается другая полная версия, current переписан', async t => {
+test('current падает при запуске — на этот раз запускается другая полная версия, current не меняется', async t => {
   const { home, bundled, paths } = await setup(t);
   await fullVersion(versionDir(paths, '2026.12.25'), '2026.12.25');
   await fullVersion(versionDir(paths, '2026.12.15'), '2026.12.15');
@@ -231,11 +288,35 @@ test('current не стартует — запускается другая по
   await mkdir(versionDir(paths, '2026.12.30'), { recursive: true });
   await writeCurrent(paths, '2026.12.25');
   const server = fakeServer(home, { broken: ['2026.12.25'] });
+  const logged: string[] = [];
+
+  await launchProgram(deps(home, bundled, server, { log: message => void logged.push(message) }));
+
+  assert.deepEqual(server.state.starts, ['2026.12.25', BUNDLED]);
+  assert.equal(await readCurrent(paths), '2026.12.25');
+  assert.ok(logged.some(line => line.includes(`на этот раз запускаю ${BUNDLED}, app/current не меняю`)));
+});
+
+test('медленный запуск — ждём, другую версию не пробуем и сервер не останавливаем', async t => {
+  const { home, bundled, paths } = await setup(t);
+  await fullVersion(versionDir(paths, '2026.12.15'), '2026.12.15');
+  const server = fakeServer(home, { slow: 8 });
 
   await launchProgram(deps(home, bundled, server));
 
-  assert.deepEqual(server.state.starts, ['2026.12.25', BUNDLED]);
+  assert.deepEqual(server.state.starts, [BUNDLED]);
+  assert.deepEqual(server.state.stops, []);
   assert.equal(await readCurrent(paths), BUNDLED);
+});
+
+test('сервер жив, но не ответил за 30 с — ошибка, без другой версии и без остановки', async t => {
+  const { home, bundled, paths } = await setup(t);
+  await fullVersion(versionDir(paths, '2026.12.15'), '2026.12.15');
+  const server = fakeServer(home, { slow: Infinity });
+
+  await assert.rejects(launchProgram(deps(home, bundled, server)), /не ответил за 30 с/);
+  assert.deepEqual(server.state.starts, [BUNDLED]);
+  assert.deepEqual(server.state.stops, []);
 });
 
 test('ни одна версия не стартует — ошибка со строкой ошибки из server.log', async t => {
@@ -319,13 +400,9 @@ function runLaunch(env: NodeJS.ProcessEnv, bundled: string): Promise<{ code: num
 
 test('запускальщик печатает одну строку JSON и запускает сервер встроенной версии', async t => {
   const { home, bundled } = await setup(t);
-  execFileSync('chmod', ['-R', 'u+w', bundled]);
-  for (const dir of ['server', 'shared', 'cli']) await cp(path.join(ROOT_DIR, dir), path.join(bundled, dir), { recursive: true });
+  await realBundle(bundled);
   const port = await freePort();
-  t.after(async () => {
-    const health: unknown = await fetch(`http://127.0.0.1:${port}/api/health`).then(response => response.json(), () => null);
-    if (typeof health === 'object' && health !== null && 'pid' in health && typeof health.pid === 'number') process.kill(health.pid);
-  });
+  stopServerAfter(t, port);
 
   const result = await runLaunch(launchEnv(home, port), bundled);
 
@@ -341,13 +418,18 @@ test('запуск передаётся запускальщику текуще�
   const { home, bundled, paths } = await setup(t);
   const newer = versionDir(paths, '2026.12.25');
   await fullVersion(newer, '2026.12.25');
-  await writeFile(path.join(newer, 'server', 'program-launch-main.ts'), 'console.log(JSON.stringify({ url: "передано", args: process.argv.slice(2) }));\n');
+  const argsFile = path.join(home, 'args.json');
+  await writeFile(
+    path.join(newer, 'server', 'program-launch-main.ts'),
+    `require('node:fs').writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\nconsole.log(JSON.stringify({ url: 'http://localhost:1/передано', links: 'chrome' }));\n`,
+  );
   await writeCurrent(paths, '2026.12.25');
 
   const result = await runLaunch(launchEnv(home, await freePort()), bundled);
 
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { url: 'передано', args: ['--bundled', bundled, '--shell-version', BUNDLED, '--from-current'] });
+  assert.equal(result.stdout, `${JSON.stringify({ url: 'http://localhost:1/передано', links: 'chrome' })}\n`);
+  assert.deepEqual(JSON.parse(await readFile(argsFile, 'utf8')), ['--bundled', bundled, '--shell-version', BUNDLED, '--from-current']);
   assert.ok(await exists(path.join(versionDir(paths, BUNDLED), 'server', 'main.ts')));
 });
 
@@ -365,4 +447,129 @@ test('ошибка запуска — текст в stderr, код 1, stdout п�
   assert.equal(result.code, 1);
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, `Порт ${address.port} занят другой программой\n`);
+});
+
+/** a launcher of the current version as a script, run by handOff */
+async function childLauncher(dir: string, body: string): Promise<string> {
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'program-launch-main.cjs');
+  await writeFile(file, body);
+  return file;
+}
+
+function runHandOff(home: string, launcher: string, timeoutMs = 10_000) {
+  return handOff({ nodePath: process.execPath, launcher, args: ['--bundled', 'x', '--shell-version', BUNDLED], env: process.env, home, timeoutMs });
+}
+
+test('ответ запускальщика — ровно одна строка JSON с адресом и браузером', () => {
+  assert.deepEqual(parseLaunchResult('{"url":"http://localhost:1","links":"chrome"}\n'), { url: 'http://localhost:1', links: 'chrome' });
+  assert.equal(parseLaunchResult('{"url":"http://localhost:1","links":"chrome"}'), null);
+  assert.equal(parseLaunchResult('шум\n{"url":"http://localhost:1","links":"chrome"}\n'), null);
+  assert.equal(parseLaunchResult('{"url":"http://localhost:1","links":"firefox"}\n'), null);
+  assert.equal(parseLaunchResult('{"links":"system"}\n'), null);
+  assert.equal(parseLaunchResult('не json\n'), null);
+});
+
+test('передача: запускальщик версии ответил — его ответ', async t => {
+  const { home } = await setup(t);
+  const launcher = await childLauncher(home, `console.log(JSON.stringify({ url: 'http://localhost:1', links: 'system', from: process.argv.at(-1) }));\n`);
+
+  const outcome = await runHandOff(home, launcher);
+
+  assert.deepEqual(outcome.result, { url: 'http://localhost:1', links: 'system' });
+});
+
+test('передача: запускальщик версии упал с кодом 1 — ответа нет, его stderr сохранён', async t => {
+  const { home } = await setup(t);
+  const launcher = await childLauncher(home, `console.error('сломанный запускальщик'); process.exit(1);\n`);
+
+  const outcome = await runHandOff(home, launcher);
+
+  assert.equal(outcome.result, null);
+  assert.equal(outcome.problem, 'код 1');
+  assert.equal(outcome.stderr, 'сломанный запускальщик\n');
+});
+
+test('передача: запускальщик версии напечатал непонятное — ответа нет', async t => {
+  const { home } = await setup(t);
+  const launcher = await childLauncher(home, `console.log('всё хорошо');\n`);
+
+  const outcome = await runHandOff(home, launcher);
+
+  assert.equal(outcome.result, null);
+  assert.match(outcome.problem, /непонятный ответ: всё хорошо/);
+});
+
+test('передача: запускальщик версии завис — убит по таймауту, его блокировка снята', async t => {
+  const { home } = await setup(t);
+  const lockDir = path.join(home, 'launch.lock');
+  const pidFile = path.join(home, 'child.pid');
+  const launcher = await childLauncher(
+    home,
+    `const fs = require('node:fs');\nfs.mkdirSync(${JSON.stringify(lockDir)});\nfs.writeFileSync(${JSON.stringify(path.join(lockDir, 'pid'))}, String(process.pid));\nfs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => undefined, 1000);\n`,
+  );
+
+  const outcome = await runHandOff(home, launcher, 1_000);
+
+  assert.equal(outcome.result, null);
+  assert.match(outcome.problem, /не ответил за 1 с/);
+  assert.equal(await exists(lockDir), false);
+  assert.equal(processAlive(Number(await readFile(pidFile, 'utf8'))), false);
+});
+
+/** the real content of this repository as the shell's bundle, for a launch that starts a real server */
+async function realBundle(bundled: string): Promise<void> {
+  execFileSync('chmod', ['-R', 'u+w', bundled]);
+  for (const dir of ['server', 'shared', 'cli']) await cp(path.join(ROOT_DIR, dir), path.join(bundled, dir), { recursive: true });
+}
+
+function stopServerAfter(t: TestContext, port: number): void {
+  t.after(async () => {
+    const health: unknown = await fetch(`http://127.0.0.1:${port}/api/health`).then(response => response.json(), () => null);
+    if (typeof health === 'object' && health !== null && 'pid' in health && typeof health.pid === 'number') process.kill(health.pid);
+  });
+}
+
+test('запускальщик текущей версии напечатал непонятное — запускает встроенный, сломанная версия падает, работает встроенная', async t => {
+  const { home, bundled, paths } = await setup(t);
+  await realBundle(bundled);
+  const broken = versionDir(paths, '2026.12.25');
+  // its server/main.ts is empty: the server ends at once
+  await fullVersion(broken, '2026.12.25');
+  await writeFile(path.join(broken, 'server', 'program-launch-main.ts'), `console.log('всё хорошо');\n`);
+  await writeCurrent(paths, '2026.12.25');
+  const port = await freePort();
+  stopServerAfter(t, port);
+
+  const result = await runLaunch(launchEnv(home, port), bundled);
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, `${JSON.stringify({ url: `http://localhost:${port}`, links: 'system' })}\n`);
+  const health: unknown = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+  assert.ok(typeof health === 'object' && health !== null && 'version' in health);
+  assert.equal(health.version, BUNDLED);
+  assert.equal(await readCurrent(paths), '2026.12.25');
+  const log = await readFile(path.join(home, 'logs', 'launch.log'), 'utf8');
+  assert.match(log, /Запускальщик версии 2026\.12\.25 не справился \(непонятный ответ: всё хорошо/);
+  assert.match(log, /на этот раз запускаю 2026\.12\.20, app\/current не меняю/);
+});
+
+test('запускальщик текущей версии упал и встроенный не смог — оба текста в stderr, код 1', async t => {
+  const { home, bundled, paths } = await setup(t);
+  const broken = versionDir(paths, '2026.12.25');
+  await fullVersion(broken, '2026.12.25');
+  await writeFile(path.join(broken, 'server', 'program-launch-main.ts'), `console.error('сломанный запускальщик'); process.exit(1);\n`);
+  await writeCurrent(paths, '2026.12.25');
+  const foreign = createServer((_req, res) => res.end('не Worklog'));
+  foreign.listen(0, '127.0.0.1');
+  await once(foreign, 'listening');
+  t.after(() => foreign.close());
+  const address = foreign.address();
+  assert.ok(typeof address === 'object' && address !== null);
+
+  const result = await runLaunch(launchEnv(home, address.port), bundled);
+
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, `сломанный запускальщик\nПорт ${address.port} занят другой программой\n`);
 });

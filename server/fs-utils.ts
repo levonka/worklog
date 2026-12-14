@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -20,6 +20,20 @@ export interface LockOptions {
   timeoutMs?: number;
   /** the error when the lock is not got in time */
   timeoutMessage?: string;
+  /** the holder writes its pid into the lock: a lock of a process that is gone is stale at once */
+  ownerPid?: boolean;
+}
+
+/** the file in a lock folder that names its holder */
+const LOCK_PID_FILE = 'pid';
+
+interface LockSpec {
+  lockDir: string;
+  breakerDir: string;
+  staleMs: number;
+  timeoutMs: number;
+  timeoutMessage: string;
+  ownerPid: boolean;
 }
 
 /** the text of anything thrown */
@@ -43,9 +57,15 @@ export function withLockDir<T>(lockDir: string, fn: () => Promise<T>, opts: Lock
 
 async function lockedBy<T>(lockDir: string, breakerDir: string, fn: () => Promise<T>, opts: LockOptions): Promise<T> {
   const staleMs = opts.staleMs ?? LOCK_STALE_MS;
-  // a waiter has to outlast a lock abandoned by a crash
-  const timeoutMs = opts.timeoutMs ?? staleMs + LOCK_TIMEOUT_MARGIN_MS;
-  await acquireLock(lockDir, breakerDir, staleMs, timeoutMs, opts.timeoutMessage ?? `Не удалось получить блокировку данных: ${lockDir}`);
+  await acquireLock({
+    lockDir,
+    breakerDir,
+    staleMs,
+    // a waiter has to outlast a lock abandoned by a crash
+    timeoutMs: opts.timeoutMs ?? staleMs + LOCK_TIMEOUT_MARGIN_MS,
+    timeoutMessage: opts.timeoutMessage ?? `Не удалось получить блокировку данных: ${lockDir}`,
+    ownerPid: opts.ownerPid === true,
+  });
   let result: T;
   try {
     result = await fn();
@@ -57,31 +77,62 @@ async function lockedBy<T>(lockDir: string, breakerDir: string, fn: () => Promis
   return result;
 }
 
-async function acquireLock(lockDir: string, breakerDir: string, staleMs: number, timeoutMs: number, timeoutMessage: string): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+async function acquireLock(lock: LockSpec): Promise<void> {
+  const deadline = Date.now() + lock.timeoutMs;
   for (;;) {
-    if (await tryCreateDir(lockDir)) return;
-    if ((await isStale(lockDir, staleMs)) && (await breakStaleLock(lockDir, breakerDir, staleMs))) continue;
-    if (Date.now() >= deadline) throw new DataError(timeoutMessage);
+    if (await tryCreateDir(lock.lockDir)) {
+      if (lock.ownerPid) {
+        await writeFile(path.join(lock.lockDir, LOCK_PID_FILE), String(process.pid)).catch(async error => {
+          await removeDir(lock.lockDir);
+          throw error;
+        });
+      }
+      return;
+    }
+    if ((await isLockStale(lock)) && (await breakStaleLock(lock))) continue;
+    if (Date.now() >= deadline) throw new DataError(lock.timeoutMessage);
     await sleep(LOCK_RETRY_MS);
   }
 }
 
 /** true when this waiter removed something and may retry at once */
-async function breakStaleLock(lockDir: string, breakerDir: string, staleMs: number): Promise<boolean> {
-  if (!(await tryCreateDir(breakerDir))) {
+async function breakStaleLock(lock: LockSpec): Promise<boolean> {
+  if (!(await tryCreateDir(lock.breakerDir))) {
     // a breaker that is itself abandoned means its owner crashed while breaking
-    if (!(await isStale(breakerDir, staleMs))) return false;
-    await removeDir(breakerDir);
+    if (!(await isStale(lock.breakerDir, lock.staleMs))) return false;
+    await removeDir(lock.breakerDir);
     return true;
   }
   try {
     // another waiter may have broken the lock and someone taken it anew since the first check
-    if (await isStale(lockDir, staleMs)) await removeDir(lockDir);
+    if (await isLockStale(lock)) await removeDir(lock.lockDir);
   } finally {
-    await removeDir(breakerDir);
+    await removeDir(lock.breakerDir);
   }
   return true;
+}
+
+export function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return isErrorCode(error, 'EPERM');
+  }
+}
+
+/** the pid the holder wrote into the lock; null when there is none */
+export async function lockOwner(lockDir: string): Promise<number | null> {
+  const pid = Number(await readFile(path.join(lockDir, LOCK_PID_FILE), 'utf8').catch(() => ''));
+  return Number.isInteger(pid) && pid > 0 ? pid : null;
+}
+
+async function isLockStale(lock: LockSpec): Promise<boolean> {
+  if (lock.ownerPid) {
+    const owner = await lockOwner(lock.lockDir);
+    if (owner !== null && !processAlive(owner)) return true;
+  }
+  return isStale(lock.lockDir, lock.staleMs);
 }
 
 async function tryCreateDir(dir: string): Promise<boolean> {

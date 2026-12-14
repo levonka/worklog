@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { chmod, cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -6,13 +7,20 @@ import type { ProgramPaths } from './content-dir.ts';
 import { missingFiles, NEXT_SUFFIX, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import type { LinksBrowser } from './env-file.ts';
 import { LINKS_BROWSERS } from './env-file.ts';
-import { errorMessage, isErrorCode, withLockDir } from './fs-utils.ts';
+import { errorMessage, lockOwner, processAlive, withLockDir } from './fs-utils.ts';
+import { isRecord } from './guards.ts';
 import { programPaths } from './install-mode.ts';
 
 /** what the shell gets on its stdout: the window address and where links open */
 export interface LaunchResult {
   url: string;
   links: LinksBrowser;
+}
+
+/** a server process the launcher started */
+export interface StartedServer {
+  /** it ended: a crash, not a slow start */
+  exited(): boolean;
 }
 
 /** everything the launch does outside the program folder, so tests can stand in for the server */
@@ -28,18 +36,22 @@ export interface LaunchDeps {
   /** null when nothing on the port answers as Worklog */
   health(port: number): Promise<{ version: string | null; pid: number } | null>;
   portBusy(port: number): Promise<boolean>;
-  start(versionRoot: string): Promise<void>;
+  start(versionRoot: string): Promise<StartedServer>;
   stop(pid: number): Promise<void>;
   afterDeploy(version: string): Promise<void>;
   now(): Date;
   log(message: string): void;
 }
 
-const LOCK_NAME = 'launch.lock';
+export const LAUNCH_LOCK_NAME = 'launch.lock';
 const LOCK_STALE_MS = 2 * 60_000;
 const LOCK_WAIT_MS = 30_000;
-const START_WAIT_MS = 10_000;
+const START_WAIT_MS = 30_000;
 const UPDATE_WAIT_MS = UPDATE_HEALTH_MS * 2;
+/** the worst of stopServer: SIGTERM, then SIGKILL, ten seconds each */
+const STOP_WAIT_MS = 20_000;
+/** above the worst case of a whole launch: the lock, an update, the stop of an old server and two starts */
+export const HANDOFF_TIMEOUT_MS = LOCK_WAIT_MS + UPDATE_WAIT_MS + STOP_WAIT_MS + 2 * START_WAIT_MS + 10_000;
 const POLL_MS = 100;
 const FAILURE_LIMIT = 200;
 const UPDATE_RUN_NAME = 'update.json';
@@ -49,9 +61,10 @@ const OWNER_WRITE = 0o200;
 /** one deployment and one server start at a time: a double double-click, the window and the CLI together */
 export async function withLaunchLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
   await mkdir(home, { recursive: true });
-  return withLockDir(path.join(home, LOCK_NAME), fn, {
+  return withLockDir(path.join(home, LAUNCH_LOCK_NAME), fn, {
     staleMs: LOCK_STALE_MS,
     timeoutMs: LOCK_WAIT_MS,
+    ownerPid: true,
     timeoutMessage: 'Worklog всё ещё запускается — откройте его снова через минуту',
   });
 }
@@ -97,19 +110,10 @@ export async function deployBundled(paths: ProgramPaths, bundled: string): Promi
   return version;
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return isErrorCode(error, 'EPERM');
-  }
-}
-
 async function updateRunning(paths: ProgramPaths, now: Date): Promise<boolean> {
   try {
     const raw: unknown = JSON.parse(await readFile(path.join(paths.logs, UPDATE_RUN_NAME), 'utf8'));
-    return parseUpdateRun(raw, now, alive)?.phase === 'running';
+    return parseUpdateRun(raw, now, processAlive)?.phase === 'running';
   } catch {
     return false;
   }
@@ -129,26 +133,38 @@ async function waitForUpdate(deps: LaunchDeps, paths: ProgramPaths): Promise<voi
   deps.log('Обновление не закончилось вовремя — запускаю как обычно');
 }
 
-async function startVersion(deps: LaunchDeps, paths: ProgramPaths, version: string): Promise<boolean> {
+/** waits out a running update, then deploys the bundled content: the update writes app/<v>.next and app/current too. The caller holds the launch lock */
+export async function deployAfterUpdate(deps: LaunchDeps): Promise<string> {
+  const paths = programPaths(deps.home);
+  await waitForUpdate(deps, paths);
+  return deployBundled(paths, deps.bundled);
+}
+
+type StartOutcome = 'up' | 'crashed' | 'silent';
+
+async function startVersion(deps: LaunchDeps, paths: ProgramPaths, version: string): Promise<StartOutcome> {
   deps.log(`Запускаю версию ${version}`);
+  let server: StartedServer;
   try {
-    await deps.start(versionDir(paths, version));
+    server = await deps.start(versionDir(paths, version));
   } catch (error) {
     deps.log(`Версия ${version} не запустилась: ${errorMessage(error)}`);
-    return false;
+    return 'crashed';
   }
   const deadline = deps.now().getTime() + START_WAIT_MS;
   for (;;) {
-    const answer = await deps.health(deps.port);
-    if (answer?.version === version) return true;
-    if (deps.now().getTime() >= deadline) break;
+    if ((await deps.health(deps.port))?.version === version) return 'up';
+    if (server.exited()) {
+      deps.log(`Сервер версии ${version} завершился при запуске`);
+      return 'crashed';
+    }
+    // a slow start is no reason to stop it or to try another version
+    if (deps.now().getTime() >= deadline) {
+      deps.log(`Сервер версии ${version} не ответил за ${START_WAIT_MS / 1000} с`);
+      return 'silent';
+    }
     await sleep(POLL_MS);
   }
-  deps.log(`Версия ${version} не ответила за ${START_WAIT_MS / 1000} с`);
-  // one that came up late would hold the port against the next try
-  const late = await deps.health(deps.port);
-  if (late !== null && late.version !== null) await deps.stop(late.pid).catch(error => deps.log(`Не остановлен: ${errorMessage(error)}`));
-  return false;
 }
 
 /** the newest full version in app/ other than the one that failed */
@@ -200,27 +216,85 @@ async function startCurrent(deps: LaunchDeps, paths: ProgramPaths): Promise<void
 
   const logFile = path.join(paths.logs, SERVER_LOG_NAME);
   const offset = await sizeOf(logFile);
-  if (await startVersion(deps, paths, current)) return;
+  const outcome = await startVersion(deps, paths, current);
+  if (outcome === 'up') return;
+  if (outcome === 'silent') throw new Error(`Сервер Worklog запущен, но не ответил за ${START_WAIT_MS / 1000} с — откройте Worklog снова через минуту.\n\nПодробности: ${logFile}`);
+  // for this launch only: the new version may have converted the data already, the older code must not stay on it for good
   const fallback = await fallbackVersion(paths, current);
   if (fallback !== null) {
-    deps.log(`Версия ${current} не запустилась — перехожу на ${fallback}`);
-    await writeCurrent(paths, fallback);
-    if (await startVersion(deps, paths, fallback)) return;
+    deps.log(`Версия ${current} падает при запуске — на этот раз запускаю ${fallback}, app/current не меняю`);
+    if ((await startVersion(deps, paths, fallback)) === 'up') return;
   }
   const reason = await startFailure(logFile, offset);
   throw new Error(`${reason || 'Сервер Worklog не запустился.'}\n\nПодробности: ${logFile}`);
 }
 
-/** deploys the bundled content, waits out an update, then makes sure the server of app/current answers on the port */
+/** waits out an update, deploys the bundled content, then makes sure a server of app/current answers on the port */
 export async function launchProgram(deps: LaunchDeps): Promise<LaunchResult> {
   const paths = programPaths(deps.home);
   const links = LINKS_BROWSERS.find(browser => browser === deps.env.WORKLOG_LINKS_BROWSER) ?? 'system';
   await withLaunchLock(deps.home, async () => {
-    await deployBundled(paths, deps.bundled);
+    await deployAfterUpdate(deps);
     const current = await readCurrent(paths);
     if (current !== null) await deps.afterDeploy(current).catch(error => deps.log(`После развёртывания: ${errorMessage(error)}`));
-    await waitForUpdate(deps, paths);
     await startCurrent(deps, paths);
   });
   return { url: `http://localhost:${deps.port}`, links };
+}
+
+/** one line of JSON with a url and a known browser, nothing else on stdout */
+export function parseLaunchResult(stdout: string): LaunchResult | null {
+  if (!stdout.endsWith('\n') || stdout.slice(0, -1).includes('\n')) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || typeof raw.url !== 'string' || raw.url === '') return null;
+  const links = LINKS_BROWSERS.find(browser => browser === raw.links);
+  return links === undefined ? null : { url: raw.url, links };
+}
+
+export interface HandOffOutcome {
+  /** null when the launcher of that version failed: then the bundled one launches itself */
+  result: LaunchResult | null;
+  problem: string;
+  stderr: string;
+}
+
+/** runs the launcher of the current version with --from-current; a broken one never keeps the program from starting */
+export function handOff(opts: { nodePath: string; launcher: string; args: string[]; env: NodeJS.ProcessEnv; home: string; timeoutMs: number }): Promise<HandOffOutcome> {
+  return new Promise(resolve => {
+    const child = spawn(opts.nodePath, [opts.launcher, ...opts.args, '--from-current'], { env: opts.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, opts.timeoutMs);
+    child.on('error', error => {
+      clearTimeout(timer);
+      resolve({ result: null, problem: errorMessage(error), stderr });
+    });
+    child.on('close', async code => {
+      clearTimeout(timer);
+      if (timedOut) {
+        // it held the launch lock when it was killed
+        const lockDir = path.join(opts.home, LAUNCH_LOCK_NAME);
+        if ((await lockOwner(lockDir)) === child.pid) await rm(lockDir, { recursive: true, force: true }).catch(() => undefined);
+        resolve({ result: null, problem: `не ответил за ${Math.round(opts.timeoutMs / 1000)} с`, stderr });
+        return;
+      }
+      if (code !== 0) {
+        resolve({ result: null, problem: `код ${code ?? 'без кода'}`, stderr });
+        return;
+      }
+      const result = parseLaunchResult(stdout);
+      resolve(result === null ? { result: null, problem: `непонятный ответ: ${stdout.slice(0, FAILURE_LIMIT)}`, stderr } : { result, problem: '', stderr });
+    });
+  });
 }
