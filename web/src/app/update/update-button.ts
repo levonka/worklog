@@ -20,8 +20,11 @@ export class UpdateButton {
     if (this.updates.reloadWaiting()) return 'reload';
     if (this.updates.running()) return 'running';
     const check = this.updates.status()?.check;
+    if (check === 'new-shell') return this.page() === null ? null : check;
     return check === 'available' || check === 'local-changes' ? check : null;
   });
+
+  protected readonly page = computed(() => this.updates.status()?.page ?? null);
 
   protected readonly elapsed = computed(() => {
     const since = this.updates.runningSince();

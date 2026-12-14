@@ -93,6 +93,22 @@ describe('UpdateButton', () => {
     expect(button?.title).toBe('В папке Worklog есть свои правки — обновите её через git');
   });
 
+  it('new-shell: a link to the release page instead of the update button', async () => {
+    await load({ ...status('new-shell'), page: 'https://example.com/r/tag/v2026.12.20' });
+    const link = host.querySelector('a.ub__btn');
+    expect(link?.textContent?.trim()).toBe('Скачать новый Worklog');
+    expect(link?.getAttribute('href')).toBe('https://example.com/r/tag/v2026.12.20');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener');
+    expect(link?.getAttribute('title')).toBe('Для этой версии нужна новая программа Worklog — скачайте и установите её поверх');
+    expect(host.querySelector('button')).toBeNull();
+  });
+
+  it('new-shell without a release page shows nothing', async () => {
+    await load(status('new-shell'));
+    expect(host.querySelector('.ub__btn')).toBeNull();
+  });
+
   it('offers Перезагрузить while the reload waits', async () => {
     const field = document.createElement('input');
     document.body.append(field);

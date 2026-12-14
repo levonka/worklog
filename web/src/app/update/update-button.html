@@ -11,4 +11,7 @@
   @case ('local-changes') {
     <button type="button" class="ub__btn ub__btn_muted" disabled title="В папке Worklog есть свои правки — обновите её через git">Обновить Worklog</button>
   }
+  @case ('new-shell') {
+    <a class="ub__btn" [href]="page()" target="_blank" rel="noopener" title="Для этой версии нужна новая программа Worklog — скачайте и установите её поверх">Скачать новый Worklog</a>
+  }
 }
