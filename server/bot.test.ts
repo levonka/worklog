@@ -46,6 +46,7 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
   const finds: { texts: readonly string[]; keys: readonly string[] }[] = [];
   const prepared: (string | null)[] = [];
   const histories: { roomId: string; since: string }[] = [];
+  const routes: { prompt: string; model: string }[] = [];
   let cleaned = 0;
   let changes = 0;
   let ids = 0;
@@ -57,6 +58,8 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
     history: async (): Promise<ChatMessage[]> => [],
     post: async (): Promise<string> => 'sent1',
     style: async (): Promise<string> => '',
+    route: async (_prompt: string): Promise<string | null> => '{"kind":"code","key":null}',
+    directions: [{ name: 'Карта пунктов выдачи', keys: ['APP-1'] }],
     directs: [{ roomId: ROOM, login: 'ivanov_aa', messages: 3 }, { roomId: 'roomOther', login: 'petrova_bb', messages: 1 }] satisfies ChatDirect[],
   };
   const deps: BotDeps = {
@@ -108,6 +111,11 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
       },
     },
     style: async () => fake.style(),
+    route: async ({ prompt, model }) => {
+      routes.push({ prompt, model });
+      return fake.route(prompt);
+    },
+    directions: async () => fake.directions,
     newId: () => {
       ids += 1;
       return `s${ids}`;
@@ -139,7 +147,7 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
     live().onMessage({ _id: id, rid: ROOM, msg: text, ts: { $date: clock.now.getTime() - 1000 }, u: { _id: 'u2', username: 'ivanov_aa', name: 'Иван Иванов' }, ...extra });
     return id;
   };
-  return { bot, deps, clock, settings, realtimes, posts, runs, entries, finds, prepared, histories, fake, live, start, say, cleaned: () => cleaned, changes: () => changes };
+  return { bot, deps, clock, settings, realtimes, posts, runs, entries, finds, prepared, histories, routes, fake, live, start, say, cleaned: () => cleaned, changes: () => changes };
 }
 
 test('включение: соединение только с комнатами разрешённых собеседников', async t => {
@@ -584,4 +592,69 @@ test('манера хозяина уходит в промпт', async t => {
   h.say('бот, где?');
   await settle();
   assert.match(h.runs[0]?.prompt ?? '', /<style>\nсо строчной буквы\n<\/style>/);
+});
+
+test('разбор: не про код — фраза, без кода и агента, лимит не тратится', async t => {
+  const h = harness(t);
+  h.settings.limit = 1;
+  h.fake.route = async () => '{"kind":"other"}';
+  await h.start();
+  h.say('бот, как дела?');
+  await settle();
+  assert.equal(h.runs.length, 0);
+  assert.equal(h.finds.length, 0);
+  assert.deepEqual(h.posts.map(p => p.text), [botFailureText('not-code', 1)]);
+  assert.equal(h.entries[0]?.failure, 'not-code');
+  h.fake.route = async () => '{"kind":"code","key":null}';
+  h.say('бот, где экран входа?');
+  await settle();
+  assert.equal(h.runs.length, 1);
+});
+
+test('разбор: задача из списка — ветка ищется по её ключу; в промпте разбора — направления и вопрос', async t => {
+  const h = harness(t);
+  h.fake.route = async () => '{"kind":"code","key":"APP-1"}';
+  await h.start();
+  h.say('бот, а на карте есть кнопка «рядом»?');
+  await settle();
+  assert.deepEqual(h.finds[0]?.keys, ['APP-1']);
+  assert.match(h.routes[0]?.prompt ?? '', /Карта пунктов выдачи: APP-1/);
+  assert.match(h.routes[0]?.prompt ?? '', /кнопка «рядом»/);
+  assert.equal(h.routes[0]?.model, 'haiku');
+  assert.equal(h.runs.length, 1);
+});
+
+test('разбор: задача непонятна — переспрашивает; ответ коллеги в треде без вызова идёт по задаче', async t => {
+  const h = harness(t);
+  h.fake.route = async () => '{"kind":"unclear"}';
+  await h.start();
+  const root = h.say('бот, дока для тестирования уже есть?');
+  await settle();
+  assert.deepEqual(h.posts.map(p => [p.tmid, p.text]), [[root, botFailureText('unclear', 20)]]);
+  assert.equal(h.runs.length, 0);
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: root, at, text: 'бот, дока для тестирования уже есть?' }), fromChat({ id: 'bot1', at, login: 'me', mine: true, text: botFailureText('unclear', 20), reply: true, tmid: root })];
+  h.fake.route = async () => '{"kind":"code","key":"APP-1"}';
+  h.say('карта пунктов выдачи', { tmid: root });
+  await settle();
+  assert.equal(h.runs.length, 1);
+  assert.deepEqual(h.finds.at(-1)?.keys, ['APP-1']);
+  assert.match(h.runs[0]?.prompt ?? '', /дока для тестирования/);
+});
+
+test('разбор: не удался — ответ как раньше, по ключам из текста; продолжение треда с сессией — без разбора', async t => {
+  const h = harness(t);
+  h.fake.route = async () => null;
+  await h.start();
+  const root = h.say('бот, что в APP-7?');
+  await settle();
+  assert.deepEqual(h.finds[0]?.keys, ['APP-7']);
+  assert.equal(h.runs.length, 1);
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: root, at, text: 'бот, что в APP-7?' }), fromChat({ id: 'bot1', at, login: 'me', mine: true, text: '🤖 П: / вот', reply: true, tmid: root })];
+  const before = h.routes.length;
+  h.say('а ещё?', { tmid: root });
+  await settle();
+  assert.equal(h.routes.length, before);
+  assert.equal(h.runs.at(-1)?.session.resume, true);
 });

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 
 export const BOT_AGENT_TIMEOUT_MS = 300_000;
+export const BOT_ROUTE_TIMEOUT_MS = 60_000;
 /** what in an error means the agent cannot work now: limits, sign-in */
 const UNAVAILABLE = /limit|login|auth|401/i;
 /** what Claude Code says when the session to resume is not there */
@@ -30,6 +31,11 @@ export function botAgentArgs(input: { model: string; diffDir: string | null; ses
 }
 
 /** lost — the thread's session is gone: start a new one */
+/** Claude Code for the first look at a question: no tools at all, no settings, nothing saved */
+export function botRouteArgs(input: { model: string }): string[] {
+  return ['-p', '--model', input.model, '--output-format', 'json', '--tools', '', '--permission-mode', 'dontAsk', '--setting-sources', '', '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence'];
+}
+
 export type BotAgentResult = { ok: true; text: string } | { ok: false; failure: 'timeout' | 'failed' | 'unavailable'; lost?: true };
 
 export type BotSpawn = (bin: string, args: readonly string[], opts: { cwd: string; input: string; timeoutMs: number; signal: AbortSignal }) => Promise<{ code: number | null; timedOut: boolean; stdout: string; stderr: string }>;
@@ -76,9 +82,9 @@ function resultOf(stdout: string): { isError: boolean; text: string } | null {
 }
 
 /** one run of the agent; what went wrong comes back as a kind, never as its text */
-export async function runBotAgent(input: { bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; spawn?: BotSpawn }): Promise<BotAgentResult> {
+export async function runBotAgent(input: { bin: string; args: string[]; prompt: string; cwd: string; signal: AbortSignal; timeoutMs?: number; spawn?: BotSpawn }): Promise<BotAgentResult> {
   if (input.signal.aborted) return { ok: false, failure: 'failed' };
-  const done = await (input.spawn ?? processSpawn)(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: BOT_AGENT_TIMEOUT_MS, signal: input.signal });
+  const done = await (input.spawn ?? processSpawn)(input.bin, input.args, { cwd: input.cwd, input: input.prompt, timeoutMs: input.timeoutMs ?? BOT_AGENT_TIMEOUT_MS, signal: input.signal });
   if (done.timedOut) return { ok: false, failure: 'timeout' };
   const result = resultOf(done.stdout);
   if (done.code === 0 && result !== null && !result.isError) return result.text.trim() === '' ? { ok: false, failure: 'failed' } : { ok: true, text: result.text.trim() };

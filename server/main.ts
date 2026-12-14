@@ -2,8 +2,9 @@ import type { AppOptions } from './app.ts';
 import { createApp } from './app.ts';
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { UPDATE_CHECK_MS, WORKLOG_CLI } from '../shared/model.ts';
+import { UPDATE_CHECK_MS, WORKLOG_CLI, botDirections } from '../shared/model.ts';
 import {
   CHROME_DIR,
   AGENT_SETUP,
@@ -41,9 +42,10 @@ import type { ChatFetch, ChatSpace } from './chat.ts';
 import { chatFetch, fetchChatDirects, fetchChatHistory, fetchChatThread, postChatMessage } from './chat.ts';
 import { connectChatRealtime } from './chat-realtime.ts';
 import type { BotCode } from './bot.ts';
-import { botAgentArgs, runBotAgent } from './bot-agent.ts';
+import { BOT_ROUTE_TIMEOUT_MS, botAgentArgs, botRouteArgs, runBotAgent } from './bot-agent.ts';
 import { cleanBotCopies, findQuestionBranch, prepareBotCopy } from './bot-code.ts';
 import { readBotLog, readBotStyle, saveBotEntry, saveBotStyle } from './bot-log.ts';
+import { Store } from './store.ts';
 import { setEnvValue } from './env-file.ts';
 import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
@@ -148,6 +150,11 @@ try {
         post: (chat, message) => postChatMessage(chat.space, chat.fetch, message),
         log: { read: () => readBotLog(DATA_DIR), save: entry => saveBotEntry(DATA_DIR, entry) },
         style: () => readBotStyle(DATA_DIR),
+        route: async ({ prompt, model, signal }) => {
+          const result = await runBotAgent({ bin: claudeBin ?? 'claude', args: botRouteArgs({ model }), prompt, cwd: tmpdir(), signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS });
+          return result.ok ? result.text : null;
+        },
+        directions: async () => botDirections((await new Store(DATA_DIR, { profile }).read()).directions),
         profile,
         claudeBin,
       },

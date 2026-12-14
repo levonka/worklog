@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { BotSpawn } from './bot-agent.ts';
-import { BOT_AGENT_TIMEOUT_MS, botAgentArgs, runBotAgent } from './bot-agent.ts';
+import { BOT_AGENT_TIMEOUT_MS, BOT_ROUTE_TIMEOUT_MS, botAgentArgs, botRouteArgs, runBotAgent } from './bot-agent.ts';
 
 const pairAt = (args: readonly string[], flag: string): string | undefined => args[args.indexOf(flag) + 1];
 
@@ -87,4 +87,20 @@ test('runBotAgent: бота уже выключили — процесс не з
   } });
   assert.equal(spawned, 0);
   assert.deepEqual(result, { ok: false, failure: 'failed' });
+});
+
+test('botRouteArgs: без инструментов, настроек, MCP и сохранения сессии', () => {
+  const args = botRouteArgs({ model: 'haiku' });
+  assert.equal(args[0], '-p');
+  assert.equal(pairAt(args, '--model'), 'haiku');
+  assert.equal(pairAt(args, '--tools'), '');
+  assert.equal(pairAt(args, '--setting-sources'), '');
+  for (const flag of ['--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+  for (const flag of ['--add-dir', '--resume', '--session-id']) assert.ok(!args.includes(flag), flag);
+});
+
+test('runBotAgent: свой таймаут для разбора', async () => {
+  const seen: { bin: string; args: readonly string[]; cwd: string; input: string; timeoutMs: number }[] = [];
+  await runBotAgent({ bin: '/bin/claude', args: ['-p'], prompt: 'P', cwd: '/tmp', signal: new AbortController().signal, timeoutMs: BOT_ROUTE_TIMEOUT_MS, spawn: spawnOf({ stdout: JSON.stringify({ result: '{}' }) }, seen) });
+  assert.equal(seen[0]?.timeoutMs, 60_000);
 });

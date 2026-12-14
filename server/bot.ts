@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { BotEntry, BotFailure, BotSettings, BotState, BotStatus, ChatDirect, Profile } from '../shared/model.ts';
-import { BOT_FRESH_MS, botAskedToday, botFailureText, botFollowUp, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys, botWrote } from '../shared/model.ts';
+import type { BotDirection, BotEntry, BotFailure, BotSettings, BotState, BotStatus, ChatDirect, Profile } from '../shared/model.ts';
+import { BOT_FRESH_MS, botAskedToday, botFailureText, botFollowUp, botIsFresh, botPrompt, botQuestion, botReply, botRoute, botRoutePrompt, botTicketKeys, botWrote } from '../shared/model.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
 import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
@@ -38,6 +38,10 @@ export interface BotDeps {
   log: { read(): Promise<BotEntry[]>; save(entry: BotEntry): Promise<void> };
   /** the owner's manner of writing, read for every answer */
   style: () => Promise<string>;
+  /** the first look at a question, with no code and no tools: the model's raw answer; null — it did not answer */
+  route: (input: { prompt: string; model: string; signal: AbortSignal }) => Promise<string | null>;
+  /** the owner's directions as the bot may know them */
+  directions: () => Promise<BotDirection[]>;
   newId?: () => string;
   profile: Profile | null;
   claudeBin: string | null;
@@ -171,11 +175,21 @@ export function createBot(deps: BotDeps): Bot {
     if (asked >= settings.limit) return finish(sess, entry, message.roomId, tmid, botFailureText('limit', settings.limit), { failure: 'limit' });
     const earlier = thread.filter(m => m.id !== message.id);
     const texts = [question, ...earlier.map(m => m.text)];
+    const keys = botTicketKeys(texts.join('\n'), deps.profile);
+    if (!history.some(e => e.thread === tmid && e.session !== undefined)) {
+      const directions = await deps.directions().catch((): BotDirection[] => []);
+      const raw = await deps.route({ prompt: botRoutePrompt({ question, thread: chatLines(earlier), directions }), model: settings.model, signal: sess.abort.signal }).catch(() => null);
+      if (sess.abort.signal.aborted) return;
+      const routed = raw === null ? null : botRoute(raw, directions.flatMap(d => d.keys));
+      if (routed?.kind === 'other') return finish(sess, entry, message.roomId, tmid, botFailureText('not-code', settings.limit), { failure: 'not-code' });
+      if (routed?.kind === 'unclear') return finish(sess, entry, message.roomId, tmid, botFailureText('unclear', settings.limit), { failure: 'unclear' });
+      if (routed?.kind === 'code' && routed.key !== null) keys.unshift(...(keys.includes(routed.key) ? [] : [routed.key]));
+    }
     try {
       let found: QuestionBranch;
       let copy: BotCopy;
       try {
-        found = await code.find(texts, botTicketKeys(texts.join('\n'), deps.profile));
+        found = await code.find(texts, keys);
         copy = await code.prepare(found.branch);
       } catch (codeError) {
         console.error('Бот в чате:', errorText(codeError));
