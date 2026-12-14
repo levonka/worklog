@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { installModeOf, programHome, programPaths } from './install-mode.ts';
+import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-mode-'));
@@ -49,4 +49,12 @@ test('папка программы: Windows без LOCALAPPDATA и другие
 test('части папки программы', () => {
   const p = programPaths('/h');
   assert.deepEqual(p, { app: '/h/app', current: '/h/app/current', data: '/h/data', snapshots: '/h/snapshots', logs: '/h/logs', downloads: '/h/downloads' });
+});
+
+test('ссылки: в клоне Chrome, в программе браузер по умолчанию, настройка перекрывает', () => {
+  assert.equal(linksBrowserOf('clone', undefined), 'chrome');
+  assert.equal(linksBrowserOf('program', undefined), 'system');
+  assert.equal(linksBrowserOf('clone', 'system'), 'system');
+  assert.equal(linksBrowserOf('program', 'chrome'), 'chrome');
+  assert.equal(linksBrowserOf('program', 'safari'), 'system');
 });

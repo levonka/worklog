@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { AppBundleState } from '../shared/model.ts';
 import { createApp } from './app.ts';
 import type { AppBundleOptions, AppBundleProbes } from './app-bundle.ts';
-import { APP_BUNDLE_ID, appBundleState } from './app-bundle.ts';
+import { APP_BUNDLE_ID, appBundleState, programAppBundle } from './app-bundle.ts';
 
 const APP = '/Users/someone/Applications/Worklog.app';
 const ROOT = '/Users/someone/worklog';
@@ -83,6 +83,21 @@ test('POST /api/app/open не трогает приложение другой �
   assert.equal(noSwiftcResponse.status, 409);
   assert.equal(await errorText(noSwiftcResponse), 'Нет swiftc: xcode-select --install');
   assert.deepEqual(noSwiftc.calls, []);
+});
+
+test('в программе GET /api/app прячет полосу, POST /api/app/open отвечает 409 и ничего не собирает', async t => {
+  const base = await start(t, programAppBundle());
+  assert.deepEqual(await (await fetch(`${base}/api/app`)).json(), { state: 'other' });
+  const response = await open(base);
+  assert.equal(response.status, 409);
+  assert.equal(await errorText(response), 'Это и есть программа Worklog');
+});
+
+test('программа не запускает сборку и не открывает приложение, что бы ни просили', async () => {
+  const bundle = programAppBundle();
+  assert.equal(await bundle.state(), 'other');
+  await assert.rejects(bundle.build());
+  await assert.rejects(bundle.open());
 });
 
 test('без настройки приложения маршруты отвечают 503', async t => {

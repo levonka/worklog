@@ -26,6 +26,8 @@ export interface AppBundleOptions {
   /** scripts/build-launcher.sh; its stderr is the error */
   build(): Promise<void>;
   open(): Promise<void>;
+  /** set where the app cannot be opened or built (the program itself): every open is refused with this text */
+  refusal?: string;
 }
 
 export interface AppBundleProbes {
@@ -89,10 +91,22 @@ export function systemAppBundle(rootDir: string, app: string, open: (file: strin
   };
 }
 
+/** the program is itself the app: no strip (other hides it), never a build, never another app opened */
+export function programAppBundle(): AppBundleOptions {
+  const refusal = 'Это и есть программа Worklog';
+  return {
+    state: async () => 'other',
+    build: () => Promise.reject(new Error(refusal)),
+    open: () => Promise.reject(new Error(refusal)),
+    refusal,
+  };
+}
+
 /** the window in Chrome moves to the app: opens it, building it first when there is none */
 export function createAppBundleRoutes(options: AppBundleOptions | undefined): Route[] {
   let running: Promise<void> | null = null;
   const openApp = async (bundle: AppBundleOptions): Promise<void> => {
+    if (bundle.refusal !== undefined) throw new HttpError(CONFLICT, bundle.refusal);
     const state = await bundle.state();
     if (state === 'other') throw new HttpError(CONFLICT, 'Worklog.app собрано из другой папки');
     if (state === 'no-swiftc') throw new HttpError(CONFLICT, 'Нет swiftc: xcode-select --install');

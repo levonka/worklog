@@ -36,7 +36,7 @@ import {
   UPDATE_RUN_FILE,
   WARP_TAB_DIR,
 } from './config.ts';
-import { appBundlePath, systemAppBundle } from './app-bundle.ts';
+import { appBundlePath, programAppBundle, systemAppBundle } from './app-bundle.ts';
 import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
 import type { ChatFetch, ChatSpace } from './chat.ts';
 import { chatFetch, fetchChatDirects, fetchChatHistory, fetchChatThread, postChatMessage, updateChatMessage, deleteChatMessage } from './chat.ts';
@@ -166,7 +166,7 @@ try {
     recordings: { open: file => openWithSystem(file, 'запись') },
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },
     builds: { jenkins, profile },
-    appBundle: systemAppBundle(ROOT_DIR, appBundlePath(), app => openWithSystem(app, 'программа Worklog')),
+    appBundle: INSTALL_MODE === 'program' ? programAppBundle() : systemAppBundle(ROOT_DIR, appBundlePath(), app => openWithSystem(app, 'программа Worklog')),
     integrations: {
       env: () => ({
         ...integrationSettings(),

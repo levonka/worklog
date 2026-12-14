@@ -169,3 +169,22 @@ test('config: WORKLOG_DATA_DIR перекрывает папку данных п
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).data, path.join(home, 'elsewhere'));
 });
+
+test('LINKS_BROWSER: по режиму и с перекрытием из настройки', () => {
+  const script = "const c = await import('./server/config.ts'); console.log(c.LINKS_BROWSER)";
+  const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'WORKLOG_LINKS_BROWSER' && name !== 'WORKLOG_INSTALL_MODE'));
+  const env = tempEnvFile(null);
+  try {
+    const links = (extra: Record<string, string>): string => {
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...base, WORKLOG_ENV_FILE: env.file, ...extra }, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    assert.equal(links({ WORKLOG_INSTALL_MODE: 'clone' }), 'chrome');
+    assert.equal(links({ WORKLOG_INSTALL_MODE: 'program' }), 'system');
+    assert.equal(links({ WORKLOG_INSTALL_MODE: 'program', WORKLOG_LINKS_BROWSER: 'chrome' }), 'chrome');
+    assert.equal(links({ WORKLOG_INSTALL_MODE: 'clone', WORKLOG_LINKS_BROWSER: 'system' }), 'system');
+  } finally {
+    env.done();
+  }
+});

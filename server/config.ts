@@ -7,9 +7,9 @@ import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
-import type { SettingName } from './env-file.ts';
+import type { LinksBrowser, SettingName } from './env-file.ts';
 import { botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
-import { installModeOf, programHome, programPaths } from './install-mode.ts';
+import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { JiraFiles } from './jira.ts';
 import type { SnapshotPlace } from './data-snapshot.ts';
 import type { TranscribeConfig } from './transcribe.ts';
@@ -27,6 +27,8 @@ export function setting(name: SettingName): string | undefined {
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const INSTALL_MODE: InstallMode = installModeOf(ROOT_DIR, setting('WORKLOG_INSTALL_MODE'));
+/** where links open: WORKLOG_LINKS_BROWSER, otherwise Chrome in a clone and the default browser in the program */
+export const LINKS_BROWSER: LinksBrowser = linksBrowserOf(INSTALL_MODE, setting('WORKLOG_LINKS_BROWSER'));
 /** the folder of the installed program; in a clone it is not used */
 export const PROGRAM_HOME = path.resolve(programHome(process.platform, { WORKLOG_HOME: setting('WORKLOG_HOME'), LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()));
 const PROGRAM = programPaths(PROGRAM_HOME);
