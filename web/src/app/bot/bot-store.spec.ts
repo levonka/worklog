@@ -12,6 +12,7 @@ function view(entries: BotEntry[] = [], on = true): BotView {
     settings: { on, people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
     state: { status: on ? 'live' : 'off', error: null, queue: 0, busy: false },
     entries,
+    style: '',
     ready: { chat: true, claude: true, code: true },
   };
 }
@@ -117,5 +118,18 @@ describe('BotStore', () => {
     http.expectOne({ method: 'PUT', url: '/api/bot/settings' }).flush({ error: 'Вопросов в день: от 1 до 1000' }, { status: 400, statusText: 'Bad Request' });
     expect(await failing).toBe(false);
     expect(store.failure()).toBe('Вопросов в день: от 1 до 1000');
+  });
+
+  it('saveStyle: PUT манеры; true при успехе, false и failure при отказе', async () => {
+    const saving = store.saveStyle('со строчной буквы');
+    const sent = http.expectOne({ method: 'PUT', url: '/api/bot/style' });
+    expect(sent.request.body).toEqual({ style: 'со строчной буквы' });
+    sent.flush({ ...view(), style: 'со строчной буквы' });
+    expect(await saving).toBe(true);
+    expect(store.view()?.style).toBe('со строчной буквы');
+    const failing = store.saveStyle('а'.repeat(5000));
+    http.expectOne({ method: 'PUT', url: '/api/bot/style' }).flush({ error: 'Манера ответа: не длиннее 4000 символов' }, { status: 400, statusText: 'Bad Request' });
+    expect(await failing).toBe(false);
+    expect(store.failure()).toBe('Манера ответа: не длиннее 4000 символов');
   });
 });

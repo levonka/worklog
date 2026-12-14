@@ -17,6 +17,7 @@ const BOT_OFF: BotView = {
   settings: { on: false, people: [], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
   state: { status: 'off', error: null, queue: 0, busy: false },
   entries: [],
+  style: '',
   ready: { chat: false, claude: true, code: false },
 };
 const CHAT_DIRECTS_OFF = { origin: null, directs: [], checkedAt: null, error: null };

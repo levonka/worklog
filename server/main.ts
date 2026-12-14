@@ -35,7 +35,7 @@ import { connectChatRealtime } from './chat-realtime.ts';
 import type { BotCode } from './bot.ts';
 import { botAgentArgs, runBotAgent } from './bot-agent.ts';
 import { cleanBotCopies, findQuestionBranch, prepareBotCopy } from './bot-code.ts';
-import { readBotLog, saveBotEntry } from './bot-log.ts';
+import { readBotLog, readBotStyle, saveBotEntry, saveBotStyle } from './bot-log.ts';
 import { setEnvValue } from './env-file.ts';
 import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
@@ -126,13 +126,15 @@ try {
         thread: (chat, id) => fetchChatThread(id, chat.space, chat.fetch),
         history: (chat, roomId, since) => fetchChatHistory({ path: 'direct', name: roomId }, chat.space, chat.fetch, since),
         code: botCode(),
-        runAgent: ({ prompt, cwd, diffDir, model, signal }) => runBotAgent({ bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir }), prompt, cwd, signal }),
+        runAgent: ({ prompt, cwd, diffDir, model, signal, session }) => runBotAgent({ bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir, session }), prompt, cwd, signal }),
         post: (chat, message) => postChatMessage(chat.space, chat.fetch, message),
         log: { read: () => readBotLog(DATA_DIR), save: entry => saveBotEntry(DATA_DIR, entry) },
+        style: () => readBotStyle(DATA_DIR),
         profile,
         claudeBin,
       },
       saveSetting: (name, value) => setEnvValue(ENV_FILE, name, value),
+      saveStyle: text => saveBotStyle(DATA_DIR, text),
     },
     recordings: { open: file => openWithSystem(file, 'запись') },
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },

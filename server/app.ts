@@ -67,7 +67,7 @@ export interface AppOptions {
   /** how to build the Jira client and how often to poll; none, Jira is off */
   jira?: { connect: () => Promise<JiraFetch | string>; pollMs: number };
   /** the chat bot: answers the allowed people's questions by the code; none, its routes answer 503 */
-  bot?: { deps: Omit<BotDeps, 'onChange'>; saveSetting: (name: SettingName, value: string) => Promise<void> };
+  bot?: { deps: Omit<BotDeps, 'onChange'>; saveSetting: (name: SettingName, value: string) => Promise<void>; saveStyle: (text: string) => Promise<void> };
   /** the list of direct conversations for «new messages» marks; none, it is not polled */
   chat?: Pick<ChatPollerOptions, 'connect' | 'pollMs'>;
   /** where the directions' branches and their merge requests are looked up and checked out; none, only the base branch shows */
@@ -286,6 +286,8 @@ function botRoutes(options: AppOptions['bot'], bot: Bot | undefined): BotRoutesO
     settings: deps.settings,
     ready: async () => ({ chat: (await deps.chat().catch(() => null)) !== null, claude: deps.claudeBin !== null, code: deps.code !== null }),
     log: () => deps.log.read(),
+    style: () => deps.style(),
+    saveStyle: options.saveStyle,
     saveSetting: options.saveSetting,
   };
 }

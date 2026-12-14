@@ -12,6 +12,7 @@ import type { RouteContext } from './http.ts';
 function setup(people: string[] = ['ivanov_aa']) {
   const saved: [SettingName, string][] = [];
   let syncs = 0;
+  let style = 'коротко';
   const settings: BotSettings = { on: false, people, trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix };
   const entries: BotEntry[] = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, at: '2026-12-14T10:00:00.000Z', login: 'ivanov_aa', question: 'q', link: 'l', branch: null }));
   const bot: Bot = {
@@ -26,11 +27,15 @@ function setup(people: string[] = ['ivanov_aa']) {
     settings: () => settings,
     ready: async () => ({ chat: true, claude: true, code: false }),
     log: async () => entries,
+    style: async () => style,
+    saveStyle: async text => {
+      style = text;
+    },
     saveSetting: async (name, value) => {
       saved.push([name, value]);
     },
   };
-  return { options, saved, syncs: () => syncs, settings };
+  return { options, saved, syncs: () => syncs, settings, style: () => style };
 }
 
 function isBotView(v: unknown): v is BotView {
@@ -60,6 +65,7 @@ test('GET /api/bot: настройки, состояние, последние �
   assert.deepEqual(view.ready, { chat: true, claude: true, code: false });
   assert.equal(view.state.status, 'live');
   assert.deepEqual(view.settings.people, ['ivanov_aa']);
+  assert.equal(view.style, 'коротко');
   assert.ok(!JSON.stringify(view).includes('secret'));
 });
 
@@ -121,4 +127,14 @@ test('без бота — 503', async () => {
   assert.equal((await call(undefined, 'GET', '/api/bot')).status, 503);
   assert.equal((await call(undefined, 'POST', '/api/bot', { on: true })).status, 503);
   assert.equal((await call(undefined, 'PUT', '/api/bot/settings', good)).status, 503);
+});
+
+test('PUT /api/bot/style: сохраняет манеру без пробелов по краям; длиннее 4000 — 400', async () => {
+  const h = setup();
+  const answer = await call(h.options, 'PUT', '/api/bot/style', { style: '  со строчной буквы  ' });
+  assert.equal(answer.status, 200);
+  assert.equal(h.style(), 'со строчной буквы');
+  assert.deepEqual(await call(h.options, 'PUT', '/api/bot/style', { style: 'а'.repeat(4001) }), { status: 400, body: 'Манера ответа: не длиннее 4000 символов' });
+  assert.deepEqual(await call(h.options, 'PUT', '/api/bot/style', {}), { status: 400, body: 'Нет поля style' });
+  assert.equal((await call(undefined, 'PUT', '/api/bot/style', { style: '' })).status, 503);
 });

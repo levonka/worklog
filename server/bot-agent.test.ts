@@ -5,19 +5,32 @@ import { BOT_AGENT_TIMEOUT_MS, botAgentArgs, runBotAgent } from './bot-agent.ts'
 
 const pairAt = (args: readonly string[], flag: string): string | undefined => args[args.indexOf(flag) + 1];
 
-test('botAgentArgs: только чтение и поиск, без настроек, MCP, скиллов и сессий; разница — через --add-dir', () => {
-  const args = botAgentArgs({ model: 'haiku', diffDir: '/d' });
+test('botAgentArgs: только чтение и поиск, без настроек, MCP и скиллов; разница — через --add-dir', () => {
+  const args = botAgentArgs({ model: 'haiku', diffDir: '/d', session: { id: 's1', resume: false } });
   assert.equal(args[0], '-p');
   assert.equal(pairAt(args, '--model'), 'haiku');
   assert.equal(pairAt(args, '--output-format'), 'json');
   assert.equal(pairAt(args, '--tools'), 'Read,Grep,Glob');
   assert.equal(pairAt(args, '--permission-mode'), 'dontAsk');
   assert.equal(pairAt(args, '--setting-sources'), '');
-  for (const flag of ['--restricted', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) assert.ok(args.includes(flag), flag);
+  for (const flag of ['--restricted', '--strict-mcp-config', '--disable-slash-commands']) assert.ok(args.includes(flag), flag);
   assert.equal(pairAt(args, '--add-dir'), '/d');
   assert.equal(args.at(-2), '--add-dir');
-  for (const flag of ['--allowedTools', '--allowed-tools', '--dangerously-skip-permissions', '--bare']) assert.ok(!args.includes(flag), flag);
-  assert.ok(!botAgentArgs({ model: 'haiku', diffDir: null }).includes('--add-dir'));
+  for (const flag of ['--allowedTools', '--allowed-tools', '--dangerously-skip-permissions', '--bare', '--no-session-persistence']) assert.ok(!args.includes(flag), flag);
+  assert.ok(!botAgentArgs({ model: 'haiku', diffDir: null, session: { id: 's1', resume: false } }).includes('--add-dir'));
+});
+
+test('botAgentArgs: новая сессия треда — --session-id, продолжение — --resume', () => {
+  const fresh = botAgentArgs({ model: 'haiku', diffDir: null, session: { id: 's1', resume: false } });
+  assert.equal(pairAt(fresh, '--session-id'), 's1');
+  assert.ok(!fresh.includes('--resume'));
+  const resumed = botAgentArgs({ model: 'haiku', diffDir: null, session: { id: 's1', resume: true } });
+  assert.equal(pairAt(resumed, '--resume'), 's1');
+  assert.ok(!resumed.includes('--session-id'));
+});
+
+test('runBotAgent: сессии нет — failed с пометкой lost', async () => {
+  assert.deepEqual(await run(spawnOf({ code: 1, stdout: 'No conversation found with session ID: s1\n' })), { ok: false, failure: 'failed', lost: true });
 });
 
 function spawnOf(result: { code?: number | null; timedOut?: boolean; stdout?: string; stderr?: string }, seen: { bin: string; args: readonly string[]; cwd: string; input: string; timeoutMs: number }[] = []): BotSpawn {

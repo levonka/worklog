@@ -18,6 +18,7 @@ function botView(status: BotView['state']['status']): BotView {
     settings: { on: status !== 'off', people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
     state: { status, error: null, queue: 0, busy: false },
     entries: [],
+    style: '',
     ready: { chat: true, claude: true, code: true },
   };
 }

@@ -25,6 +25,7 @@ interface RunCall {
   diffDir: string | null;
   model: string;
   signal: AbortSignal;
+  session: { id: string; resume: boolean };
 }
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -47,6 +48,7 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
   const histories: { roomId: string; since: string }[] = [];
   let cleaned = 0;
   let changes = 0;
+  let ids = 0;
   const fake = {
     agent: async (_call: RunCall): Promise<BotAgentResult> => ({ ok: true, text: 'ответ' }),
     find: async (): Promise<QuestionBranch> => ({ branch: null, missingKey: null }),
@@ -54,6 +56,7 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
     thread: async (_id: string): Promise<ChatMessage[]> => [],
     history: async (): Promise<ChatMessage[]> => [],
     post: async (): Promise<string> => 'sent1',
+    style: async (): Promise<string> => '',
     directs: [{ roomId: ROOM, login: 'ivanov_aa', messages: 3 }, { roomId: 'roomOther', login: 'petrova_bb', messages: 1 }] satisfies ChatDirect[],
   };
   const deps: BotDeps = {
@@ -103,6 +106,11 @@ function harness(t: TestContext, over: Partial<BotDeps> = {}) {
         if (at >= 0) entries.splice(at, 1);
         entries.unshift(entry);
       },
+    },
+    style: async () => fake.style(),
+    newId: () => {
+      ids += 1;
+      return `s${ids}`;
     },
     profile: TEST_PROFILE,
     claudeBin: '/bin/claude',
@@ -170,7 +178,7 @@ test('успех: ответ в тред к вопросу с пометкой, 
   assert.ok(h.runs[0]?.prompt.includes('<question>\nгде экран входа?\n</question>'));
   assert.deepEqual(h.posts, [{ roomId: ROOM, text: '🤖 П:\nответ', tmid: id }]);
   assert.equal(h.entries.length, 1);
-  assert.deepEqual(h.entries[0], { id, at: new Date(h.clock.now.getTime() - 1000).toISOString(), login: 'ivanov_aa', name: 'Иван Иванов', question: 'где экран входа?', link: `${ORIGIN}/direct/${ROOM}?msg=${id}`, branch: null, answer: 'ответ', answeredAt: h.clock.now.toISOString() });
+  assert.deepEqual(h.entries[0], { id, at: new Date(h.clock.now.getTime() - 1000).toISOString(), login: 'ivanov_aa', name: 'Иван Иванов', question: 'где экран входа?', link: `${ORIGIN}/direct/${ROOM}?msg=${id}`, branch: null, thread: id, session: 's1', answer: 'ответ', answeredAt: h.clock.now.toISOString() });
   assert.equal(h.cleaned(), 1);
   assert.ok(h.changes() > 0);
 });
@@ -495,7 +503,6 @@ test('тред с ответом бота: следующие вопросы к�
   await settle();
   assert.equal(h.runs.length, 2);
   assert.match(h.runs[1]?.prompt ?? '', /Забыли пароль/);
-  assert.match(h.runs[1]?.prompt ?? '', /на \/login/);
   assert.deepEqual(h.posts.map(p => p.tmid), [root, root]);
   assert.equal(h.entries[0]?.id, follow);
 });
@@ -517,4 +524,64 @@ test('тред: хозяин ответил сам — бот молчит бе�
   h.say('бот, а теперь?', { tmid: 'root1' });
   await settle();
   assert.equal(h.runs.length, 1);
+});
+
+test('сессия на тред: первый вопрос — новая сессия, продолжение — та же сессия без пересказа треда', async t => {
+  const h = harness(t);
+  await h.start();
+  const root = h.say('бот, где экран входа?');
+  await settle();
+  assert.deepEqual(h.runs[0]?.session, { id: 's1', resume: false });
+  assert.equal(h.entries[0]?.session, 's1');
+  assert.equal(h.entries[0]?.thread, root);
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: root, at, text: 'бот, где экран входа?' }), fromChat({ id: 'bot1', at, login: 'me', mine: true, text: '🤖 П: / на /login', reply: true, tmid: root })];
+  h.say('а кнопка «Забыли пароль»?', { tmid: root });
+  await settle();
+  assert.deepEqual(h.runs[1]?.session, { id: 's1', resume: true });
+  assert.match(h.runs[1]?.prompt ?? '', /Новое сообщение коллеги/);
+  assert.doesNotMatch(h.runs[1]?.prompt ?? '', /<thread>/);
+  assert.equal(h.entries[0]?.session, 's1');
+});
+
+test('сессия на тред: после ответа бота хозяин написал сам и позвал бота — его сообщение уходит в продолжение', async t => {
+  const h = harness(t);
+  await h.start();
+  const root = h.say('бот, где экран входа?');
+  await settle();
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: root, at, text: 'бот, где экран входа?' }), fromChat({ id: 'bot1', at, login: 'me', mine: true, text: '🤖 П: / на /login', reply: true, tmid: root }), fromChat({ id: 'hand1', at, author: 'Я', login: 'me', mine: true, text: 'там ещё кнопка входа по коду', reply: true, tmid: root })];
+  h.say('бот, а она где?', { tmid: root });
+  await settle();
+  assert.equal(h.runs[1]?.session.resume, true);
+  assert.match(h.runs[1]?.prompt ?? '', /<thread>[\s\S]*там ещё кнопка входа по коду[\s\S]*<\/thread>/);
+});
+
+test('сессия на тред: сессия пропала — новая с пересказом треда; другая ветка — новая сессия', async t => {
+  const h = harness(t);
+  await h.start();
+  const root = h.say('бот, где экран входа?');
+  await settle();
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: root, at, text: 'бот, где экран входа?' }), fromChat({ id: 'bot1', at, login: 'me', mine: true, text: '🤖 П: / на /login', reply: true, tmid: root })];
+  h.fake.agent = async call => (call.session.resume ? { ok: false, failure: 'failed', lost: true } : { ok: true, text: 'заново' });
+  h.say('а кнопка?', { tmid: root });
+  await settle();
+  assert.deepEqual(h.runs.slice(1).map(r => r.session), [{ id: 's1', resume: true }, { id: 's2', resume: false }]);
+  assert.match(h.runs[2]?.prompt ?? '', /<thread>[\s\S]*на \/login/);
+  assert.deepEqual(h.posts.map(p => p.text), ['🤖 П:\nответ', '🤖 П:\nзаново']);
+  assert.equal(h.entries[0]?.session, 's2');
+  h.fake.find = async () => ({ branch: 'feature/APP-1_x', missingKey: null });
+  h.say('а в APP-1?', { tmid: root });
+  await settle();
+  assert.deepEqual(h.runs.at(-1)?.session, { id: 's3', resume: false });
+});
+
+test('манера хозяина уходит в промпт', async t => {
+  const h = harness(t);
+  h.fake.style = async () => 'со строчной буквы';
+  await h.start();
+  h.say('бот, где?');
+  await settle();
+  assert.match(h.runs[0]?.prompt ?? '', /<style>\nсо строчной буквы\n<\/style>/);
 });

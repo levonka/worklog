@@ -162,6 +162,19 @@
   width: 140px;
 }
 
+.cb__field_wide {
+  align-items: flex-start;
+}
+
+.cb__area {
+  flex: 1;
+  min-width: 260px;
+  height: auto;
+  padding: 6px 8px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
 .cb__input:focus {
   border-color: var(--wl-accent);
 }

@@ -268,6 +268,10 @@ export class ApiClient {
     return this.http.put<BotView>('/api/bot/settings', settings);
   }
 
+  saveBotStyle(style: string): Observable<BotView> {
+    return this.http.put<BotView>('/api/bot/style', { style });
+  }
+
   integrations(): Observable<IntegrationsView> {
     return this.http.get<IntegrationsView>('/api/integrations');
   }

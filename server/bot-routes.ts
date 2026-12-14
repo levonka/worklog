@@ -1,4 +1,5 @@
 import type { BotEntry, BotSettings, BotView } from '../shared/model.ts';
+import { BOT_STYLE_MAX } from '../shared/model.ts';
 import type { Bot } from './bot.ts';
 import type { SettingName } from './env-file.ts';
 import { isRecord, isString } from './guards.ts';
@@ -19,6 +20,8 @@ export interface BotRoutesOptions {
   settings: () => BotSettings;
   ready: () => Promise<BotView['ready']>;
   log: () => Promise<BotEntry[]>;
+  style: () => Promise<string>;
+  saveStyle: (text: string) => Promise<void>;
   saveSetting: (name: SettingName, value: string) => Promise<void>;
 }
 
@@ -61,7 +64,7 @@ export function createBotRoutes(options: BotRoutesOptions | undefined): Route[] 
   };
   const view = async (opts: BotRoutesOptions): Promise<{ status: number; body: BotView }> => ({
     status: OK,
-    body: { settings: opts.settings(), state: opts.bot.state(), entries: (await opts.log()).slice(0, BOT_VIEW_ENTRIES), ready: await opts.ready() },
+    body: { settings: opts.settings(), style: await opts.style(), state: opts.bot.state(), entries: (await opts.log()).slice(0, BOT_VIEW_ENTRIES), ready: await opts.ready() },
   });
   return [
     { method: 'GET', pattern: /^\/api\/bot$/, handler: async () => view(ready()) },
@@ -85,6 +88,18 @@ export function createBotRoutes(options: BotRoutesOptions | undefined): Route[] 
         const opts = ready();
         for (const [name, value] of settingsOf(await body(ctx))) await opts.saveSetting(name, value);
         await opts.bot.sync();
+        return view(opts);
+      },
+    },
+    {
+      method: 'PUT',
+      pattern: /^\/api\/bot\/style$/,
+      handler: async ctx => {
+        const opts = ready();
+        const { style } = await body(ctx);
+        if (!isString(style)) throw bad('Нет поля style');
+        if (style.trim().length > BOT_STYLE_MAX) throw bad(`Манера ответа: не длиннее ${BOT_STYLE_MAX} символов`);
+        await opts.saveStyle(style.trim());
         return view(opts);
       },
     },

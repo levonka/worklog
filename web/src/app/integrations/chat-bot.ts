@@ -49,8 +49,9 @@ export class ChatBot {
     this.people.update(people => people.filter(p => p !== login));
   }
 
-  protected save(trigger: HTMLInputElement, model: HTMLInputElement, limit: HTMLInputElement, prefix: HTMLInputElement): void {
-    void this.store.saveSettings({ people: this.people(), trigger: trigger.value.trim(), model: model.value.trim(), limit: Number(limit.value), prefix: prefix.value.trim() });
+  protected async save(trigger: HTMLInputElement, model: HTMLInputElement, limit: HTMLInputElement, prefix: HTMLInputElement, style: HTMLTextAreaElement): Promise<void> {
+    const saved = await this.store.saveSettings({ people: this.people(), trigger: trigger.value.trim(), model: model.value.trim(), limit: Number(limit.value), prefix: prefix.value.trim() });
+    if (saved && style.value.trim() !== (this.view()?.style ?? '')) await this.store.saveStyle(style.value);
   }
 
   protected timeOf(at: string): string {

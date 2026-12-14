@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import type { BotEntry, BotFailure, BotSettings, BotState, BotStatus, ChatDirect, Profile } from '../shared/model.ts';
-import { BOT_FRESH_MS, botAskedToday, botFailureText, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys, botWrote } from '../shared/model.ts';
+import { BOT_FRESH_MS, botAskedToday, botFailureText, botFollowUp, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys, botWrote } from '../shared/model.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
 import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
@@ -31,9 +32,13 @@ export interface BotDeps {
   history: (chat: BotChat, roomId: string, since: string) => Promise<ChatMessage[]>;
   /** null — no project folder or no branch in the profile */
   code: BotCode | null;
-  runAgent: (input: { prompt: string; cwd: string; diffDir: string | null; model: string; signal: AbortSignal }) => Promise<BotAgentResult>;
+  /** session — the thread's agent session: a new id, or the one to go on with */
+  runAgent: (input: { prompt: string; cwd: string; diffDir: string | null; model: string; signal: AbortSignal; session: { id: string; resume: boolean } }) => Promise<BotAgentResult>;
   post: (chat: BotChat, message: { roomId: string; text: string; tmid: string }) => Promise<string>;
   log: { read(): Promise<BotEntry[]>; save(entry: BotEntry): Promise<void> };
+  /** the owner's manner of writing, read for every answer */
+  style: () => Promise<string>;
+  newId?: () => string;
   profile: Profile | null;
   claudeBin: string | null;
   now?: () => Date;
@@ -104,6 +109,7 @@ function fromHistory(message: ChatMessage, roomId: string): Incoming {
 /** the chat bot: listens to the allowed people's direct conversations and answers a question that starts with the trigger */
 export function createBot(deps: BotDeps): Bot {
   const now = deps.now ?? (() => new Date());
+  const newId = deps.newId ?? (() => randomUUID());
   let session: Session | null = null;
   let status: BotStatus = 'off';
   let error: string | null = null;
@@ -159,8 +165,9 @@ export function createBot(deps: BotDeps): Bot {
       if (lastOwn === undefined || !botWrote(lastOwn.text, settings.prefix)) return;
     }
     const question = called ?? message.text.trim();
-    const entry: BotEntry = { id: message.id, at: message.at, login: message.login, ...(message.name === null ? {} : { name: message.name }), question, link: `${sess.chat.space.origin}/direct/${message.roomId}?msg=${message.id}`, branch: null };
-    const asked = botAskedToday(await deps.log.read().catch(() => []), message.login, now());
+    const entry: BotEntry = { id: message.id, at: message.at, login: message.login, ...(message.name === null ? {} : { name: message.name }), question, link: `${sess.chat.space.origin}/direct/${message.roomId}?msg=${message.id}`, branch: null, thread: tmid };
+    const history = await deps.log.read().catch((): BotEntry[] => []);
+    const asked = botAskedToday(history, message.login, now());
     if (asked >= settings.limit) return finish(sess, entry, message.roomId, tmid, botFailureText('limit', settings.limit), { failure: 'limit' });
     const earlier = thread.filter(m => m.id !== message.id);
     const texts = [question, ...earlier.map(m => m.text)];
@@ -176,8 +183,18 @@ export function createBot(deps: BotDeps): Bot {
       }
       if (sess.abort.signal.aborted) return;
       entry.branch = found.branch;
-      const prompt = botPrompt({ question, thread: chatLines(earlier), branch: copy.ref, base: code.base, diffFile: copy.diffFile, missingKey: found.missingKey });
-      const result = await deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal });
+      const style = await deps.style().catch(() => '');
+      const run = (prompt: string, session: { id: string; resume: boolean }): Promise<BotAgentResult> => deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal, session });
+      const fresh = (): { prompt: string; session: { id: string; resume: boolean } } => ({ prompt: botPrompt({ question, thread: chatLines(earlier), branch: copy.ref, base: code.base, diffFile: copy.diffFile, missingKey: found.missingKey, style }), session: { id: newId(), resume: false } });
+      const previous = history.find(e => e.thread === tmid && e.session !== undefined && e.branch === found.branch)?.session;
+      const lastBot = earlier.findLastIndex(m => m.mine === true && botWrote(m.text, settings.prefix));
+      let attempt = previous === undefined ? fresh() : { prompt: botFollowUp({ question, since: chatLines(earlier.slice(lastBot + 1).filter(m => m.at <= message.at)), style }), session: { id: previous, resume: true } };
+      let result = await run(attempt.prompt, attempt.session);
+      if (!result.ok && result.lost === true && attempt.session.resume && !sess.abort.signal.aborted) {
+        attempt = fresh();
+        result = await run(attempt.prompt, attempt.session);
+      }
+      if (!(!result.ok && result.lost === true)) entry.session = attempt.session.id;
       if (result.ok) {
         const folders = copy.diffDir === null ? [copy.folder] : [copy.folder, copy.diffDir];
         const text = folders.reduce((t, dir) => t.split(`${dir}/`).join(''), result.text);

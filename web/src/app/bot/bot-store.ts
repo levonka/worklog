@@ -50,6 +50,17 @@ export class BotStore {
     }
   }
 
+  async saveStyle(style: string): Promise<boolean> {
+    try {
+      this.take(await firstValueFrom(this.api.saveBotStyle(style)));
+      this.error.set(null);
+      return true;
+    } catch (error) {
+      this.error.set(messageOf(error, REFUSED));
+      return false;
+    }
+  }
+
   async saveSettings(settings: Omit<BotSettings, 'on'>): Promise<boolean> {
     try {
       this.take(await firstValueFrom(this.api.saveBotSettings(settings)));

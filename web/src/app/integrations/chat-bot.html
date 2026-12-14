@@ -52,8 +52,12 @@
       <span class="cb__label">Пометка ответа</span>
       <input #prefix class="cb__input" type="text" autocomplete="off" aria-label="Пометка ответа" [value]="current.settings.prefix" />
     </label>
+    <label class="cb__field cb__field_wide">
+      <span class="cb__label">Манера ответа</span>
+      <textarea #style class="cb__input cb__area" rows="6" spellcheck="false" aria-label="Манера ответа" placeholder="Как вы сами отвечаете коллегам: тон, оформление, чего избегать" [value]="current.style"></textarea>
+    </label>
     <div class="cb__actions">
-      <button type="button" class="cb__button cb__button_primary" (click)="save(trigger, model, limit, prefix)">Сохранить</button>
+      <button type="button" class="cb__button cb__button_primary" (click)="save(trigger, model, limit, prefix, style)">Сохранить</button>
       @if (failure(); as message) {
         <span class="cb__note cb__note_error">{{ message }}</span>
       }

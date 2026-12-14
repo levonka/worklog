@@ -13,6 +13,7 @@ function view(over: Partial<BotView> = {}): BotView {
     settings: { on: false, people: ['ivanov_aa'], trigger: BOT_DEFAULTS.trigger, model: BOT_DEFAULTS.model, limit: BOT_DEFAULTS.limit, prefix: BOT_DEFAULTS.prefix },
     state: { status: 'off', error: null, queue: 0, busy: false },
     entries: [],
+    style: 'со строчной буквы',
     ready: { chat: true, claude: true, code: true },
     ...over,
   };
@@ -23,11 +24,13 @@ describe('ChatBot', () => {
   let host: HTMLElement;
   let setOn: ReturnType<typeof vi.fn>;
   let saveSettings: ReturnType<typeof vi.fn>;
+  let saveStyle: ReturnType<typeof vi.fn>;
 
   function render(current: BotView, failure: string | null = null): void {
     setOn = vi.fn(async () => {});
     saveSettings = vi.fn(async () => true);
-    TestBed.configureTestingModule({ providers: [{ provide: BotStore, useValue: { view: signal(current), failure: signal(failure), setOn, saveSettings } }] });
+    saveStyle = vi.fn(async () => true);
+    TestBed.configureTestingModule({ providers: [{ provide: BotStore, useValue: { view: signal(current), failure: signal(failure), setOn, saveSettings, saveStyle } }] });
     fixture = TestBed.createComponent(ChatBot);
     host = fixture.nativeElement;
     fixture.detectChanges();
@@ -102,6 +105,19 @@ describe('ChatBot', () => {
     field('Пометка ответа').value = '🤖 Ответ:';
     button('Сохранить').click();
     expect(saveSettings).toHaveBeenCalledWith({ people: ['petrova_bb'], trigger: 'робот', model: 'sonnet', limit: 5, prefix: '🤖 Ответ:' });
+    expect(saveStyle).not.toHaveBeenCalled();
+  });
+
+  it('манера ответа: поле с текущей манерой; изменённая сохраняется вместе с настройками', async () => {
+    render(view());
+    const area = host.querySelector('textarea[aria-label="Манера ответа"]');
+    if (!(area instanceof HTMLTextAreaElement)) throw new Error('нет поля манеры');
+    expect(area.value).toBe('со строчной буквы');
+    area.value = 'со строчной буквы\n- списком';
+    button('Сохранить').click();
+    await fixture.whenStable();
+    expect(saveSettings).toHaveBeenCalled();
+    expect(saveStyle).toHaveBeenCalledWith('со строчной буквы\n- списком');
   });
 
   it('отказ сервера — под формой', () => {
