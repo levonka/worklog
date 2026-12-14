@@ -61,6 +61,7 @@ test('свой ключ принимается только для 127.0.0.1', (
   assert.equal(releaseKeyOf('https://github.com/o/r/releases', 'K'), RELEASE_PUBLIC_KEY);
   assert.equal(releaseKeyOf('http://127.0.0.1:4500', 'K'), 'K');
   assert.equal(releaseKeyOf('http://127.0.0.1:4500', undefined), RELEASE_PUBLIC_KEY);
+  assert.equal(releaseKeyOf('https://127.0.0.1', 'K'), RELEASE_PUBLIC_KEY);
   assert.throws(() => releaseKeyOf('http://localhost:4500', 'K'), /https/);
   assert.equal(releaseKeyOf('https://127.0.0.1.example.com/r', 'K'), RELEASE_PUBLIC_KEY);
   assert.throws(() => releaseKeyOf('http://example.com/r', undefined), /https/);

@@ -17,6 +17,8 @@ const OFF = 'Обновление по кнопке выключено';
 /** the self-update; none (tests, the demo, WORKLOG_UPDATE_CHECK=off) answers «nothing new» and refuses to update */
 export interface UpdateOptions {
   checker: UpdateChecker;
+  /** why the button cannot update yet: it answers 503 with this text, before anything starts */
+  unavailable?: string;
   /** the page of the newest release, where a program too old for it is installed again */
   page?: () => string | null;
   /** the code this server runs */
@@ -81,6 +83,7 @@ export function createUpdateRoutes(update: UpdateOptions | undefined): Route[] {
       pattern: /^\/api\/update$/,
       handler: async () => {
         if (update === undefined) throw new HttpError(UNAVAILABLE, OFF);
+        if (update.unavailable !== undefined) throw new HttpError(UNAVAILABLE, update.unavailable);
         if (starting) throw new HttpError(CONFLICT, 'Обновление уже идёт');
         // the click's time: asking GitHub below takes seconds, and the window counts from the click
         const startedAt = (update.now ?? (() => new Date()))().toISOString();

@@ -83,12 +83,15 @@ function botCode(): BotCode | null {
 
 const claudeBin = AGENT_SETUP.bins.claude ?? null;
 
+// until the program has its own update, the button must not run the git one in a tree without git
+const PROGRAM_UPDATE_PENDING = 'Обновление программы по кнопке ещё не готово';
+
 /** the program looks at the releases of the public repository, a clone at its git remote */
 async function updateOptions(): Promise<NonNullable<AppOptions['update']>> {
   const common = { intervalMs: UPDATE_CHECK_MS, runFile: UPDATE_RUN_FILE, launch: launchUpdate };
   if (INSTALL_MODE === 'clone') return { ...common, facts: () => updateFacts(clone), version: await currentVersion(clone) };
   const key = releaseKeyOf(RELEASES_URL, setting('WORKLOG_RELEASE_PUBLIC_KEY'));
-  return { ...common, release: { latest: () => fetchLatest(httpText, RELEASES_URL, key), content: CONTENT_VERSION ?? '', shell: SHELL_VERSION }, version: CONTENT_VERSION };
+  return { ...common, unavailable: PROGRAM_UPDATE_PENDING, release: { latest: () => fetchLatest(httpText, RELEASES_URL, key), content: CONTENT_VERSION ?? '', shell: SHELL_VERSION }, version: CONTENT_VERSION };
 }
 
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
