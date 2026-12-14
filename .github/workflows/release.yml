@@ -4,24 +4,37 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version of the dry run: YYYY.MM.DD or YYYY.MM.DD.N; builds and signs, publishes nothing'
+        required: true
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    # the tests drive macOS tools (zsh, plutil, codesign) the way the clone uses them
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.x'
-      - name: Version from the tag
+      - name: Version from the tag or the dry run
         id: version
+        env:
+          DRY_RUN_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" = 'workflow_dispatch' ]; then VERSION="$DRY_RUN_VERSION"; else VERSION="${GITHUB_REF_NAME#v}"; fi
           node -e "import('./shared/model.ts').then(model => process.exit(model.VERSION_PATTERN.test(process.argv[1]) ? 0 : 1))" "$VERSION" \
-            || { echo "Tag ${GITHUB_REF_NAME} does not match VERSION_PATTERN (YYYY.MM.DD or YYYY.MM.DD.N)"; exit 1; }
+            || { echo "Version ${VERSION} does not match VERSION_PATTERN (YYYY.MM.DD or YYYY.MM.DD.N)"; exit 1; }
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm ci --prefix web
@@ -29,17 +42,60 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Content archive
-        run: npm run content -- "${{ steps.version.outputs.value }}"
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: npm run content -- "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: content
+          path: release/worklog-content-${{ steps.version.outputs.value }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-publish:
+    # no package install here: the key never shares a job with third-party code
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: content
+          path: release
       - name: Signed manifest
         env:
           WORKLOG_RELEASE_KEY: ${{ secrets.WORKLOG_RELEASE_KEY }}
-        run: npm run release:manifest -- "${{ steps.version.outputs.value }}" release "release/worklog-content-${{ steps.version.outputs.value }}.tar.gz"
+          VERSION: ${{ needs.build.outputs.version }}
+        run: node scripts/release-manifest.ts "$VERSION" release "release/worklog-content-$VERSION.tar.gz"
+      - name: Dry run result
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dry-run
+          path: |
+            release/worklog-content-${{ needs.build.outputs.version }}.tar.gz
+            release/latest.json
+            release/latest.json.sig
+          if-no-files-found: error
+          retention-days: 7
       - name: Create the release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "release/worklog-content-${{ steps.version.outputs.value }}.tar.gz" \
+          gh release create "v$VERSION" \
+            "release/worklog-content-$VERSION.tar.gz" \
             release/latest.json release/latest.json.sig \
-            --draft --title "${{ steps.version.outputs.value }}" --notes ''
-          gh release edit "${GITHUB_REF_NAME}" --draft=false
+            --draft --title "$VERSION" --notes ''
+          gh release edit "v$VERSION" --draft=false --latest

@@ -7,12 +7,18 @@ import type { ReleaseFile, ReleaseManifest, ReleaseShell } from '../shared/model
 import { signRelease } from '../server/release-sign.ts';
 
 const DEFAULT_REPO = 'levonka/worklog';
+/** the file names the shells are published under */
+const SHELL_FILES: Record<ReleaseShell, string> = {
+  'mac-arm64': 'Worklog-mac-arm64.zip',
+  'mac-x64': 'Worklog-mac-x64.zip',
+  'win-x64': 'Worklog-setup-win-x64.exe',
+};
 
 function fileOf(base: string, name: string, path: string): ReleaseFile {
   return { url: `${base}/${encodeURIComponent(name)}`, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') };
 }
 
-/** latest.json of a release: the content archive is `worklog-content-<version>.tar.gz`, a shell file carries its shell's name */
+/** latest.json of a release: the content archive is `worklog-content-<version>.tar.gz`, the shells go by SHELL_FILES */
 export function releaseManifest(opts: { version: string; shellMin: string; base: string; files: Record<string, string> }): ReleaseManifest {
   const { version, shellMin, base, files } = opts;
   if (!VERSION_PATTERN.test(version)) throw new Error(`Версия «${version}» не вида ГГГГ.ММ.ДД или ГГГГ.ММ.ДД.N`);
@@ -23,7 +29,7 @@ export function releaseManifest(opts: { version: string; shellMin: string; base:
   const shells: Partial<Record<ReleaseShell, ReleaseFile>> = {};
   for (const [name, path] of Object.entries(files)) {
     if (name === contentName) continue;
-    const shell = RELEASE_SHELLS.find(item => name.includes(item));
+    const shell = RELEASE_SHELLS.find(item => SHELL_FILES[item] === name);
     if (shell === undefined) throw new Error(`Файл ${name} не архив содержимого и не оболочка`);
     shells[shell] = fileOf(base, name, path);
   }
@@ -42,7 +48,12 @@ export function releaseManifest(opts: { version: string; shellMin: string; base:
 export function writeRelease(opts: { version: string; shellMin: string; repo: string; files: string[]; outDir: string; privateKeyPem: string }): void {
   const { version, shellMin, repo, files, outDir, privateKeyPem } = opts;
   const base = `https://github.com/${repo}/releases/download/v${version}`;
-  const manifest = releaseManifest({ version, shellMin, base, files: Object.fromEntries(files.map(path => [basename(path), path])) });
+  const byName = new Map<string, string>();
+  for (const path of files) {
+    if (byName.has(basename(path))) throw new Error(`Два файла с именем ${basename(path)}`);
+    byName.set(basename(path), path);
+  }
+  const manifest = releaseManifest({ version, shellMin, base, files: Object.fromEntries(byName) });
   const text = `${JSON.stringify(manifest, null, 2)}\n`;
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, 'latest.json'), text);

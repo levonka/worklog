@@ -10,6 +10,7 @@ import { launcherSourceHash } from '../server/app-bundle.ts';
 
 const run = promisify(execFile);
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
+const MAC_ONLY = process.platform === 'darwin' ? false : 'Worklog.app собирается только на macOS: plutil, sips, iconutil, codesign';
 
 // stands in for swiftc: logs the call and writes an executable where -o points; SWIFTC_FAIL makes it fail
 const SWIFTC_STUB = `#!/bin/sh
@@ -74,7 +75,7 @@ async function legacyApplet(home: string, root: string): Promise<string> {
   return applet;
 }
 
-test('build-launcher.sh builds Worklog.app with the clone path and the source hash', async t => {
+test('build-launcher.sh builds Worklog.app with the clone path and the source hash', { skip: MAC_ONLY }, async t => {
   const { root, app, build } = await setup(t, 'проект "в кавычках" \\ с косой');
 
   const { stdout } = await build();
@@ -89,7 +90,7 @@ test('build-launcher.sh builds Worklog.app with the clone path and the source ha
   assert.equal(stdout.trimEnd().split('\n').at(-1), `Собрано ${app}`);
 });
 
-test('build-launcher.sh creates the Applications folder', async t => {
+test('build-launcher.sh creates the Applications folder', { skip: MAC_ONLY }, async t => {
   const { home, build } = await setup(t);
   assert.equal(await exists(path.join(home, 'Applications')), false);
 
@@ -98,7 +99,7 @@ test('build-launcher.sh creates the Applications folder', async t => {
   assert.deepEqual(await readdir(path.join(home, 'Applications')), ['Worklog.app']);
 });
 
-test('build-launcher.sh skips the build when nothing changed', async t => {
+test('build-launcher.sh skips the build when nothing changed', { skip: MAC_ONLY }, async t => {
   const { app, build, swiftcCalls } = await setup(t);
   await build();
 
@@ -108,7 +109,7 @@ test('build-launcher.sh skips the build when nothing changed', async t => {
   assert.equal(stdout.trimEnd(), `Worklog.app уже собрано: ${app}`);
 });
 
-test('build-launcher.sh rebuilds when a launcher file changed', async t => {
+test('build-launcher.sh rebuilds when a launcher file changed', { skip: MAC_ONLY }, async t => {
   const { root, app, build, swiftcCalls } = await setup(t);
   await build();
   const before = await plistValue(app, 'WorklogSourceHash');
@@ -120,7 +121,7 @@ test('build-launcher.sh rebuilds when a launcher file changed', async t => {
   assert.notEqual(await plistValue(app, 'WorklogSourceHash'), before);
 });
 
-test('build-launcher.sh keeps the previous app when swiftc fails', async t => {
+test('build-launcher.sh keeps the previous app when swiftc fails', { skip: MAC_ONLY }, async t => {
   const { root, home, app, build } = await setup(t);
   await build();
   const before = await plistValue(app, 'WorklogSourceHash');
@@ -132,7 +133,7 @@ test('build-launcher.sh keeps the previous app when swiftc fails', async t => {
   assert.deepEqual(await readdir(path.join(home, 'Applications')), ['Worklog.app']);
 });
 
-test('build-launcher.sh leaves a foreign Worklog.app alone', async t => {
+test('build-launcher.sh leaves a foreign Worklog.app alone', { skip: MAC_ONLY }, async t => {
   const { app, build, swiftcCalls } = await setup(t);
   const plist = path.join(app, 'Contents', 'Info.plist');
   await mkdir(path.dirname(plist), { recursive: true });
@@ -145,7 +146,7 @@ test('build-launcher.sh leaves a foreign Worklog.app alone', async t => {
   assert.deepEqual(await swiftcCalls(), []);
 });
 
-test('build-launcher.sh removes our Desktop launcher', async t => {
+test('build-launcher.sh removes our Desktop launcher', { skip: MAC_ONLY }, async t => {
   const { root, home, build } = await setup(t);
   const applet = await legacyApplet(home, await realRoot(root));
 
@@ -155,7 +156,7 @@ test('build-launcher.sh removes our Desktop launcher', async t => {
   assert.ok(stdout.includes(`Убрано: ${applet}`), stdout);
 });
 
-test('build-launcher.sh keeps a foreign Worklog.app on the Desktop', async t => {
+test('build-launcher.sh keeps a foreign Worklog.app on the Desktop', { skip: MAC_ONLY }, async t => {
   const { home, build } = await setup(t);
   const foreign = path.join(home, 'Desktop', 'Worklog.app', 'Contents', 'Info.plist');
   await mkdir(path.dirname(foreign), { recursive: true });
@@ -166,7 +167,7 @@ test('build-launcher.sh keeps a foreign Worklog.app on the Desktop', async t => 
   assert.equal(await readFile(foreign, 'utf8'), 'чужое приложение');
 });
 
-test('build-launcher.sh --update does nothing without an app of this clone', async t => {
+test('build-launcher.sh --update does nothing without an app of this clone', { skip: MAC_ONLY }, async t => {
   const { app, build, swiftcCalls } = await setup(t);
 
   const { stdout } = await build(['--update']);
@@ -176,7 +177,7 @@ test('build-launcher.sh --update does nothing without an app of this clone', asy
   assert.deepEqual(await swiftcCalls(), []);
 });
 
-test('build-launcher.sh --update leaves an app of another clone alone', async t => {
+test('build-launcher.sh --update leaves an app of another clone alone', { skip: MAC_ONLY }, async t => {
   const { root, home, app, build, swiftcCalls } = await setup(t);
   const other = path.join(path.dirname(root), 'another');
   await cp(root, other, { recursive: true });
@@ -188,7 +189,7 @@ test('build-launcher.sh --update leaves an app of another clone alone', async t 
   assert.equal((await swiftcCalls()).length, 1);
 });
 
-test('build-launcher.sh --update rebuilds an app of this clone', async t => {
+test('build-launcher.sh --update rebuilds an app of this clone', { skip: MAC_ONLY }, async t => {
   const { root, build, swiftcCalls } = await setup(t);
   await build();
   await appendFile(path.join(root, 'launcher', 'Worklog.swift'), '\n// changed\n');
@@ -198,7 +199,7 @@ test('build-launcher.sh --update rebuilds an app of this clone', async t => {
   assert.equal((await swiftcCalls()).length, 2);
 });
 
-test('build-launcher.sh writes the source hash the server computes', async t => {
+test('build-launcher.sh writes the source hash the server computes', { skip: MAC_ONLY }, async t => {
   const { root, app, build } = await setup(t, 'проект "в кавычках" \\ с косой');
 
   await build();
@@ -206,7 +207,7 @@ test('build-launcher.sh writes the source hash the server computes', async t => 
   assert.equal(await plistValue(app, 'WorklogSourceHash'), await launcherSourceHash(await realRoot(root)));
 });
 
-test('build-launcher.sh puts a link to the app on the Desktop', async t => {
+test('build-launcher.sh puts a link to the app on the Desktop', { skip: MAC_ONLY }, async t => {
   const { home, app, build } = await setup(t);
 
   const { stdout } = await build();
@@ -215,7 +216,7 @@ test('build-launcher.sh puts a link to the app on the Desktop', async t => {
   assert.ok(stdout.includes(`Ссылка на рабочем столе: ${path.join(home, 'Desktop', 'Worklog')}`), stdout);
 });
 
-test('build-launcher.sh brings the Desktop link back when the app is already built', async t => {
+test('build-launcher.sh brings the Desktop link back when the app is already built', { skip: MAC_ONLY }, async t => {
   const { home, app, build } = await setup(t);
   await build();
   await rm(path.join(home, 'Desktop', 'Worklog'));
@@ -225,7 +226,7 @@ test('build-launcher.sh brings the Desktop link back when the app is already bui
   assert.equal(await readlink(path.join(home, 'Desktop', 'Worklog')), app);
 });
 
-test('build-launcher.sh keeps something else called Worklog on the Desktop', async t => {
+test('build-launcher.sh keeps something else called Worklog on the Desktop', { skip: MAC_ONLY }, async t => {
   const { home, build } = await setup(t);
   await writeFile(path.join(home, 'Desktop', 'Worklog'), 'чужой файл');
 
@@ -234,7 +235,7 @@ test('build-launcher.sh keeps something else called Worklog on the Desktop', asy
   assert.equal(await readFile(path.join(home, 'Desktop', 'Worklog'), 'utf8'), 'чужой файл');
 });
 
-test('build-launcher.sh --update does not bring back a removed Desktop link', async t => {
+test('build-launcher.sh --update does not bring back a removed Desktop link', { skip: MAC_ONLY }, async t => {
   const { root, home, build } = await setup(t);
   await build();
   await rm(path.join(home, 'Desktop', 'Worklog'));

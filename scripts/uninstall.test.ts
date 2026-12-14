@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const SCRIPTS_DIR = path.resolve(import.meta.dirname);
+const MAC_ONLY = process.platform === 'darwin' ? false : 'удаление Worklog.app проверяется только на macOS: plutil';
 
 interface Setup {
   /** the clone as zsh's ${0:A} sees it, /private/var and all */
@@ -58,7 +59,7 @@ async function exists(file: string): Promise<boolean> {
   );
 }
 
-test('uninstall.sh removes the links into the clone and leaves the rest alone', async t => {
+test('uninstall.sh removes the links into the clone and leaves the rest alone', { skip: MAC_ONLY }, async t => {
   const { root, home, uninstall } = await setup(t);
   const elsewhere = await mkdtemp(path.join(tmpdir(), 'worklog-foreign-'));
   t.after(() => rm(elsewhere, { recursive: true, force: true }));
@@ -80,7 +81,7 @@ test('uninstall.sh removes the links into the clone and leaves the rest alone', 
   assert.match(stdout, /Убрано: .*worklog-update/);
 });
 
-test('uninstall.sh removes its own launcher, not one of another clone or a foreign app', async t => {
+test('uninstall.sh removes its own launcher, not one of another clone or a foreign app', { skip: MAC_ONLY }, async t => {
   const { root, home, uninstall, legacyApplet } = await setup(t);
   const app = path.join(home, 'Desktop', 'Worklog.app');
 
@@ -99,7 +100,7 @@ test('uninstall.sh removes its own launcher, not one of another clone or a forei
   await access(path.join(app, 'Contents', 'Info.plist'));
 });
 
-test('uninstall.sh stops the server of the clone', async t => {
+test('uninstall.sh stops the server of the clone', { skip: MAC_ONLY }, async t => {
   const { root, port, uninstall } = await setup(t);
   await mkdir(path.join(root, 'server'));
   await writeFile(path.join(root, 'server', 'main.ts'), LISTENER);
@@ -111,7 +112,7 @@ test('uninstall.sh stops the server of the clone', async t => {
   await exited(server);
 });
 
-test('uninstall.sh leaves another program on the port running', async t => {
+test('uninstall.sh leaves another program on the port running', { skip: MAC_ONLY }, async t => {
   const { port, uninstall } = await setup(t);
   const other = await listen(t, ['--input-type=module', '-e', LISTENER], port);
 
@@ -160,7 +161,7 @@ async function appBundle(home: string, id: string, root: string): Promise<string
   return app;
 }
 
-test('uninstall.sh removes the app built from this clone and its Desktop link', async t => {
+test('uninstall.sh removes the app built from this clone and its Desktop link', { skip: MAC_ONLY }, async t => {
   const { root, home, uninstall } = await setup(t);
   const app = await appBundle(home, 'local.worklog.app', root);
   const link = path.join(home, 'Desktop', 'Worklog');
@@ -174,7 +175,7 @@ test('uninstall.sh removes the app built from this clone and its Desktop link', 
   assert.ok(stdout.includes(`Убрано: ${link}`), stdout);
 });
 
-test('uninstall.sh keeps a Desktop Worklog that is not a link to this app', async t => {
+test('uninstall.sh keeps a Desktop Worklog that is not a link to this app', { skip: MAC_ONLY }, async t => {
   const { root, home, uninstall } = await setup(t);
   await appBundle(home, 'local.worklog.app', root);
   const file = path.join(home, 'Desktop', 'Worklog');
@@ -185,7 +186,7 @@ test('uninstall.sh keeps a Desktop Worklog that is not a link to this app', asyn
   await access(file);
 });
 
-test('uninstall.sh keeps the app of another clone and a foreign Worklog.app', async t => {
+test('uninstall.sh keeps the app of another clone and a foreign Worklog.app', { skip: MAC_ONLY }, async t => {
   const { root, home, uninstall } = await setup(t);
   const other = await appBundle(home, 'local.worklog.app', path.join(path.dirname(root), 'another'));
   await uninstall();

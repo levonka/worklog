@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseReleaseManifest } from '../shared/model.ts';
@@ -59,6 +59,59 @@ test('манифест: файл оболочки попадает в shells п�
   }
 });
 
+test('манифест: оболочки только по точным именам из выпуска, чужое имя — ошибка', () => {
+  const dir = workDir();
+  try {
+    const archive = join(dir, 'worklog-content-2026.12.14.tar.gz');
+    writeFileSync(archive, 'a');
+    const names = ['Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip', 'Worklog-setup-win-x64.exe'];
+    for (const name of names) writeFileSync(join(dir, name), name);
+    const manifest = releaseManifest({
+      version: '2026.12.14',
+      shellMin: '2026.12.14',
+      base: BASE,
+      files: { 'worklog-content-2026.12.14.tar.gz': archive, ...Object.fromEntries(names.map(name => [name, join(dir, name)])) },
+    });
+    assert.deepEqual(Object.keys(manifest.shells).sort(), ['mac-arm64', 'mac-x64', 'win-x64']);
+    assert.equal(manifest.shells['win-x64']?.url, `${BASE}/Worklog-setup-win-x64.exe`);
+    for (const wrong of ['Worklog-mac-arm64-old.zip', 'mac-x64.zip', 'Worklog-win-x64.exe']) {
+      writeFileSync(join(dir, wrong), 'x');
+      assert.throws(() => releaseManifest({ version: '2026.12.14', shellMin: '2026.12.01', base: BASE, files: { 'worklog-content-2026.12.14.tar.gz': archive, [wrong]: join(dir, wrong) } }), new RegExp(wrong.replace(/\./g, '\\.')));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('выпуск: два файла с одним именем — ошибка, ничего не записано', () => {
+  const dir = workDir();
+  try {
+    const archive = join(dir, 'worklog-content-2026.12.14.tar.gz');
+    writeFileSync(archive, 'a');
+    mkdirSync(join(dir, 'a'));
+    mkdirSync(join(dir, 'b'));
+    writeFileSync(join(dir, 'a', 'Worklog-mac-x64.zip'), 'one');
+    writeFileSync(join(dir, 'b', 'Worklog-mac-x64.zip'), 'two');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    const out = join(dir, 'out');
+    assert.throws(
+      () =>
+        writeRelease({
+          version: '2026.12.14',
+          shellMin: '2026.12.01',
+          repo: 'example/worklog',
+          files: [archive, join(dir, 'a', 'Worklog-mac-x64.zip'), join(dir, 'b', 'Worklog-mac-x64.zip')],
+          outDir: out,
+          privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+        }),
+      /Worklog-mac-x64\.zip/,
+    );
+    assert.equal(existsSync(join(out, 'latest.json')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('манифест: версия v12, плохая минимальная оболочка и нет архива — ошибка', () => {
   const dir = workDir();
   try {
@@ -96,27 +149,81 @@ test('выпуск: latest.json и подпись рядом, подпись с�
   }
 });
 
-test('release.yml: тег v*, право записи, ключ только из секретов шага манифеста', () => {
-  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-  assert.match(yml, /on:\n\s+push:\n\s+tags:\n\s+- 'v\*'/);
-  assert.match(yml, /permissions:\n\s+contents: write/);
-  assert.match(yml, /node-version: '24\.x'/);
-  const secrets = yml.split('\n').filter(line => line.includes('secrets.'));
-  assert.deepEqual(secrets.map(line => line.trim()), ['WORKLOG_RELEASE_KEY: ${{ secrets.WORKLOG_RELEASE_KEY }}']);
-  const steps = yml.split('\n      - ');
-  const withKey = steps.filter(step => step.includes('secrets.WORKLOG_RELEASE_KEY'));
-  assert.equal(withKey.length, 1);
-  assert.ok(withKey[0]?.includes('npm run release:manifest'), 'ключ только в шаге манифеста');
-  assert.match(withKey[0] ?? '', /env:\n\s+WORKLOG_RELEASE_KEY:/);
-  assert.doesNotMatch(yml, /echo[^\n]*RELEASE_KEY|set -x|cat[^\n]*RELEASE_KEY/);
-  const order = ['npm ci\n', 'npm ci --prefix web', 'npm test', 'npm run typecheck', 'npm run build', 'npm run content', 'npm run release:manifest', 'gh release create'];
+/** the jobs of release.yml by name: the lines under `  <name>:` up to the next job */
+function jobsOf(yml: string): Record<string, string> {
+  const body = yml.slice(yml.indexOf('\njobs:\n') + '\njobs:\n'.length);
+  const parts = body.split(/^ {2}(?=[a-z-]+:\n)/m).filter(part => part.trim() !== '');
+  return Object.fromEntries(parts.map(part => [part.slice(0, part.indexOf(':')), part]));
+}
+
+function inOrder(text: string, steps: string[]): void {
   let at = -1;
-  for (const step of order) {
-    const next = yml.indexOf(step, at + 1);
+  for (const step of steps) {
+    const next = text.indexOf(step, at + 1);
     assert.ok(next > at, step);
     at = next;
   }
-  assert.ok(yml.indexOf('--draft ') > yml.indexOf('gh release create') && yml.indexOf('--draft=false') > yml.indexOf('--draft '), 'черновик, потом публикация');
-  assert.match(yml, /VERSION_PATTERN/);
-  assert.ok(yml.indexOf('VERSION_PATTERN') < yml.indexOf('npm ci'), 'версия проверяется первой');
+}
+
+test('release.yml: тег v* и пробный запуск вручную, по умолчанию прав нет', () => {
+  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  assert.match(yml, /on:\n\s+push:\n\s+tags:\n\s+- 'v\*'\n\s+workflow_dispatch:/);
+  assert.match(yml, /\npermissions: \{\}\n/);
+  assert.deepEqual(Object.keys(jobsOf(yml)), ['build', 'sign-publish']);
+  const uses = yml.split('\n').filter(line => line.trim().startsWith('- uses:') || line.trim().startsWith('uses:'));
+  assert.ok(uses.length >= 5);
+  for (const line of uses) assert.match(line, /uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, line);
+  assert.equal(yml.match(/contents: write/g)?.length, 1);
+  assert.doesNotMatch(yml, /echo[^\n]*RELEASE_KEY|set -x|cat[^\n]*RELEASE_KEY/);
+  assert.doesNotMatch(yml, /run:[^\n]*\$\{\{ (inputs|github\.event)\./, 'ввод вручную — только через env');
+});
+
+test('release.yml: сборка без секретов и права записи, архив — артефактом', () => {
+  const build = jobsOf(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'))['build'] ?? '';
+  assert.doesNotMatch(build, /secrets\./);
+  assert.doesNotMatch(build, /environment:/);
+  assert.match(build, /permissions:\n\s+contents: read/);
+  assert.match(build, /persist-credentials: false/);
+  assert.match(build, /node-version: '24\.x'/);
+  assert.match(build, /VERSION_PATTERN/);
+  inOrder(build, ['VERSION_PATTERN', 'npm ci\n', 'npm ci --prefix web', 'npm test', 'npm run typecheck', 'npm run build', 'npm run content', 'actions/upload-artifact']);
+  assert.match(build, /if-no-files-found: error/);
+});
+
+test('release.yml: подпись и выпуск — без npm, ключ только в шаге манифеста из окружения release', () => {
+  const job = jobsOf(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'))['sign-publish'] ?? '';
+  assert.match(job, /needs: build/);
+  assert.match(job, /environment: release/);
+  assert.match(job, /permissions:\n\s+contents: write/);
+  assert.match(job, /persist-credentials: false/);
+  assert.doesNotMatch(job, /\bnpm\b/);
+  const secrets = job.split('\n').filter(line => line.includes('secrets.'));
+  assert.deepEqual(secrets.map(line => line.trim()), ['WORKLOG_RELEASE_KEY: ${{ secrets.WORKLOG_RELEASE_KEY }}']);
+  const steps = job.split('\n      - ');
+  const withKey = steps.filter(step => step.includes('secrets.WORKLOG_RELEASE_KEY'));
+  assert.equal(withKey.length, 1);
+  assert.match(withKey[0] ?? '', /env:\n\s+WORKLOG_RELEASE_KEY:/);
+  assert.match(withKey[0] ?? '', /run: node scripts\/release-manifest\.ts /);
+  inOrder(job, ['actions/download-artifact', 'scripts/release-manifest.ts', 'gh release create', '--draft ', 'gh release edit', '--draft=false --latest']);
+  const publish = steps.find(step => step.includes('gh release create')) ?? '';
+  assert.match(publish, /if: github\.event_name == 'push'/);
+  const dryRun = steps.find(step => step.includes('actions/upload-artifact')) ?? '';
+  assert.match(dryRun, /if: github\.event_name == 'workflow_dispatch'/);
+  assert.match(dryRun, /latest\.json\.sig/);
+});
+
+test('скрипт манифеста обходится встроенными модулями node и файлами репозитория', () => {
+  const seen = new Set<string>();
+  const visit = (url: URL): void => {
+    if (seen.has(url.href)) return;
+    seen.add(url.href);
+    const text = readFileSync(url, 'utf8');
+    for (const [, typeOnly, spec = ''] of text.matchAll(/^import (type )?[^;]*?'([^']+)';$/gm)) {
+      if (typeOnly !== undefined || spec.startsWith('node:')) continue;
+      assert.ok(spec.startsWith('.') && spec.endsWith('.ts'), `${url.pathname}: ${spec}`);
+      visit(new URL(spec, url));
+    }
+  };
+  visit(new URL('./release-manifest.ts', import.meta.url));
+  assert.ok(seen.size > 1);
 });
