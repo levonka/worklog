@@ -96,7 +96,7 @@
   } @else {
     <button type="button" class="jc__button jc__button_primary" (click)="unfold()">Подключить</button>
   }
-  @if (!agentWorks() && current.state !== 'error') {
+  @if (!agentWorks() && current.state !== 'error' && current.state !== 'on') {
     <button type="button" class="jc__button" title="Агент найдёт и подготовит сертификат, проверит сеть и подключение; пароль и токен вы введёте здесь" (click)="connect()">Через агента</button>
     @if (store.failures().get('jira-connect'); as reason) {
       <span class="jc__failed">Не получилось: {{ reason }}</span>

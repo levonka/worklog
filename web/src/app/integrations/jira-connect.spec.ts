@@ -144,13 +144,16 @@ describe('JiraConnect', () => {
     expect(store.reset).toHaveBeenCalledWith(['jira-repack', 'jira-fix', 'jira-connect']);
   });
 
-  it('Jira можно подключить или проверить через агента, кроме ошибки', () => {
+  it('Jira можно подключить через агента, пока она не подключена и не в ошибке', () => {
     render(JIRA);
     button('Через агента')?.click();
     expect(store.start).toHaveBeenCalledWith('jira-connect');
     TestBed.resetTestingModule();
-    render({ ...JIRA, state: 'on', detail: 'отвечает' });
+    render({ ...JIRA, state: 'off', detail: 'отключена' });
     expect(button('Через агента')).toBeDefined();
+    TestBed.resetTestingModule();
+    render({ ...JIRA, state: 'on', detail: 'отвечает' });
+    expect(button('Через агента')).toBeUndefined();
     TestBed.resetTestingModule();
     render({ ...JIRA, state: 'error', detail: 'сеть недоступна', steps: { cert: 'done', password: 'done', token: 'done' } });
     expect(button('Через агента')).toBeUndefined();

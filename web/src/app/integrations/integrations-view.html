@@ -55,7 +55,6 @@
           <button type="button" class="iv__button iv__button_danger" (click)="start('transcribe-remove')">Удалить</button>
           <button type="button" class="iv__button" (click)="confirmingRemove.set(false)">Отмена</button>
         } @else {
-          <button type="button" class="iv__button" (click)="start('transcribe-fix')">Проверить через агента</button>
           <button type="button" class="iv__button" (click)="confirmingRemove.set(true)">Удалить</button>
           @if (store.failures().get('transcribe-fix'); as reason) {
             <span class="iv__failed">Не получилось: {{ reason }}</span>
@@ -69,18 +68,18 @@
 
     <section class="iv__group" aria-label="Толк">
       <wl-talk-connect [talk]="view.talk" />
-      <wl-agent-action task="talk-connect" hint="Агент подскажет, где выпустить ключ, и проверит подключение; ключ вы вставите здесь" />
+      <wl-agent-action task="talk-connect" [connected]="view.talk.state === 'on'" hint="Агент подскажет, где выпустить ключ, и проверит подключение; ключ вы вставите здесь" />
     </section>
 
     <section class="iv__group" aria-label="Rocket.Chat">
       <wl-chat-connect [chat]="view.chat" />
-      <wl-agent-action task="chat-connect" hint="Агент подскажет, где взять токен, и проверит подключение; токен вы вставите здесь" />
+      <wl-agent-action task="chat-connect" [connected]="view.chat.state === 'on'" hint="Агент подскажет, где взять токен, и проверит подключение; токен вы вставите здесь" />
     </section>
 
     @if (view.jenkins.length > 0) {
       <section class="iv__group" aria-label="Jenkins">
         <wl-jenkins-connect [jenkins]="view.jenkins" />
-        <wl-agent-action task="jenkins-connect" hint="Агент проверит сертификат и подскажет, где выпустить токены" />
+        <wl-agent-action task="jenkins-connect" [connected]="allJenkinsOn(view.jenkins)" hint="Агент проверит сертификат и подскажет, где выпустить токены" />
       </section>
     }
 
@@ -104,7 +103,6 @@
             <span class="iv__working">Агент работает в терминале…</span>
             <button type="button" class="iv__button" [title]="resetTitle" (click)="reset(secondAgentTasks)">Сбросить</button>
           } @else if (agent.state === 'on') {
-            <button type="button" class="iv__button" (click)="start('second-agent-fix')">Проверить через агента</button>
             <button type="button" class="iv__button" (click)="switchOffSecondAgent()">Отключить</button>
             @if (store.failures().get('second-agent-fix'); as reason) {
               <span class="iv__failed">Не получилось: {{ reason }}</span>

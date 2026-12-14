@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, Terminal } from '@worklog/model';
+import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, JenkinsLine, Terminal } from '@worklog/model';
 import { AGENT_LABELS, RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { AgentAction } from './agent-action';
@@ -49,6 +49,10 @@ export class IntegrationsView {
   protected start(task: IntegrationTask): void {
     this.confirmingRemove.set(false);
     inBackground(this.store.start(task));
+  }
+
+  protected allJenkinsOn(lines: readonly JenkinsLine[]): boolean {
+    return lines.every(line => line.state === 'on');
   }
 
   protected reset(tasks: readonly IntegrationTask[]): void {

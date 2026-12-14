@@ -4,7 +4,7 @@ import { RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { IntegrationsStore } from './integrations-store';
 
-/** an integration handed to the agent in a terminal at any moment: the button, the running line with «Сбросить», the last failure */
+/** an integration not connected yet, handed to the agent in a terminal: the button, the running line with «Сбросить», the last failure */
 @Component({
   selector: 'wl-agent-action',
   templateUrl: './agent-action.html',
@@ -17,6 +17,8 @@ export class AgentAction {
 
   readonly task = input.required<IntegrationTask>();
   readonly hint = input('');
+  /** a connected integration needs no agent; a running one can still be reset */
+  readonly connected = input(false);
 
   protected readonly resetTitle = RESET_RUN_TITLE;
 

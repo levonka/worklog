@@ -142,11 +142,26 @@ describe('IntegrationsView', () => {
     expect(host.querySelectorAll('wl-agent-action').length).toBe(2);
   });
 
-  it('подключённые расшифровку и второго агента можно проверить через агента', () => {
-    render({ ...VIEW, transcribe: { state: 'on', detail: 'whisper' }, secondAgent: { agent: 'codex', state: 'on', detail: 'Codex' } });
-    sectionButton('Расшифровка созвонов', 'Проверить через агента')?.click();
-    sectionButton('Второй агент', 'Проверить через агента')?.click();
-    expect(store.start.mock.calls).toEqual([['transcribe-fix'], ['second-agent-fix']]);
+  it('у подключённых интеграций нет кнопки агента', () => {
+    render({
+      ...VIEW,
+      jira: { ...JIRA, state: 'on', detail: 'отвечает', steps: { cert: 'done', password: 'done', token: 'done' } },
+      transcribe: { state: 'on', detail: 'whisper' },
+      secondAgent: { agent: 'codex', state: 'on', detail: 'Codex' },
+      talk: { state: 'on', detail: 'ключ в связке ключей', url: 'https://talk.example.com' },
+      chat: { state: 'on', detail: 'токен в связке ключей', url: 'https://chat.example.com', userId: 'u1' },
+      jenkins: [{ host: 'ci.example.com', state: 'on', detail: 'вход как me', user: 'me', tokenPageUrl: 'https://ci.example.com/me/configure' }],
+    });
+    expect(Array.from(host.querySelectorAll('button')).map(item => item.textContent?.trim()).filter(text => text?.includes('агента'))).toEqual([]);
+  });
+
+  it('пока агент работает у подключённой интеграции, его можно сбросить', () => {
+    render({ ...VIEW, talk: { state: 'on', detail: 'ключ в связке ключей', url: 'https://talk.example.com' } });
+    store.running.set(new Set(['talk-connect']));
+    fixture.detectChanges();
+    expect(section('Толк')?.textContent).toContain('Агент работает в терминале…');
+    sectionButton('Толк', 'Сбросить')?.click();
+    expect(store.reset).toHaveBeenCalledWith(['talk-connect']);
   });
 
   it('the second agent is switched off in place', () => {
