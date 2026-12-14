@@ -5,8 +5,9 @@ import type { IntegrationSetting, SecretKind } from '../shared/model.ts';
 import { INTEGRATION_SETTINGS, SECRET_KINDS } from '../shared/model.ts';
 import type { IntegrationsEnv } from './integrations.ts';
 import { applyIntegrationSetting, readIntegrations, saveChat, saveJenkins, saveTalk } from './integrations.ts';
-import type { KeychainWrite } from './integration-secrets.ts';
 import { saveP12, secretProblem } from './integration-secrets.ts';
+import { secretRefused } from './platform.ts';
+import type { SecretWrite } from './secrets.ts';
 import { ValidationError } from './store.ts';
 
 const OK = 200;
@@ -20,7 +21,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 export interface IntegrationRoutesOptions {
   /** the settings as the env file holds them now: an agent may have changed them since the start */
   env: () => IntegrationsEnv;
-  writeSecret: KeychainWrite;
+  writeSecret: SecretWrite;
   /** the server reads settings only on start; called once the answer is ready */
   restart: () => void;
 }
@@ -106,7 +107,7 @@ export function createIntegrationRoutes(options: IntegrationRoutesOptions | unde
             await opts.writeSecret(service, value);
           } catch {
             // the writer's own message may be anything: only ours reaches the window
-            throw new HttpError(FAILED, `Связка ключей не приняла значение (${service})`);
+            throw new HttpError(FAILED, secretRefused(env.probes.secretsPlatform, service));
           }
         }),
     },

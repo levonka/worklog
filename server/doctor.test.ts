@@ -105,6 +105,7 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
         return value === undefined ? { code: 1, stdout: '', stderr: 'нет файла' } : { code: 0, stdout: `${value}\n`, stderr: '' };
       },
       readPassword: async () => null,
+      secretsPlatform: 'mac',
       jiraRequest: async () => ({ status: 200, body: '{"name":"jdoe"}' }),
       health: async () => 'free',
     },
@@ -328,6 +329,14 @@ test('doctor runs the Jira check only after the certificate and the token', asyn
     throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' });
   };
   assert.match(byId(await runDoctor(machine, config, probes), 'jira').fix ?? '', /VPN/);
+});
+
+test('doctor на Windows называет Диспетчер учётных данных', async t => {
+  const { machine, config, probes } = await rig(t, { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: false, stages: {} } });
+  probes.secretsPlatform = 'win';
+  assert.equal(byId(await runDoctor(machine, config, probes), 'token').detail, 'нет токена в Диспетчере учётных данных Windows (test-token)');
+  probes.readPassword = keychain({ 'test-token': 'secret' });
+  assert.equal(byId(await runDoctor(machine, config, probes), 'token').detail, 'в Диспетчере учётных данных Windows (test-token)');
 });
 
 test('doctor never prints secrets', async t => {

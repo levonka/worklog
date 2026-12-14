@@ -1,15 +1,13 @@
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import https from 'node:https';
 import tls from 'node:tls';
-import { promisify } from 'node:util';
 import { isErrorCode } from './fs-utils.ts';
 import { isRecord, isString } from './guards.ts';
 import type { ProfileJira } from '../shared/model.ts';
+import type { Platform } from './platform.ts';
+import { SECRET_STORE_LABEL } from './platform.ts';
 import type { JiraIssue } from './store.ts';
 
-const run = promisify(execFile);
-const SECURITY_BIN = '/usr/bin/security';
 const BATCH = 50;
 const TIMEOUT_MS = 15_000;
 const NETWORK_CODES = ['ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'];
@@ -20,19 +18,21 @@ export interface JiraConfig {
   /** whether Jira lets in only with the client certificate */
   clientCert: boolean;
   p12Path: string;
-  /** keychain item with the certificate's password */
+  /** the secret store entry with the certificate's password */
   keychainService: string;
-  /** keychain item with the personal token */
+  /** the secret store entry with the personal token */
   tokenService: string;
   caPath: string;
   segmentField?: string;
+  /** where the secrets are kept: the texts about a missing one name it */
+  secretsPlatform: Platform;
 }
 
 /** where the secrets lie; the rest comes from the profile */
-export type JiraFiles = Omit<JiraConfig, 'url' | 'segmentField' | 'clientCert'>;
+export type JiraFiles = Omit<JiraConfig, 'url' | 'segmentField' | 'clientCert' | 'secretsPlatform'>;
 
-export function jiraConfig(jira: ProfileJira, files: JiraFiles): JiraConfig {
-  return { ...files, url: jira.url, clientCert: jira.clientCert, ...(jira.segmentField === undefined ? {} : { segmentField: jira.segmentField }) };
+export function jiraConfig(jira: ProfileJira, files: JiraFiles, secretsPlatform: Platform): JiraConfig {
+  return { ...files, url: jira.url, clientCert: jira.clientCert, ...(jira.segmentField === undefined ? {} : { segmentField: jira.segmentField }), secretsPlatform };
 }
 
 export interface JiraAuth {
@@ -83,15 +83,6 @@ export function parseSearch(body: unknown, segmentField: string | undefined): Ji
   });
 }
 
-export const keychainPassword: ReadPassword = async service => {
-  try {
-    const { stdout } = await run(SECURITY_BIN, ['find-generic-password', '-s', service, '-w']);
-    return stdout.replace(/\n$/, '');
-  } catch {
-    return null;
-  }
-};
-
 export const httpsRequest: JiraRequest = (url, auth) =>
   new Promise((resolve, reject) => {
     const options = {
@@ -118,7 +109,7 @@ export const httpsRequest: JiraRequest = (url, auth) =>
   });
 
 /** The Jira client, or what is missing for one */
-export async function createJiraFetch(config: JiraConfig, readPassword: ReadPassword = keychainPassword, request: JiraRequest = httpsRequest): Promise<JiraFetch | string> {
+export async function createJiraFetch(config: JiraConfig, readPassword: ReadPassword, request: JiraRequest = httpsRequest): Promise<JiraFetch | string> {
   const auth = await jiraAuth(config, readPassword);
   if (auth instanceof JiraError) return auth.message;
 
@@ -135,7 +126,7 @@ export async function createJiraFetch(config: JiraConfig, readPassword: ReadPass
 }
 
 /** the login Jira takes the token for */
-export async function jiraUser(config: JiraConfig, readPassword: ReadPassword = keychainPassword, request: JiraRequest = httpsRequest): Promise<string> {
+export async function jiraUser(config: JiraConfig, readPassword: ReadPassword, request: JiraRequest = httpsRequest): Promise<string> {
   const auth = await jiraAuth(config, readPassword);
   if (auth instanceof JiraError) throw auth;
   const answer = await request(`${config.url.replace(/\/+$/, '')}/rest/api/2/myself`, auth).catch((error: unknown) => {
@@ -151,7 +142,7 @@ async function jiraAuth(config: JiraConfig, readPassword: ReadPassword): Promise
   const certificate = config.clientCert ? await clientCertificate(config, readPassword) : {};
   if (typeof certificate === 'string') return new JiraError(certificate, 'cert');
   const token = (await readPassword(config.tokenService))?.trim() ?? '';
-  if (token === '') return new JiraError(`нет токена в связке ключей (${config.tokenService})`, 'token');
+  if (token === '') return new JiraError(`нет токена в ${SECRET_STORE_LABEL[config.secretsPlatform]} (${config.tokenService})`, 'token');
   const caText = await readIfExists(config.caPath);
   return { ...certificate, token, ca: caText === null ? undefined : [...tls.rootCertificates, caText.toString('utf8')] };
 }
@@ -161,7 +152,7 @@ async function clientCertificate(config: JiraConfig, readPassword: ReadPassword)
   const pfx = await readIfExists(config.p12Path);
   if (pfx === null) return `нет сертификата ${config.p12Path}`;
   const passphrase = await readPassword(config.keychainService);
-  if (passphrase === null) return `нет пароля от сертификата в связке ключей (${config.keychainService})`;
+  if (passphrase === null) return `нет пароля от сертификата в ${SECRET_STORE_LABEL[config.secretsPlatform]} (${config.keychainService})`;
   return { pfx, passphrase };
 }
 

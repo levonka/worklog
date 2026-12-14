@@ -23,11 +23,13 @@ import {
   CONTENT_VERSION,
   OPEN_BIN,
   OSASCRIPT_BIN,
+  PLATFORM,
   PORT,
   PROFILE_PATH,
   PROGRAM_HOME,
   RELEASES_URL,
   ROOT_DIR,
+  SECRETS_BIN,
   setting,
   SHELL_VERSION,
   SNAPSHOT_PLACE,
@@ -48,13 +50,13 @@ import { cleanBotCopies, findQuestionBranch, prepareBotCopy } from './bot-code.t
 import { readBotLog, readBotStyle, saveBotEntry, saveBotStyle } from './bot-log.ts';
 import { Store } from './store.ts';
 import { setEnvValue } from './env-file.ts';
-import { defaultMachine, defaultProbes } from './doctor.ts';
+import { defaultMachine, doctorProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
-import { keychainWriter } from './integration-secrets.ts';
 import { findBin } from './integrations.ts';
 import { launchRestart, liveNode } from './server-process.ts';
 import { isErrorCode } from './fs-utils.ts';
-import { createJiraFetch, jiraConfig, keychainPassword } from './jira.ts';
+import { createJiraFetch, jiraConfig } from './jira.ts';
+import { SECURITY_BIN, secretStore } from './secrets.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
 import { dataSnapshotsFor } from './data-snapshot.ts';
 import { loadProfile } from './profile.ts';
@@ -65,13 +67,15 @@ const { profile, error: profileError } = await loadProfile(PROFILE_PATH);
 if (profileError !== null) console.error(profileError);
 const profileJira = profile?.jira;
 const clone = gitIn(ROOT_DIR);
-const jenkins = createJenkins({ readPassword: keychainPassword, tls: companyTls(JIRA_FILES, keychainPassword) });
+const secrets = secretStore(PLATFORM, { securityBin: SECURITY_BIN, secretsBin: SECRETS_BIN });
+const readSecret = (service: string): Promise<string | null> => secrets.read(service);
+const jenkins = createJenkins({ readPassword: readSecret, tls: companyTls(JIRA_FILES, readSecret) });
 
 /** the chat as the settings are now: a chat connected on «Интеграции» works without a restart */
 async function chatConnect(): Promise<{ space: ChatSpace; fetch: ChatFetch } | null> {
   const { chatOrigin, chatUser, chatService } = integrationSettings();
   if (chatOrigin === null || chatUser === null) return null;
-  const token = await keychainPassword(chatService);
+  const token = await secrets.read(chatService);
   return token === null || token === '' ? null : { space: { origin: chatOrigin, userId: chatUser, token }, fetch: chatFetch };
 }
 
@@ -139,7 +143,7 @@ try {
           },
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
-    jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
+    jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES, PLATFORM), readSecret), pollMs: JIRA_POLL_MS },
     chat: { connect: chatConnect, pollMs: CHAT_POLL_MS },
     bot: {
       deps: {
@@ -179,9 +183,9 @@ try {
         jiraFiles: JIRA_FILES,
         jenkins,
         terminalApps: defaultMachine(ROOT_DIR, ENV_FILE).apps.terminals,
-        probes: { ...defaultProbes, findBin },
+        probes: { ...doctorProbes(PLATFORM, secrets), findBin },
       }),
-      writeSecret: keychainWriter(),
+      writeSecret: (service, secret) => secrets.write(service, secret),
       restart: () => launchRestart(ROOT_DIR, LOGS_DIR, process.pid, NODE_HOME),
     },
     update: UPDATE_CHECK_ON ? await updateOptions() : undefined,

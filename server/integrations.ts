@@ -14,8 +14,9 @@ import { NO_EDITOR, setEnvValue } from './env-file.ts';
 import type { JiraFiles } from './jira.ts';
 import { ValidationError } from './store.ts';
 import type { TranscribeConfig } from './transcribe.ts';
-import type { KeychainWrite } from './integration-secrets.ts';
 import { secretProblem } from './integration-secrets.ts';
+import { SECRET_STORE_LABEL, secretRefused } from './platform.ts';
+import type { SecretWrite } from './secrets.ts';
 import { talkOrigin } from './talk.ts';
 import { chatOrigin } from './chat.ts';
 import type { Jenkins } from './jenkins.ts';
@@ -156,13 +157,13 @@ async function installedEditors(env: IntegrationsEnv): Promise<Editor[]> {
 async function talkLine(env: IntegrationsEnv): Promise<IntegrationsView['talk']> {
   const key = ((await env.probes.readPassword(env.talkService)) ?? '').trim() !== '';
   const url = env.talkOrigin;
-  if (url !== null && key) return { state: 'on', detail: 'ключ в связке ключей', url };
+  if (url !== null && key) return { state: 'on', detail: `ключ в ${SECRET_STORE_LABEL[env.probes.secretsPlatform]}`, url };
   const missing = url === null && !key ? 'нет адреса пространства и ключа' : url === null ? 'нет адреса пространства' : 'нет ключа';
   return { state: 'none', detail: missing, url };
 }
 
-/** saves the space's address in the env file and the key, when given, in the keychain; a key is needed once */
-export async function saveTalk(env: IntegrationsEnv, url: string, key: string, writeSecret: KeychainWrite): Promise<void> {
+/** saves the space's address in the env file and the key, when given, in the secret store; a key is needed once */
+export async function saveTalk(env: IntegrationsEnv, url: string, key: string, writeSecret: SecretWrite): Promise<void> {
   const origin = talkOrigin(url);
   if (origin === null) throw new ValidationError('Адрес пространства Толка — https-ссылка, например https://<пространство>.example.com');
   if (key === '' && ((await env.probes.readPassword(env.talkService)) ?? '').trim() === '') throw new ValidationError('Нужен персональный ключ: Толк → аватар → Настройки → API ключи');
@@ -172,7 +173,7 @@ export async function saveTalk(env: IntegrationsEnv, url: string, key: string, w
     try {
       await writeSecret(env.talkService, key);
     } catch {
-      throw new Error(`Связка ключей не приняла значение (${env.talkService})`);
+      throw new Error(secretRefused(env.probes.secretsPlatform, env.talkService));
     }
   }
   await setEnvValue(env.envFile, 'WORKLOG_TALK_URL', origin);
@@ -183,13 +184,13 @@ const CHAT_USER_ID = /^[A-Za-z0-9]+$/;
 async function chatLine(env: IntegrationsEnv): Promise<IntegrationsView['chat']> {
   const token = ((await env.probes.readPassword(env.chatService)) ?? '').trim() !== '';
   const { chatOrigin: url, chatUser: userId } = env;
-  if (url !== null && userId !== null && token) return { state: 'on', detail: 'токен в связке ключей', url, userId };
+  if (url !== null && userId !== null && token) return { state: 'on', detail: `токен в ${SECRET_STORE_LABEL[env.probes.secretsPlatform]}`, url, userId };
   const missing = [url === null ? 'нет адреса' : null, userId === null ? 'нет user id' : null, token ? null : 'нет токена'].filter(item => item !== null);
   return { state: 'none', detail: missing.join(', '), url, userId };
 }
 
-/** saves the address and the user id in the env file and the token, when given, in the keychain; a token is needed once */
-export async function saveChat(env: IntegrationsEnv, url: string, userId: string, token: string, writeSecret: KeychainWrite): Promise<void> {
+/** saves the address and the user id in the env file and the token, when given, in the secret store; a token is needed once */
+export async function saveChat(env: IntegrationsEnv, url: string, userId: string, token: string, writeSecret: SecretWrite): Promise<void> {
   const origin = chatOrigin(url);
   if (origin === null) throw new ValidationError('Адрес чата — https-ссылка, например https://chat.example.com');
   if (!CHAT_USER_ID.test(userId)) throw new ValidationError('User id — из Учетная запись → Токены для личного доступа, показывается вместе с токеном');
@@ -200,7 +201,7 @@ export async function saveChat(env: IntegrationsEnv, url: string, userId: string
     try {
       await writeSecret(env.chatService, token);
     } catch {
-      throw new Error(`Связка ключей не приняла значение (${env.chatService})`);
+      throw new Error(secretRefused(env.probes.secretsPlatform, env.chatService));
     }
   }
   await setEnvValue(env.envFile, 'WORKLOG_CHAT_URL', origin);
@@ -213,7 +214,7 @@ async function jenkinsLines(env: IntegrationsEnv): Promise<JenkinsLine[]> {
       const user = jenkinsLogin(((await env.probes.readPassword(jenkinsService(host))) ?? '').trim());
       const base = { host, user, tokenPageUrl: jenkinsTokenPage(host) };
       if (user === null) return { ...base, state: 'none', detail: 'нет токена' };
-      if (env.jenkins === undefined) return { ...base, state: 'on', detail: `токен ${user} в связке ключей` };
+      if (env.jenkins === undefined) return { ...base, state: 'on', detail: `токен ${user} в ${SECRET_STORE_LABEL[env.probes.secretsPlatform]}` };
       try {
         const name = await env.jenkins.whoAmI(host);
         return { ...base, state: 'on', detail: `вход как ${name}` };
@@ -224,8 +225,8 @@ async function jenkinsLines(env: IntegrationsEnv): Promise<JenkinsLine[]> {
   );
 }
 
-/** `<login>:<token>` for one Jenkins of the profile, in the keychain; the token is sent only to that host */
-export async function saveJenkins(env: IntegrationsEnv, host: string, user: string, token: string, writeSecret: KeychainWrite): Promise<void> {
+/** `<login>:<token>` for one Jenkins of the profile, in the secret store; the token is sent only to that host */
+export async function saveJenkins(env: IntegrationsEnv, host: string, user: string, token: string, writeSecret: SecretWrite): Promise<void> {
   if (!buildHosts(env.profile).includes(host)) throw new ValidationError(`В профиле нет сборок на ${host}`);
   if (user === '' || user.includes(':') || /\s/.test(user)) throw new ValidationError('Логин Jenkins — тот, под которым входите, без пробелов и двоеточий');
   const problem = secretProblem(token);
@@ -233,7 +234,7 @@ export async function saveJenkins(env: IntegrationsEnv, host: string, user: stri
   try {
     await writeSecret(jenkinsService(host), `${user}:${token}`);
   } catch {
-    throw new Error(`Связка ключей не приняла значение (${jenkinsService(host)})`);
+    throw new Error(secretRefused(env.probes.secretsPlatform, jenkinsService(host)));
   }
 }
 

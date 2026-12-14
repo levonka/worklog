@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import path from 'node:path';
 import { SETTINGS, isSettingName, setEnvValue, settingProblem } from '../server/env-file.ts';
-import type { DoctorConfig } from '../server/doctor.ts';
+import type { DoctorConfig, DoctorProbes } from '../server/doctor.ts';
 import { errorMessage } from '../server/fs-utils.ts';
 import type { CliResult } from './commands.ts';
 import { SETUP_USAGES } from './setup-commands.ts';
@@ -66,11 +66,25 @@ async function doctorConfig(): Promise<DoctorConfig | string> {
   }
 }
 
+/** the probes with the secret store of the settings; broken settings skip every check that reads a secret */
+async function probesOf(): Promise<DoctorProbes> {
+  const { doctorProbes } = await import('../server/doctor.ts');
+  const { SECURITY_BIN, secretStore } = await import('../server/secrets.ts');
+  const { platformOf } = await import('../server/platform.ts');
+  try {
+    const config = await import('../server/config.ts');
+    return doctorProbes(config.PLATFORM, secretStore(config.PLATFORM, { securityBin: SECURITY_BIN, secretsBin: config.SECRETS_BIN }));
+  } catch {
+    const platform = platformOf(process.platform);
+    return doctorProbes(platform, secretStore(platform, { securityBin: SECURITY_BIN, secretsBin: '' }));
+  }
+}
+
 async function doctor(args: string[], env: SetupEnv): Promise<CliResult> {
   const { values, positionals } = parseArgs({ args, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
   if (positionals.length > 0) return { code: EXIT_USAGE, stdout: '', stderr: `Использование: worklog ${SETUP_USAGES.doctor}\n` };
-  const { defaultMachine, defaultProbes, formatChecks, runDoctor } = await import('../server/doctor.ts');
-  const checks = await runDoctor(defaultMachine(ROOT_DIR, env.envFile), await doctorConfig(), defaultProbes);
+  const { defaultMachine, formatChecks, runDoctor } = await import('../server/doctor.ts');
+  const checks = await runDoctor(defaultMachine(ROOT_DIR, env.envFile), await doctorConfig(), await probesOf());
   const failed = checks.some(item => item.status === 'fail');
   const stdout = values.json === true ? JSON.stringify({ ok: !failed, checks }, null, 2) : formatChecks(checks);
   return { code: failed ? EXIT_ERROR : 0, stdout: `${stdout}\n`, stderr: '' };

@@ -16,12 +16,14 @@ const TERMINAL_LABELS = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Термин
 async function integrationsEnv(): Promise<IntegrationsEnv> {
   const config = await import('../server/config.ts');
   const { loadProfile } = await import('../server/profile.ts');
-  const { defaultMachine, defaultProbes } = await import('../server/doctor.ts');
+  const { defaultMachine, doctorProbes } = await import('../server/doctor.ts');
   const { findBin } = await import('../server/integrations.ts');
-  const { keychainPassword } = await import('../server/jira.ts');
+  const { SECURITY_BIN, secretStore } = await import('../server/secrets.ts');
   const { companyTls, createJenkins } = await import('../server/jenkins.ts');
   const { profile, error } = await loadProfile(config.PROFILE_PATH);
   if (error !== null) throw new Error(error);
+  const secrets = secretStore(config.PLATFORM, { securityBin: SECURITY_BIN, secretsBin: config.SECRETS_BIN });
+  const readSecret = (service: string): Promise<string | null> => secrets.read(service);
   return {
     profile,
     envFile: config.ENV_FILE,
@@ -36,9 +38,9 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     chatOrigin: config.CHAT_ORIGIN,
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
-    jenkins: createJenkins({ readPassword: keychainPassword, tls: companyTls(config.JIRA_FILES, keychainPassword) }),
+    jenkins: createJenkins({ readPassword: readSecret, tls: companyTls(config.JIRA_FILES, readSecret) }),
     terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals,
-    probes: { ...defaultProbes, findBin },
+    probes: { ...doctorProbes(config.PLATFORM, secrets), findBin },
   };
 }
 

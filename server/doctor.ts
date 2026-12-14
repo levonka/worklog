@@ -19,7 +19,10 @@ import { isSettingName, parseEnvFile } from './env-file.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import type { JiraErrorKind, JiraFiles, JiraRequest, ReadPassword } from './jira.ts';
-import { JiraError, httpsRequest, jiraConfig, jiraUser, keychainPassword } from './jira.ts';
+import { JiraError, httpsRequest, jiraConfig, jiraUser } from './jira.ts';
+import type { Platform } from './platform.ts';
+import { SECRET_STORE_LABEL } from './platform.ts';
+import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
 import type { TranscribeConfig } from './transcribe.ts';
@@ -80,6 +83,8 @@ export type Health = 'free' | 'worklog' | 'other';
 export interface DoctorProbes {
   run(bin: string, args: string[], cwd?: string): Promise<{ code: number; stdout: string; stderr: string }>;
   readPassword: ReadPassword;
+  /** where readPassword looks: the texts about a missing secret name it */
+  secretsPlatform: Platform;
   jiraRequest: JiraRequest;
   health(port: number): Promise<Health>;
 }
@@ -139,18 +144,21 @@ export function defaultMachine(rootDir: string, envFile: string): DoctorMachine 
   };
 }
 
-export const defaultProbes: DoctorProbes = {
-  run: (bin, args, cwd) =>
-    new Promise(resolve => {
-      execFile(bin, args, { cwd, timeout: 10_000 }, (error, stdout, stderr) => {
-        const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
-        resolve({ code, stdout, stderr });
-      });
-    }),
-  readPassword: keychainPassword,
-  jiraRequest: httpsRequest,
-  health: worklogHealth,
-};
+export function doctorProbes(secretsPlatform: Platform, secrets: SecretStore): DoctorProbes {
+  return {
+    run: (bin, args, cwd) =>
+      new Promise(resolve => {
+        execFile(bin, args, { cwd, timeout: 10_000 }, (error, stdout, stderr) => {
+          const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
+          resolve({ code, stdout, stderr });
+        });
+      }),
+    readPassword: service => secrets.read(service),
+    secretsPlatform,
+    jiraRequest: httpsRequest,
+    health: worklogHealth,
+  };
+}
 
 /** who answers on the port: nobody, Worklog, or some other program */
 export function worklogHealth(port: number): Promise<Health> {
@@ -188,7 +196,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     return [...checks, ...later.map(id => check(id, 'skip', 'сначала исправь настройки'))];
   }
   const { profile, error: profileError } = await loadProfile(config.profilePath);
-  // the certificate, token and Jira checks would each read the same keychain items
+  // the certificate, token and Jira checks would each read the same secrets
   const passwords = new Map<string, Promise<string | null>>();
   const readOnce: ReadPassword = service => {
     const known = passwords.get(service);
@@ -353,7 +361,7 @@ export async function p12Check(jira: ProfileJira | undefined, files: JiraFiles, 
   const mode = (await stat(files.p12Path)).mode & 0o777;
   if ((mode & 0o077) !== 0) return check('p12', 'fail', `сертификат доступен другим (права ${mode.toString(8)})`, `chmod 600 '${files.p12Path}'`);
   const passphrase = await probes.readPassword(files.keychainService);
-  if (passphrase === null) return check('p12', 'fail', `нет пароля от сертификата в связке ключей (${files.keychainService})`, fix);
+  if (passphrase === null) return check('p12', 'fail', `нет пароля от сертификата в ${SECRET_STORE_LABEL[probes.secretsPlatform]} (${files.keychainService})`, fix);
   const opened = p12Opens(pfx, passphrase);
   if (opened === 'legacy') return check('p12', 'fail', 'Node не открывает сертификат старого формата (RC2)', `перепакуй: ${fix}`);
   if (opened === 'wrong-password') return check('p12', 'fail', 'сертификат не открывается этим паролем', fix);
@@ -373,15 +381,15 @@ export function p12Opens(pfx: Buffer, passphrase: string): 'ok' | 'legacy' | 'wr
 export async function tokenCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes): Promise<Check> {
   if (jira === undefined) return check('token', 'skip', 'в профиле нет Jira');
   const token = (await probes.readPassword(files.tokenService))?.trim() ?? '';
-  if (token === '') return check('token', 'fail', `нет токена в связке ключей (${files.tokenService})`, 'INSTALL.md, раздел про токен Jira');
-  return check('token', 'ok', `в связке ключей (${files.tokenService})`);
+  if (token === '') return check('token', 'fail', `нет токена в ${SECRET_STORE_LABEL[probes.secretsPlatform]} (${files.tokenService})`, 'INSTALL.md, раздел про токен Jira');
+  return check('token', 'ok', `в ${SECRET_STORE_LABEL[probes.secretsPlatform]} (${files.tokenService})`);
 }
 
 export async function jiraCheck(jira: ProfileJira | undefined, files: JiraFiles, probes: DoctorProbes, p12: Check, token: Check): Promise<Check> {
   if (jira === undefined) return check('jira', 'skip', 'в профиле нет Jira');
   if (p12.status === 'fail' || token.status === 'fail') return check('jira', 'skip', 'сначала сертификат и токен');
   try {
-    return check('jira', 'ok', `отвечает, пользователь ${await jiraUser(jiraConfig(jira, files), probes.readPassword, probes.jiraRequest)}`);
+    return check('jira', 'ok', `отвечает, пользователь ${await jiraUser(jiraConfig(jira, files, probes.secretsPlatform), probes.readPassword, probes.jiraRequest)}`);
   } catch (error) {
     if (error instanceof JiraError) return check('jira', 'fail', `Jira: ${error.message}`, JIRA_FIXES[error.kind]);
     return check('jira', 'fail', `Jira: ${errorMessage(error)}`, JIRA_FIXES.other);

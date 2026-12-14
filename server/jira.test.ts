@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { JiraAuth, JiraConfig, JiraFetch, JiraRequest } from './jira.ts';
-import { createJiraFetch, JiraError, jiraConfig, jiraUser, keychainPassword, parseSearch, searchUrl } from './jira.ts';
+import { createJiraFetch, JiraError, jiraConfig, jiraUser, parseSearch, searchUrl } from './jira.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 
 const FIELD = 'customfield_10001';
@@ -22,6 +22,7 @@ async function tempConfig(t: TestContext, files: { p12?: boolean; clientCert?: b
     tokenService: 'worklog-test-token',
     caPath: path.join(dir, 'jira-ca.crt'),
     segmentField: FIELD,
+    secretsPlatform: 'mac',
   };
   if (files.p12 ?? true) await writeFile(config.p12Path, 'not a real certificate');
   return config;
@@ -81,8 +82,8 @@ test('parseSearch gives no segments without a segment field', () => {
 test('jiraConfig takes url and segment field from the profile', () => {
   const files = { p12Path: '/p.p12', caPath: '/ca.crt', keychainService: 'worklog-jira-p12', tokenService: 'worklog-jira-token' };
   assert.ok(TEST_PROFILE.jira);
-  assert.deepEqual(jiraConfig(TEST_PROFILE.jira, files), { ...files, url: 'https://jira.example.com', clientCert: true, segmentField: 'customfield_10001' });
-  assert.deepEqual(jiraConfig({ url: 'https://jira.example.com', clientCert: false, stages: {} }, files), { ...files, url: 'https://jira.example.com', clientCert: false });
+  assert.deepEqual(jiraConfig(TEST_PROFILE.jira, files, 'mac'), { ...files, url: 'https://jira.example.com', clientCert: true, segmentField: 'customfield_10001', secretsPlatform: 'mac' });
+  assert.deepEqual(jiraConfig({ url: 'https://jira.example.com', clientCert: false, stages: {} }, files, 'win'), { ...files, url: 'https://jira.example.com', clientCert: false, secretsPlatform: 'win' });
 });
 
 test('parseSearch reads status and Segment values', () => {
@@ -109,6 +110,13 @@ test('createJiraFetch explains what is missing', async t => {
   assert.equal(noToken, 'нет токена в связке ключей (worklog-test-token)');
   assert.match(noPassword, /пароля/);
   for (const text of [noP12, noToken, noPassword]) assert.equal(text.includes(TOKEN), false);
+});
+
+test('createJiraFetch на Windows называет Диспетчер учётных данных', async t => {
+  const noToken = String(await createJiraFetch({ ...(await tempConfig(t)), secretsPlatform: 'win' }, keychain({ 'worklog-test': 'pass' })));
+  const noPassword = String(await createJiraFetch({ ...(await tempConfig(t)), secretsPlatform: 'win' }, keychain({ 'worklog-test-token': TOKEN })));
+  assert.equal(noToken, 'нет токена в Диспетчере учётных данных Windows (worklog-test-token)');
+  assert.equal(noPassword, 'нет пароля от сертификата в Диспетчере учётных данных Windows (worklog-test)');
 });
 
 test('createJiraFetch needs no certificate when the profile says so', async t => {
@@ -183,10 +191,6 @@ test('createJiraFetch asks in batches of 50 and joins the answers', async t => {
     issues.map(issue => issue.key),
     keys,
   );
-});
-
-test('keychainPassword returns null for a missing item', async () => {
-  assert.equal(await keychainPassword(`worklog-test-missing-${Date.now()}`), null);
 });
 
 test('jiraUser returns the login from myself', async t => {

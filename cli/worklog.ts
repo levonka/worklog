@@ -12,6 +12,8 @@ async function withConfig(argv: string[]): Promise<CliResult> {
   }
   const { loadProfile } = await import('../server/profile.ts');
   const { runCli } = await import('./commands.ts');
+  const { SECURITY_BIN, secretStore } = await import('../server/secrets.ts');
+  const secrets = secretStore(config.PLATFORM, { securityBin: SECURITY_BIN, secretsBin: config.SECRETS_BIN });
   const { profile, error } = await loadProfile(config.PROFILE_PATH);
   if (error !== null) process.stderr.write(`${error}\n`);
   return runCli(argv, {
@@ -30,6 +32,7 @@ async function withConfig(argv: string[]): Promise<CliResult> {
     chatOrigin: config.CHAT_ORIGIN,
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
+    readSecret: service => secrets.read(service),
   });
 }
 

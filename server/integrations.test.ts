@@ -8,7 +8,7 @@ import type { Profile } from '../shared/model.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 import type { IntegrationsEnv } from './integrations.ts';
 import { applyIntegrationSetting, readIntegrations, saveChat } from './integrations.ts';
-import type { KeychainWrite } from './integration-secrets.ts';
+import type { SecretWrite } from './secrets.ts';
 
 const NO_CERT: Profile = { ...TEST_PROFILE, jira: { url: 'https://jira.example.com', clientCert: false, stages: {} } };
 
@@ -37,6 +37,7 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
     probes: {
       run: async () => ({ code: 0, stdout: '', stderr: '' }),
       readPassword: async service => (Object.hasOwn(keychain, service) ? keychain[service] : null),
+      secretsPlatform: 'mac',
       jiraRequest: async () => {
         asked.jira++;
         return { status: 401, body: '' };
@@ -203,7 +204,7 @@ test('readIntegrations: Rocket.Chat подключён, когда есть ад
 test('saveChat: адрес и user id в настройки, токен в связку ключей', async t => {
   const { env, keychain } = await rig(t);
   const written: Array<[string, string]> = [];
-  const write: KeychainWrite = async (service, secret) => {
+  const write: SecretWrite = async (service, secret) => {
     written.push([service, secret]);
   };
   await saveChat(env, 'https://chat.example.com/direct/x', 'abc123', 'chat-secret-token', write);
@@ -219,9 +220,21 @@ test('saveChat: адрес и user id в настройки, токен в св�
   assert.match(await envText(env), /^WORKLOG_CHAT_USER=def456$/m);
 });
 
+test('Windows: тексты о токенах называют Диспетчер учётных данных', async t => {
+  const { env, keychain } = await rig(t);
+  env.probes.secretsPlatform = 'win';
+  keychain['worklog-chat-token'] = 'chat-secret-token';
+  const view = await readIntegrations({ ...env, chatOrigin: 'https://chat.example.com', chatUser: 'abc123' });
+  assert.equal(view.chat.detail, 'токен в Диспетчере учётных данных Windows');
+  const refused: SecretWrite = async () => {
+    throw new Error('нет доступа');
+  };
+  await assert.rejects(saveChat(env, 'https://chat.example.com', 'abc123', 'chat-secret-token', refused), { message: 'Диспетчер учётных данных Windows не принял значение (worklog-chat-token)' });
+});
+
 test('saveChat: ошибки не называют токен', async t => {
   const { env } = await rig(t);
-  const write: KeychainWrite = async () => {
+  const write: SecretWrite = async () => {
     throw new Error('security: could not add chat-secret-token');
   };
   await assert.rejects(saveChat(env, 'http://chat.example.com', 'abc123', 'chat-secret-token', write), /Адрес чата — https-ссылка, например https:\/\/chat\.example\.com/);

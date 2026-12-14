@@ -50,6 +50,7 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
           live.jiraAsked++;
           return null;
         },
+        secretsPlatform: 'mac',
         jiraRequest: async () => {
           live.jiraAsked++;
           return { status: 401, body: '' };

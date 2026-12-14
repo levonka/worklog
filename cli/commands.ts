@@ -77,7 +77,6 @@ import type { TalkFetch } from '../server/talk.ts';
 import { fetchTalkRecording, TALK_TOKEN_SERVICE, talkRecordingRef } from '../server/talk.ts';
 import type { ChatFetch, ChatSpace } from '../server/chat.ts';
 import { CHAT_TOKEN_SERVICE, chatFetch, chatLines, chatPeople, chatMessageId, chatMessageLink, chatRoomRef, fetchChatDirects, findChatLogin, fetchChatHistory, fetchChatPerson, fetchChatThread } from '../server/chat.ts';
-import { keychainPassword } from '../server/jira.ts';
 import { isErrorCode } from '../server/fs-utils.ts';
 import type { CallPatch, NewCallPromise } from '../server/store.ts';
 import { NotFoundError, Store } from '../server/store.ts';
@@ -106,12 +105,14 @@ interface EnvFields {
   transcribe?: TranscribeConfig;
   /** runs ffmpeg and whisper; tests give a recorder */
   transcribeRun?: TranscribeRunner;
-  /** Kontur Talk over the network and the personal key from the keychain; tests give fakes */
+  /** the secret store; without it the personal key and token are not found */
+  readSecret?: (service: string) => Promise<string | null>;
+  /** Kontur Talk over the network and the personal key from the secret store; tests give fakes */
   talkFetch?: TalkFetch;
   talkToken?: () => Promise<string | null>;
   talkOrigin?: string | null;
   talkService?: string;
-  /** Rocket.Chat over the network, the user id and the personal token from the keychain; tests give fakes */
+  /** Rocket.Chat over the network, the user id and the personal token from the secret store; tests give fakes */
   chatFetch?: ChatFetch;
   chatToken?: () => Promise<string | null>;
   chatOrigin?: string | null;
@@ -1660,6 +1661,10 @@ async function callRm(args: string[], store: Store): Promise<string> {
 
 const NO_TALK = 'Толк не подключён: на странице «Интеграции» в Worklog укажите адрес своего пространства Толка и персональный ключ (Толк → аватар → Настройки → API ключи)';
 
+async function secretOf(env: Env, service: string): Promise<string | null> {
+  return env.readSecret === undefined ? null : env.readSecret(service);
+}
+
 const defaultTalkFetch: TalkFetch = async (url, init) => fetch(url, { headers: init.headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
 
 /** a call's draft from its Kontur Talk recording: the agent writes it with call add after the user confirms */
@@ -1669,7 +1674,7 @@ async function callTalk(args: string[], _store: Store, env: Env): Promise<string
   const origin = env.talkOrigin ?? null;
   if (origin === null) throw new Error(NO_TALK);
   talkRecordingRef(link, origin);
-  const token = await (env.talkToken ?? (() => keychainPassword(env.talkService ?? TALK_TOKEN_SERVICE)))();
+  const token = await (env.talkToken ?? (() => secretOf(env, env.talkService ?? TALK_TOKEN_SERVICE)))();
   if (token === null || token === '') throw new Error(NO_TALK);
   const recording = await fetchTalkRecording(link, { origin, token }, env.talkFetch ?? defaultTalkFetch);
   let transcriptFile: string | null = null;
@@ -1702,7 +1707,7 @@ async function chatSpaceOf(env: Env): Promise<{ space: ChatSpace; fetch: ChatFet
   const origin = env.chatOrigin ?? null;
   const userId = env.chatUser?.trim() ?? '';
   if (origin === null || userId === '') throw new Error(NO_CHAT);
-  const token = await (env.chatToken ?? (() => keychainPassword(env.chatService ?? CHAT_TOKEN_SERVICE)))();
+  const token = await (env.chatToken ?? (() => secretOf(env, env.chatService ?? CHAT_TOKEN_SERVICE)))();
   if (token === null || token === '') throw new Error(NO_CHAT);
   return { space: { origin, userId, token }, fetch: env.chatFetch ?? chatFetch };
 }

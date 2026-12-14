@@ -10,6 +10,8 @@ import { EDITOR_BINS } from './code-files.ts';
 import type { LinksBrowser, SettingName } from './env-file.ts';
 import { botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
+import type { Platform } from './platform.ts';
+import { chromeDir, platformFrom } from './platform.ts';
 import type { JiraFiles } from './jira.ts';
 import type { SnapshotPlace } from './data-snapshot.ts';
 import type { TranscribeConfig } from './transcribe.ts';
@@ -25,6 +27,8 @@ export function setting(name: SettingName): string | undefined {
   return settingIn(FILE_SETTINGS, name);
 }
 
+/** WORKLOG_PLATFORM only from the environment, for tests and the demo; otherwise the system's */
+export const PLATFORM: Platform = platformFrom(process.env.WORKLOG_PLATFORM, process.platform);
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const INSTALL_MODE: InstallMode = installModeOf(ROOT_DIR, setting('WORKLOG_INSTALL_MODE'));
 /** where links open: WORKLOG_LINKS_BROWSER, otherwise Chrome in a clone and the default browser in the program */
@@ -38,7 +42,10 @@ export const LOGS_DIR = INSTALL_MODE === 'program' ? PROGRAM.logs : path.join(RO
 export const SNAPSHOT_PLACE: SnapshotPlace = INSTALL_MODE === 'program' ? { installMode: 'program', snapshotsDir: PROGRAM.snapshots } : { installMode: 'clone' };
 export const PORT = intSetting('WORKLOG_PORT', 4317);
 export const IDLE_MS = intSetting('WORKLOG_IDLE_MS', 180_000);
-export const CHROME_DIR = path.resolve(setting('WORKLOG_CHROME_DIR') || path.join(homedir(), 'Library', 'Application Support', 'Google', 'Chrome'));
+const chromeDirSetting = setting('WORKLOG_CHROME_DIR');
+export const CHROME_DIR = chromeDirSetting === undefined ? chromeDir(PLATFORM, { LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()) : path.resolve(chromeDirSetting);
+/** worklog-secrets.exe, the Windows Credential Manager helper; empty when not set */
+export const SECRETS_BIN = setting('WORKLOG_SECRETS_BIN') ?? '';
 export const STATIC_DIR = path.join(ROOT_DIR, 'web', 'dist', 'web', 'browser');
 const codeRoot = setting('WORKLOG_CODE_ROOT');
 /** the work project; none, opening files, the agent and MR links are off */
