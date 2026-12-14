@@ -11,6 +11,7 @@ import {
   parseUpdateRun,
   updateCheckOf,
   updateFailureText,
+  UPDATE_STUCK,
   clampIndex,
   detectLinkKind,
   dueRepeats,
@@ -761,6 +762,14 @@ test('updateFailureText says what is left', () => {
   const run = { phase: 'failed' as const, startedAt: '2026-11-13T11:58:00.000Z', error: 'не удалось скачать пакеты npm' };
   assert.equal(updateFailureText(run), 'Не удалось обновить Worklog: не удалось скачать пакеты npm. Осталась прежняя версия, данные не тронуты.');
   assert.equal(updateFailureText({ ...run, dataRestored: true }), 'Не удалось обновить Worklog: не удалось скачать пакеты npm. Осталась прежняя версия, данные возвращены из снимка перед обновлением.');
+});
+
+test('updateFailureText: новая версия не остановилась — она ещё работает, прежняя после перезапуска, снимок цел', () => {
+  const run = { phase: 'failed' as const, startedAt: '2026-12-14T12:00:00.000Z', error: UPDATE_STUCK };
+  assert.equal(
+    updateFailureText(run),
+    'Не удалось обновить Worklog: новая версия не останавливается и всё ещё работает. Перезапустите Worklog — запустится прежняя версия; снимок данных перед обновлением сохранён.',
+  );
 });
 
 test('a running run with its update process is judged by that process, not by its age', () => {

@@ -1675,7 +1675,13 @@ export function parseUpdateRun(raw: unknown, now: Date, alive: (pid: number) => 
   return over ? { phase: 'failed', startedAt, error: 'обновление прервалось' } : run;
 }
 
+/** the program's new version would not stop during the rollback: it still runs, the previous one starts after a restart */
+export const UPDATE_STUCK = 'новая версия не останавливается';
+
 export function updateFailureText(run: UpdateRun): string {
+  if (run.error === UPDATE_STUCK) {
+    return `Не удалось обновить Worklog: ${UPDATE_STUCK} и всё ещё работает. Перезапустите Worklog — запустится прежняя версия; снимок данных перед обновлением сохранён.`;
+  }
   const left = run.dataRestored === true ? 'данные возвращены из снимка перед обновлением' : 'данные не тронуты';
   return `Не удалось обновить Worklog: ${run.error ?? 'причина неизвестна'}. Осталась прежняя версия, ${left}.`;
 }

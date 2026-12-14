@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import type { ReleaseManifest, UpdateRun } from '../shared/model.ts';
-import { UPDATE_HEALTH_MS, VERSION_PATTERN, releaseCheckOf, updateFailureText } from '../shared/model.ts';
+import { UPDATE_HEALTH_MS, UPDATE_STUCK, VERSION_PATTERN, releaseCheckOf, updateFailureText } from '../shared/model.ts';
 import type { ProgramPaths } from './content-dir.ts';
 import { NEXT_SUFFIX, pruneVersions, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { restoreSnapshot, takeSnapshot } from './data-snapshot.ts';
@@ -210,7 +210,7 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
     await writeCurrent(deps.paths, previous).catch(quietly('app/current не возвращён'));
     await rm(archive, { force: true }).catch(quietly('Загрузка не удалена'));
     await restoreProfile();
-    return finish(failed('новая версия не останавливается — перезапустите Worklog'));
+    return finish(failed(UPDATE_STUCK));
   }
   const switchedBack = await writeCurrent(deps.paths, previous).then(
     () => true,

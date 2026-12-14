@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ReleaseManifest, UpdateRun } from '../shared/model.ts';
+import { UPDATE_STUCK } from '../shared/model.ts';
 import { readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { programPaths } from './install-mode.ts';
 import type { ProgramUpdateDeps } from './update-program.ts';
@@ -296,7 +297,7 @@ test('новая версия не останавливается — её да�
   stuckNewServer(s, false);
   const run = await runProgramUpdate(s.deps, STARTED);
 
-  assert.equal(run.error, 'новая версия не останавливается — перезапустите Worklog');
+  assert.equal(run.error, UPDATE_STUCK);
   assert.equal(run.dataRestored, undefined);
   assert.equal(await readCurrent(s.paths), OLD);
   assert.equal(await exists(path.join(versionDir(s.paths, NEW), 'server', 'main.ts')), true);
