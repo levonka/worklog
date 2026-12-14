@@ -1,6 +1,6 @@
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { BIRTHDAY_WHEN, BOARD_STATUSES, birthdayMark, withScheme } from '@worklog/model';
+import { ACTIVE_STATUSES, BIRTHDAY_WHEN, birthdayMark, withScheme } from '@worklog/model';
 import type { UpdateCheckResult } from '@worklog/model';
 import type { TabId } from '../core/tabs-layout';
 import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
@@ -82,7 +82,7 @@ export class Sidebar {
     const columns = this.worklog.columns();
     const counts: Record<NavTab, number> = {
       todos: this.worklog.nowTodos().length + this.worklog.soonTodos().length,
-      board: BOARD_STATUSES.reduce((sum, status) => sum + columns[status].length, 0),
+      board: ACTIVE_STATUSES.reduce((sum, status) => sum + columns[status].length, 0),
       history: 0,
       done: 0,
       knowledge: 0,

@@ -9,6 +9,7 @@ export const TEST_PROFILE: Profile = {
     segmentField: 'customfield_10001',
     stages: { open: 'in_progress', 'in review': 'in_review', 'in qa': 'testing', 'ready to release': 'awaiting_release', closed: 'done' },
     stagePrefixes: { pause: 'in_progress' },
+    backlog: ['to do', 'ready for dev'],
     tones: { 'in review': 'yellow', 'in qa': 'orange', closed: 'green' },
   },
   projects: [

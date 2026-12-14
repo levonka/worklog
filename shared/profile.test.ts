@@ -174,6 +174,12 @@ test('jiraTone colours statuses from the profile, whatever the case', () => {
   assert.equal(jiraTone('In QA', null), 'gray');
 });
 
+test('parseProfile читает статусы бэклога в нижнем регистре и отвергает не строки', () => {
+  assert.deepEqual(parseProfile(profileWith({ jira: { ...TEST_PROFILE.jira, backlog: [' To Do ', 'Ready for DEV'] } })).jira?.backlog, ['to do', 'ready for dev']);
+  failsWith(profileWith({ jira: { ...TEST_PROFILE.jira, backlog: 'to do' } }), 'jira.backlog');
+  failsWith(profileWith({ jira: { ...TEST_PROFILE.jira, backlog: [5] } }), 'jira.backlog[0]');
+});
+
 test('parseProfile rejects a tone Worklog does not have', () => {
   failsWith(profileWith({ jira: { ...TEST_PROFILE.jira, tones: { 'in qa': 'pink' } } }), 'tones');
 });

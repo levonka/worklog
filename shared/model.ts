@@ -1,11 +1,14 @@
-export const STATUSES = ['in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release', 'parked', 'done'] as const;
+export const STATUSES = ['backlog', 'in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release', 'parked', 'done'] as const;
 export type Status = (typeof STATUSES)[number];
 
-export const BOARD_STATUSES = ['in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release'] as const;
+export const BOARD_STATUSES = ['backlog', 'in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release'] as const;
 export type BoardStatus = (typeof BOARD_STATUSES)[number];
 
+/** the board's columns counted as work: the backlog is not taken yet */
+export const ACTIVE_STATUSES = BOARD_STATUSES.filter(status => status !== 'backlog');
+
 /** where the work is; a direction's column unless a mark puts it elsewhere */
-export const STAGES = ['in_progress', 'in_review', 'testing', 'awaiting_release', 'done'] as const;
+export const STAGES = ['backlog', 'in_progress', 'in_review', 'testing', 'awaiting_release', 'done'] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** a checklist note comes before one of these stages: nothing comes before «В работе» */
@@ -25,6 +28,7 @@ export function markOf(status: Status): Mark | null {
 }
 
 export const STATUS_LABELS: Record<Status, string> = {
+  backlog: 'Бэклог',
   in_progress: 'В работе',
   waiting: 'Жду',
   in_review: 'В мерж реквесте',
@@ -35,6 +39,7 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 export const STATUS_ALIASES = {
+  backlog: 'backlog',
   work: 'in_progress',
   wait: 'waiting',
   mr: 'in_review',
@@ -884,6 +889,8 @@ export interface ProfileJira {
   stagePrefixes?: Record<string, Stage>;
   /** status name in lower case → colour of its chip */
   tones?: Record<string, JiraTone>;
+  /** status names in lower case of tickets not yet taken into work: before stages and prefixes */
+  backlog?: string[];
 }
 
 export interface ProfileBranch {
@@ -1016,6 +1023,7 @@ function jiraAt(value: unknown, path: string): ProfileJira {
   if (raw['segmentField'] !== undefined) jira.segmentField = textAt(raw['segmentField'], `${path}.segmentField`);
   if (raw['stagePrefixes'] !== undefined) jira.stagePrefixes = stagesAt(raw['stagePrefixes'], `${path}.stagePrefixes`);
   if (raw['tones'] !== undefined) jira.tones = tonesAt(raw['tones'], `${path}.tones`);
+  if (raw['backlog'] !== undefined) jira.backlog = listAt(raw['backlog'], `${path}.backlog`, textAt).map(name => name.trim().toLowerCase());
   return jira;
 }
 
@@ -1283,6 +1291,7 @@ export function jiraTone(status: string, profile: Profile | null): JiraTone {
 /** Jira's own case varies: the name is matched in lower case, then by its start */
 export function stageOfJiraStatus(jiraStatus: string, jira: ProfileJira): Stage | null {
   const name = jiraStatus.trim().toLowerCase();
+  if (jira.backlog?.includes(name) === true) return 'backlog';
   return ownValue(jira.stages, name) ?? Object.entries(jira.stagePrefixes ?? {}).find(([start]) => name.startsWith(start))?.[1] ?? null;
 }
 
@@ -1290,7 +1299,7 @@ function ownJiraStage(ticket: Ticket, jira: ProfileJira): Stage | null {
   return ticket.jira === undefined ? null : stageOfJiraStatus(ticket.jira.status, jira);
 }
 
-/** the most behind stage of the tickets of the profile's projects; `current` instead of done while one of them is not known; null when Jira leads none */
+/** the most behind stage of the tickets of the profile's projects, the backlog only while none is further; `current` instead of done while one of them is not known; null when Jira leads none */
 export function jiraStage(tickets: readonly Ticket[], current: Stage, profile: Profile | null): Stage | null {
   const jira = profile?.jira;
   if (profile === null || jira === undefined) return null;
@@ -1301,7 +1310,8 @@ export function jiraStage(tickets: readonly Ticket[], current: Stage, profile: P
     return stage === null ? [] : [STAGES.indexOf(stage)];
   });
   if (known.length === 0) return null;
-  const stage = STAGES[Math.min(...known)];
+  const inWork = STAGES.indexOf('in_progress');
+  const stage = known.every(index => index < inWork) ? 'backlog' : STAGES[Math.max(Math.min(...known), inWork)];
   return stage === 'done' && known.length < own.length ? current : stage;
 }
 

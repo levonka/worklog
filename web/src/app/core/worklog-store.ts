@@ -59,6 +59,7 @@ export class WorklogStore {
   private readonly byOrder = computed(() => [...this.state().directions].sort((a, b) => a.order - b.order));
 
   readonly columns = computed<Record<BoardStatus, Direction[]>>(() => ({
+    backlog: this.withStatus('backlog'),
     in_progress: this.withStatus('in_progress'),
     waiting: this.withStatus('waiting'),
     in_review: this.withStatus('in_review'),

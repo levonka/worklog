@@ -30,7 +30,7 @@ Worklog's folder is where `~/.local/bin/worklog` points (`readlink ~/.local/bin/
 | a new direction | `dir add "<title>" --ticket <KEY>... [--status S] [--waiting WHO]` |
 | жду / отложено | `dir status <ref> wait\|parked [--waiting WHO]` |
 | больше не жду, вернуть из отложенных | `dir unmark <ref>` |
-| stage: в работе / в мерж реквесте / тестирование / ждёт релиза / готово | `dir status <ref> work\|mr\|test\|release\|done` — only for a direction whose `dir show` says `Этап: … (вручную)` |
+| stage: бэклог / в работе / в мерж реквесте / тестирование / ждёт релиза / готово | `dir status <ref> backlog\|work\|mr\|test\|release\|done` — only for a direction whose `dir show` says `Этап: … (вручную)` |
 | when a done direction was done: «промокоды сделал 9 апреля» | `dir done-at <ref> YYYY-MM-DD` — the app stamps the date itself when a direction becomes done |
 | a todo, a colleague's request that can't be done right away | `todo add "<what to do>" [--dir <ref>] [--from "@Полное Имя"] [--due YYYY-MM-DD [--on-day]] [--time HH:MM] [--link <url>]` — `--from` without `@` for someone who is not a colleague in Worklog («девопсы»); `--on-day` when the date is the day to do it on («1 апреля продлить пропуск», «в пятницу позвонить»): hidden until the day before; without it the date is a deadline («до пятницы», «к 5.12»), always shown |
 | a link or time for an existing todo or repeating todo: «к делу "проверить почту" добавь ссылку на почту» | `todo edit <id>` or `repeat edit <id>` (ids from `todo list` / `repeat list`) with `--link <url>` / `--no-link`, `--time HH:MM` / `--no-time`; editing an open todo made by a rule changes the rule too |

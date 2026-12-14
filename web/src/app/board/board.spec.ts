@@ -28,6 +28,7 @@ function todo(id: string, fields: Partial<Todo>): Todo {
 
 const STATE: WorklogState = {
   directions: [
+    direction('export', 'Экспорт заказов', 'backlog', 0),
     direction('unify', 'Переезд сервисов', 'in_progress', 1),
     direction('stores', 'Фильтры каталога', 'in_progress', 0, { tickets: [ticketFromKey('APP-6120', TEST_PROFILE), ticketFromKey('WEB-3380', TEST_PROFILE)] }),
     direction('redirect', 'Сертификат для стенда', 'waiting', 0, { waitingFor: 'девопсы', tickets: [ticketFromKey('SHOP-5233', TEST_PROFILE)] }),
@@ -159,16 +160,17 @@ describe('Board', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
   }
 
-  it('renders five columns with counts', () => {
+  it('показывает шесть колонок с бэклогом первой; бэклог не входит в число активных', () => {
     const columns = Array.from(host.querySelectorAll('.bd__column'));
     expect(columns.map(column => [text(column.querySelector('.bd__label')), text(column.querySelector('.bd__count'))])).toEqual([
+      ['Бэклог', '1'],
       ['В работе', '2'],
       ['Жду', '1'],
       ['В мерж реквесте', '0'],
       ['Тестирование', '1'],
       ['Ждёт релиза', '1'],
     ]);
-    expect(columns.map(column => cardIds(query('.bd__list', HTMLElement, column)))).toEqual([['stores', 'unify'], ['redirect'], [], ['push'], ['toggles']]);
+    expect(columns.map(column => cardIds(query('.bd__list', HTMLElement, column)))).toEqual([['export'], ['stores', 'unify'], ['redirect'], [], ['push'], ['toggles']]);
     expect(text(host.querySelector('.bd__title'))).toBe('Доска · 5 активных');
   });
 
@@ -312,7 +314,7 @@ describe('Board', () => {
     drop('unify', 'in_progress', 'waiting', 1, 0);
     await fixture.whenStable();
 
-    expect(cardIds(query('.bd__column:nth-child(2) .bd__list', HTMLElement))).toEqual(['unify', 'redirect']);
+    expect(cardIds(query('.bd__column:nth-child(3) .bd__list', HTMLElement))).toEqual(['unify', 'redirect']);
     const request = http.expectOne({ method: 'POST', url: '/api/directions/unify/status' });
     expect(request.request.body).toEqual({ status: 'waiting', index: 0 });
     request.flush({});
@@ -324,7 +326,7 @@ describe('Board', () => {
     await fixture.whenStable();
 
     http.expectNone({ method: 'POST', url: '/api/directions/push/status' });
-    expect(cardIds(query('.bd__column:nth-child(4) .bd__list', HTMLElement))).toEqual(['push']);
+    expect(cardIds(query('.bd__column:nth-child(5) .bd__list', HTMLElement))).toEqual(['push']);
   });
 
   it('a Jira-led card dragged out of Жду into any stage column clears the mark', async () => {
@@ -338,7 +340,7 @@ describe('Board', () => {
     drop('redirect', 'waiting', 'in_progress', 0, 0);
     await fixture.whenStable();
 
-    expect(cardIds(query('.bd__column:nth-child(4) .bd__list', HTMLElement))).toEqual(['push', 'redirect']);
+    expect(cardIds(query('.bd__column:nth-child(5) .bd__list', HTMLElement))).toEqual(['push', 'redirect']);
     http.expectOne({ method: 'POST', url: '/api/directions/redirect/unmark' }).flush({});
     await answerRefresh();
   });
@@ -357,7 +359,7 @@ describe('Board', () => {
     drop('redirect', 'waiting', 'testing', 0, 1);
     await fixture.whenStable();
 
-    const moved = query('.bd__column:nth-child(4) [data-direction-id="redirect"]', HTMLElement);
+    const moved = query('.bd__column:nth-child(5) [data-direction-id="redirect"]', HTMLElement);
     expect(moved.querySelector('.dc__wait')).toBeNull();
     http.expectOne({ method: 'POST', url: '/api/directions/redirect/status' }).flush({});
     await answerRefresh();
@@ -386,7 +388,7 @@ describe('Board', () => {
     drop('captcha', 'parked', 'testing', 0, 1);
     await fixture.whenStable();
 
-    expect(cardIds(query('.bd__column:nth-child(4) .bd__list', HTMLElement))).toEqual(['push', 'captcha']);
+    expect(cardIds(query('.bd__column:nth-child(5) .bd__list', HTMLElement))).toEqual(['push', 'captcha']);
     const request = http.expectOne({ method: 'POST', url: '/api/directions/captcha/status' });
     expect(request.request.body).toEqual({ status: 'testing', index: 1 });
     request.flush({});

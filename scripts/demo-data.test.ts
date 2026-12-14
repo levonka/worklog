@@ -29,7 +29,7 @@ test('seedDemo fills every column and links only to invented hosts', async t => 
   const env = { ...process.env, WORKLOG_DATA_DIR: dataDir, WORKLOG_PROFILE: profilePath, WORKLOG_ENV_FILE: '/nonexistent', WORKLOG_JIRA: 'off' };
   const json = execFileSync(path.join(ROOT_DIR, 'bin', 'worklog'), ['state', '--json'], { env, encoding: 'utf8' });
   const state: { directions: { status: string; events: { text: string }[] }[]; todos: unknown[]; notes?: unknown[]; colleagues: unknown[]; calls: Call[]; agreements: unknown[]; runs: AgentRun[] } = JSON.parse(json);
-  assert.deepEqual(new Set(state.directions.map(direction => direction.status)), new Set(['in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release', 'parked', 'done']));
+  assert.deepEqual(new Set(state.directions.map(direction => direction.status)), new Set(['backlog', 'in_progress', 'waiting', 'in_review', 'testing', 'awaiting_release', 'parked', 'done']));
   assert.ok(state.todos.length >= 4);
   assert.equal(state.colleagues.length, 4);
   assert.equal(state.calls.length, 3);

@@ -48,7 +48,7 @@ export class Board {
     return BOARD_STATUSES.map(status => ({ status, label: STATUS_LABELS[status], dot: statusDot(status), directions: columns[status] }));
   });
   protected readonly activeLabel = computed(() => {
-    const count = this.columns().reduce((sum, column) => sum + column.directions.length, 0);
+    const count = this.columns().filter(column => column.status !== 'backlog').reduce((sum, column) => sum + column.directions.length, 0);
     return `${count} ${plural(count, { one: 'активное', few: 'активных', many: 'активных' })}`;
   });
   /** a new user: no directions anywhere yet */

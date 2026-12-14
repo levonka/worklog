@@ -588,6 +588,7 @@ test('stageOfJiraStatus maps by name and by prefix', () => {
     [' closed ', 'done'],
     ['Open', 'in_progress'],
     ['Pause TA', 'in_progress'],
+    [' Ready for Dev ', 'backlog'],
     ['Unknown', null],
     ['', null],
   ];
@@ -603,6 +604,14 @@ test('jiraStage takes the most behind ticket of the profile projects and skips o
   assert.equal(stage([statusTicket('APP-1', 'In Review'), statusTicket('WEB-2', 'In QA')], 'in_progress'), 'in_review');
   assert.equal(stage([statusTicket('APP-1', 'Blocked'), statusTicket('WEB-2', 'In QA')], 'in_progress'), 'testing');
   assert.equal(stage([statusTicket('APP-1', 'Closed'), statusTicket('WEB-2', 'Closed'), statusTicket('CRM-3', 'Open')], 'testing'), 'done');
+});
+
+test('jiraStage даёт бэклог, только когда ни один тикет ещё не в работе', () => {
+  const stage = (tickets: Ticket[]) => jiraStage(tickets, 'in_progress', TEST_PROFILE);
+  assert.equal(stage([statusTicket('APP-1', 'To Do'), statusTicket('WEB-2', 'Ready for dev')]), 'backlog');
+  assert.equal(stage([statusTicket('APP-1', 'To Do'), statusTicket('WEB-2')]), 'backlog');
+  assert.equal(stage([statusTicket('APP-1', 'To Do'), statusTicket('WEB-2', 'In QA')]), 'in_progress');
+  assert.equal(stage([statusTicket('APP-1', 'To Do'), statusTicket('WEB-2', 'Closed')]), 'in_progress');
 });
 
 test('jiraStage ignores tickets of projects outside the profile', () => {

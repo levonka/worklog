@@ -55,6 +55,9 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('link', 'add', theme, 'https://git.example.com/team/app/-/merge_requests/42', '--title', 'MR !42');
   worklog('event', theme, 'Поправил замечания ревью по контрасту');
 
+  worklog('dir', 'add', 'Экспорт истории заказов', '--ticket', 'APP-160', '--status', 'backlog');
+  worklog('dir', 'add', 'Фильтр по брендам', '--ticket', 'WEB-170', '--status', 'backlog');
+
   worklog('dir', 'add', 'Push-уведомления', '--ticket', 'APP-130', '--ticket', 'WEB-131', '--status', 'test');
   worklog('dir', 'add', 'Удаление старых тоглов', '--ticket', 'WEB-140', '--status', 'release');
   const widget = worklog('dir', 'add', 'Платёжный виджет', '--ticket', 'APP-150', '--status', 'parked');

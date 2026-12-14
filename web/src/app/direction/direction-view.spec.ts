@@ -449,8 +449,8 @@ describe('DirectionView', () => {
   it('stage and mark controls', async () => {
     const moveDirection = vi.spyOn(store, 'moveDirection');
     const stages = Array.from(host.querySelectorAll('.dv__status'));
-    expect(stages.map(text)).toEqual(['В работе', 'В мерж реквесте', 'Тестирование', 'Ждёт релиза', 'Готово']);
-    expect(stages.map(stage => stage.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false']);
+    expect(stages.map(text)).toEqual(['Бэклог', 'В работе', 'В мерж реквесте', 'Тестирование', 'Ждёт релиза', 'Готово']);
+    expect(stages.map(stage => stage.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false']);
     const marks = Array.from(host.querySelectorAll('.dv__mark'));
     expect(marks.map(text)).toEqual(['Жду', 'Отложено']);
     expect(marks.map(mark => mark.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
