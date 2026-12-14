@@ -20,6 +20,19 @@ internal static class Program
 
     private static int Main()
     {
+        try
+        {
+            return Run();
+        }
+        catch (Exception error)
+        {
+            Say("Worklog: команда не выполнена: " + error.Message);
+            return Failed;
+        }
+    }
+
+    private static int Run()
+    {
         var pointerFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, PointerName);
         var pointerText = ReadText(pointerFile);
         if (pointerText == null)
@@ -53,8 +66,9 @@ internal static class Program
             Arguments = CliCommand.Arguments(CliCommand.Script(pointer.Home, version), Environment.GetCommandLineArgs().Skip(1)),
             UseShellExecute = false,
         };
-        info.Environment["WORKLOG_INSTALL_MODE"] = "program";
-        info.Environment["WORKLOG_HOME"] = pointer.Home;
+        // set on this process, Node inherits them: info.Environment on .NET Framework throws on names that differ only in case (TMP and tmp of Git Bash)
+        Environment.SetEnvironmentVariable("WORKLOG_INSTALL_MODE", "program");
+        Environment.SetEnvironmentVariable("WORKLOG_HOME", pointer.Home);
         // the console's Ctrl+C reaches Node too: it decides when to end, the exe waits for it
         Console.CancelKeyPress += (sender, e) => e.Cancel = true;
         try

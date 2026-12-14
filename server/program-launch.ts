@@ -44,6 +44,8 @@ export interface LaunchDeps {
 }
 
 export const LAUNCH_LOCK_NAME = 'launch.lock';
+/** --shell-bin as the bundled launcher hands it to the launcher of the current version */
+export const SHELL_BIN_ENV = 'WORKLOG_SHELL_BIN';
 const LOCK_STALE_MS = 2 * 60_000;
 const LOCK_WAIT_MS = 30_000;
 const START_WAIT_MS = 30_000;
@@ -60,13 +62,16 @@ const OWNER_WRITE = 0o200;
 
 /** the environment of the program's server; its tools may be scripts that need node, and the shell starts with a bare PATH */
 export function programServerEnv(env: NodeJS.ProcessEnv, opts: { home: string; shellVersion: string; nodePath: string }): NodeJS.ProcessEnv {
-  return {
+  const result: NodeJS.ProcessEnv = {
     ...env,
     WORKLOG_INSTALL_MODE: 'program',
     WORKLOG_HOME: opts.home,
     WORKLOG_SHELL_VERSION: opts.shellVersion,
     PATH: `${path.dirname(opts.nodePath)}${path.delimiter}${env.PATH ?? ''}`,
   };
+  // the shell's folder is for the launcher only
+  delete result[SHELL_BIN_ENV];
+  return result;
 }
 
 /** one deployment and one server start at a time: a double double-click, the window and the CLI together */
@@ -274,15 +279,11 @@ export interface HandOffOutcome {
   stderr: string;
 }
 
-/**
- * the arguments for the launcher of the current version: --shell-bin only to one that names it, as an older launcher's
- * strict parseArgs fails on an unknown option. app/current is never older than the bundled version, so this is a guard, not the rule
- */
-export async function handOffArgs(launcher: string, opts: { bundled: string; shellVersion: string; shellBin: string | undefined }): Promise<string[]> {
-  const args = ['--bundled', opts.bundled, '--shell-version', opts.shellVersion];
-  if (opts.shellBin === undefined) return args;
-  const text = await readFile(launcher, 'utf8').catch(() => '');
-  return text.includes("'shell-bin'") ? [...args, '--shell-bin', opts.shellBin] : args;
+/** the environment of the launcher of the current version: the shell's folder in a variable, which an older launcher never reads; an unknown option would fail its strict parseArgs */
+export function handOffEnv(env: NodeJS.ProcessEnv, shellBin: string | undefined): NodeJS.ProcessEnv {
+  const result: NodeJS.ProcessEnv = { ...env, [SHELL_BIN_ENV]: shellBin };
+  if (shellBin === undefined) delete result[SHELL_BIN_ENV];
+  return result;
 }
 
 /** runs the launcher of the current version with --from-current; a broken one never keeps the program from starting */

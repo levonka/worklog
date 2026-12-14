@@ -44,8 +44,8 @@ export interface ProgramLinksOptions {
   fs?: LinkFs;
   /** Windows: the PowerShell that adds the command's folder to the user's PATH */
   runPowerShell?: PowerShellRun;
-  /** Windows: the shell's bin folder with worklog.exe and worklog-secrets.exe (--shell-bin of the launcher); an update has none */
-  shellBin?: string;
+  /** Windows: the shell's bin folder with worklog.exe and worklog-secrets.exe; undefined: a launch was given none (said in the log); null: an update, there is no shell */
+  shellBin?: string | null;
 }
 
 /** a path for inside double quotes of a sh script: nothing in it is read as code */
@@ -265,6 +265,13 @@ async function removeOldPrograms(dir: string, names: readonly string[], fs: Link
   }
 }
 
+function fileThere(file: string, fs: LinkFs): Promise<boolean> {
+  return fs.stat(file).then(
+    info => info.isFile(),
+    () => false,
+  );
+}
+
 async function programAlive(home: string, fs: LinkFs): Promise<boolean> {
   return fs.stat(path.join(home, 'app', 'current')).then(
     () => true,
@@ -285,14 +292,15 @@ async function removeOldCommand(dir: string, home: string, fs: LinkFs, log: (mes
 }
 
 /** the shell's worklog.exe and worklog-secrets.exe into <home>\bin; without them the copies there stay as they are */
-async function copyShellPrograms(shellBin: string | undefined, bin: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+async function copyShellPrograms(shellBin: string | null | undefined, bin: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+  if (shellBin === null) return;
   const stale = `${CLI_EXE} и ${SECRETS_EXE} не обновлены`;
   if (shellBin === undefined) {
     log(`Папка оболочки: не передана — ${stale}`);
     return;
   }
   const source = path.join(shellBin, CLI_EXE);
-  if (!(await fs.stat(source).then(info => info.isFile(), () => false))) {
+  if (!(await fileThere(source, fs))) {
     log(`Папка оболочки: нет ${source} — ${stale}`);
     return;
   }
@@ -307,7 +315,7 @@ async function copyShellPrograms(shellBin: string | undefined, bin: string, fs: 
  */
 async function putCommandCopy(binDir: string, bin: string, pointer: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<boolean> {
   const source = path.join(bin, CLI_EXE);
-  if (!(await fs.stat(source).then(info => info.isFile(), () => false))) throw new Error(`нет ${source}`);
+  if (!(await fileThere(source, fs))) throw new Error(`нет ${source}`);
   const exe = path.join(binDir, CLI_EXE);
   const info = await fs.lstat(exe).catch(() => null);
   if (info !== null) {
@@ -325,6 +333,7 @@ async function putCommandCopy(binDir: string, bin: string, pointer: string, home
       log(`${CLI_EXE}: заменяю устаревшую команду из ${owner}`);
     }
   }
+  await removeOldPrograms(binDir, [CLI_EXE], fs, log);
   // the pointer first: an exe of either side reads the same format
   await writeIfChanged(path.join(binDir, POINTER_NAME), pointer, fs);
   await putProgramFile(source, exe, fs, log);
@@ -471,7 +480,6 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
 
   await step(`Навыки в ${skills}`, () => copySkills(home, version));
   const bin = path.join(home, 'bin');
-  let written = false;
   if (platform === 'win') {
     let pointer: string | null = null;
     await step(`Команда ${path.join(bin, POINTER_NAME)}`, async () => {
@@ -485,16 +493,16 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
       await removeOldPrograms(bin, [CLI_EXE, SECRETS_EXE], fs, log);
       await copyShellPrograms(opts.shellBin, bin, fs, log);
     });
-    await step(`Прежняя команда в ${bin}`, () => removeOldCommand(bin, home, fs, log));
+    // the earlier command goes only once the new one is there
+    if (await fileThere(path.join(bin, CLI_EXE), fs)) await step(`Прежняя команда в ${bin}`, () => removeOldCommand(bin, home, fs, log));
     const written = pointer;
     if (written !== null) await step(`Прежние копии Node в ${path.join(home, 'runtime')}`, () => pruneRuntimes(home, opts.nodePath, platform));
     let placed = false;
     if (written !== null) await step(`Команда в ${targets.binDir}`, async () => {
       await mkdir(targets.binDir, { recursive: true });
-      await removeOldPrograms(targets.binDir, [CLI_EXE], fs, log);
       placed = await putCommandCopy(targets.binDir, bin, written, home, fs, log);
     });
-    await step(`Прежняя команда в ${targets.binDir}`, () => removeOldCommand(targets.binDir, home, fs, log));
+    if (placed) await step(`Прежняя команда в ${targets.binDir}`, () => removeOldCommand(targets.binDir, home, fs, log));
     // the folder holds someone else's worklog.exe: PATH would lead to it, not to ours
     if (placed) await step(`PATH пользователя (${targets.binDir})`, async () => {
       if ((await addUserPath(targets.binDir, opts.runPowerShell ?? systemPowerShell, process.env)) === 'added') log(`PATH пользователя: добавлена ${targets.binDir} — команда worklog работает в новых окнах терминала`);

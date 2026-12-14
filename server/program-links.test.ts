@@ -725,6 +725,47 @@ test('Windows: свои worklog.cmd прежней команды убирают
   }
 });
 
+test('Windows: прежняя worklog.cmd остаётся, пока рядом нет своего worklog.exe; остатки чужого worklog.exe не трогаются', async t => {
+  const s = await setup(t);
+  const { binDir } = s.targets;
+  const bin = path.join(s.home, 'bin');
+  await mkdir(bin, { recursive: true });
+  await mkdir(binDir, { recursive: true });
+  const ownCmd = `@echo off\r\nrem worklog-program ${s.home}\r\n`;
+  await writeFile(path.join(bin, 'worklog.cmd'), ownCmd);
+  await writeFile(path.join(binDir, 'worklog.cmd'), ownCmd);
+  // someone else's worklog.exe in the command folder, with what looks like leftovers of a replacement
+  await writeFile(path.join(binDir, 'worklog.exe'), 'MZ чужой');
+  const leftovers = ['worklog.exe.old-1', 'worklog.exe.tmp-1-aa'];
+  for (const name of leftovers) await writeFile(path.join(binDir, name), 'MZ чужой');
+
+  // no shell folder yet: no worklog.exe in bin, the command that works stays
+  await installWin(s, { shellBin: undefined });
+  assert.equal(await readFile(path.join(bin, 'worklog.cmd'), 'utf8'), ownCmd);
+  assert.equal(await readFile(path.join(binDir, 'worklog.cmd'), 'utf8'), ownCmd);
+
+  s.logs.length = 0;
+  await installWin(s);
+  assert.equal(await exists(path.join(bin, 'worklog.cmd')), false);
+  // the folder's worklog.exe is not ours: our worklog.cmd there is still the command
+  assert.equal(await readFile(path.join(binDir, 'worklog.cmd'), 'utf8'), ownCmd);
+  assert.equal(await readFile(path.join(binDir, 'worklog.exe'), 'utf8'), 'MZ чужой');
+  for (const name of leftovers) assert.ok(await exists(path.join(binDir, name)), name);
+  assert.deepEqual(s.logs, [`${path.join(bin, 'worklog.cmd')}: убран, команда теперь worklog.exe`, `worklog.exe: оставляю, в ${binDir} уже есть worklog.exe не из Worklog`]);
+});
+
+test('Windows: обновление без папки оболочки — молча, в папку команды идёт копия из bin программы', async t => {
+  const s = await setup(t);
+  await installWin(s);
+  await rm(path.join(s.targets.binDir, 'worklog.exe'));
+  s.logs.length = 0;
+  await installWin(s, { shellBin: null });
+
+  assert.deepEqual(s.logs, []);
+  assert.equal(await readFile(path.join(s.targets.binDir, 'worklog.exe'), 'utf8'), EXE_V1);
+  assert.equal(await readFile(path.join(s.home, 'bin', 'worklog.exe'), 'utf8'), EXE_V1);
+});
+
 test('Windows: нет папки оболочки или в ней нет worklog.exe — строка лога, в папку команды идёт прежняя копия из bin программы', async t => {
   const s = await setup(t);
   await installWin(s);

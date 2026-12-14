@@ -94,7 +94,7 @@ async function updateProgram(): Promise<void> {
       startServer: startVersion,
       healthy,
       // a launch deploying meanwhile writes the same command and links: one after the other, a wait past the lock's time only goes to the log
-      afterSwitch: async version => installProgramLinksLocked({ platform: PLATFORM, home: PROGRAM_HOME, version, nodePath: commandNode(), targets: linkTargets(linksEnv(), homedir()), log }),
+      afterSwitch: async version => installProgramLinksLocked({ platform: PLATFORM, home: PROGRAM_HOME, version, nodePath: commandNode(), shellBin: null, targets: linkTargets(linksEnv(), homedir()), log }),
       writeRun,
       now: () => new Date(),
       log,

@@ -11,7 +11,7 @@ import { readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { processAlive } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
-import { deployBundled, handOff, handOffArgs, launchProgram, parseLaunchResult, programServerEnv } from './program-launch.ts';
+import { deployBundled, handOff, handOffEnv, launchProgram, parseLaunchResult, programServerEnv } from './program-launch.ts';
 import { runtimeNode } from './program-links.ts';
 import { WIN_SKIP } from './win-skip.ts';
 
@@ -447,13 +447,15 @@ test('запускальщик: Node не скопировался — серв�
 });
 
 test('окружение сервера программы: папка его Node первой в PATH, режим, папка и версия оболочки', () => {
-  const env = programServerEnv({ PATH: '/usr/bin:/bin', OTHER: 'x' }, { home: '/h', shellVersion: BUNDLED, nodePath: '/h/runtime/node-1/bin/node' });
+  const env = programServerEnv({ PATH: '/usr/bin:/bin', OTHER: 'x', WORKLOG_SHELL_BIN: '/s' }, { home: '/h', shellVersion: BUNDLED, nodePath: '/h/runtime/node-1/bin/node' });
 
   assert.equal(env.PATH, `/h/runtime/node-1/bin${path.delimiter}/usr/bin:/bin`);
   assert.equal(env.WORKLOG_INSTALL_MODE, 'program');
   assert.equal(env.WORKLOG_HOME, '/h');
   assert.equal(env.WORKLOG_SHELL_VERSION, BUNDLED);
   assert.equal(env.OTHER, 'x');
+  // the shell's folder is the launcher's business, not the server's
+  assert.equal('WORKLOG_SHELL_BIN' in env, false);
 });
 
 test('запуск передаётся запускальщику текущей версии', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
@@ -475,71 +477,65 @@ test('запуск передаётся запускальщику текуще�
   assert.ok(await exists(path.join(versionDir(paths, BUNDLED), 'server', 'main.ts')));
 });
 
-test('передача: --shell-bin идёт только запускальщику, который его знает', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
+test('передача: папка оболочки идёт запускальщику версии в WORKLOG_SHELL_BIN, не аргументом', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled, paths } = await setup(t);
   const shellBin = path.join(path.dirname(home), 'Оболочка', 'bin');
   const newer = versionDir(paths, '2026.12.25');
   await fullVersion(newer, '2026.12.25');
-  const argsFile = path.join(home, 'args.json');
-  const body = `require('node:fs').writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\nconsole.log(JSON.stringify({ url: 'http://localhost:1/передано', links: 'chrome' }));\n`;
+  const seenFile = path.join(home, 'seen.json');
+  // a launcher of before --shell-bin: its strict parseArgs would fail on an unknown option, an unknown variable it never reads
+  await writeFile(
+    path.join(newer, 'server', 'program-launch-main.ts'),
+    `require('node:fs').writeFileSync(${JSON.stringify(seenFile)}, JSON.stringify({ args: process.argv.slice(2), shellBin: process.env.WORKLOG_SHELL_BIN ?? null }));\nconsole.log(JSON.stringify({ url: 'http://localhost:1/передано', links: 'chrome' }));\n`,
+  );
   await writeCurrent(paths, '2026.12.25');
+  const base = ['--bundled', bundled, '--shell-version', BUNDLED, '--from-current'];
 
-  // a launcher of before --shell-bin: its strict parseArgs would fail on an unknown option
-  await writeFile(path.join(newer, 'server', 'program-launch-main.ts'), body);
   let result = await runLaunch(launchEnv(home, await freePort()), bundled, ['--shell-bin', shellBin]);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(await readFile(argsFile, 'utf8')), ['--bundled', bundled, '--shell-version', BUNDLED, '--from-current']);
+  assert.deepEqual(JSON.parse(await readFile(seenFile, 'utf8')), { args: base, shellBin });
 
-  await writeFile(path.join(newer, 'server', 'program-launch-main.ts'), `// options: 'shell-bin'\n${body}`);
-  result = await runLaunch(launchEnv(home, await freePort()), bundled, ['--shell-bin', shellBin]);
+  result = await runLaunch(launchEnv(home, await freePort()), bundled);
   assert.equal(result.code, 0, result.stderr);
-  assert.deepEqual(JSON.parse(await readFile(argsFile, 'utf8')), ['--bundled', bundled, '--shell-version', BUNDLED, '--shell-bin', shellBin, '--from-current']);
+  assert.deepEqual(JSON.parse(await readFile(seenFile, 'utf8')), { args: base, shellBin: null });
 });
 
-test('handOffArgs: --shell-bin только запускальщику, в тексте которого он есть, и только когда передан', async t => {
-  const { home } = await setup(t);
-  await mkdir(home, { recursive: true });
-  const old = path.join(home, 'old.ts');
-  const knows = path.join(home, 'knows.ts');
-  await writeFile(old, `parseArgs({ options: { bundled: { type: 'string' } }, strict: true });\n`);
-  await writeFile(knows, `parseArgs({ options: { bundled: { type: 'string' }, 'shell-bin': { type: 'string' } }, strict: true });\n`);
-  const base = ['--bundled', '/b', '--shell-version', BUNDLED];
-
-  assert.deepEqual(await handOffArgs(old, { bundled: '/b', shellVersion: BUNDLED, shellBin: '/s' }), base);
-  assert.deepEqual(await handOffArgs(knows, { bundled: '/b', shellVersion: BUNDLED, shellBin: '/s' }), [...base, '--shell-bin', '/s']);
-  assert.deepEqual(await handOffArgs(knows, { bundled: '/b', shellVersion: BUNDLED, shellBin: undefined }), base);
-  assert.deepEqual(await handOffArgs(path.join(home, 'нет.ts'), { bundled: '/b', shellVersion: BUNDLED, shellBin: '/s' }), base);
-  // this repository's own launcher knows it
-  assert.deepEqual(await handOffArgs(LAUNCH_MAIN, { bundled: '/b', shellVersion: BUNDLED, shellBin: '/s' }), [...base, '--shell-bin', '/s']);
+test('handOffEnv: папка оболочки в WORKLOG_SHELL_BIN, без неё переменной нет', () => {
+  assert.deepEqual(handOffEnv({ A: '1' }, '/s'), { A: '1', WORKLOG_SHELL_BIN: '/s' });
+  assert.deepEqual(handOffEnv({ A: '1', WORKLOG_SHELL_BIN: '/прежняя' }, '/s'), { A: '1', WORKLOG_SHELL_BIN: '/s' });
+  assert.deepEqual(handOffEnv({ A: '1', WORKLOG_SHELL_BIN: '/прежняя' }, undefined), { A: '1' });
 });
 
-test('запускальщик на Windows: --shell-bin доходит до установки команды — worklog.exe с указателем в bin программы и в папке команды', { skip: WIN_SKIP && 'трогает PATH пользователя через PowerShell: на маке PowerShell нет и вызов падает строкой лога' }, async t => {
-  const { home, bundled } = await setup(t);
-  const root = path.dirname(home);
-  const shellBin = path.join(root, 'Оболочка', 'bin');
-  await mkdir(shellBin, { recursive: true });
-  await writeFile(path.join(shellBin, 'worklog.exe'), 'MZ worklog.exe');
-  await writeFile(path.join(shellBin, 'worklog-secrets.exe'), 'MZ worklog-secrets.exe');
-  // a foreign server on the port: the launch ends after the deploy and its links, no server is started
-  const foreign = createServer((_req, res) => res.end('не Worklog'));
-  foreign.listen(0, '127.0.0.1');
-  await once(foreign, 'listening');
-  t.after(() => foreign.close());
-  const address = foreign.address();
-  assert.ok(typeof address === 'object' && address !== null);
+for (const via of ['--shell-bin', 'WORKLOG_SHELL_BIN'] as const) {
+  test(`запускальщик на Windows: папка оболочки из ${via} доходит до установки команды — worklog.exe с указателем в bin программы и в папке команды`, { skip: WIN_SKIP && 'трогает PATH пользователя через PowerShell: на маке PowerShell нет и вызов падает строкой лога' }, async t => {
+    const { home, bundled } = await setup(t);
+    const root = path.dirname(home);
+    const shellBin = path.join(root, 'Оболочка', 'bin');
+    await mkdir(shellBin, { recursive: true });
+    await writeFile(path.join(shellBin, 'worklog.exe'), 'MZ worklog.exe');
+    await writeFile(path.join(shellBin, 'worklog-secrets.exe'), 'MZ worklog-secrets.exe');
+    // a foreign server on the port: the launch ends after the deploy and its links, no server is started
+    const foreign = createServer((_req, res) => res.end('не Worklog'));
+    foreign.listen(0, '127.0.0.1');
+    await once(foreign, 'listening');
+    t.after(() => foreign.close());
+    const address = foreign.address();
+    assert.ok(typeof address === 'object' && address !== null);
 
-  const result = await runLaunch({ ...launchEnv(home, address.port), WORKLOG_PLATFORM: 'win' }, bundled, ['--shell-bin', shellBin]);
+    const env = { ...launchEnv(home, address.port), WORKLOG_PLATFORM: 'win' };
+    const result = via === '--shell-bin' ? await runLaunch(env, bundled, ['--shell-bin', shellBin]) : await runLaunch({ ...env, WORKLOG_SHELL_BIN: shellBin }, bundled);
 
-  assert.equal(result.code, 1);
-  assert.equal(result.stderr, `Порт ${address.port} занят другой программой\n`);
-  const pointer = `home=${home}\r\nnode=${runtimeNode(home, BUNDLED, 'win')}\r\n`;
-  assert.equal(await readFile(path.join(home, 'bin', 'worklog.exe'), 'utf8'), 'MZ worklog.exe');
-  assert.equal(await readFile(path.join(home, 'bin', 'worklog-secrets.exe'), 'utf8'), 'MZ worklog-secrets.exe');
-  assert.equal(await readFile(path.join(home, 'bin', 'worklog-program.txt'), 'utf8'), pointer);
-  assert.equal(await readFile(path.join(root, 'bin', 'worklog.exe'), 'utf8'), 'MZ worklog.exe');
-  assert.equal(await readFile(path.join(root, 'bin', 'worklog-program.txt'), 'utf8'), pointer);
-  assert.doesNotMatch(await readFile(path.join(home, 'logs', 'launch.log'), 'utf8'), /Папка оболочки/);
-});
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, `Порт ${address.port} занят другой программой\n`);
+    const pointer = `home=${home}\r\nnode=${runtimeNode(home, BUNDLED, 'win')}\r\n`;
+    assert.equal(await readFile(path.join(home, 'bin', 'worklog.exe'), 'utf8'), 'MZ worklog.exe');
+    assert.equal(await readFile(path.join(home, 'bin', 'worklog-secrets.exe'), 'utf8'), 'MZ worklog-secrets.exe');
+    assert.equal(await readFile(path.join(home, 'bin', 'worklog-program.txt'), 'utf8'), pointer);
+    assert.equal(await readFile(path.join(root, 'bin', 'worklog.exe'), 'utf8'), 'MZ worklog.exe');
+    assert.equal(await readFile(path.join(root, 'bin', 'worklog-program.txt'), 'utf8'), pointer);
+    assert.doesNotMatch(await readFile(path.join(home, 'logs', 'launch.log'), 'utf8'), /Папка оболочки/);
+  });
+}
 
 test('ошибка запуска — текст в stderr, код 1, stdout пуст', { skip: WIN_SKIP && 'запускальщик настоящим процессом: на Windows он трогает PATH и профиль runner-а, а launchEnv подменяет только HOME; ещё ps и chmod' }, async t => {
   const { home, bundled } = await setup(t);
