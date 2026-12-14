@@ -138,7 +138,7 @@ test('fetchChatHistory: системные пропущены, цитата, ф�
       files: [],
       reply: false,
     },
-    { id: 'm3', at: '2026-12-03T11:00:00.000Z', author: 'oleg', login: 'oleg', text: 'в треде', quotes: [], files: [], reply: true },
+    { id: 'm3', at: '2026-12-03T11:00:00.000Z', author: 'oleg', login: 'oleg', text: 'в треде', quotes: [], files: [], reply: true, tmid: 'm1' },
   ]);
 });
 

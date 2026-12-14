@@ -145,3 +145,18 @@ test('рабочие папки задач пользователя бот не 
   assert.equal(git(taken, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'taken');
   assert.equal(await readFile(path.join(taken, 'draft.txt'), 'utf8'), 'тоже моё');
 });
+
+test('findQuestionBranch: имя ветки — целиком, короткое внутри длинного не считается', async t => {
+  const { seed, opts } = await project(t);
+  git(seed, ['push', '-q', 'origin', 'feature/APP-1_one:refs/heads/feature/APP-1']);
+  assert.deepEqual(await findQuestionBranch(opts, ['что в feature/APP-1_one?'], []), { branch: 'feature/APP-1_one', missingKey: null });
+  assert.deepEqual(await findQuestionBranch(opts, ['а в «feature/APP-1»?'], []), { branch: 'feature/APP-1', missingKey: null });
+});
+
+test('prepareBotCopy: имя ветки с дефисом в начале не становится флагом git', async t => {
+  const { code, seed, opts } = await project(t);
+  git(seed, ['update-ref', 'refs/heads/-x', 'feature/WEB-2_x']);
+  git(seed, ['push', '-q', 'origin', 'refs/heads/-x:refs/heads/-x']);
+  const copy = await prepareBotCopy({ ...opts, branchPrefix: '' }, '-x');
+  assert.equal(git(copy.folder, ['rev-parse', 'HEAD']), git(code, ['rev-parse', 'origin/feature/WEB-2_x']));
+});

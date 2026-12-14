@@ -60,6 +60,15 @@ async function detachedWorktrees(codeRoot: string): Promise<Set<string>> {
   return detached;
 }
 
+/** a fetch of these branches of origin: full refspecs, so no name is read as a flag */
+const fetchArgs = (names: readonly string[]): string[] => ['fetch', '--quiet', 'origin', ...names.map(name => `+${BRANCH_HEAD}${name}:refs/remotes/origin/${name}`)];
+
+/** the branch name as a whole word of the text: not the start of a longer name */
+function namedIn(text: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\w./-])${escaped}(?:$|[^\\w/-]|\\.(?![\\w/-]))`).test(text);
+}
+
 /** the branches of origin under the prefix: pushed work only */
 async function remoteBranches(opts: BotCodeOptions): Promise<string[]> {
   const output = await (opts.lsRemote ?? gitLsRemote)(opts.codeRoot, [`${BRANCH_HEAD}${opts.branchPrefix}*`]);
@@ -75,7 +84,7 @@ async function newest(opts: BotCodeOptions, names: readonly string[]): Promise<s
   const [first] = names;
   if (first === undefined) throw new Error('Нет веток');
   if (names.length === 1) return first;
-  await git(opts.codeRoot, ['fetch', '--quiet', 'origin', ...names], FETCH_TIMEOUT_MS);
+  await git(opts.codeRoot, fetchArgs(names), FETCH_TIMEOUT_MS);
   let best = first;
   let bestAt = -1;
   for (const name of [...names].sort()) {
@@ -91,7 +100,7 @@ async function newest(opts: BotCodeOptions, names: readonly string[]): Promise<s
 /** the branch the question is about: named in the texts, else by a ticket key; the base when none */
 export async function findQuestionBranch(opts: BotCodeOptions, texts: readonly string[], keys: readonly string[]): Promise<QuestionBranch> {
   const heads = await remoteBranches(opts);
-  const named = heads.filter(name => texts.some(text => text.includes(name)));
+  const named = heads.filter(name => texts.some(text => namedIn(text, name)));
   if (named.length > 0) return { branch: await newest(opts, named), missingKey: null };
   for (const key of keys) {
     const matching = heads.filter(name => ticketKeysIn(name).includes(key));
@@ -111,7 +120,7 @@ async function isDir(folder: string): Promise<boolean> {
 export async function prepareBotCopy(opts: BotCodeOptions, branch: string | null): Promise<BotCopy> {
   const { codeRoot, base } = opts;
   const ref = branch ?? base;
-  await git(codeRoot, ['fetch', '--quiet', 'origin', ...(branch === null ? [base] : [base, branch])], FETCH_TIMEOUT_MS);
+  await git(codeRoot, fetchArgs(branch === null ? [base] : [base, branch]), FETCH_TIMEOUT_MS);
   const folder = branch === null ? baseCopy(codeRoot) : branchCopy(codeRoot, branch);
   if (await isDir(folder)) {
     if (!(await detachedWorktrees(codeRoot)).has(folder)) throw new Error(`Папка копии занята: ${folder}`);

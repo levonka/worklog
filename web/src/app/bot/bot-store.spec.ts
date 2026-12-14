@@ -20,6 +20,7 @@ describe('BotStore', () => {
   let http: HttpTestingController;
   let store: BotStore;
   let shown: { title: string; body: string | undefined }[];
+  let clicks: (() => void)[];
 
   async function load(next: BotView): Promise<void> {
     const loading = store.load();
@@ -29,12 +30,15 @@ describe('BotStore', () => {
 
   beforeEach(() => {
     shown = [];
+    clicks = [];
     class FakeNotification {
       static permission = 'granted';
       static requestPermission = vi.fn(async () => 'granted');
-      onclick: (() => void) | null = null;
       constructor(title: string, options?: { body?: string }) {
         shown.push({ title, body: options?.body });
+      }
+      set onclick(handler: () => void) {
+        clicks.push(handler);
       }
       close(): void {}
     }
@@ -67,6 +71,17 @@ describe('BotStore', () => {
       { title: 'Бот ответил ivanov_aa', body: 'где экран входа?' },
       { title: 'Бот не ответил ivanov_aa', body: 'где экран входа?' },
     ]);
+  });
+
+  it('уведомление — по имени; клик открывает сообщение в чате; неотправленный ответ тоже уведомляет', async () => {
+    const opened = vi.fn();
+    vi.stubGlobal('open', opened);
+    await load(view([]));
+    await load(view([{ ...ENTRY, name: 'Иван Иванов', answer: 'ответ', answeredAt: '2026-12-14T10:01:00.000Z' }]));
+    await load(view([{ ...ENTRY, id: 'm3', name: 'Иван Иванов', answer: 'ответ', unsent: true }, { ...ENTRY, name: 'Иван Иванов', answer: 'ответ', answeredAt: '2026-12-14T10:01:00.000Z' }]));
+    expect(shown.map(n => n.title)).toEqual(['Бот ответил Иван Иванов', 'Бот не смог отправить ответ Иван Иванов']);
+    clicks[0]?.();
+    expect(opened).toHaveBeenCalledWith(ENTRY.link, '_blank', 'noopener');
   });
 
   it('ошибка загрузки оставляет прежний вид', async () => {

@@ -183,3 +183,29 @@ test('тишина: кадры были — свой ping; два такта б�
   realtime.close();
   assert.equal(beats.at(-1)?.cancelled, true);
 });
+
+test('другая ошибка входа и отказ в подписке — переподключение, не «токен не принят»', t => {
+  const { sockets, timers, states, last, login } = setup(t);
+  const first = last();
+  first.onopen?.();
+  first.receive({ msg: 'connected', session: 's1' });
+  first.receive({ msg: 'result', id: first.loginId(), error: { error: 'too-many-requests', reason: 'Error, too many requests' } });
+  assert.equal(first.closed, true);
+  assert.deepEqual(states.at(-1), { status: 'connecting' });
+  timers.at(-1)?.fn();
+  assert.equal(sockets.length, 2);
+  login();
+  last().receive({ msg: 'nosub', id: 'room-r1', error: { error: 'not-allowed' } });
+  assert.equal(last().closed, true);
+  assert.deepEqual(states.at(-1), { status: 'connecting' });
+});
+
+test('чат не поддерживает протокол — down с причиной, без переподключения', t => {
+  const { last, states, timers } = setup(t);
+  last().onopen?.();
+  last().receive({ msg: 'failed', version: '1' });
+  assert.equal(states.at(-1)?.status, 'down');
+  assert.equal(last().closed, true);
+  last().onclose?.();
+  assert.equal(timers.length, 0);
+});

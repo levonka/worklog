@@ -74,6 +74,8 @@ export interface ChatMessage {
   quotes: { author: string; text: string; id?: string; login?: string; at?: string }[];
   files: string[];
   reply: boolean;
+  /** the thread's first message, for an answer in a thread */
+  tmid?: string;
   /** only when someone reacted: an approval is often just :+1: */
   reactions?: { emoji: string; by: string[] }[];
 }
@@ -246,6 +248,7 @@ function toMessage(raw: Record<string, unknown>, userId?: string): ChatMessage |
     quotes,
     files,
     reply: isString(raw.tmid),
+    ...(isString(raw.tmid) ? { tmid: raw.tmid } : {}),
   };
 }
 

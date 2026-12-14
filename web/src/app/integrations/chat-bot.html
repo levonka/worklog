@@ -2,7 +2,7 @@
 <div class="cb__row">
   <div class="cb__main">
     <h2 class="cb__name">Бот в чате</h2>
-    <p class="cb__sub">Отвечает разрешённым коллегам на вопросы по коду — от вашего аккаунта, с пометкой. Вопрос должен начинаться со слова вызова</p>
+    <p class="cb__sub">Отвечает разрешённым коллегам на вопросы по коду — от вашего аккаунта, с пометкой. Вопрос начинается со слова вызова; в треде с ответом бота можно продолжать без него</p>
   </div>
   @if (current !== null) {
     <span [class]="'cb__dot cb__dot_' + current.state.status">{{ stateText(current.state) }}</span>
@@ -66,14 +66,14 @@
         <li class="cb__entry">
           <div class="cb__entry-head">
             <span class="cb__entry-time">{{ timeOf(entry.at) }}</span>
-            <span class="cb__entry-login">{{ entry.login }}</span>
+            <span class="cb__entry-login" [title]="entry.login">{{ entry.name ?? entry.login }}</span>
             @if (entry.branch !== null) {
               <span class="cb__entry-branch">{{ entry.branch }}</span>
             }
             <a class="cb__entry-link" [href]="entry.link" target="_blank" rel="noopener">В чате</a>
           </div>
           <div class="cb__entry-question wl-selectable">{{ entry.question }}</div>
-          <div class="cb__entry-answer wl-selectable" [class.cb__entry-answer_failed]="entry.failure !== undefined">{{ outcome(entry, current.settings.limit) }}</div>
+          <div class="cb__entry-answer wl-selectable" [class.cb__entry-answer_failed]="entry.failure !== undefined || entry.unsent === true">{{ outcome(entry, current.settings.limit) }}</div>
         </li>
       }
     </ul>

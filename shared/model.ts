@@ -2667,8 +2667,12 @@ export interface BotEntry {
   question: string;
   link: string;
   branch: string | null;
+  /** the person's name in the chat */
+  name?: string;
   answer?: string;
   failure?: BotFailure;
+  /** the answer is there, but the chat did not take it */
+  unsent?: true;
   answeredAt?: string;
 }
 
@@ -2697,8 +2701,21 @@ export function botAskedToday(entries: readonly BotEntry[], login: string, now: 
 
 export function botReply(prefix: string, answer: string): string {
   const text = `${prefix}\n${answer.trim()}`;
-  return text.length <= BOT_REPLY_MAX ? text : `${text.slice(0, BOT_REPLY_MAX - 1)}…`;
+  if (text.length <= BOT_REPLY_MAX) return text;
+  const cut = text.slice(0, BOT_REPLY_MAX - 1);
+  return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
 }
+
+const spaced = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** a message of the account written by the bot: its mark or a failure phrase; the chat's text may come with lines joined */
+export function botWrote(text: string, prefix: string): boolean {
+  const flat = spaced(text);
+  return flat.startsWith(spaced(prefix)) || flat.startsWith('🤖 ');
+}
+
+/** the colleague's text can not close or open the prompt's data tags */
+const asData = (text: string): string => text.trim().replace(/<(\/?)(question|thread)\b/gi, '‹$1$2');
 
 const BOT_FAILURE_REASONS: Record<Exclude<BotFailure, 'limit'>, string> = {
   timeout: 'Не успел найти ответ за 5 минут',
@@ -2730,11 +2747,11 @@ export function botPrompt(input: { question: string; thread: string; branch: str
     ...(input.diffFile === null ? [] : [`Что поменяно в ветке относительно ${input.base} — в файле ${input.diffFile}.`]),
     ...(onBranch ? [`Начни ответ со строки «Ветка: ${input.branch}».`] : []),
     ...(input.missingKey === null ? [] : [`Ветку задачи ${input.missingKey} на сервере не нашёл: скажи об этом в начале ответа и отвечай по базовой ветке ${input.base}.`]),
-    'Ответ: по-русски, коротко и простыми словами, только то, что видно в коде. Не нашёл — так и скажи, не выдумывай. Можно короткие фрагменты кода и пути файлов.',
-    ...(input.thread.trim() === '' ? [] : ['', 'Предыдущие сообщения треда:', `<thread>\n${input.thread.trim()}\n</thread>`]),
+    'Ответ: по-русски, коротко и простыми словами, только то, что видно в коде. Не нашёл — так и скажи, не выдумывай. Можно короткие фрагменты кода и пути файлов — относительно рабочей папки, без абсолютных путей.',
+    ...(input.thread.trim() === '' ? [] : ['', 'Предыдущие сообщения треда:', `<thread>\n${asData(input.thread)}\n</thread>`]),
     '',
     'Вопрос:',
-    `<question>\n${input.question.trim()}\n</question>`,
+    `<question>\n${asData(input.question)}\n</question>`,
   ].join('\n');
 }
 

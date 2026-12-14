@@ -17,7 +17,9 @@ function isBotEntry(v: unknown): v is BotEntry {
     isString(v.question) &&
     isString(v.link) &&
     (v.branch === null || isString(v.branch)) &&
+    (v.name === undefined || isString(v.name)) &&
     (v.answer === undefined || isString(v.answer)) &&
+    (v.unsent === undefined || v.unsent === true) &&
     (v.failure === undefined || isFailure(v.failure)) &&
     (v.answeredAt === undefined || isString(v.answeredAt))
   );

@@ -19,6 +19,9 @@ export const CHAT_RECONNECT_MS = [1000, 5000, 30_000, 60_000] as const;
 export const CHAT_HEARTBEAT_MS = 20_000;
 const ROOM_MESSAGES = 'stream-room-messages';
 const LOGIN_ID = 'login';
+/** the login errors that mean the token itself: anything else (a rate limit, the server restarting) passes with a retry */
+const REFUSED_LOGIN: ReadonlySet<unknown> = new Set([401, 403, '401', '403']);
+const NO_DDP = 'Чат не поддерживает realtime-протокол (DDP 1): бот не может слушать сообщения';
 
 export type ChatRealtimeState = { status: 'connecting' } | { status: 'live'; reconnected: boolean } | { status: 'down'; error: string };
 
@@ -87,16 +90,25 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
     cancelBeat = null;
   };
 
+  const drop = (target: ChatSocket): void => {
+    socket = null;
+    stopBeat();
+    target.close();
+    scheduleReconnect();
+  };
+
+  const giveUp = (target: ChatSocket, error: string): void => {
+    stopped = true;
+    stopBeat();
+    target.close();
+    opts.onState({ status: 'down', error });
+  };
+
   const beat = (target: ChatSocket): void => {
     cancelBeat = setTimer(() => {
       cancelBeat = null;
       if (stopped || socket !== target) return;
-      if (!heard) {
-        socket = null;
-        target.close();
-        scheduleReconnect();
-        return;
-      }
+      if (!heard) return drop(target);
       heard = false;
       send(target, { msg: 'ping' });
       beat(target);
@@ -118,19 +130,15 @@ export function connectChatRealtime(opts: ChatRealtimeOptions): ChatRealtime {
     if (message.msg === 'ping') return send(target, { msg: 'pong' });
     if (message.msg === 'connected') return send(target, { msg: 'method', method: 'login', id: LOGIN_ID, params: [{ resume: opts.token }] });
     if (message.msg === 'result' && message.id === LOGIN_ID) {
-      if (message.error !== undefined) {
-        stopped = true;
-        stopBeat();
-        target.close();
-        opts.onState({ status: 'down', error: TOKEN_REFUSED });
-        return;
-      }
+      if (message.error !== undefined) return isRecord(message.error) && REFUSED_LOGIN.has(message.error.error) ? giveUp(target, TOKEN_REFUSED) : drop(target);
       for (const roomId of rooms) send(target, { msg: 'sub', id: `room-${roomId}`, name: ROOM_MESSAGES, params: [roomId, false] });
       opts.onState({ status: 'live', reconnected: everLive || attempt > 0 });
       everLive = true;
       attempt = 0;
       return;
     }
+    if (message.msg === 'failed') return giveUp(target, NO_DDP);
+    if (message.msg === 'nosub' && isString(message.id) && message.id.startsWith('room-')) return drop(target);
     if (message.msg !== 'changed' || message.collection !== ROOM_MESSAGES || !isRecord(message.fields)) return;
     const room = message.fields.eventName;
     const raw = Array.isArray(message.fields.args) ? message.fields.args[0] : undefined;

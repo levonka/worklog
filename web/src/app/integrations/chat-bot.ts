@@ -59,7 +59,7 @@ export class ChatBot {
   }
 
   protected outcome(entry: BotEntry, limit: number): string {
-    if (entry.failure !== undefined) return botFailureText(entry.failure, limit);
-    return entry.answer ?? 'Отвечает…';
+    const text = entry.failure !== undefined ? botFailureText(entry.failure, limit) : (entry.answer ?? 'Отвечает…');
+    return entry.unsent === true ? `Не отправилось в чат: ${text}` : text;
   }
 }

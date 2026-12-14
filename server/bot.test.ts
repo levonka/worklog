@@ -170,7 +170,7 @@ test('успех: ответ в тред к вопросу с пометкой, 
   assert.ok(h.runs[0]?.prompt.includes('<question>\nгде экран входа?\n</question>'));
   assert.deepEqual(h.posts, [{ roomId: ROOM, text: '🤖 П:\nответ', tmid: id }]);
   assert.equal(h.entries.length, 1);
-  assert.deepEqual(h.entries[0], { id, at: new Date(h.clock.now.getTime() - 1000).toISOString(), login: 'ivanov_aa', question: 'где экран входа?', link: `${ORIGIN}/direct/${ROOM}?msg=${id}`, branch: null, answer: 'ответ', answeredAt: h.clock.now.toISOString() });
+  assert.deepEqual(h.entries[0], { id, at: new Date(h.clock.now.getTime() - 1000).toISOString(), login: 'ivanov_aa', name: 'Иван Иванов', question: 'где экран входа?', link: `${ORIGIN}/direct/${ROOM}?msg=${id}`, branch: null, answer: 'ответ', answeredAt: h.clock.now.toISOString() });
   assert.equal(h.cleaned(), 1);
   assert.ok(h.changes() > 0);
 });
@@ -276,7 +276,9 @@ test('сбои: код не готов — no-code; агент не успел �
   await h3.start();
   h3.say('бот, три');
   await settle();
-  assert.equal(h3.entries[0]?.failure, 'failed');
+  assert.equal(h3.entries[0]?.unsent, true);
+  assert.equal(h3.entries[0]?.answer, 'ответ');
+  assert.equal(h3.entries[0]?.answeredAt, undefined);
   assert.equal(h3.bot.state().error, 'Чат ответил непонятно (500)');
 });
 
@@ -334,7 +336,7 @@ test('переподключение: добор с последнего уви�
   h.live().onState({ status: 'connecting' });
   h.live().onState({ status: 'live', reconnected: true });
   await settle();
-  assert.deepEqual(h.histories, [{ roomId: ROOM, since: new Date(h.clock.now.getTime() - 1000).toISOString() }]);
+  assert.deepEqual(h.histories.at(-1), { roomId: ROOM, since: new Date(h.clock.now.getTime() - 1000).toISOString() });
   assert.deepEqual(
     h.posts.map(p => p.tmid),
     [answered, 'missed'],
@@ -420,4 +422,99 @@ test('битая дата в сообщении чата — сообщение 
   assert.doesNotThrow(() => h.live().onMessage({ _id: 'bad1', rid: ROOM, msg: 'бот, вопрос', ts: { $date: 1e20 }, u: { _id: 'u2', username: 'ivanov_aa' } }));
   await settle();
   assert.equal(h.runs.length, 0);
+});
+
+const fromChat = (over: Partial<ChatMessage> & { id: string; at: string; text: string }): ChatMessage => ({ author: 'Иван Иванов', login: 'ivanov_aa', quotes: [], files: [], reply: false, ...over });
+
+test('первое подключение: добор с момента включения — вопрос, заданный пока шла подписка, отвечен', async t => {
+  const h = harness(t);
+  await h.bot.sync();
+  const asked = new Date(h.clock.now.getTime() + 500).toISOString();
+  h.fake.history = async () => [fromChat({ id: 'early', at: asked, text: 'бот, успел?' })];
+  h.clock.now = new Date(h.clock.now.getTime() + 2000);
+  h.live().onState({ status: 'live', reconnected: false });
+  await settle();
+  assert.equal(h.histories.length, 1);
+  assert.deepEqual(h.posts.map(p => p.tmid), ['early']);
+});
+
+test('смена настроек при включённом боте: вопросы в работе и в очереди отвечены в новом соединении', async t => {
+  const h = harness(t);
+  const hang = deferred<BotAgentResult>();
+  let calls = 0;
+  h.fake.agent = async () => {
+    calls += 1;
+    return calls === 1 ? hang.promise : { ok: true, text: 'ответ' };
+  };
+  await h.start();
+  const a = h.say('бот, первый');
+  const b = h.say('бот, второй');
+  await settle();
+  const asked = h.clock.now.getTime() - 1000;
+  h.fake.history = async () => [fromChat({ id: a, at: new Date(asked).toISOString(), text: 'бот, первый' }), fromChat({ id: b, at: new Date(asked).toISOString(), text: 'бот, второй' })];
+  h.settings.people = ['ivanov_aa', 'petrova_bb'];
+  await h.bot.sync();
+  hang.resolve({ ok: true, text: 'поздно' });
+  h.live().onState({ status: 'live', reconnected: false });
+  await settle();
+  assert.deepEqual(h.posts.map(p => p.tmid), [a, b]);
+  assert.ok(h.posts.every(p => !p.text.includes('поздно')));
+});
+
+test('ответ в треде, найденный добором: лимит уходит в корень треда', async t => {
+  const h = harness(t);
+  h.settings.limit = 0;
+  await h.start();
+  h.fake.history = async () => [fromChat({ id: 'r2', at: new Date(h.clock.now.getTime() - 1000).toISOString(), text: 'бот, ещё', reply: true, tmid: 'root1' })];
+  h.fake.thread = async () => {
+    throw new Error('нет сети');
+  };
+  h.live().onState({ status: 'live', reconnected: true });
+  await settle();
+  assert.deepEqual(h.posts.map(p => [p.tmid, p.text]), [['root1', botFailureText('limit', 0)]]);
+});
+
+test('журнал: имя собеседника; в ответе нет абсолютных путей копии', async t => {
+  const h = harness(t);
+  h.fake.agent = async () => ({ ok: true, text: 'Смотри /code-bot/src/app.ts:12' });
+  await h.start();
+  h.say('бот, где?');
+  await settle();
+  assert.equal(h.entries[0]?.name, 'Иван Иванов');
+  assert.equal(h.posts[0]?.text, '🤖 П:\nСмотри src/app.ts:12');
+});
+
+test('тред с ответом бота: следующие вопросы коллеги без вызова отвечены с контекстом треда', async t => {
+  const h = harness(t);
+  await h.start();
+  const root = h.say('бот, где экран входа?');
+  await settle();
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: root, at, text: 'бот, где экран входа?' }), fromChat({ id: 'bot1', at, author: 'Я', login: 'me', mine: true, text: '🤖 П: / на /login', reply: true, tmid: root })];
+  const follow = h.say('а кнопка «Забыли пароль» там есть?', { tmid: root });
+  await settle();
+  assert.equal(h.runs.length, 2);
+  assert.match(h.runs[1]?.prompt ?? '', /Забыли пароль/);
+  assert.match(h.runs[1]?.prompt ?? '', /на \/login/);
+  assert.deepEqual(h.posts.map(p => p.tmid), [root, root]);
+  assert.equal(h.entries[0]?.id, follow);
+});
+
+test('тред: хозяин ответил сам — бот молчит без вызова; вне треда и в треде без бота — тоже', async t => {
+  const h = harness(t);
+  await h.start();
+  const at = new Date(h.clock.now.getTime() - 2000).toISOString();
+  h.fake.thread = async () => [fromChat({ id: 'root1', at, text: 'бот, где?' }), fromChat({ id: 'bot1', at, login: 'me', mine: true, text: '🤖 П: / тут', reply: true, tmid: 'root1' }), fromChat({ id: 'hand1', at, login: 'me', mine: true, text: 'уточню сам', reply: true, tmid: 'root1' })];
+  h.say('а ещё?', { tmid: 'root1' });
+  h.say('просто так');
+  await settle();
+  h.fake.thread = async () => [fromChat({ id: 'root2', at, text: 'привет' })];
+  h.say('и тут?', { tmid: 'root2' });
+  await settle();
+  assert.equal(h.runs.length, 0);
+  assert.equal(h.posts.length, 0);
+  assert.equal(h.entries.length, 0);
+  h.say('бот, а теперь?', { tmid: 'root1' });
+  await settle();
+  assert.equal(h.runs.length, 1);
 });

@@ -122,4 +122,11 @@ describe('ChatBot', () => {
     expect(rows[0]?.querySelector('a')?.getAttribute('rel')).toBe('noopener');
     expect(rows[1]?.textContent).toContain('Не успел найти ответ за 5 минут');
   });
+
+  it('журнал: ответ, который чат не принял, виден с пометкой', () => {
+    render(view({ entries: [{ ...ENTRY, answer: 'на /login', unsent: true }] }));
+    const row = host.querySelector('.cb__entry');
+    expect(row?.textContent).toContain('Не отправилось в чат');
+    expect(row?.textContent).toContain('на /login');
+  });
 });

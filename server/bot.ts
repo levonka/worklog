@@ -1,5 +1,5 @@
 import type { BotEntry, BotFailure, BotSettings, BotState, BotStatus, ChatDirect, Profile } from '../shared/model.ts';
-import { botAskedToday, botFailureText, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys } from '../shared/model.ts';
+import { BOT_FRESH_MS, botAskedToday, botFailureText, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys, botWrote } from '../shared/model.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
 import type { ChatFetch, ChatMessage, ChatSpace } from './chat.ts';
@@ -51,6 +51,7 @@ interface Incoming {
   id: string;
   roomId: string;
   login: string;
+  name: string | null;
   mine: boolean;
   text: string;
   at: string;
@@ -69,7 +70,8 @@ interface Session {
   onSince: number;
   lastSeen: Map<string, string>;
   processed: Set<string>;
-  queue: { message: Incoming; question: string }[];
+  /** question null — a reply in a thread without the trigger: answered only when the bot is the one talking there */
+  queue: { message: Incoming; question: string | null }[];
   busy: boolean;
   abort: AbortController;
   realtime: ChatRealtime | null;
@@ -92,11 +94,11 @@ function fromRaw(raw: Record<string, unknown>, userId: string): Incoming | null 
   const at = atOf(raw.ts);
   if (!isString(raw._id) || !isString(raw.rid) || user === null || !isString(user.username) || at === null) return null;
   const tmid = isString(raw.tmid) ? raw.tmid : null;
-  return { id: raw._id, roomId: raw.rid, login: user.username, mine: user._id === userId, text: isString(raw.msg) ? withoutQuotes(raw.msg) : '', at, tmid, reply: tmid !== null, skip: raw.t !== undefined || raw.editedAt !== undefined };
+  return { id: raw._id, roomId: raw.rid, login: user.username, name: isString(user.name) && user.name.trim() !== '' ? user.name : null, mine: user._id === userId, text: isString(raw.msg) ? withoutQuotes(raw.msg) : '', at, tmid, reply: tmid !== null, skip: raw.t !== undefined || raw.editedAt !== undefined };
 }
 
 function fromHistory(message: ChatMessage, roomId: string): Incoming {
-  return { id: message.id, roomId, login: message.login ?? '', mine: message.mine === true, text: message.text, at: message.at, tmid: null, reply: message.reply, skip: false };
+  return { id: message.id, roomId, login: message.login ?? '', name: message.author === '' ? null : message.author, mine: message.mine === true, text: message.text, at: message.at, tmid: message.tmid ?? null, reply: message.reply, skip: false };
 }
 
 /** the chat bot: listens to the allowed people's direct conversations and answers a question that starts with the trigger */
@@ -133,23 +135,33 @@ export function createBot(deps: BotDeps): Bot {
     } catch (postError) {
       error = errorText(postError);
       console.error('Бот в чате:', error);
-      saved = { ...entry, failure: 'failed' };
+      saved = { ...entry, ...result, unsent: true };
     }
     await deps.log.save(saved).catch(logError => console.error('Бот в чате:', errorText(logError)));
     changed();
   };
 
-  const answer = async (sess: Session, message: Incoming, question: string): Promise<void> => {
+  const answer = async (sess: Session, message: Incoming, called: string | null): Promise<void> => {
     const { settings, code } = sess;
-    const entry: BotEntry = { id: message.id, at: message.at, login: message.login, question, link: `${sess.chat.space.origin}/direct/${message.roomId}?msg=${message.id}`, branch: null };
     let tmid = message.tmid ?? message.id;
-    const asked = botAskedToday(await deps.log.read().catch(() => []), message.login, now());
-    if (asked >= settings.limit) return finish(sess, entry, message.roomId, tmid, botFailureText('limit', settings.limit), { failure: 'limit' });
     let thread: ChatMessage[] = [];
     if (message.tmid !== null || message.reply) {
-      thread = await deps.thread(sess.chat, message.id).catch(() => []);
-      if (message.tmid === null && thread[0] !== undefined) tmid = thread[0].id;
+      try {
+        thread = await deps.thread(sess.chat, message.id);
+        if (thread[0] !== undefined) tmid = thread[0].id;
+      } catch (threadError) {
+        console.error('Бот в чате:', errorText(threadError));
+        if (called === null) return;
+      }
     }
+    if (called === null) {
+      const lastOwn = thread.filter(m => m.id !== message.id && m.at <= message.at && m.mine === true).at(-1);
+      if (lastOwn === undefined || !botWrote(lastOwn.text, settings.prefix)) return;
+    }
+    const question = called ?? message.text.trim();
+    const entry: BotEntry = { id: message.id, at: message.at, login: message.login, ...(message.name === null ? {} : { name: message.name }), question, link: `${sess.chat.space.origin}/direct/${message.roomId}?msg=${message.id}`, branch: null };
+    const asked = botAskedToday(await deps.log.read().catch(() => []), message.login, now());
+    if (asked >= settings.limit) return finish(sess, entry, message.roomId, tmid, botFailureText('limit', settings.limit), { failure: 'limit' });
     const earlier = thread.filter(m => m.id !== message.id);
     const texts = [question, ...earlier.map(m => m.text)];
     try {
@@ -166,8 +178,11 @@ export function createBot(deps: BotDeps): Bot {
       entry.branch = found.branch;
       const prompt = botPrompt({ question, thread: chatLines(earlier), branch: copy.ref, base: code.base, diffFile: copy.diffFile, missingKey: found.missingKey });
       const result = await deps.runAgent({ prompt, cwd: copy.folder, diffDir: copy.diffDir, model: settings.model, signal: sess.abort.signal });
-      if (result.ok) await finish(sess, entry, message.roomId, tmid, botReply(settings.prefix, result.text), { answer: result.text });
-      else await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure });
+      if (result.ok) {
+        const folders = copy.diffDir === null ? [copy.folder] : [copy.folder, copy.diffDir];
+        const text = folders.reduce((t, dir) => t.split(`${dir}/`).join(''), result.text);
+        await finish(sess, entry, message.roomId, tmid, botReply(settings.prefix, text), { answer: text });
+      } else await finish(sess, entry, message.roomId, tmid, botFailureText(result.failure, settings.limit), { failure: result.failure });
     } finally {
       await code.clean().catch(cleanError => console.error('Бот в чате:', errorText(cleanError)));
     }
@@ -196,7 +211,8 @@ export function createBot(deps: BotDeps): Bot {
     if (seen === undefined || message.at > seen) sess.lastSeen.set(message.roomId, message.at);
     if (message.mine || message.skip || message.login !== login || sess.processed.has(message.id)) return;
     const question = botQuestion(message.text, sess.settings.trigger);
-    if (question === null || Date.parse(message.at) < sess.onSince || !botIsFresh(message.at, now())) return;
+    const inThread = message.tmid !== null || message.reply;
+    if ((question === null && (!inThread || message.text.trim() === '')) || Date.parse(message.at) < sess.onSince || !botIsFresh(message.at, now())) return;
     sess.processed.add(message.id);
     sess.queue.push({ message, question });
     changed();
@@ -205,7 +221,9 @@ export function createBot(deps: BotDeps): Bot {
 
   const catchUp = async (sess: Session): Promise<void> => {
     for (const roomId of sess.rooms.keys()) {
-      const since = sess.lastSeen.get(roomId) ?? new Date(sess.onSince).toISOString();
+      const seen = sess.lastSeen.get(roomId) ?? new Date(sess.onSince).toISOString();
+      const fresh = new Date(now().getTime() - BOT_FRESH_MS).toISOString();
+      const since = seen > fresh ? seen : fresh;
       const missed = await deps.history(sess.chat, roomId, since).catch(historyError => {
         console.error('Бот в чате:', errorText(historyError));
         return [];
@@ -219,7 +237,7 @@ export function createBot(deps: BotDeps): Bot {
     status = state.status;
     error = state.status === 'down' ? state.error : state.status === 'live' ? null : error;
     changed();
-    if (state.status === 'live' && state.reconnected) void catchUp(sess);
+    if (state.status === 'live') void catchUp(sess);
   };
 
   const syncNow = async (): Promise<void> => {
@@ -234,6 +252,7 @@ export function createBot(deps: BotDeps): Bot {
       session.settings = settings;
       return;
     }
+    const onSince = session?.onSince ?? now().getTime();
     stop();
     let rooms: Map<string, string>;
     let processed: Set<string>;
@@ -253,7 +272,7 @@ export function createBot(deps: BotDeps): Bot {
       changed();
       return;
     }
-    const sess: Session = { key, chat, settings, code: deps.code, rooms, onSince: now().getTime(), lastSeen: new Map(), processed, queue: [], busy: false, abort: new AbortController(), realtime: null };
+    const sess: Session = { key, chat, settings, code: deps.code, rooms, onSince, lastSeen: new Map(), processed, queue: [], busy: false, abort: new AbortController(), realtime: null };
     session = sess;
     status = 'connecting';
     error = null;

@@ -8,7 +8,13 @@ import { messageOf } from '../core/error-message';
 const REFUSED = 'Сервер не принял изменение';
 
 /** what of an entry is news: its answer or its failure */
-const keyOf = (entry: BotEntry): string => `${entry.id}:${entry.answeredAt ?? ''}:${entry.failure ?? ''}`;
+const keyOf = (entry: BotEntry): string => `${entry.id}:${entry.answeredAt ?? ''}:${entry.failure ?? ''}:${entry.unsent === true ? 'unsent' : ''}`;
+
+function titleOf(entry: BotEntry): string {
+  const who = entry.name ?? entry.login;
+  if (entry.unsent === true) return `Бот не смог отправить ответ ${who}`;
+  return entry.failure === undefined ? `Бот ответил ${who}` : `Бот не ответил ${who}`;
+}
 
 /** The chat bot: its settings, state and latest answers; loaded by the live updates; an answer the window saw come is a notification */
 @Injectable({ providedIn: 'root' })
@@ -56,7 +62,7 @@ export class BotStore {
   }
 
   private take(view: BotView): void {
-    const fresh = view.entries.filter(entry => (entry.answeredAt !== undefined || entry.failure !== undefined) && this.seen !== null && !this.seen.has(keyOf(entry)));
+    const fresh = view.entries.filter(entry => (entry.answeredAt !== undefined || entry.failure !== undefined || entry.unsent === true) && this.seen !== null && !this.seen.has(keyOf(entry)));
     this.seen = new Set(view.entries.map(keyOf));
     this.current.set(view);
     for (const entry of fresh.reverse()) this.notify(entry);
@@ -65,9 +71,9 @@ export class BotStore {
   private notify(entry: BotEntry): void {
     const notification = this.window?.Notification;
     if (notification === undefined || notification.permission !== 'granted') return;
-    const shown = new notification(entry.failure === undefined ? `Бот ответил ${entry.login}` : `Бот не ответил ${entry.login}`, { body: entry.question, tag: `worklog-bot-${entry.id}` });
+    const shown = new notification(titleOf(entry), { body: entry.question, tag: `worklog-bot-${entry.id}` });
     shown.onclick = () => {
-      this.window?.focus();
+      this.window?.open(entry.link, '_blank', 'noopener');
       shown.close();
     };
   }
