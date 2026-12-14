@@ -403,9 +403,9 @@ test('скрипт запуска: без агента код выхода не 
   assert.match(lines[call + 1], /^if \(\$LASTEXITCODE -eq 0\)/);
 });
 
-test('скрипт запуска: запуск закрывает полный путь к worklog.cmd программы, в одинарных кавычках через &', async t => {
+test('скрипт запуска: запуск закрывает полный путь к worklog.exe программы, в одинарных кавычках через &', async t => {
   const { config } = await winSetup(t, { terminal: 'powershell' });
-  const cli = `${WIN_HOME}\\AppData\\Local\\Worklog\\bin\\worklog.cmd`;
+  const cli = `${WIN_HOME}\\AppData\\Local\\Worklog\\bin\\worklog.exe`;
   const text = runScript({ ...config, cliCommand: cli }, winRun('r1'), WIN_FOLDER);
   assert.ok(text.includes(`{ & '${cli}' agent exit r1 0 } else { & '${cli}' agent exit r1 1 }`));
 });
@@ -465,7 +465,7 @@ for (const [what, change] of [
   ['агент', (config: AgentConfig) => ({ ...config, bins: { claude: `${WIN_HOME}\\a&b\\claude.cmd` } })],
   ['файл промпта', (config: AgentConfig) => ({ ...config, runsDir: path.join(config.runsDir, 'a!b') })],
   ['PowerShell', (config: AgentConfig) => ({ ...config, windows: { wtBin: null, powershellBin: 'C:\\W^n\\powershell.exe', cmdBin: CMD_BIN } })],
-  ['команда worklog', (config: AgentConfig) => ({ ...config, cliCommand: `${WIN_HOME}\\100%\\Worklog\\bin\\worklog.cmd` })],
+  ['команда worklog', (config: AgentConfig) => ({ ...config, cliCommand: `${WIN_HOME}\\100%\\Worklog\\bin\\worklog.exe` })],
 ] as const) {
   test(`Windows: ${what} с символом, который не пройдёт через cmd, — отказ без запуска и без файлов`, async t => {
     const { store, config, spawns } = await winSetup(t, { terminal: 'powershell' });

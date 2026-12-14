@@ -23,7 +23,7 @@ import type { Platform } from './platform.ts';
 import { chromeApps, platformOf, samePath, SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
 import type { PortOwner } from './port-owner.ts';
 import { execRun, portOwner } from './port-owner.ts';
-import { commandHome } from './program-links.ts';
+import { pointerHome } from './program-links.ts';
 import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
@@ -511,19 +511,24 @@ function sameLinkTarget(a: string, b: string, platform: Platform): boolean {
   return platform === 'win' ? samePath('win', a, b) : a === b;
 }
 
-/** Windows: worklog.cmd is a copy, ours when its second line names the folder */
-async function cmdCheck(binDir: string, place: { root: string; foreign: string; fix: string }): Promise<Check> {
-  const file = path.join(binDir, 'worklog.cmd');
+/** Windows: worklog.exe is a copy, ours when worklog-program.txt beside it names the folder */
+async function exeCheck(binDir: string, place: { root: string; foreign: string; fix: string }): Promise<Check> {
+  const file = path.join(binDir, 'worklog.exe');
+  const pointer = path.join(binDir, 'worklog-program.txt');
+  const ask = 'спроси коллегу, что это за файл; без его ответа не трогать';
   const info = await lstat(file).catch(() => null);
   if (info === null) return check('cli', 'fail', `нет ${file}`, place.fix);
-  const owner = info.isFile() ? commandHome(await readFile(file, 'utf8').catch(() => '')) : null;
-  if (owner === null || !samePath('win', owner, place.root)) return check('cli', 'fail', `${file} ${place.foreign}`, 'спроси коллегу, что это за файл; без его ответа не трогать');
+  if (!info.isFile()) return check('cli', 'fail', `${file} ${place.foreign}`, ask);
+  const text = await readFile(pointer, 'utf8').catch(() => null);
+  const owner = text === null ? null : pointerHome(text);
+  if (owner === null) return check('cli', 'fail', `нет ${pointer}`, ask);
+  if (!samePath('win', owner, place.root)) return check('cli', 'fail', `${file} запускает Worklog из ${owner}`, ask);
   return check('cli', 'ok', file);
 }
 
 async function cliCheck(machine: DoctorMachine, config: DoctorConfig, platform: Platform): Promise<Check> {
   const place = linksPlace(machine, config);
-  if (platform === 'win') return cmdCheck(machine.binDir, place);
+  if (platform === 'win') return exeCheck(machine.binDir, place);
   const link = path.join(machine.binDir, 'worklog');
   const target = await linkTarget(link);
   if (target === null) return check('cli', 'fail', `нет ${link}`, place.fix);

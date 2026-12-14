@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -24,6 +24,8 @@ interface Setup {
   logs: string[];
   /** a node that prints what it was started with */
   nodePath: string;
+  /** the bin folder of the Windows shell, with its worklog.exe and worklog-secrets.exe */
+  shellBin: string;
   install(version?: string): Promise<void>;
 }
 
@@ -40,6 +42,15 @@ async function realTemp(prefix: string): Promise<string> {
   return mkdtemp(path.join(await realpath(tmpdir()), prefix));
 }
 
+/** the bin folder of a Windows shell next to the program folder */
+async function shellBinOf(dir: string): Promise<string> {
+  const bin = path.join(dir, 'Оболочка Worklog', 'bin');
+  await mkdir(bin, { recursive: true });
+  await writeFile(path.join(bin, 'worklog.exe'), 'MZ worklog.exe 1');
+  await writeFile(path.join(bin, 'worklog-secrets.exe'), 'MZ worklog-secrets.exe 1');
+  return bin;
+}
+
 /** a program folder as a user with a Cyrillic name and a space would have it, app/V1 with two skills */
 async function setup(t: TestContext): Promise<Setup> {
   const dir = await realTemp('worklog-links-');
@@ -52,7 +63,8 @@ async function setup(t: TestContext): Promise<Setup> {
   await chmod(nodePath, 0o755);
   const targets: LinkTargets = { binDir: path.join(dir, 'bin dir'), skillDirs: [path.join(dir, 'claude skills'), path.join(dir, 'agent skills')] };
   const logs: string[] = [];
-  return { dir, home, targets, logs, nodePath, install: (version = V1) => installProgramLinks({ platform: 'mac', home, version, nodePath, targets, log: message => void logs.push(message) }) };
+  const shellBin = await shellBinOf(dir);
+  return { dir, home, targets, logs, nodePath, shellBin, install: (version = V1) => installProgramLinks({ platform: 'mac', home, version, nodePath, targets, log: message => void logs.push(message) }) };
 }
 
 async function exists(file: string): Promise<boolean> {
@@ -426,6 +438,9 @@ function recordingFs(calls: FsCall[]): LinkFs {
     stat,
     readFile,
     writeFile,
+    copyFile,
+    rename,
+    readdir,
   };
 }
 
@@ -455,7 +470,7 @@ function fakePowerShell(calls: PowerShellCall[], answer: { code: number | null; 
 }
 
 function installWin(s: Setup, extra: Partial<ProgramLinksOptions> = {}): Promise<void> {
-  return installProgramLinks({ platform: 'win', home: s.home, version: V1, nodePath: s.nodePath, targets: s.targets, log: message => void s.logs.push(message), runPowerShell: fakePowerShell([]), ...extra });
+  return installProgramLinks({ platform: 'win', home: s.home, version: V1, nodePath: s.nodePath, targets: s.targets, log: message => void s.logs.push(message), shellBin: s.shellBin, runPowerShell: fakePowerShell([]), ...extra });
 }
 
 test('runtimeNode по платформе: на маке bin/node, на Windows node.exe в папке копии', () => {
@@ -476,101 +491,264 @@ test('рантайм на Windows: Node копируется в node.exe, пре
   assert.deepEqual(s.logs, []);
 });
 
-test('Windows: worklog.cmd с путём с пробелом и кириллицей — CRLF, UTF-8 без BOM, метка второй строкой, пути в кавычках', async t => {
+const EXE_V1 = 'MZ worklog.exe 1';
+const EXE_V2 = 'MZ worklog.exe 2';
+const SECRETS_V1 = 'MZ worklog-secrets.exe 1';
+
+function pointerText(home: string, node: string): string {
+  return `home=${home}\r\nnode=${node}\r\n`;
+}
+
+/** the real file system, where the files in `held` run: nothing is written over them and they are not removed, as with a running .exe on Windows; a rename of them works */
+function heldFs(held: Set<string>): LinkFs {
+  const busy = (file: unknown): boolean => {
+    const name = String(file);
+    return held.has(name) || [...held].some(heldFile => name.startsWith(`${heldFile}.old-`));
+  };
+  const refuse = (file: unknown): Error => Object.assign(new Error(`EBUSY: resource busy or locked, ${String(file)}`), { code: 'EBUSY' });
+  return {
+    ...recordingFs([]),
+    copyFile: async (src, dest, mode) => {
+      if (busy(dest) && (await exists(String(dest)))) throw refuse(dest);
+      await copyFile(src, dest, mode);
+    },
+    writeFile: async (file, data, options) => {
+      if (busy(file) && (await exists(String(file)))) throw refuse(file);
+      await writeFile(file, data, options);
+    },
+    rename: async (from, to) => {
+      if (busy(to) && (await exists(String(to)))) throw refuse(to);
+      await rename(from, to);
+    },
+    rm: async (file, options) => {
+      if (busy(file)) throw refuse(file);
+      await rm(file, options);
+    },
+  };
+}
+
+function olds(names: string[]): string[] {
+  return names.filter(name => name.startsWith('worklog.exe.old-'));
+}
+
+test('Windows: worklog.exe и worklog-secrets.exe из папки оболочки — в bin программы, worklog.exe с указателем — в папку команды', async t => {
   const s = await setup(t);
-  await installWin(s);
+  const runs: PowerShellCall[] = [];
+  await installWin(s, { runPowerShell: fakePowerShell(runs) });
 
-  const file = path.join(s.home, 'bin', 'worklog.cmd');
-  const bytes = await readFile(file);
-  assert.notDeepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
-  const text = bytes.toString('utf8');
-  assert.equal(text.replace(/\r\n/g, '').includes('\n'), false);
-  assert.ok(text.endsWith('\r\n'));
-  const lines = text.split('\r\n');
-  assert.equal(lines[0], '@echo off');
-  assert.equal(lines[1], `rem worklog-program ${s.home}`);
-  assert.equal(lines[2], '@chcp 65001 >nul');
-  const current = `${s.home}\\app\\current`;
-  assert.ok(lines.includes('setlocal DisableDelayedExpansion'), text);
-  // app/current ends with LF only, which for /f reads cleanly
-  assert.ok(lines.some(line => line.endsWith(`for /f "usebackq delims=" %%v in ("${current}") do set "v=%%v"`)), text);
-  assert.equal(text.includes('set /p'), false);
-  assert.ok(lines.some(line => line.includes(`echo Worklog: нет версии в "${current}"`)), text);
-  assert.ok(lines.includes('  exit /b 1'), text);
-  assert.ok(lines.includes('set WORKLOG_INSTALL_MODE=program'), text);
-  assert.ok(lines.includes(`set "WORKLOG_HOME=${s.home}"`), text);
-  // the node call and the exit on one line: cmd reads nothing more of a file rewritten while the command runs
-  assert.equal(lines.at(-2), `"${s.nodePath}" "${s.home}\\app\\%v%\\cli\\worklog.ts" %* & exit /b`);
-  // the sh command is the Mac's
-  assert.equal(await exists(path.join(s.home, 'bin', 'worklog')), false);
+  const bin = path.join(s.home, 'bin');
+  assert.deepEqual((await readdir(bin)).sort(), ['worklog-program.txt', 'worklog-secrets.exe', 'worklog.exe']);
+  assert.equal(await readFile(path.join(bin, 'worklog.exe'), 'utf8'), EXE_V1);
+  assert.equal(await readFile(path.join(bin, 'worklog-secrets.exe'), 'utf8'), SECRETS_V1);
+  // UTF-8 without BOM, CRLF: what ProgramPointer.Parse of the shim reads
+  const pointer = await readFile(path.join(bin, 'worklog-program.txt'));
+  assert.notDeepEqual([...pointer.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  assert.equal(pointer.toString('utf8'), pointerText(s.home, s.nodePath));
 
-  const copy = path.join(s.targets.binDir, 'worklog.cmd');
-  assert.equal((await lstat(copy)).isFile(), true);
-  assert.equal(await readFile(copy, 'utf8'), text);
-  assert.equal(await exists(path.join(s.targets.binDir, 'worklog')), false);
+  assert.deepEqual((await readdir(s.targets.binDir)).sort(), ['worklog-program.txt', 'worklog.exe']);
+  assert.equal(await readFile(path.join(s.targets.binDir, 'worklog.exe'), 'utf8'), EXE_V1);
+  assert.equal(await readFile(path.join(s.targets.binDir, 'worklog-program.txt'), 'utf8'), pointerText(s.home, s.nodePath));
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].env.WORKLOG_ADD_PATH, s.targets.binDir);
   assert.deepEqual(s.logs, []);
 });
 
-test('Windows: в пути программы % или " — команда не пишется, в логе причина', async t => {
-  // a quote cannot be in a Windows file name
-  for (const name of WIN_SKIP ? ['100% Worklog'] : ['100% Worklog', 'Мой "Worklog"']) {
-    const dir = await realTemp('worklog-links-');
-    t.after(() => rm(dir, { recursive: true, force: true }));
-    const home = path.join(dir, name);
-    await addVersion(home, V1, ['worklog']);
-    const binDir = path.join(dir, 'bin');
-    const logs: string[] = [];
-    const runs: PowerShellCall[] = [];
-    await installProgramLinks({ platform: 'win', home, version: V1, nodePath: path.join(dir, 'node.exe'), targets: { binDir, skillDirs: [] }, log: message => void logs.push(message), runPowerShell: fakePowerShell(runs) });
+test('Windows: путь программы с %, & и ! — указатель хранит его как есть, cmd его не читает', async t => {
+  const dir = await realTemp('worklog-links-');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const home = path.join(dir, '100% & Worklog!');
+  await addVersion(home, V1, ['worklog']);
+  const binDir = path.join(dir, 'bin');
+  const logs: string[] = [];
+  const nodePath = path.join(dir, '%PATH% node', 'node.exe');
+  await installProgramLinks({ platform: 'win', home, version: V1, nodePath, shellBin: await shellBinOf(dir), targets: { binDir, skillDirs: [] }, log: message => void logs.push(message), runPowerShell: fakePowerShell([]) });
 
-    assert.equal(await exists(path.join(home, 'bin', 'worklog.cmd')), false);
-    assert.equal(await exists(path.join(binDir, 'worklog.cmd')), false);
-    assert.equal(logs.length, 1, logs.join('\n'));
-    assert.match(logs[0], /% или "/);
-    assert.deepEqual(runs, []);
+  assert.equal(await readFile(path.join(home, 'bin', 'worklog-program.txt'), 'utf8'), pointerText(home, nodePath));
+  assert.equal(await readFile(path.join(binDir, 'worklog-program.txt'), 'utf8'), pointerText(home, nodePath));
+  assert.deepEqual(logs, []);
+});
+
+test('Windows: те же байты не переписываются', async t => {
+  const s = await setup(t);
+  await installWin(s);
+  const files = [path.join(s.home, 'bin', 'worklog.exe'), path.join(s.home, 'bin', 'worklog-secrets.exe'), path.join(s.home, 'bin', 'worklog-program.txt'), path.join(s.targets.binDir, 'worklog.exe'), path.join(s.targets.binDir, 'worklog-program.txt')];
+  const past = new Date('2020-01-01T00:00:00Z');
+  for (const file of files) await utimes(file, past, past);
+  const fs: LinkFs = {
+    ...recordingFs([]),
+    copyFile: async () => assert.fail('copyFile'),
+    writeFile: async () => assert.fail('writeFile'),
+    rename: async () => assert.fail('rename'),
+  };
+  await installWin(s, { fs });
+
+  for (const file of files) assert.equal((await stat(file)).mtimeMs, past.getTime(), file);
+  assert.deepEqual(s.logs, []);
+});
+
+test('Windows: новый worklog.exe при работающем прежнем — прежний переименован в .old-<время>, новый рядом; остаток убирается, когда прежний закончил', async t => {
+  const s = await setup(t);
+  await installWin(s);
+  await writeFile(path.join(s.shellBin, 'worklog.exe'), EXE_V2);
+  const dirs = [path.join(s.home, 'bin'), s.targets.binDir];
+  const fs = heldFs(new Set(dirs.map(dir => path.join(dir, 'worklog.exe'))));
+  const before = Date.now();
+  await installWin(s, { fs });
+
+  for (const dir of dirs) {
+    assert.equal(await readFile(path.join(dir, 'worklog.exe'), 'utf8'), EXE_V2);
+    const [old, ...more] = olds(await readdir(dir));
+    assert.deepEqual(more, []);
+    assert.match(old, /^worklog\.exe\.old-\d+$/);
+    const time = Number(old.slice('worklog.exe.old-'.length));
+    assert.ok(time >= before && time <= Date.now(), old);
+    assert.equal(await readFile(path.join(dir, old), 'utf8'), EXE_V1);
+    assert.equal((await readdir(dir)).some(name => name.includes('.tmp-')), false);
+  }
+  assert.equal(await readFile(path.join(s.home, 'bin', 'worklog-secrets.exe'), 'utf8'), SECRETS_V1);
+  assert.deepEqual(s.logs, []);
+
+  // the old ones still run: their removal is only a log line
+  await installWin(s, { fs });
+  assert.equal(s.logs.length, 2, s.logs.join('\n'));
+  for (const line of s.logs) assert.match(line, /worklog\.exe\.old-\d+/);
+  for (const dir of dirs) assert.equal(olds(await readdir(dir)).length, 1);
+
+  // they ended: the next install removes them, and what an interrupted copy left
+  for (const dir of dirs) await writeFile(path.join(dir, 'worklog.exe.tmp-1-aa'), 'MZ');
+  s.logs.length = 0;
+  await installWin(s);
+  for (const dir of dirs) assert.deepEqual((await readdir(dir)).filter(name => name.includes('.old-') || name.includes('.tmp-')), []);
+  assert.deepEqual(s.logs, []);
+});
+
+test('Windows: прежний worklog.exe не переименовался — он остаётся, в логе причина', async t => {
+  const s = await setup(t);
+  await installWin(s);
+  await writeFile(path.join(s.shellBin, 'worklog.exe'), EXE_V2);
+  const fs: LinkFs = {
+    ...recordingFs([]),
+    rename: async (from, to) => {
+      if (path.basename(String(from)) === 'worklog.exe') throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' });
+      await rename(from, to);
+    },
+  };
+  await installWin(s, { fs });
+
+  for (const dir of [path.join(s.home, 'bin'), s.targets.binDir]) {
+    assert.equal(await readFile(path.join(dir, 'worklog.exe'), 'utf8'), EXE_V1);
+    assert.equal((await readdir(dir)).some(name => name.includes('.tmp-') || name.includes('.old-')), false);
+  }
+  // the copy in the command folder follows the one in bin, which stayed
+  assert.deepEqual(s.logs, [`${path.join(s.home, 'bin', 'worklog.exe')}: не заменён, прежний остаётся (EIO: i/o error, rename)`]);
+});
+
+test('Windows: копия в папке команды — своя и из мёртвой папки программы заменяются, без указателя и живая чужая остаются, PATH тогда не трогается', async t => {
+  const s = await setup(t);
+  const { binDir } = s.targets;
+  await mkdir(binDir, { recursive: true });
+  const exe = path.join(binDir, 'worklog.exe');
+  const pointer = path.join(binDir, 'worklog-program.txt');
+
+  // ours, of an older install
+  await writeFile(exe, 'MZ прежний');
+  await writeFile(pointer, pointerText(s.home, 'C:\\old\\node.exe'));
+  await installWin(s);
+  assert.equal(await readFile(exe, 'utf8'), EXE_V1);
+  assert.equal(await readFile(pointer, 'utf8'), pointerText(s.home, s.nodePath));
+  assert.deepEqual(s.logs, []);
+
+  // a program folder without app\current
+  const gone = path.join(s.dir, 'Старый Worklog');
+  await mkdir(path.join(gone, 'app'), { recursive: true });
+  await writeFile(exe, 'MZ прежний');
+  await writeFile(pointer, pointerText(gone, 'C:\\old\\node.exe'));
+  s.logs.length = 0;
+  const runs: PowerShellCall[] = [];
+  await installWin(s, { runPowerShell: fakePowerShell(runs) });
+  assert.equal(await readFile(exe, 'utf8'), EXE_V1);
+  assert.equal(await readFile(pointer, 'utf8'), pointerText(s.home, s.nodePath));
+  assert.deepEqual(s.logs, [`worklog.exe: заменяю устаревшую команду из ${gone}`]);
+  assert.equal(runs.length, 1);
+
+  // another program folder that is still there, and an exe without a pointer
+  const other = path.join(s.dir, 'Другой Worklog');
+  await addVersion(other, V1, []);
+  await writeCurrent(programPaths(other), V1);
+  for (const [text, line] of [
+    [pointerText(other, 'C:\\other\\node.exe'), `worklog.exe: оставляю, он запускает Worklog из ${other}`],
+    [null, `worklog.exe: оставляю, в ${binDir} уже есть worklog.exe не из Worklog`],
+    ['home=   \r\nnode=C:\\node.exe\r\n', `worklog.exe: оставляю, в ${binDir} уже есть worklog.exe не из Worklog`],
+  ] as const) {
+    await writeFile(exe, 'MZ чужой');
+    if (text === null) await rm(pointer);
+    else await writeFile(pointer, text);
+    s.logs.length = 0;
+    const foreignRuns: PowerShellCall[] = [];
+    await installWin(s, { runPowerShell: fakePowerShell(foreignRuns) });
+    assert.equal(await readFile(exe, 'utf8'), 'MZ чужой');
+    assert.equal(await exists(pointer), text !== null);
+    if (text !== null) assert.equal(await readFile(pointer, 'utf8'), text);
+    assert.deepEqual(s.logs, [line]);
+    // PATH leads to someone else's command: not ours to add
+    assert.deepEqual(foreignRuns, []);
+    // the program's own copy is in place all the same
+    assert.equal(await readFile(path.join(s.home, 'bin', 'worklog.exe'), 'utf8'), EXE_V1);
   }
 });
 
-test('Windows: наша копия worklog.cmd заменяется, чужая — нет', async t => {
+test('Windows: свои worklog.cmd прежней команды убираются, чужие остаются', async t => {
   const s = await setup(t);
-  await mkdir(s.targets.binDir, { recursive: true });
-  const copy = path.join(s.targets.binDir, 'worklog.cmd');
-  await writeFile(copy, `@echo off\r\nrem worklog-program ${s.home}\r\necho old\r\n`);
+  const { binDir } = s.targets;
+  await mkdir(path.join(s.home, 'bin'), { recursive: true });
+  await mkdir(binDir, { recursive: true });
+  const homeCmd = path.join(s.home, 'bin', 'worklog.cmd');
+  const copy = path.join(binDir, 'worklog.cmd');
+  const gone = path.join(s.dir, 'Старый Worklog');
+  await writeFile(homeCmd, `@echo off\r\nrem worklog-program ${s.home}\r\n`);
+  await writeFile(copy, `@echo off\r\nrem worklog-program ${gone}\r\n`);
   await installWin(s);
-  assert.equal(await readFile(copy, 'utf8'), await readFile(path.join(s.home, 'bin', 'worklog.cmd'), 'utf8'));
-  assert.deepEqual(s.logs, []);
 
-  // another program folder that is still there
+  assert.equal(await exists(homeCmd), false);
+  assert.equal(await exists(copy), false);
+  assert.deepEqual(s.logs.sort(), [`${copy}: убран, команда теперь worklog.exe`, `${homeCmd}: убран, команда теперь worklog.exe`].sort());
+
   const other = path.join(s.dir, 'Другой Worklog');
   await addVersion(other, V1, []);
   await writeCurrent(programPaths(other), V1);
   for (const foreign of ['@echo off\r\necho мой\r\n', `@echo off\r\nrem worklog-program ${other}\r\n`]) {
     await writeFile(copy, foreign);
     s.logs.length = 0;
-    const runs: PowerShellCall[] = [];
-    await installWin(s, { runPowerShell: fakePowerShell(runs) });
+    await installWin(s);
     assert.equal(await readFile(copy, 'utf8'), foreign);
-    assert.equal(s.logs.length, 1, s.logs.join('\n'));
-    assert.match(s.logs[0], /^worklog\.cmd: оставляю/);
-    // PATH leads to someone else's command: not ours to add
-    assert.deepEqual(runs, []);
+    assert.deepEqual(s.logs, []);
   }
 });
 
-test('Windows: копия worklog.cmd из папки программы, которой больше нет, заменяется', async t => {
+test('Windows: нет папки оболочки или в ней нет worklog.exe — строка лога, в папку команды идёт прежняя копия из bin программы', async t => {
   const s = await setup(t);
-  await mkdir(s.targets.binDir, { recursive: true });
-  const copy = path.join(s.targets.binDir, 'worklog.cmd');
-  const gone = path.join(s.dir, 'Старый Worklog');
-  // the folder is left, its app\current is not
-  await mkdir(path.join(gone, 'app'), { recursive: true });
-  await writeFile(copy, `@echo off\r\nrem worklog-program ${gone}\r\n`);
-  const runs: PowerShellCall[] = [];
-  await installWin(s, { runPowerShell: fakePowerShell(runs) });
+  await installWin(s);
+  const emptyShell = path.join(s.dir, 'пустая оболочка');
+  await mkdir(emptyShell);
+  for (const shellBin of [undefined, emptyShell]) {
+    await rm(path.join(s.targets.binDir, 'worklog.exe'));
+    s.logs.length = 0;
+    await installWin(s, { shellBin });
+    assert.equal(s.logs.length, 1, s.logs.join('\n'));
+    assert.match(s.logs[0], /^Папка оболочки: .*worklog\.exe и worklog-secrets\.exe не обновлены$/);
+    assert.equal(await readFile(path.join(s.targets.binDir, 'worklog.exe'), 'utf8'), EXE_V1);
+  }
 
-  assert.equal(await readFile(copy, 'utf8'), await readFile(path.join(s.home, 'bin', 'worklog.cmd'), 'utf8'));
-  assert.deepEqual(s.logs, [`worklog.cmd: заменяю устаревшую команду из ${gone}`]);
-  assert.equal(runs.length, 1);
+  // a program folder without a copy yet: no command in the folder, no PATH
+  const fresh = await setup(t);
+  const runs: PowerShellCall[] = [];
+  await installWin(fresh, { shellBin: undefined, runPowerShell: fakePowerShell(runs) });
+  assert.equal(await exists(path.join(fresh.targets.binDir, 'worklog.exe')), false);
+  assert.deepEqual(runs, []);
+  assert.equal(fresh.logs.length, 2, fresh.logs.join('\n'));
+  assert.ok(fresh.logs[1].includes(path.join(fresh.home, 'bin', 'worklog.exe')), fresh.logs.join('\n'));
+  // the skills are in place all the same
+  assert.ok(await exists(path.join(fresh.targets.skillDirs[0], 'worklog')));
 });
 
 test('Windows: навыки — junction: четыре ссылки на копию навыков, SKILL.md читается через неё', async t => {
@@ -666,22 +844,22 @@ test('Windows: сбой PowerShell — только строка в лог, ко
 
     assert.equal(s.logs.length, 1, s.logs.join('\n'));
     assert.match(s.logs[0], /^PATH пользователя/);
-    assert.ok(await exists(path.join(s.targets.binDir, 'worklog.cmd')));
+    assert.ok(await exists(path.join(s.targets.binDir, 'worklog.exe')));
     assert.ok(await exists(path.join(s.targets.skillDirs[0], 'worklog')));
   }
 });
 
-test('на маке PowerShell не запускается и worklog.cmd не пишется', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
+test('на маке PowerShell не запускается, папка оболочки не читается, worklog.exe не пишется', { skip: WIN_SKIP && 'ветка мака: настоящие symlink, sh-скрипты и биты прав — на Windows нужны привилегии или их нет' }, async t => {
   const s = await setup(t);
-  await installProgramLinks({ platform: 'mac', home: s.home, version: V1, nodePath: s.nodePath, targets: s.targets, log: message => void s.logs.push(message), runPowerShell: async () => assert.fail('PowerShell на маке') });
+  await installProgramLinks({ platform: 'mac', home: s.home, version: V1, nodePath: s.nodePath, shellBin: s.shellBin, targets: s.targets, log: message => void s.logs.push(message), runPowerShell: async () => assert.fail('PowerShell на маке') });
 
-  assert.equal(await exists(path.join(s.home, 'bin', 'worklog.cmd')), false);
-  assert.equal(await exists(path.join(s.targets.binDir, 'worklog.cmd')), false);
+  assert.deepEqual(await readdir(path.join(s.home, 'bin')), ['worklog']);
+  assert.deepEqual(await readdir(s.targets.binDir), ['worklog']);
   assert.deepEqual(s.logs, []);
 });
 
-test('agentCliCommand: программа на Windows — полный путь к своей worklog.cmd, не поиск по PATH; клон и мак — как раньше', () => {
-  assert.equal(agentCliCommand('win', 'program', 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog'), 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog\\bin\\worklog.cmd');
+test('agentCliCommand: программа на Windows — полный путь к своей worklog.exe, не поиск по PATH; клон и мак — как раньше', () => {
+  assert.equal(agentCliCommand('win', 'program', 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog'), 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog\\bin\\worklog.exe');
   assert.equal(agentCliCommand('win', 'clone', 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog'), 'worklog');
   assert.equal(agentCliCommand('mac', 'program', '/Users/test/Library/Application Support/Worklog'), '~/.local/bin/worklog');
   assert.equal(agentCliCommand('mac', 'clone', '/Users/test/Library/Application Support/Worklog'), '~/.local/bin/worklog');

@@ -1,4 +1,5 @@
-// node server/program-launch-main.ts --bundled <dir> --shell-version <v> [--from-current] — run by the program's shell.
+// node server/program-launch-main.ts --bundled <dir> --shell-version <v> [--shell-bin <dir>] [--from-current] — run by the program's shell.
+// --shell-bin: the Windows shell's folder with worklog.exe and worklog-secrets.exe, copied into the program folder.
 // Prints one line of JSON { url, links } and exits 0; an error goes to stderr with code 1. Its own log is <home>/logs/launch.log.
 // Never imports server/config.ts: a broken env file must come out as a message, not a stack.
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -14,13 +15,13 @@ import { isRecord } from './guards.ts';
 import { linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import { platformFrom } from './platform.ts';
 import type { LaunchDeps } from './program-launch.ts';
-import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, programServerEnv, withLaunchLock } from './program-launch.ts';
+import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, handOffArgs, launchProgram, programServerEnv, withLaunchLock } from './program-launch.ts';
 import { ensureRuntime, installProgramLinks, linkTargets } from './program-links.ts';
 import { listenerPid, startServer, stopServer } from './server-process.ts';
 
 const DEFAULT_PORT = 4317;
 const PROBE_TIMEOUT_MS = 2_000;
-const USAGE = 'Использование: node server/program-launch-main.ts --bundled <папка> --shell-version <версия> [--from-current]';
+const USAGE = 'Использование: node server/program-launch-main.ts --bundled <папка> --shell-version <версия> [--shell-bin <папка>] [--from-current]';
 
 let log = (_message: string): void => undefined;
 
@@ -53,10 +54,12 @@ function portBusy(port: number): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { bundled: { type: 'string' }, 'shell-version': { type: 'string' }, 'from-current': { type: 'boolean', default: false } }, strict: true });
+  // handOffArgs (program-launch.ts) looks for the 'shell-bin' option in this text
+  const { values } = parseArgs({ options: { bundled: { type: 'string' }, 'shell-version': { type: 'string' }, 'shell-bin': { type: 'string' }, 'from-current': { type: 'boolean', default: false } }, strict: true });
   const shellVersion = values['shell-version'];
   if (values.bundled === undefined || values.bundled === '' || shellVersion === undefined || shellVersion === '') throw new Error(USAGE);
   const bundled = path.resolve(values.bundled);
+  const shellBin = values['shell-bin'] === undefined || values['shell-bin'] === '' ? undefined : path.resolve(values['shell-bin']);
   // WORKLOG_PLATFORM only from the environment, as server/config.ts reads it
   const platform = platformFrom(process.env.WORKLOG_PLATFORM, process.platform);
 
@@ -103,6 +106,7 @@ async function main(): Promise<void> {
         home,
         version,
         nodePath: await node(),
+        shellBin,
         targets: linkTargets({ ...process.env, WORKLOG_CLAUDE_BIN: get('WORKLOG_CLAUDE_BIN'), WORKLOG_CODEX_BIN: get('WORKLOG_CODEX_BIN') }, homedir()),
         log,
       }),
@@ -117,7 +121,8 @@ async function main(): Promise<void> {
     const launcher = current === null ? '' : path.join(versionDir(paths, current), 'server', 'program-launch-main.ts');
     if (current !== null && current !== deployed && existsSync(launcher)) {
       log(`Запуск передан версии ${current}`);
-      const handed = await handOff({ nodePath: process.execPath, launcher, args: ['--bundled', bundled, '--shell-version', shellVersion], env: process.env, home, timeoutMs: HANDOFF_TIMEOUT_MS });
+      const args = await handOffArgs(launcher, { bundled, shellVersion, shellBin });
+      const handed = await handOff({ nodePath: process.execPath, launcher, args, env: process.env, home, timeoutMs: HANDOFF_TIMEOUT_MS });
       if (handed.result !== null) {
         process.stdout.write(`${JSON.stringify(handed.result)}\n`);
         return;

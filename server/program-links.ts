@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, copyFile, cp, lstat, mkdir, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import type * as fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import type { InstallMode } from '../shared/model.ts';
@@ -26,9 +26,9 @@ export function linkTargets(env: NodeJS.ProcessEnv, home: string): LinkTargets {
 }
 
 /** the file operations on the command and the links; tests record them */
-export type LinkFs = Pick<typeof fsPromises, 'symlink' | 'rm' | 'readlink' | 'realpath' | 'lstat' | 'stat' | 'readFile' | 'writeFile'>;
+export type LinkFs = Pick<typeof fsPromises, 'symlink' | 'rm' | 'readlink' | 'realpath' | 'lstat' | 'stat' | 'readFile' | 'writeFile' | 'copyFile' | 'rename' | 'readdir'>;
 
-const NODE_FS: LinkFs = { symlink, rm, readlink, realpath, lstat, stat, readFile, writeFile };
+const NODE_FS: LinkFs = { symlink, rm, readlink, realpath, lstat, stat, readFile, writeFile, copyFile, rename, readdir };
 
 export type PowerShellRun = (bin: string, args: readonly string[], env: NodeJS.ProcessEnv) => Promise<{ code: number | null; stdout: string; stderr: string }>;
 
@@ -44,6 +44,8 @@ export interface ProgramLinksOptions {
   fs?: LinkFs;
   /** Windows: the PowerShell that adds the command's folder to the user's PATH */
   runPowerShell?: PowerShellRun;
+  /** Windows: the shell's bin folder with worklog.exe and worklog-secrets.exe (--shell-bin of the launcher); an update has none */
+  shellBin?: string;
 }
 
 /** a path for inside double quotes of a sh script: nothing in it is read as code */
@@ -170,102 +172,162 @@ async function writeCommand(home: string, nodePath: string): Promise<string> {
   return file;
 }
 
-const CMD_MARKER = 'rem worklog-program ';
-/** what cmd.exe would expand or end the line on inside the command's quotes */
-const CMD_UNSAFE_PATH = /[%"\r\n]/;
-const CMD_NAME = 'worklog.cmd';
+const CLI_EXE = 'worklog.exe';
+const SECRETS_EXE = 'worklog-secrets.exe';
+const POINTER_NAME = 'worklog-program.txt';
+const OLD_CMD_NAME = 'worklog.cmd';
+const OLD_CMD_MARKER = 'rem worklog-program ';
+/** a replaced exe that may still run: removed at a later install */
+const OLD_SUFFIX = '.old-';
 
-/** the second line of worklog.cmd: whose command it is */
-function commandMarker(home: string): string {
-  return `${CMD_MARKER}${home}`;
-}
-
-/** what the agent's terminal calls to close its run: on Windows the program's own worklog.cmd, the PATH of a running server may not have its folder yet */
+/** what the agent's terminal calls to close its run: on Windows the program's own worklog.exe, the PATH of a running server may not have its folder yet */
 export function agentCliCommand(platform: Platform, mode: InstallMode, home: string): string {
   if (platform === 'mac') return WORKLOG_CLI;
-  return mode === 'program' ? path.win32.join(home, 'bin', CMD_NAME) : 'worklog';
+  return mode === 'program' ? path.win32.join(home, 'bin', CLI_EXE) : 'worklog';
 }
 
-/** the folder whose program wrote this worklog.cmd; null: not one of Worklog's */
-export function commandHome(text: string): string | null {
+/** the folder whose program wrote this worklog.cmd of the earlier command (its second line); null: not one of Worklog's */
+export function oldCommandHome(text: string): string | null {
   const marker = text.split(/\r?\n/)[1];
-  return marker?.startsWith(CMD_MARKER) ? marker.slice(CMD_MARKER.length) : null;
+  return marker?.startsWith(OLD_CMD_MARKER) ? marker.slice(OLD_CMD_MARKER.length) : null;
 }
 
-/**
- * bin\worklog.cmd: CRLF, UTF-8 without BOM; cmd reads the lines after chcp as UTF-8, so the Cyrillic paths come through.
- * Temporary until the worklog.exe shim of part 4: cmd parses the arguments of %* once more
- */
-function commandCmd(home: string, nodePath: string): string {
-  const current = `${home}\\app\\current`;
-  return [
-    '@echo off',
-    commandMarker(home),
-    '@chcp 65001 >nul',
-    'setlocal DisableDelayedExpansion',
-    'set "v="',
-    `if exist "${current}" for /f "usebackq delims=" %%v in ("${current}") do set "v=%%v"`,
-    'if not defined v (',
-    `  >&2 echo Worklog: нет версии в "${current}" — запустите программу Worklog`,
-    '  exit /b 1',
-    ')',
-    'set WORKLOG_INSTALL_MODE=program',
-    `set "WORKLOG_HOME=${home}"`,
-    // one line: cmd reads the file on by offset after the call, and an update may have rewritten it meanwhile
-    `"${nodePath}" "${home}\\app\\%v%\\cli\\worklog.ts" %* & exit /b`,
-    '',
-  ].join('\r\n');
+/** worklog-program.txt beside a worklog.exe, as ProgramPointer of the shim writes and reads it: UTF-8 without BOM, CRLF */
+export function formatPointer(home: string, nodePath: string): string {
+  for (const value of [home, nodePath]) if (value.trim() === '' || /[\r\n]/.test(value)) throw new Error(`путь «${value}» пустой или с переводом строки — указатель для worklog.exe не записан`);
+  return `home=${home}\r\nnode=${nodePath}\r\n`;
 }
 
-/** writes the file through a temp one unless it already says that: a cmd running it reads it on by offset */
+/** the program folder a worklog-program.txt names; null: no home= and node= lines with a value */
+export function pointerHome(text: string): string | null {
+  let home: string | null = null;
+  let node: string | null = null;
+  for (const raw of text.replace(/^\uFEFF/, '').split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (line.startsWith('home=')) home = line.slice('home='.length);
+    else if (line.startsWith('node=')) node = line.slice('node='.length);
+  }
+  return home === null || node === null || home.trim() === '' || node.trim() === '' ? null : home;
+}
+
+/** writes the file through a temp one unless it already says that */
 async function writeIfChanged(file: string, text: string, fs: LinkFs): Promise<void> {
   if ((await fs.readFile(file, 'utf8').catch(() => null)) === text) return;
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
   try {
     await fs.writeFile(tmp, text);
-    await renameWithRetry(tmp, file);
+    await renameWithRetry(tmp, file, { rename: fs.rename });
   } catch (error) {
     await fs.rm(tmp, { force: true });
     throw error;
   }
 }
 
-/** bin\worklog.cmd of the program; its text, for the copy in the folder on PATH */
-async function writeCommandCmd(home: string, nodePath: string, fs: LinkFs): Promise<string> {
-  if (CMD_UNSAFE_PATH.test(home) || CMD_UNSAFE_PATH.test(nodePath)) throw new Error(`в пути ${home} или ${nodePath} есть % или " — cmd прочитает его неверно, команду не записываю`);
-  const text = commandCmd(home, nodePath);
-  const file = path.join(home, 'bin', CMD_NAME);
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeIfChanged(file, text, fs);
-  return text;
+/**
+ * puts the bytes of `source` at `target` unless they are there already. A running exe cannot be written over or removed on Windows, only renamed:
+ * the one there goes to <name>.old-<time> first, removed by a later install. A failed rename leaves it, said in the log
+ */
+async function putProgramFile(source: string, target: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+  const fresh = await fs.readFile(source);
+  const there = await fs.readFile(target).catch(error => {
+    if (isErrorCode(error, 'ENOENT')) return null;
+    throw error;
+  });
+  if (there !== null && there.equals(fresh)) return;
+  const tmp = `${target}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
+  try {
+    await fs.copyFile(source, tmp);
+    const old = there === null ? null : `${target}${OLD_SUFFIX}${Date.now()}`;
+    if (old !== null) {
+      try {
+        await renameWithRetry(target, old, { rename: fs.rename });
+      } catch (error) {
+        log(`${target}: не заменён, прежний остаётся (${errorMessage(error)})`);
+        return;
+      }
+    }
+    try {
+      await renameWithRetry(tmp, target, { rename: fs.rename });
+    } catch (error) {
+      if (old !== null) await renameWithRetry(old, target, { rename: fs.rename }).catch(() => undefined);
+      throw error;
+    }
+  } finally {
+    await fs.rm(tmp, { force: true }).catch(() => undefined);
+  }
+}
+
+/** the exes left by an earlier replacement, now that they may have ended, and by an interrupted copy; one still running stays till the next time */
+async function removeOldPrograms(dir: string, names: readonly string[], fs: LinkFs, log: (message: string) => void): Promise<void> {
+  for (const entry of await fs.readdir(dir).catch(() => [])) {
+    if (!names.some(name => entry.startsWith(`${name}${OLD_SUFFIX}`) || entry.startsWith(`${name}.tmp-`))) continue;
+    await fs.rm(path.join(dir, entry), { force: true }).catch(error => log(`${path.join(dir, entry)}: не удалён (${errorMessage(error)})`));
+  }
+}
+
+async function programAlive(home: string, fs: LinkFs): Promise<boolean> {
+  return fs.stat(path.join(home, 'app', 'current')).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** the worklog.cmd of the earlier command, ours or of a program folder that is gone; someone else's stays */
+async function removeOldCommand(dir: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+  const file = path.join(dir, OLD_CMD_NAME);
+  const info = await fs.lstat(file).catch(() => null);
+  if (info === null || !info.isFile()) return;
+  const owner = oldCommandHome(await fs.readFile(file, 'utf8'));
+  if (owner === null) return;
+  if (!samePath('win', owner, home) && (await programAlive(owner, fs))) return;
+  await fs.rm(file, { force: true });
+  log(`${file}: убран, команда теперь ${CLI_EXE}`);
+}
+
+/** the shell's worklog.exe and worklog-secrets.exe into <home>\bin; without them the copies there stay as they are */
+async function copyShellPrograms(shellBin: string | undefined, bin: string, fs: LinkFs, log: (message: string) => void): Promise<void> {
+  const stale = `${CLI_EXE} и ${SECRETS_EXE} не обновлены`;
+  if (shellBin === undefined) {
+    log(`Папка оболочки: не передана — ${stale}`);
+    return;
+  }
+  const source = path.join(shellBin, CLI_EXE);
+  if (!(await fs.stat(source).then(info => info.isFile(), () => false))) {
+    log(`Папка оболочки: нет ${source} — ${stale}`);
+    return;
+  }
+  await putProgramFile(source, path.join(bin, CLI_EXE), fs, log);
+  await putProgramFile(path.join(shellBin, SECRETS_EXE), path.join(bin, SECRETS_EXE), fs, log);
 }
 
 /**
- * a copy, not a link: a file link on Windows needs the developer mode. A worklog.cmd of someone else or of another living program folder stays,
- * one of a program folder without app\current is replaced, as a dead link on the Mac. false: the one there stays
+ * worklog.exe and its pointer in the folder on PATH: a copy, not a link, a file link on Windows needs the developer mode.
+ * Whose it is says the pointer: ours or of a program folder without app\current is replaced, as a dead link on the Mac;
+ * one of another living program folder or without a pointer stays. false: the one there stays
  */
-async function putCommandCopy(binDir: string, text: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<boolean> {
-  const file = path.join(binDir, CMD_NAME);
-  const info = await fs.lstat(file).catch(() => null);
+async function putCommandCopy(binDir: string, bin: string, pointer: string, home: string, fs: LinkFs, log: (message: string) => void): Promise<boolean> {
+  const source = path.join(bin, CLI_EXE);
+  if (!(await fs.stat(source).then(info => info.isFile(), () => false))) throw new Error(`нет ${source}`);
+  const exe = path.join(binDir, CLI_EXE);
+  const info = await fs.lstat(exe).catch(() => null);
   if (info !== null) {
-    const owner = info.isFile() ? commandHome(await fs.readFile(file, 'utf8')) : null;
+    const text = info.isFile() ? await fs.readFile(path.join(binDir, POINTER_NAME), 'utf8').catch(() => null) : null;
+    const owner = text === null ? null : pointerHome(text);
     if (owner === null) {
-      log(`${CMD_NAME}: оставляю, в ${binDir} уже есть ${CMD_NAME} не из Worklog`);
+      log(`${CLI_EXE}: оставляю, в ${binDir} уже есть ${CLI_EXE} не из Worklog`);
       return false;
     }
     if (!samePath('win', owner, home)) {
-      const alive = await fs.stat(path.join(owner, 'app', 'current')).then(
-        () => true,
-        () => false,
-      );
-      if (alive) {
-        log(`${CMD_NAME}: оставляю, он запускает Worklog из ${owner}`);
+      if (await programAlive(owner, fs)) {
+        log(`${CLI_EXE}: оставляю, он запускает Worklog из ${owner}`);
         return false;
       }
-      log(`${CMD_NAME}: заменяю устаревшую команду из ${owner}`);
+      log(`${CLI_EXE}: заменяю устаревшую команду из ${owner}`);
     }
   }
-  await writeIfChanged(file, text, fs);
+  // the pointer first: an exe of either side reads the same format
+  await writeIfChanged(path.join(binDir, POINTER_NAME), pointer, fs);
+  await putProgramFile(source, exe, fs, log);
   return true;
 }
 
@@ -408,22 +470,47 @@ export async function installProgramLinks(opts: ProgramLinksOptions): Promise<vo
   };
 
   await step(`Навыки в ${skills}`, () => copySkills(home, version));
-  let command: string | null = null;
-  await step(`Команда ${path.join(home, 'bin', platform === 'win' ? CMD_NAME : 'worklog')}`, async () => {
-    command = platform === 'win' ? await writeCommandCmd(home, opts.nodePath, fs) : await writeCommand(home, opts.nodePath);
-  });
-  const source = command;
-  if (source !== null) await step(`Прежние копии Node в ${path.join(home, 'runtime')}`, () => pruneRuntimes(home, opts.nodePath, platform));
-  let placed = false;
-  if (source !== null) await step(`Команда в ${targets.binDir}`, async () => {
-    await mkdir(targets.binDir, { recursive: true });
-    if (platform === 'win') placed = await putCommandCopy(targets.binDir, source, home, fs, log);
-    else await putLink(path.join(targets.binDir, 'worklog'), source, place);
-  });
-  // the folder holds someone else's worklog.cmd: PATH would lead to it, not to ours
-  if (placed && platform === 'win') await step(`PATH пользователя (${targets.binDir})`, async () => {
-    if ((await addUserPath(targets.binDir, opts.runPowerShell ?? systemPowerShell, process.env)) === 'added') log(`PATH пользователя: добавлена ${targets.binDir} — команда worklog работает в новых окнах терминала`);
-  });
+  const bin = path.join(home, 'bin');
+  let written = false;
+  if (platform === 'win') {
+    let pointer: string | null = null;
+    await step(`Команда ${path.join(bin, POINTER_NAME)}`, async () => {
+      const text = formatPointer(home, opts.nodePath);
+      await mkdir(bin, { recursive: true });
+      await writeIfChanged(path.join(bin, POINTER_NAME), text, fs);
+      pointer = text;
+    });
+    await step(`Программы в ${bin}`, async () => {
+      await mkdir(bin, { recursive: true });
+      await removeOldPrograms(bin, [CLI_EXE, SECRETS_EXE], fs, log);
+      await copyShellPrograms(opts.shellBin, bin, fs, log);
+    });
+    await step(`Прежняя команда в ${bin}`, () => removeOldCommand(bin, home, fs, log));
+    const written = pointer;
+    if (written !== null) await step(`Прежние копии Node в ${path.join(home, 'runtime')}`, () => pruneRuntimes(home, opts.nodePath, platform));
+    let placed = false;
+    if (written !== null) await step(`Команда в ${targets.binDir}`, async () => {
+      await mkdir(targets.binDir, { recursive: true });
+      await removeOldPrograms(targets.binDir, [CLI_EXE], fs, log);
+      placed = await putCommandCopy(targets.binDir, bin, written, home, fs, log);
+    });
+    await step(`Прежняя команда в ${targets.binDir}`, () => removeOldCommand(targets.binDir, home, fs, log));
+    // the folder holds someone else's worklog.exe: PATH would lead to it, not to ours
+    if (placed) await step(`PATH пользователя (${targets.binDir})`, async () => {
+      if ((await addUserPath(targets.binDir, opts.runPowerShell ?? systemPowerShell, process.env)) === 'added') log(`PATH пользователя: добавлена ${targets.binDir} — команда worklog работает в новых окнах терминала`);
+    });
+  } else {
+    let command: string | null = null;
+    await step(`Команда ${path.join(bin, 'worklog')}`, async () => {
+      command = await writeCommand(home, opts.nodePath);
+    });
+    const source = command;
+    if (source !== null) await step(`Прежние копии Node в ${path.join(home, 'runtime')}`, () => pruneRuntimes(home, opts.nodePath, platform));
+    if (source !== null) await step(`Команда в ${targets.binDir}`, async () => {
+      await mkdir(targets.binDir, { recursive: true });
+      await putLink(path.join(targets.binDir, 'worklog'), source, place);
+    });
+  }
   const names = await readdir(skills, { withFileTypes: true }).then(
     entries => entries.filter(entry => entry.isDirectory()).map(entry => entry.name),
     () => [],

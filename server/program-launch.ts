@@ -274,6 +274,17 @@ export interface HandOffOutcome {
   stderr: string;
 }
 
+/**
+ * the arguments for the launcher of the current version: --shell-bin only to one that names it, as an older launcher's
+ * strict parseArgs fails on an unknown option. app/current is never older than the bundled version, so this is a guard, not the rule
+ */
+export async function handOffArgs(launcher: string, opts: { bundled: string; shellVersion: string; shellBin: string | undefined }): Promise<string[]> {
+  const args = ['--bundled', opts.bundled, '--shell-version', opts.shellVersion];
+  if (opts.shellBin === undefined) return args;
+  const text = await readFile(launcher, 'utf8').catch(() => '');
+  return text.includes("'shell-bin'") ? [...args, '--shell-bin', opts.shellBin] : args;
+}
+
 /** runs the launcher of the current version with --from-current; a broken one never keeps the program from starting */
 export function handOff(opts: { nodePath: string; launcher: string; args: string[]; env: NodeJS.ProcessEnv; home: string; timeoutMs: number }): Promise<HandOffOutcome> {
   return new Promise(resolve => {

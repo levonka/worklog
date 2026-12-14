@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>worklog</AssemblyName>
+    <RootNamespace>Worklog.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Core\CommandLine.cs" Link="Core\CommandLine.cs" />
+    <Compile Include="..\Core\ProgramPointer.cs" Link="Core\ProgramPointer.cs" />
+    <Compile Include="..\Core\CliCommand.cs" Link="Core\CliCommand.cs" />
+  </ItemGroup>
+</Project>
