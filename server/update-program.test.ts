@@ -101,6 +101,7 @@ async function setup(t: TestContext, opts: { without?: string; sha256?: string; 
       calls.push(`healthy ${version}`);
       return true;
     },
+    afterSwitch: async () => undefined,
     writeRun: async run => void runs.push(run),
     now: () => new Date('2026-12-14T12:01:00.000Z'),
     log: () => {},
@@ -130,6 +131,36 @@ test('обновление: распаковано, переключено, ст
   assert.deepEqual(await readdir(s.paths.downloads), []);
   assert.equal((await readdir(s.paths.snapshots)).length, 1);
   assert.deepEqual(s.calls, [`download https://example.com/r/download/v${NEW}/worklog-content-${NEW}.tar.gz`, `cli ${NEW} profile check`, 'stop', `start ${NEW}`, `healthy ${NEW}`]);
+});
+
+test('после успешного обновления вызван afterSwitch с новой версией, до записи итога', async t => {
+  const events: string[] = [];
+  const s = await setup(t, {}, {
+    afterSwitch: async version => void events.push(`switch ${version}`),
+    writeRun: async run => void events.push(`run ${run.phase}`),
+  });
+  await runProgramUpdate(s.deps, STARTED);
+
+  assert.deepEqual(events, [`switch ${NEW}`, 'run done']);
+});
+
+test('сбой afterSwitch обновление не портит: итог done, строка в лог', async t => {
+  const logs: string[] = [];
+  const s = await setup(t, {}, { afterSwitch: async () => Promise.reject(new Error('нет места для ссылок')), log: message => void logs.push(message) });
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.phase, 'done');
+  assert.equal(await readCurrent(s.paths), NEW);
+  assert.ok(logs.some(line => line.includes('нет места для ссылок')));
+});
+
+test('новая версия не поднялась — afterSwitch не вызван', async t => {
+  const versions: string[] = [];
+  const s = await setup(t, {}, { healthy: async () => false, afterSwitch: async version => void versions.push(version) });
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.phase, 'failed');
+  assert.deepEqual(versions, []);
 });
 
 test('в архиве другая версия, чем в манифесте — архив повреждён, ничего не тронуто', async t => {

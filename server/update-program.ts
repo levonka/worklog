@@ -37,6 +37,8 @@ export interface ProgramUpdateDeps {
   startServer(version: string): Promise<void>;
   /** the server on the port answers, and it is that version */
   healthy(timeoutMs: number, version: string): Promise<boolean>;
+  /** the program's command and skills of the version just switched to; its failure only goes to the log */
+  afterSwitch(version: string): Promise<void>;
   writeRun(run: UpdateRun): Promise<void>;
   now(): Date;
   log(message: string): void;
@@ -210,6 +212,7 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
     quietly('Новая версия не стартовала')(error);
   }
   if (started && (await deps.healthy(UPDATE_HEALTH_MS, version))) {
+    await deps.afterSwitch(version).catch(quietly('Команда и навыки не обновлены'));
     await pruneVersions(deps.paths, [version, previous]).catch(quietly('Старые версии не удалены'));
     await rm(archive, { force: true }).catch(quietly('Загрузка не удалена'));
     await rm(profileCopy, { force: true }).catch(quietly('Копия профиля не удалена'));

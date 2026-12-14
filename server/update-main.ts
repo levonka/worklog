@@ -2,6 +2,7 @@
 // Only static imports: everything is loaded before `git pull`, so the files it rewrites do not change this run.
 // The installed program runs it from app/<current version>, which the update leaves in place.
 import { execFile } from 'node:child_process';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import type { UpdateRun } from '../shared/model.ts';
@@ -9,6 +10,7 @@ import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PORT, PROFILE_PATH, PROGRAM_HOME, REL
 import { readCurrent, versionDir } from './content-dir.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
+import { installProgramLinks, linkTargets } from './program-links.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
 import { gitIn, updateEnv } from './update-check.ts';
@@ -58,6 +60,11 @@ const programEnv: NodeJS.ProcessEnv = {
   ...(SHELL_VERSION === null ? {} : { WORKLOG_SHELL_VERSION: SHELL_VERSION }),
 };
 
+/** the environment as the agents' settings see it: the variables, then the env file */
+function linksEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, WORKLOG_CLAUDE_BIN: setting('WORKLOG_CLAUDE_BIN'), WORKLOG_CODEX_BIN: setting('WORKLOG_CODEX_BIN') };
+}
+
 async function startVersion(version: string): Promise<void> {
   serverPid = await startServerIn(versionDir(program, version), LOGS_DIR, programEnv, log);
 }
@@ -79,6 +86,7 @@ async function updateProgram(): Promise<void> {
       portFree,
       startServer: startVersion,
       healthy,
+      afterSwitch: version => installProgramLinks({ home: PROGRAM_HOME, version, nodePath: process.execPath, targets: linkTargets(linksEnv(), homedir()), log }),
       writeRun,
       now: () => new Date(),
       log,
