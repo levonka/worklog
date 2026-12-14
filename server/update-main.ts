@@ -76,6 +76,7 @@ async function updateProgram(): Promise<void> {
       extract: extractTar,
       cli: (version, args) => cli(args, versionDir(program, version), programEnv),
       stopServer,
+      portFree,
       startServer: startVersion,
       healthy,
       writeRun,

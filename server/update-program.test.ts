@@ -94,6 +94,7 @@ async function setup(t: TestContext, opts: { without?: string; sha256?: string; 
       return { code: 0, output: '' };
     },
     stopServer: async () => void calls.push('stop'),
+    portFree: async () => true,
     startServer: async version => void calls.push(`start ${version}`),
     healthy: async () => true,
     writeRun: async run => void runs.push(run),
@@ -248,6 +249,80 @@ test('новая версия не поднялась и ничего не за�
   assert.equal(run.error, 'новая версия не запустилась');
   assert.equal(run.dataRestored, undefined);
   await untouched(s);
+});
+
+test('новая версия не запускается вовсе — откат как при нездоровой', async t => {
+  const s = await setup(t);
+  s.deps.startServer = async version => {
+    s.calls.push(`start ${version}`);
+    if (version === NEW) throw new Error('spawn node ENOENT');
+  };
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.error, 'новая версия не запустилась');
+  await untouched(s);
+  assert.equal(s.calls.at(-1), `start ${OLD}`);
+});
+
+test('снимок не сделался после остановки — прежняя версия запущена снова', async t => {
+  const s = await setup(t);
+  await mkdir(path.dirname(s.paths.snapshots), { recursive: true });
+  await writeFile(s.paths.snapshots, 'not a folder');
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.error, 'нет снимка данных');
+  await untouched(s);
+  assert.deepEqual(s.calls.slice(-2), ['stop', `start ${OLD}`]);
+  assert.equal(s.calls.includes(`start ${NEW}`), false);
+});
+
+/** the new version writes data and then will not stop: the second stop fails */
+function stuckNewServer(s: Setup, portFree: boolean): void {
+  let stops = 0;
+  s.deps.healthy = async () => false;
+  s.deps.stopServer = async () => {
+    s.calls.push('stop');
+    if (++stops > 1) throw new Error('порт 4398 занят');
+  };
+  s.deps.portFree = async () => portFree;
+  s.deps.startServer = async version => {
+    s.calls.push(`start ${version}`);
+    if (version === NEW) await writeFile(path.join(s.dataDir, 'todos.json'), 'written by the new version');
+  };
+}
+
+test('новая версия не останавливается — её данные и папка не тронуты, прежняя не запускается', async t => {
+  const s = await setup(t);
+  stuckNewServer(s, false);
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.error, 'новая версия не останавливается — перезапустите Worklog');
+  assert.equal(run.dataRestored, undefined);
+  assert.equal(await readCurrent(s.paths), OLD);
+  assert.equal(await exists(path.join(versionDir(s.paths, NEW), 'server', 'main.ts')), true);
+  assert.equal(await readFile(path.join(s.dataDir, 'todos.json'), 'utf8'), 'written by the new version');
+  assert.deepEqual(await readdir(s.paths.downloads), []);
+  assert.equal(s.calls.at(-1), 'stop');
+});
+
+test('остановка новой версии упала, но порт свободен — обычный откат', async t => {
+  const s = await setup(t);
+  stuckNewServer(s, true);
+  const run = await runProgramUpdate(s.deps, STARTED);
+
+  assert.equal(run.error, 'новая версия не запустилась');
+  assert.equal(run.dataRestored, true);
+  await untouched(s);
+  assert.equal(s.calls.at(-1), `start ${OLD}`);
+});
+
+test('версия выпуска не по образцу — никаких путей из неё', async t => {
+  const s = await setup(t);
+  const manifest = await s.deps.latest();
+  s.deps.latest = async () => ({ ...manifest, version: '2026.12.20/../../evil' });
+  assert.equal((await runProgramUpdate(s.deps, STARTED)).error, 'не удалось скачать новую версию');
+  await untouched(s);
+  assert.deepEqual(s.calls, []);
 });
 
 test('без app/current не обновляемся', async t => {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import type { ReleaseManifest, UpdateRun } from '../shared/model.ts';
-import { UPDATE_HEALTH_MS, releaseCheckOf, updateFailureText } from '../shared/model.ts';
+import { UPDATE_HEALTH_MS, VERSION_PATTERN, releaseCheckOf, updateFailureText } from '../shared/model.ts';
 import type { ProgramPaths } from './content-dir.ts';
 import { NEXT_SUFFIX, pruneVersions, readCurrent, versionDir, writeCurrent } from './content-dir.ts';
 import { restoreSnapshot, takeSnapshot } from './data-snapshot.ts';
@@ -31,6 +31,8 @@ export interface ProgramUpdateDeps {
   /** the CLI of that version in app/<version> */
   cli(version: string, args: string[]): Promise<{ code: number; output: string }>;
   stopServer(): Promise<void>;
+  /** nobody listens on the server's port */
+  portFree(): Promise<boolean>;
   /** the server of that version in app/<version> */
   startServer(version: string): Promise<void>;
   healthy(timeoutMs: number): Promise<boolean>;
@@ -78,7 +80,8 @@ export async function sha256File(file: string): Promise<string> {
 
 /** the system tar: bsdtar on the mac, the one of Windows itself there */
 export async function extractTar(archive: string, dir: string): Promise<void> {
-  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  // entries are trusted by the signed SHA-256; tar itself refuses `..` and absolute paths besides
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : '/usr/bin/tar';
   await run(tar, ['-xzf', archive, '-C', dir], { timeout: EXTRACT_TIMEOUT_MS });
 }
 
@@ -122,6 +125,8 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
     deps.log(`Выпуск не прочитан: ${errorMessage(error)}`);
     return finish(failed(errorMessage(error) === UNSIGNED_RELEASE ? UNSIGNED_RELEASE : NOT_DOWNLOADED));
   }
+  // it names folders below: nothing but a version may reach path.join
+  if (!VERSION_PATTERN.test(manifest.version)) return finish(failed(NOT_DOWNLOADED));
   // the check behind the button may be hours old
   const check = releaseCheckOf(manifest, previous, deps.shell);
   if (check === 'new-shell') return finish(failed('нужна новая программа Worklog — скачайте её со страницы выпуска'));
@@ -193,7 +198,20 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
     return finish({ phase: 'done', startedAt, finishedAt: deps.now().toISOString() });
   }
 
-  await deps.stopServer().catch(quietly('Новая версия не остановлена'));
+  const stoppedNew = await deps.stopServer().then(
+    () => true,
+    async error => {
+      quietly('Новая версия не остановлена')(error);
+      return deps.portFree().catch(() => false);
+    },
+  );
+  if (!stoppedNew) {
+    // its data and its code stay under it: the shell starts the previous version after a restart
+    await writeCurrent(deps.paths, previous).catch(quietly('app/current не возвращён'));
+    await rm(archive, { force: true }).catch(quietly('Загрузка не удалена'));
+    await restoreProfile();
+    return finish(failed('новая версия не останавливается — перезапустите Worklog'));
+  }
   const switchedBack = await writeCurrent(deps.paths, previous).then(
     () => true,
     error => {
