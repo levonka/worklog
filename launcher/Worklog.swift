@@ -5,6 +5,8 @@ import WebKit
 let windowTitle = "Worklog"
 let failureTitle = "Worklog не запустился"
 let chromeBundleId = "com.google.Chrome"
+// the program built by build-launcher.sh --program; anything else is a clone's app
+let isProgram = Bundle.main.object(forInfoDictionaryKey: "WorklogMode") as? String == "program"
 
 // the page's Notification, backed by macOS notifications; PERMISSION is filled in before the page loads
 let notificationScript = """
@@ -28,8 +30,31 @@ let notificationScript = """
 """
 
 enum Outcome {
-  case ready(URL)
+  case ready(URL, linksInChrome: Bool)
   case failed(String)
+}
+
+// what the window runs: the clone's scripts/serve.sh, or the program's launcher on its bundled Node
+struct Launch {
+  let executable: URL
+  let arguments: [String]
+  let directory: URL?
+}
+
+// serve.sh prints the address; the program's launcher one line {"url": …, "links": "system" | "chrome"}
+func readyOutcome(_ line: String) -> Outcome? {
+  if !isProgram {
+    guard let url = URL(string: line), url.host != nil else { return nil }
+    return .ready(url, linksInChrome: true)
+  }
+  guard let data = line.data(using: .utf8),
+        let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let address = answer["url"] as? String, let url = URL(string: address), url.host != nil else { return nil }
+  return .ready(url, linksInChrome: answer["links"] as? String == "chrome")
+}
+
+struct LaunchError: Error {
+  let reason: String
 }
 
 func permissionName(_ status: UNAuthorizationStatus) -> String {
@@ -45,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
   var webView: WKWebView?
   var appURL: URL?
   var titleObservation: NSKeyValueObservation?
+  // the clone opens links in Chrome; the program as its launcher says
+  var linksInChrome = !isProgram
   let notifications = UNUserNotificationCenter.current()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -73,23 +100,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     return true
   }
 
-  // scripts/serve.sh of the clone the app was built from: the window address, or why the server did not start
+  // scripts/serve.sh of the clone the app was built from
+  func cloneLaunch() -> Result<Launch, LaunchError> {
+    let root = Bundle.main.object(forInfoDictionaryKey: "WorklogRoot") as? String ?? ""
+    let script = URL(fileURLWithPath: root).appendingPathComponent("scripts/serve.sh")
+    guard !root.isEmpty, FileManager.default.fileExists(atPath: script.path) else {
+      return .failure(LaunchError(reason: "Не найдена папка Worklog: \(root). Пересобери: npm run launcher"))
+    }
+    return .success(Launch(executable: URL(fileURLWithPath: "/bin/zsh"), arguments: [script.path], directory: URL(fileURLWithPath: root)))
+  }
+
+  // the bundled Node runs the bundled launcher, in the app's environment (WORKLOG_* pass through);
+  // it may wait minutes for a lock or an update, so no timeout here
+  func programLaunch() -> Result<Launch, LaunchError> {
+    let resources = Bundle.main.resourceURL ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+    let node = resources.appendingPathComponent("node/bin/node")
+    let content = resources.appendingPathComponent("content")
+    let launcher = content.appendingPathComponent("server/program-launch-main.ts")
+    let version = Bundle.main.object(forInfoDictionaryKey: "WorklogShellVersion") as? String ?? ""
+    guard !version.isEmpty, FileManager.default.isExecutableFile(atPath: node.path), FileManager.default.fileExists(atPath: launcher.path) else {
+      return .failure(LaunchError(reason: "Программа Worklog повреждена: внутри нет Node, запускальщика или версии. Скачай Worklog заново"))
+    }
+    return .success(Launch(executable: node, arguments: [launcher.path, "--bundled", content.path, "--shell-version", version], directory: nil))
+  }
+
+  // the window address, or why the server did not start
   var serving = false
 
   func startServer() {
     guard !serving else { return }
-    serving = true
-    let root = Bundle.main.object(forInfoDictionaryKey: "WorklogRoot") as? String ?? ""
-    let script = URL(fileURLWithPath: root).appendingPathComponent("scripts/serve.sh")
-    guard !root.isEmpty, FileManager.default.fileExists(atPath: script.path) else {
-      fail("Не найдена папка Worklog: \(root). Пересобери: npm run launcher")
+    let launch: Launch
+    switch isProgram ? programLaunch() : cloneLaunch() {
+    case .success(let ready): launch = ready
+    case .failure(let error):
+      fail(error.reason)
       return
     }
+    serving = true
     DispatchQueue.global().async {
       let process = Process()
-      process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-      process.arguments = [script.path]
-      process.currentDirectoryURL = URL(fileURLWithPath: root)
+      process.executableURL = launch.executable
+      process.arguments = launch.arguments
+      if let directory = launch.directory { process.currentDirectoryURL = directory }
       let output = Pipe()
       let errors = Pipe()
       process.standardOutput = output
@@ -102,10 +154,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         let err = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         let line = out.trimmingCharacters(in: .whitespacesAndNewlines)
-        if process.terminationStatus == 0, let url = URL(string: line), url.host != nil {
-          result = .ready(url)
+        let reason = err.trimmingCharacters(in: .whitespacesAndNewlines)
+        if process.terminationStatus == 0, let ready = readyOutcome(line) {
+          result = ready
+        } else if isProgram, reason.isEmpty {
+          result = .failed("Запускальщик Worklog не дал адреса окна (код \(process.terminationStatus))\(line.isEmpty ? "" : ": \(line)")")
         } else {
-          result = .failed(err.trimmingCharacters(in: .whitespacesAndNewlines))
+          result = .failed(reason)
         }
       } catch {
         result = .failed(error.localizedDescription)
@@ -113,7 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
       DispatchQueue.main.async {
         self.serving = false
         switch result {
-        case .ready(let url): if self.webView == nil { self.show(url) }
+        case .ready(let url, let linksInChrome):
+          self.linksInChrome = linksInChrome
+          if self.webView == nil { self.show(url) }
         case .failed(let reason): self.fail(reason)
         }
       }
@@ -187,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
   }
 
   func openOutside(_ url: URL) {
-    if url.scheme == "http" || url.scheme == "https", let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeBundleId) {
+    if linksInChrome, url.scheme == "http" || url.scheme == "https", let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeBundleId) {
       NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
     } else {
       NSWorkspace.shared.open(url)

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { access, appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import { execFile, spawnSync } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access, appendFile, chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -244,4 +245,146 @@ test('build-launcher.sh --update does not bring back a removed Desktop link', { 
   await build(['--update']);
 
   assert.equal(await exists(path.join(home, 'Desktop', 'Worklog')), false);
+});
+
+interface ProgramSetup extends Setup {
+  node: string;
+  content: string;
+  out: string;
+  outApp: string;
+  programArgs: (overrides?: Record<string, string | null>) => string[];
+}
+
+/** a stub node, a tiny content folder (with what a clone also has) and an empty --out */
+async function programSetup(t: TestContext): Promise<ProgramSetup> {
+  const base = await setup(t);
+  const dir = path.dirname(base.root);
+  const node = path.join(dir, 'node-dist', 'bin', 'node');
+  await mkdir(path.dirname(node), { recursive: true });
+  await writeFile(node, '#!/bin/sh\necho v24.2.0\n');
+  await chmod(node, 0o755);
+  const content = path.join(dir, 'content');
+  await mkdir(path.join(content, 'server'), { recursive: true });
+  await writeFile(path.join(content, 'server', 'program-launch-main.ts'), '// launcher\n');
+  await writeFile(path.join(content, 'package.json'), '{ "version": "2026.12.20" }\n');
+  const out = path.join(dir, 'out');
+  const values: Record<string, string> = { arch: 'arm64', node, content, version: '2026.12.20', out };
+  const programArgs = (overrides: Record<string, string | null> = {}) => {
+    const args = ['--program'];
+    for (const [name, value] of Object.entries({ ...values, ...overrides })) {
+      if (value !== null) args.push(`--${name}`, value);
+    }
+    return args;
+  };
+  return { ...base, node, content, out, outApp: path.join(out, 'Worklog.app'), programArgs };
+}
+
+function failsWith(text: string): (error: unknown) => boolean {
+  return error => error instanceof Error && 'code' in error && error.code === 1 && 'stderr' in error && String(error.stderr).includes(text);
+}
+
+test('build-launcher.sh --program собирает программу со встроенным Node и содержимым', { skip: MAC_ONLY }, async t => {
+  const { home, out, outApp, build, swiftcCalls, programArgs } = await programSetup(t);
+
+  const { stdout } = await build(programArgs());
+
+  const resources = path.join(outApp, 'Contents', 'Resources');
+  const node = path.join(resources, 'node', 'bin', 'node');
+  await access(node, constants.X_OK);
+  assert.equal((await run(node)).stdout, 'v24.2.0\n');
+  assert.equal(await readFile(path.join(resources, 'content', 'server', 'program-launch-main.ts'), 'utf8'), '// launcher\n');
+  assert.ok(await exists(path.join(resources, 'Worklog.icns')));
+  assert.ok(await exists(path.join(outApp, 'Contents', 'MacOS', 'Worklog')));
+  assert.equal(await plistValue(outApp, 'CFBundleIdentifier'), 'local.worklog.app');
+  assert.equal(await plistValue(outApp, 'WorklogMode'), 'program');
+  assert.equal(await plistValue(outApp, 'WorklogShellVersion'), '2026.12.20');
+  await assert.rejects(plistValue(outApp, 'WorklogRoot'));
+  await assert.rejects(plistValue(outApp, 'WorklogSourceHash'));
+  assert.match((await swiftcCalls()).join('\n'), / -target arm64-apple-macos14\.0 /);
+  await run('codesign', ['--verify', '--strict', outApp]);
+  assert.deepEqual(await readdir(out), ['Worklog.app']);
+  assert.equal(await exists(path.join(home, 'Applications')), false);
+  assert.deepEqual(await readdir(path.join(home, 'Desktop')), []);
+  assert.equal(stdout.trimEnd().split('\n').at(-1), `Собрано ${outApp}`);
+});
+
+test('build-launcher.sh --program --arch x86_64 собирает под Intel', { skip: MAC_ONLY }, async t => {
+  const { build, swiftcCalls, programArgs } = await programSetup(t);
+
+  await build(programArgs({ arch: 'x86_64' }));
+
+  assert.match((await swiftcCalls()).join('\n'), / -target x86_64-apple-macos14\.0 /);
+});
+
+test('build-launcher.sh --program не берёт из содержимого .git, data, logs, node_modules и ссылки наружу', { skip: MAC_ONLY }, async t => {
+  const { content, outApp, build, programArgs } = await programSetup(t);
+  for (const dir of ['.git', 'data', 'logs', 'node_modules', path.join('web', 'node_modules')]) {
+    await mkdir(path.join(content, dir), { recursive: true });
+    await writeFile(path.join(content, dir, 'file'), 'лишнее');
+  }
+  await writeFile(path.join(content, 'web', 'index.html'), 'окно');
+  const outside = path.join(path.dirname(content), 'outside.txt');
+  await writeFile(outside, 'снаружи');
+  await symlink(outside, path.join(content, 'server', 'outside.txt'));
+  await symlink('program-launch-main.ts', path.join(content, 'server', 'inside.ts'));
+
+  await build(programArgs());
+
+  const copied = path.join(outApp, 'Contents', 'Resources', 'content');
+  assert.deepEqual((await readdir(copied)).sort(), ['package.json', 'server', 'web']);
+  assert.deepEqual(await readdir(path.join(copied, 'web')), ['index.html']);
+  assert.deepEqual((await readdir(path.join(copied, 'server'))).sort(), ['inside.ts', 'program-launch-main.ts']);
+});
+
+test('build-launcher.sh --program без обязательного аргумента завершается с кодом 1 и называет его', { skip: MAC_ONLY }, async t => {
+  const { out, build, swiftcCalls, programArgs } = await programSetup(t);
+
+  for (const name of ['arch', 'node', 'content', 'version', 'out']) {
+    await assert.rejects(build(programArgs({ [name]: null })), failsWith(`--${name}`), name);
+  }
+
+  assert.deepEqual(await swiftcCalls(), []);
+  assert.equal(await exists(out), false);
+});
+
+test('build-launcher.sh --program с неизвестной архитектурой завершается с кодом 1', { skip: MAC_ONLY }, async t => {
+  const { build, swiftcCalls, programArgs } = await programSetup(t);
+
+  await assert.rejects(build(programArgs({ arch: 'x64' })), failsWith('arm64 или x86_64'));
+
+  assert.deepEqual(await swiftcCalls(), []);
+});
+
+test('build-launcher.sh --program без бинаря node или без запускальщика в содержимом завершается с кодом 1', { skip: MAC_ONLY }, async t => {
+  const { content, build, swiftcCalls, programArgs } = await programSetup(t);
+
+  await assert.rejects(build(programArgs({ node: path.join(content, 'нет-node') })), failsWith('нет-node'));
+  await assert.rejects(build(programArgs({ content: path.join(content, 'server') })), failsWith('program-launch-main.ts'));
+
+  assert.deepEqual(await swiftcCalls(), []);
+});
+
+test('build-launcher.sh --program не заменяет чужой Worklog.app и заменяет свою прежнюю сборку', { skip: MAC_ONLY }, async t => {
+  const { outApp, build, swiftcCalls, programArgs } = await programSetup(t);
+  const plist = path.join(outApp, 'Contents', 'Info.plist');
+  await mkdir(path.dirname(plist), { recursive: true });
+  await run('plutil', ['-create', 'xml1', plist]);
+  await run('plutil', ['-insert', 'CFBundleIdentifier', '-string', 'com.example.other', plist]);
+
+  await assert.rejects(build(programArgs()), failsWith('уже есть и это не Worklog'));
+  assert.equal(await plistValue(outApp, 'CFBundleIdentifier'), 'com.example.other');
+  assert.deepEqual(await swiftcCalls(), []);
+
+  await rm(outApp, { recursive: true });
+  await build(programArgs({ version: '2026.12.20' }));
+  await build(programArgs({ version: '2026.12.21' }));
+  assert.equal(await plistValue(outApp, 'WorklogShellVersion'), '2026.12.21');
+  assert.deepEqual(await readdir(path.dirname(outApp)), ['Worklog.app']);
+});
+
+const SWIFTC_MISSING = MAC_ONLY || (spawnSync('swiftc', ['--version']).status === 0 ? false : 'нет swiftc');
+
+test('launcher/Worklog.swift компилируется настоящим swiftc под macOS 14', { skip: SWIFTC_MISSING }, async () => {
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x86_64';
+  await run('swiftc', ['-typecheck', '-target', `${arch}-apple-macos14.0`, path.join(ROOT_DIR, 'launcher', 'Worklog.swift')]);
 });

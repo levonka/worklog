@@ -1,5 +1,7 @@
 #!/bin/zsh
 # builds Worklog.app from launcher/ into ~/Applications; --update: only when an app of this clone is there
+# --program: the program's Worklog.app into --out, with Node and the content inside and no clone path (PROGRAM_USAGE)
+# no functions in the build steps: zsh skips the EXIT trap when set -e stops the script inside one
 set -eu
 
 ROOT=${0:A:h:h}
@@ -10,8 +12,12 @@ BUNDLE_ID=local.worklog.app
 DESKTOP_APPLET=$HOME/Desktop/Worklog.app
 DESKTOP_LINK=$HOME/Desktop/Worklog
 
+PROGRAM_USAGE='Использование: build-launcher.sh --program --arch <arm64|x86_64> --node <бинарь node> --content <папка содержимого> --version <версия> --out <папка>'
+
 update=false
+program=false
 [[ ${1:-} == --update ]] && update=true
+[[ ${1:-} == --program ]] && program=true
 
 plist_value() {
   plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null || true
@@ -44,6 +50,42 @@ link_on_desktop() {
   print "Ссылка на рабочем столе: $DESKTOP_LINK"
 }
 
+program_fail() {
+  print -u2 -r -- "$1"
+  print -u2 -r -- $PROGRAM_USAGE
+  exit 1
+}
+
+# sets arch, node, content, version, out
+read_program_args() {
+  local -A opts
+  shift
+  while (( $# )); do
+    case $1 in
+      --arch | --node | --content | --version | --out)
+        (( $# >= 2 )) && [[ -n $2 ]] || program_fail "Нет значения у $1"
+        opts[${1#--}]=$2
+        shift 2
+        ;;
+      *) program_fail "Неизвестный аргумент: $1" ;;
+    esac
+  done
+  local name
+  for name in arch node content version out; do
+    [[ -n ${opts[$name]:-} ]] || program_fail "Не хватает --$name"
+  done
+  arch=$opts[arch] node=$opts[node] content=${opts[content]:a} version=$opts[version] out=${opts[out]:a}
+  [[ $arch == (arm64|x86_64) ]] || program_fail "--arch: arm64 или x86_64, а не $arch"
+  [[ -f $node && -x $node ]] || program_fail "--node: нет исполняемого файла $node"
+  [[ -f $content/server/program-launch-main.ts ]] || program_fail "--content: в $content нет server/program-launch-main.ts, это не содержимое Worklog"
+}
+
+if $program; then
+  read_program_args "$@"
+  APP_DIR=$out
+  APP=$APP_DIR/Worklog.app
+fi
+
 ours=false
 if [[ -e $APP || -L $APP ]]; then
   if [[ $(plist_value $APP CFBundleIdentifier) != $BUNDLE_ID ]]; then
@@ -52,14 +94,22 @@ if [[ -e $APP || -L $APP ]]; then
   fi
   [[ $(plist_value $APP WorklogRoot) == $ROOT ]] && ours=true
 fi
-if $update && ! $ours; then exit 0; fi
 
-hash=$(source_hash)
-if $ours && [[ $(plist_value $APP WorklogSourceHash) == $hash ]]; then
-  remove_desktop_applet
-  link_on_desktop
-  print "Worklog.app уже собрано: $APP"
-  exit 0
+if $program; then
+  plist_extra=(WorklogMode program WorklogShellVersion $version)
+  swift_flags=(-target $arch-apple-macos14.0)
+else
+  if $update && ! $ours; then exit 0; fi
+
+  hash=$(source_hash)
+  if $ours && [[ $(plist_value $APP WorklogSourceHash) == $hash ]]; then
+    remove_desktop_applet
+    link_on_desktop
+    print "Worklog.app уже собрано: $APP"
+    exit 0
+  fi
+  plist_extra=(WorklogRoot $ROOT WorklogSourceHash $hash)
+  swift_flags=()
 fi
 
 mkdir -p $APP_DIR
@@ -81,15 +131,14 @@ for key value in \
   CFBundleVersion 1 \
   LSMinimumSystemVersion 14.0 \
   NSAppleEventsUsageDescription 'Worklog открывает вкладку терминала, когда вы поручаете задачу агенту.' \
-  WorklogRoot $ROOT \
-  WorklogSourceHash $hash; do
+  $plist_extra; do
   plutil -insert $key -string $value $plist
 done
 plutil -insert NSHighResolutionCapable -bool YES $plist
 plutil -insert NSAppTransportSecurity -dictionary $plist
 plutil -insert NSAppTransportSecurity.NSAllowsLocalNetworking -bool YES $plist
 
-$SWIFTC -O $ROOT/launcher/Worklog.swift -o $next/Contents/MacOS/Worklog
+$SWIFTC -O $swift_flags $ROOT/launcher/Worklog.swift -o $next/Contents/MacOS/Worklog
 
 iconset=$work/Worklog.iconset
 mkdir $iconset
@@ -99,10 +148,22 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns $iconset -o $next/Contents/Resources/Worklog.icns
 
-codesign -s - --force $next 2>/dev/null
+if $program; then
+  mkdir -p $next/Contents/Resources/node/bin
+  cp $node $next/Contents/Resources/node/bin/node
+  chmod 755 $next/Contents/Resources/node/bin/node
+  # links out of the content are skipped; a clone's own folders never go in
+  rsync -a --safe-links --exclude=.git --exclude=node_modules --exclude=/data --exclude=/logs $content/ $next/Contents/Resources/content/
+  codesign --force -s - $next
+  codesign --verify --strict $next
+else
+  codesign -s - --force $next 2>/dev/null
+fi
 
 if [[ -e $APP ]]; then mv $APP $work/previous.app; fi
 mv $next $APP
-remove_desktop_applet
-link_on_desktop
+if ! $program; then
+  remove_desktop_applet
+  link_on_desktop
+fi
 print "Собрано $APP"
