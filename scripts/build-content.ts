@@ -1,17 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VERSION_PATTERN } from '../shared/model.ts';
 
 export const CONTENT_PATHS = ['server', 'shared', 'cli', 'skills', 'INSTALL.md', 'README.md', 'package.json', 'web/dist/web/browser'] as const;
 
-const SKIPPED_DIRS = ['data', 'logs', 'node_modules'];
+const TEST_SOURCES = /\.(test|fixture)\.ts$/;
+const SOURCE_DIRS = ['server', 'shared', 'cli', 'skills'];
 
-function keep(source: string): boolean {
-  const name = basename(source);
-  return !name.endsWith('.test.ts') && !SKIPPED_DIRS.includes(name);
+/** a part of the tree stays out of the archive: tests and fixtures of the source folders, any node_modules outside the built pages, data and logs of the root */
+export function keep(rootDir: string, source: string): boolean {
+  const parts = relative(rootDir, source).split(sep);
+  const [top = ''] = parts;
+  if (parts.length === 1 && ['data', 'logs'].includes(top)) return false;
+  if (top !== 'web' && parts.includes('node_modules')) return false;
+  return !(SOURCE_DIRS.includes(top) && TEST_SOURCES.test(basename(source)));
 }
 
 /** the archive of the content a program runs from `app/<version>/`: `outDir/worklog-content-<version>.tar.gz` */
@@ -25,7 +30,7 @@ export async function buildContent(opts: { rootDir: string; version: string; out
   try {
     for (const path of CONTENT_PATHS) {
       mkdirSync(dirname(join(stage, path)), { recursive: true });
-      cpSync(join(rootDir, path), join(stage, path), { recursive: true, filter: keep });
+      cpSync(join(rootDir, path), join(stage, path), { recursive: true, filter: source => keep(rootDir, source) });
     }
     const manifest: unknown = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'));
     if (typeof manifest !== 'object' || manifest === null) throw new Error('package.json не объект');

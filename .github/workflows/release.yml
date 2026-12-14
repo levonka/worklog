@@ -41,4 +41,5 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             "release/worklog-content-${{ steps.version.outputs.value }}.tar.gz" \
             release/latest.json release/latest.json.sig \
-            --title "${{ steps.version.outputs.value }}" --notes ''
+            --draft --title "${{ steps.version.outputs.value }}" --notes ''
+          gh release edit "${GITHUB_REF_NAME}" --draft=false

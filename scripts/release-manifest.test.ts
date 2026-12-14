@@ -116,6 +116,7 @@ test('release.yml: тег v*, право записи, ключ только и�
     assert.ok(next > at, step);
     at = next;
   }
+  assert.ok(yml.indexOf('--draft ') > yml.indexOf('gh release create') && yml.indexOf('--draft=false') > yml.indexOf('--draft '), 'черновик, потом публикация');
   assert.match(yml, /VERSION_PATTERN/);
   assert.ok(yml.indexOf('VERSION_PATTERN') < yml.indexOf('npm ci'), 'версия проверяется первой');
 });
