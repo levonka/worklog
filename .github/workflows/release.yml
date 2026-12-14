@@ -1,0 +1,44 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Version from the tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          node -e "import('./shared/model.ts').then(model => process.exit(model.VERSION_PATTERN.test(process.argv[1]) ? 0 : 1))" "$VERSION" \
+            || { echo "Tag ${GITHUB_REF_NAME} does not match VERSION_PATTERN (YYYY.MM.DD or YYYY.MM.DD.N)"; exit 1; }
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm ci --prefix web
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Content archive
+        run: npm run content -- "${{ steps.version.outputs.value }}"
+      - name: Signed manifest
+        env:
+          WORKLOG_RELEASE_KEY: ${{ secrets.WORKLOG_RELEASE_KEY }}
+        run: npm run release:manifest -- "${{ steps.version.outputs.value }}" release "release/worklog-content-${{ steps.version.outputs.value }}.tar.gz"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "release/worklog-content-${{ steps.version.outputs.value }}.tar.gz" \
+            release/latest.json release/latest.json.sig \
+            --title "${{ steps.version.outputs.value }}" --notes ''

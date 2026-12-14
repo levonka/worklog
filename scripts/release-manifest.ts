@@ -1,0 +1,64 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseReleaseManifest, RELEASE_SHELLS, VERSION_PATTERN } from '../shared/model.ts';
+import type { ReleaseFile, ReleaseManifest, ReleaseShell } from '../shared/model.ts';
+import { signRelease } from '../server/release-sign.ts';
+
+const DEFAULT_REPO = 'levonka/worklog';
+
+function fileOf(base: string, name: string, path: string): ReleaseFile {
+  return { url: `${base}/${encodeURIComponent(name)}`, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') };
+}
+
+/** latest.json of a release: the content archive is `worklog-content-<version>.tar.gz`, a shell file carries its shell's name */
+export function releaseManifest(opts: { version: string; shellMin: string; base: string; files: Record<string, string> }): ReleaseManifest {
+  const { version, shellMin, base, files } = opts;
+  if (!VERSION_PATTERN.test(version)) throw new Error(`Версия «${version}» не вида ГГГГ.ММ.ДД или ГГГГ.ММ.ДД.N`);
+  if (!VERSION_PATTERN.test(shellMin)) throw new Error(`Минимальная оболочка «${shellMin}» не вида ГГГГ.ММ.ДД`);
+  const contentName = `worklog-content-${version}.tar.gz`;
+  const contentPath = files[contentName];
+  if (contentPath === undefined) throw new Error(`Нет архива ${contentName}`);
+  const shells: Partial<Record<ReleaseShell, ReleaseFile>> = {};
+  for (const [name, path] of Object.entries(files)) {
+    if (name === contentName) continue;
+    const shell = RELEASE_SHELLS.find(item => name.includes(item));
+    if (shell === undefined) throw new Error(`Файл ${name} не архив содержимого и не оболочка`);
+    shells[shell] = fileOf(base, name, path);
+  }
+  const manifest: ReleaseManifest = {
+    version,
+    shellMin,
+    content: fileOf(base, contentName, contentPath),
+    shells,
+    page: base.replace('/releases/download/', '/releases/tag/'),
+  };
+  if (parseReleaseManifest(JSON.parse(JSON.stringify(manifest))) === null) throw new Error('Манифест не проходит разбор');
+  return manifest;
+}
+
+/** writes latest.json and latest.json.sig into `outDir`; the key stays in memory */
+export function writeRelease(opts: { version: string; shellMin: string; repo: string; files: string[]; outDir: string; privateKeyPem: string }): void {
+  const { version, shellMin, repo, files, outDir, privateKeyPem } = opts;
+  const base = `https://github.com/${repo}/releases/download/v${version}`;
+  const manifest = releaseManifest({ version, shellMin, base, files: Object.fromEntries(files.map(path => [basename(path), path])) });
+  const text = `${JSON.stringify(manifest, null, 2)}\n`;
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, 'latest.json'), text);
+  writeFileSync(join(outDir, 'latest.json.sig'), signRelease(text, privateKeyPem));
+}
+
+if (import.meta.main) {
+  const [version = '', outDir = '', ...files] = process.argv.slice(2);
+  try {
+    const key = process.env['WORKLOG_RELEASE_KEY'];
+    if (key === undefined || key === '') throw new Error('Нет ключа выпусков WORKLOG_RELEASE_KEY');
+    const pkg: unknown = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
+    const shellMin = typeof pkg === 'object' && pkg !== null && 'worklogShellMin' in pkg && typeof pkg.worklogShellMin === 'string' ? pkg.worklogShellMin : '';
+    writeRelease({ version, shellMin, repo: process.env['GITHUB_REPOSITORY'] ?? DEFAULT_REPO, files, outDir, privateKeyPem: key });
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
+}

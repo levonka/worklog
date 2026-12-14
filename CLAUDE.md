@@ -88,6 +88,10 @@ Run all four before committing.
   The open window reconnects by itself and reloads the data. Do not use `scripts/start.sh` for this: right after a restart no window is connected yet, so it would open a second one.
 - App change (`launcher/`): `npm run launcher` rebuilds `~/Applications/Worklog.app`; the running app takes it after ⌘Q and a new start. Manual checks: build into another folder under `~/Applications` with `HOME` set to a temporary one (or the user's Desktop applet goes), then `open --env WORKLOG_APP_URL=http://127.0.0.1:4399 <app>` on `npm run demo`.
 
+## Releases
+
+- A release is a tag `vYYYY.MM.DD` (or `vYYYY.MM.DD.N`) pushed to `origin`: `.github/workflows/release.yml` checks the tag against `VERSION_PATTERN`, runs `npm ci` (root and `web`), tests, typecheck and the build, then `npm run content -- <version>` (`scripts/build-content.ts`: `CONTENT_PATHS` without tests, `data/`, `logs/`, `node_modules`; the version is stamped only into the archived `package.json`, the repo's has none) and `npm run release:manifest` (`scripts/release-manifest.ts`: `latest.json` with the SHA-256 sums and `latest.json.sig`, signed with the secret `WORKLOG_RELEASE_KEY`), and publishes them with `gh release create`. Installed programs read `…/releases/latest/download/latest.json`. `worklogShellMin` in `package.json` is the oldest shell the content runs on; raise it only when the content needs a newer shell. Never push a tag without being asked; the key is only in the secret and the maintainer's keychain backup.
+
 ## Git
 
 - `origin` is the public repository on GitHub. Work directly on `main`, no feature branches. Push only when the user asks.
