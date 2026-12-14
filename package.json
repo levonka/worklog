@@ -6,6 +6,7 @@
     "node": ">=24.2"
   },
   "worklogShellMin": "2026.12.01",
+  "worklogNode": "24.24.0",
   "scripts": {
     "test": "WORKLOG_ENV_FILE=/nonexistent/worklog-env WORKLOG_PROFILE=/nonexistent/worklog-profile.json WORKLOG_UPDATE_CHECK=off node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"cli/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "test:web": "npm --prefix web test -- --watch=false",
@@ -16,7 +17,8 @@
     "skills": "zsh scripts/install-skills.sh",
     "demo": "zsh scripts/demo.sh",
     "content": "node scripts/build-content.ts",
-    "release:manifest": "node scripts/release-manifest.ts"
+    "release:manifest": "node scripts/release-manifest.ts",
+    "node:fetch": "node scripts/fetch-node.ts"
   },
   "devDependencies": {
     "@types/node": "^24",
