@@ -1,6 +1,6 @@
 ---
 name: worklog-setup
-description: Use when the user asks to install, finish installing, update, re-check, repair or remove Worklog, to update its company profile, or to connect, repair or remove a Worklog integration — «обнови worklog», «обнови профиль worklog», «продолжи установку worklog», «worklog не работает», «проверь worklog», «удали worklog», «подключи расшифровку созвонов в worklog», «подключи второго агента в worklog», «подключи jira в worklog», «подключи толк в worklog», «подключи rocket.chat в worklog», «подключи jenkins в worklog», «перепакуй сертификат jira для worklog», «удали расшифровку созвонов из worklog», «поменяй редактор в worklog».
+description: Use when the user asks to install, finish installing, update, re-check, repair or remove Worklog, to update its company profile, or to connect, repair or remove a Worklog integration — «обнови worklog», «обнови профиль worklog», «продолжи установку worklog», «worklog не работает», «проверь worklog», «удали worklog», «переведи worklog на программу», «удали старую копию worklog», «подключи расшифровку созвонов в worklog», «подключи второго агента в worklog», «подключи jira в worklog», «подключи толк в worklog», «подключи rocket.chat в worklog», «подключи jenkins в worklog», «перепакуй сертификат jira для worklog», «удали расшифровку созвонов из worklog», «поменяй редактор в worklog».
 ---
 
 # Worklog: install, update, repair
@@ -12,5 +12,6 @@ description: Use when the user asks to install, finish installing, update, re-ch
    - «обнови профиль worklog» — «Update the profile»;
    - «подключи / почини / отключи / удали <интеграцию> в worklog», «перепакуй сертификат jira», терминал, редактор, Jira вкл/выкл — «Integrations»;
    - «worklog не работает», «проверь worklog» — «Worklog does not work»;
-   - «удали worklog» — «Uninstall».
+   - «удали worklog» — «Uninstall»;
+   - «переведи worklog на программу» — «Move to the program»; «удали старую копию worklog» — «Remove the old copy» in that section.
 3. Do what the section says. Run the CLI as `~/.local/bin/worklog <command>`, one command per call. Talk to the user in Russian.
