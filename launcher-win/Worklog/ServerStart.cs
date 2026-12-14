@@ -32,7 +32,7 @@ internal sealed class ServerOutcome
 internal static class ServerStart
 {
     private const int TailLines = 20;
-    private static readonly TimeSpan StreamGrace = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan StreamGrace = TimeSpan.FromSeconds(10);
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
     public static Task<ServerOutcome> RunAsync(string node, string arguments, string directory)
@@ -44,6 +44,25 @@ internal static class ServerStart
         var lineSeen = new ManualResetEvent(false);
         var outputEnded = new ManualResetEvent(false);
         var errorsEnded = new ManualResetEvent(false);
+        var closed = false;
+        // the readers may still run after the decision (the server holds the pipes): events are set and disposed under the gate
+        void Signal(ManualResetEvent signal)
+        {
+            lock (gate)
+            {
+                if (!closed) signal.Set();
+            }
+        }
+        void Close()
+        {
+            lock (gate)
+            {
+                closed = true;
+                lineSeen.Dispose();
+                outputEnded.Dispose();
+                errorsEnded.Dispose();
+            }
+        }
         var process = new Process
         {
             StartInfo = new ProcessStartInfo
@@ -65,7 +84,7 @@ internal static class ServerStart
         {
             if (e.Data == null)
             {
-                outputEnded.Set();
+                Signal(outputEnded);
                 return;
             }
             lock (gate)
@@ -73,13 +92,13 @@ internal static class ServerStart
                 if (firstLine != null || e.Data.Trim().Length == 0) return;
                 firstLine = e.Data.Trim();
             }
-            lineSeen.Set();
+            Signal(lineSeen);
         };
         process.ErrorDataReceived += (sender, e) =>
         {
             if (e.Data == null)
             {
-                errorsEnded.Set();
+                Signal(errorsEnded);
                 return;
             }
             lock (gate)
@@ -94,18 +113,25 @@ internal static class ServerStart
             {
                 var code = process.ExitCode;
                 // the line is usually in already; the pipes' end may never come while the server holds them
-                WaitHandle.WaitAny(new WaitHandle[] { lineSeen, outputEnded }, StreamGrace);
                 string? line;
-                lock (gate) line = firstLine;
-                var answer = code == 0 && line != null ? LaunchAnswer.Parse(line) : null;
-                if (answer != null)
+                if (code == 0)
                 {
-                    done.TrySetResult(ServerOutcome.Ready(answer));
-                    return;
+                    WaitHandle.WaitAny(new WaitHandle[] { lineSeen, outputEnded }, StreamGrace);
+                    lock (gate) line = firstLine;
+                    var answer = line != null ? LaunchAnswer.Parse(line) : null;
+                    if (answer != null)
+                    {
+                        done.TrySetResult(ServerOutcome.Ready(answer));
+                        return;
+                    }
                 }
                 errorsEnded.WaitOne(StreamGrace);
                 string[] tail;
-                lock (gate) tail = errors.ToArray();
+                lock (gate)
+                {
+                    line = firstLine;
+                    tail = errors.ToArray();
+                }
                 done.TrySetResult(ServerOutcome.Failed(LaunchFailure.Reason(code, line, tail)));
             }
             catch (Exception error)
@@ -114,6 +140,7 @@ internal static class ServerStart
             }
             finally
             {
+                Close();
                 process.Dispose();
             }
         });
@@ -124,6 +151,7 @@ internal static class ServerStart
         }
         catch (Exception error) when (error is Win32Exception || error is InvalidOperationException)
         {
+            Close();
             process.Dispose();
             return Task.FromResult(ServerOutcome.Failed("Не удалось запустить Node (" + node + "): " + error.Message));
         }

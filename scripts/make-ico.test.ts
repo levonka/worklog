@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ICO_SIZES, buildIco, makeIco } from './make-ico.ts';
 
 /** a stand-in PNG: the signature, an IHDR with the given size and a tail that tells sizes apart */
@@ -61,4 +62,27 @@ test('makeIco пишет файл по пути назначения', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('icon.ico в репозитории: заголовок, четыре записи, PNG нужного размера внутри файла', () => {
+  const ico = readFileSync(fileURLToPath(new URL('../launcher-win/icon.ico', import.meta.url)));
+  assert.deepEqual([...ico.subarray(0, 4)], [0, 0, 1, 0]);
+  assert.equal(ico.readUInt16LE(4), ICO_SIZES.length);
+  let expectedOffset = 6 + 16 * ICO_SIZES.length;
+  ICO_SIZES.forEach((size, i) => {
+    const entry = 6 + 16 * i;
+    assert.equal(ico[entry], size === 256 ? 0 : size, `ширина ${size}`);
+    assert.equal(ico[entry + 1], size === 256 ? 0 : size, `высота ${size}`);
+    const length = ico.readUInt32LE(entry + 8);
+    const offset = ico.readUInt32LE(entry + 12);
+    assert.equal(offset, expectedOffset, `смещение ${size}`);
+    assert.ok(offset + length <= ico.length, `запись ${size} внутри файла`);
+    const png = ico.subarray(offset, offset + length);
+    assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `PNG ${size}`);
+    assert.equal(png.toString('latin1', 12, 16), 'IHDR');
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+    expectedOffset += length;
+  });
+  assert.equal(ico.length, expectedOffset);
 });

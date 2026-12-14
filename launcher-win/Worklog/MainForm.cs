@@ -75,7 +75,7 @@ internal sealed class MainForm : Form
             TabStop = false,
         };
         runtimeLink = new LinkLabel { AutoSize = true, Text = RuntimeUrl, Margin = new Padding(0, 12, 0, 0) };
-        runtimeLink.LinkClicked += (sender, e) => OpenOutside(LinkTarget.Browser, RuntimeUrl);
+        runtimeLink.LinkClicked += (sender, e) => OpenOutside(LinkTargets.Decide("", RuntimeUrl, false));
         retryButton = new Button { AutoSize = true, Text = "Попробовать снова", Margin = new Padding(0, 12, 0, 0) };
         retryButton.Click += (sender, e) => retry?.Invoke();
         statusPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(32) };
@@ -232,6 +232,14 @@ internal sealed class MainForm : Form
         ShowStatus(FailureTitle, reason, false, again);
     }
 
+    // an exception nobody caught on the window's thread: said in the window, never the default WinForms dialog
+    public void ShowError(Exception error)
+    {
+        var overrideUrl = appUrlOverride;
+        Action again = overrideUrl != null ? () => ShowPage(overrideUrl) : StartServer;
+        Fail("Ошибка окна Worklog: " + error.Message, again);
+    }
+
     private void ShowStatus(string title, string? details, bool runtimeHelp, Action? again)
     {
         var waiting = details == null && !runtimeHelp && again == null;
@@ -252,6 +260,9 @@ internal sealed class MainForm : Form
 
     private async void ShowPage(string url)
     {
+        if (webView != null) return;
+        // also hides the retry button: a second click must not make a second control
+        ShowStatus("Запускаю Worklog…", null, false, null);
         appUrl = url;
         var view = new WebView2 { Dock = DockStyle.Fill };
         webView = view;
@@ -297,17 +308,17 @@ internal sealed class MainForm : Form
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
-        var target = LinkTargets.Decide(appUrl, e.Uri, linksInChrome);
-        if (target == LinkTarget.SameOrigin) return;
+        var decision = LinkTargets.Decide(appUrl, e.Uri, linksInChrome);
+        if (decision.Target == LinkTarget.SameOrigin) return;
         e.Cancel = true;
-        OpenOutside(target, e.Uri);
+        OpenLater(decision);
     }
 
     // target="_blank" and window.open
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        OpenOutside(LinkTargets.DecideNewWindow(appUrl, e.Uri, linksInChrome), e.Uri);
+        OpenLater(LinkTargets.DecideNewWindow(appUrl, e.Uri, linksInChrome));
     }
 
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -317,11 +328,24 @@ internal sealed class MainForm : Form
         if (message != null) notifications.Show(message);
     }
 
-    private static void OpenOutside(LinkTarget target, string url)
+    // out of the WebView2 event: a shell call or a question must not block its handler
+    private void OpenLater(LinkDecision decision)
     {
+        if (decision.Target == LinkTarget.Ignore || decision.Target == LinkTarget.SameOrigin) return;
+        BeginInvoke(new Action(() => OpenOutside(decision)));
+    }
+
+    private void OpenOutside(LinkDecision decision)
+    {
+        var url = decision.Url;
+        if (decision.Target == LinkTarget.Ask)
+        {
+            var answer = MessageBox.Show(this, "Открыть ссылку «" + decision.Scheme + ":» во внешней программе?", WindowTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+        }
         try
         {
-            switch (target)
+            switch (decision.Target)
             {
                 case LinkTarget.Chrome:
                     var chrome = FindChrome();
@@ -330,6 +354,7 @@ internal sealed class MainForm : Form
                     return;
                 case LinkTarget.Browser:
                 case LinkTarget.System:
+                case LinkTarget.Ask:
                     Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
                     return;
             }

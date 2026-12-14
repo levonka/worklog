@@ -25,15 +25,23 @@ internal static class Program
             show.Set();
             return;
         }
+        MainForm? form = null;
         try
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (sender, e) =>
+            {
+                if (form != null && !form.IsDisposed && form.IsHandleCreated) form.ShowError(e.Exception);
+                else MessageBox.Show("Ошибка окна Worklog: " + e.Exception.Message, "Worklog", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            };
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using var form = new MainForm(show);
+            form = new MainForm(show);
             Application.Run(form);
         }
         finally
         {
+            form?.Dispose();
             single.ReleaseMutex();
         }
     }
