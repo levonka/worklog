@@ -25,6 +25,7 @@ import {
   OSASCRIPT_BIN,
   PLATFORM,
   PORT,
+  POWERSHELL_BIN,
   PROFILE_PATH,
   PROGRAM_HOME,
   RELEASES_URL,
@@ -35,9 +36,11 @@ import {
   SNAPSHOT_PLACE,
   STATIC_DIR,
   TERMINAL,
+  terminalApps,
   UPDATE_CHECK_ON,
   UPDATE_RUN_FILE,
   WARP_TAB_DIR,
+  WT_BIN,
 } from './config.ts';
 import { appBundlePath, programAppBundle, systemAppBundle } from './app-bundle.ts';
 import { rocketChatAppPaths, rocketChatInstalled } from './chat-app.ts';
@@ -141,7 +144,9 @@ try {
             warpTabDir: WARP_TAB_DIR,
             openBin: OPEN_BIN,
             osascriptBin: OSASCRIPT_BIN,
-            cliCommand: WORKLOG_CLI,
+            // worklog.cmd on Windows is found through PATH
+            cliCommand: PLATFORM === 'win' ? 'worklog' : WORKLOG_CLI,
+            windows: { wtBin: WT_BIN, powershellBin: POWERSHELL_BIN },
           },
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
@@ -186,7 +191,7 @@ try {
         jiraFiles: JIRA_FILES,
         jenkins,
         platform: PLATFORM,
-        terminalApps: defaultMachine(ROOT_DIR, ENV_FILE).apps.terminals,
+        terminalApps: terminalApps(defaultMachine(ROOT_DIR, ENV_FILE).apps.terminals),
         probes: { ...doctorProbes(PLATFORM, secrets), findBin },
       }),
       writeSecret: (service, secret) => secrets.write(service, secret),

@@ -11,7 +11,7 @@ const EXIT_USAGE = 2;
 const RESTARTING = 'Worklog перезапускается, окно переподключится само';
 const STATE_LABELS: Record<IntegrationState, string> = { on: 'подключена', none: 'не подключена', off: 'отключена', error: 'ошибка' };
 const EDITOR_LABELS = { jetbrains: 'JetBrains', vscode: 'VS Code', cursor: 'Cursor' } as const;
-const TERMINAL_LABELS = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал' } as const;
+const TERMINAL_LABELS = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал', 'windows-terminal': 'Windows Terminal', powershell: 'PowerShell' } as const;
 
 async function integrationsEnv(): Promise<IntegrationsEnv> {
   const config = await import('../server/config.ts');
@@ -40,7 +40,7 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
     chatUser: config.CHAT_USER,
     chatService: config.CHAT_SERVICE,
     jenkins: createJenkins({ readPassword: readSecret, tls: companyTls(config.JIRA_FILES, readSecret) }),
-    terminalApps: defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals,
+    terminalApps: config.terminalApps(defaultMachine(ROOT_DIR, config.ENV_FILE).apps.terminals),
     probes: { ...doctorProbes(config.PLATFORM, secrets), findBin },
   };
 }

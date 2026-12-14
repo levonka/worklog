@@ -1292,3 +1292,23 @@ test('выпуск: битая версия содержимого — ниче�
   assert.equal(releaseCheckOf(latest, '', null), 'none');
   assert.equal(releaseCheckOf(latest, '2026.12.15', 'мусор'), 'available');
 });
+
+import { TERMINALS, TERMINALS_BY_PLATFORM, terminalFor } from './model.ts';
+
+test('терминалы по платформам: на маке три прежних, на Windows два своих', () => {
+  assert.deepEqual(TERMINALS_BY_PLATFORM.mac, ['warp', 'iterm', 'terminal']);
+  assert.deepEqual(TERMINALS_BY_PLATFORM.win, ['windows-terminal', 'powershell']);
+  assert.deepEqual([...TERMINALS].sort(), [...TERMINALS_BY_PLATFORM.mac, ...TERMINALS_BY_PLATFORM.win].sort());
+});
+
+test('терминал по умолчанию: на маке прежний, на Windows Windows Terminal, если найден, иначе PowerShell', () => {
+  assert.equal(terminalFor('mac', undefined, false), 'terminal');
+  assert.equal(terminalFor('mac', 'warp', false), 'warp');
+  assert.equal(terminalFor('mac', 'powershell', true), 'terminal');
+  assert.equal(terminalFor('win', undefined, true), 'windows-terminal');
+  assert.equal(terminalFor('win', undefined, false), 'powershell');
+  assert.equal(terminalFor('win', 'warp', true), 'windows-terminal');
+  assert.equal(terminalFor('win', 'iterm', false), 'powershell');
+  assert.equal(terminalFor('win', 'powershell', true), 'powershell');
+  assert.equal(terminalFor('win', 'windows-terminal', false), 'windows-terminal');
+});

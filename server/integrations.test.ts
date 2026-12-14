@@ -109,6 +109,25 @@ test('readIntegrations: only installed terminals and editors are offered', async
   assert.deepEqual(view.editor, { value: null, installed: ['vscode'] });
 });
 
+test('Windows: предлагаются только терминалы Windows, окно знает платформу', async t => {
+  const { dir, env } = await rig(t);
+  for (const name of ['Warp.app', 'wt.exe', 'powershell.exe']) await writeFile(path.join(dir, name), '');
+  const win: IntegrationsEnv = {
+    ...env,
+    platform: 'win',
+    terminal: 'powershell',
+    terminalApps: { ...env.terminalApps, 'windows-terminal': path.join(dir, 'wt.exe'), powershell: path.join(dir, 'powershell.exe') },
+  };
+  const view = await readIntegrations(win);
+  assert.equal(view.platform, 'win');
+  assert.deepEqual(view.terminal, { value: 'powershell', installed: ['windows-terminal', 'powershell'] });
+  assert.equal((await readIntegrations({ ...win, platform: 'mac' })).platform, 'mac');
+  assert.deepEqual((await readIntegrations({ ...win, platform: 'mac' })).terminal.installed, ['warp', 'terminal']);
+  await assert.rejects(applyIntegrationSetting(win, 'terminal', 'warp'), /Неизвестный терминал: warp \(windows-terminal, powershell\)/);
+  await applyIntegrationSetting(win, 'terminal', 'windows-terminal');
+  assert.match(await envText(win), /^WORKLOG_TERMINAL=windows-terminal$/m);
+});
+
 test('applyIntegrationSetting: terminal and editor', async t => {
   const { env, bins } = await rig(t);
   await assert.rejects(applyIntegrationSetting(env, 'terminal', 'iterm'), /Не установлен/);

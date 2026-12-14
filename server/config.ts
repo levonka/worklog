@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import type { BotSettings, InstallMode, Terminal } from '../shared/model.ts';
-import { EDITORS, TERMINALS, VERSION_PATTERN } from '../shared/model.ts';
+import { EDITORS, terminalFor, VERSION_PATTERN } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { resolveAgents } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
@@ -11,7 +11,8 @@ import type { LinksBrowser, SettingName } from './env-file.ts';
 import { botSettingsIn, envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { installModeOf, linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { Platform } from './platform.ts';
-import { chromeDir, openTarget, platformFrom } from './platform.ts';
+import { chromeDir, openTarget, platformFrom, winSystemBin } from './platform.ts';
+import { findProgram } from './win-command.ts';
 import type { JiraFiles } from './jira.ts';
 import type { SnapshotPlace } from './data-snapshot.ts';
 import type { TranscribeConfig } from './transcribe.ts';
@@ -29,6 +30,9 @@ export function setting(name: SettingName): string | undefined {
 
 /** WORKLOG_PLATFORM only from the environment, for tests and the demo; otherwise the system's */
 export const PLATFORM: Platform = platformFrom(process.env.WORKLOG_PLATFORM, process.platform);
+/** Windows Terminal's wt.exe the way PATH finds it; null on the Mac or when it is not installed */
+export const WT_BIN: string | null = PLATFORM === 'win' ? await findProgram('win', 'wt.exe') : null;
+export const POWERSHELL_BIN = winSystemBin(process.env, 'powershell');
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const INSTALL_MODE: InstallMode = installModeOf(ROOT_DIR, setting('WORKLOG_INSTALL_MODE'));
 /** where links open: WORKLOG_LINKS_BROWSER, otherwise Chrome in a clone and the default browser in the program */
@@ -77,8 +81,8 @@ function integrationSettingsIn(file: Record<string, string>): IntegrationSetting
     jiraOn: get('WORKLOG_JIRA') !== 'off',
     transcribe: { whisperBin: get('WORKLOG_WHISPER_BIN'), model: get('WORKLOG_WHISPER_MODEL'), lang: get('WORKLOG_WHISPER_LANG') || 'auto', ffmpegBin: get('WORKLOG_FFMPEG_BIN') || 'ffmpeg', tmpDir: tmpdir() },
     agents: resolveAgents({ agent: get('WORKLOG_AGENT'), claudeBin: get('WORKLOG_CLAUDE_BIN'), codexBin: get('WORKLOG_CODEX_BIN') }),
-    // setting() has already refused a value outside the list
-    terminal: TERMINALS.find(name => name === get('WORKLOG_TERMINAL')) ?? 'terminal',
+    // setting() has already refused a value outside the list; the other system's terminal reads as unset
+    terminal: terminalFor(PLATFORM, get('WORKLOG_TERMINAL'), WT_BIN !== null),
     // none unless an editor is named: file links of notes then do not open
     editor: editor === undefined ? null : { name: editor, bin: get('WORKLOG_EDITOR_BIN') || EDITOR_BINS[PLATFORM][editor] },
     talkOrigin: talkOrigin(get('WORKLOG_TALK_URL') ?? ''),
@@ -107,6 +111,11 @@ export const WARP_TAB_DIR = path.resolve(setting('WORKLOG_WARP_TAB_DIR') || path
 export const OPEN_BIN = setting('WORKLOG_OPEN_BIN') || openTarget(PLATFORM, process.env).bin;
 export const OSASCRIPT_BIN = setting('WORKLOG_OSASCRIPT_BIN') || '/usr/bin/osascript';
 export const AGENT_SETUP: AgentSetup = START.agents;
+
+/** where the terminals are installed, Windows Terminal where PATH finds it */
+export function terminalApps(apps: Partial<Record<Terminal, string>>): Partial<Record<Terminal, string>> {
+  return WT_BIN === null ? apps : { ...apps, 'windows-terminal': WT_BIN };
+}
 
 export const PROFILE_PATH = path.resolve(setting('WORKLOG_PROFILE') || path.join(CONFIG_DIR, 'profile.json'));
 /** where the profile was fetched from: a GitLab file link or a full path */

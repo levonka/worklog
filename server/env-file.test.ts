@@ -63,7 +63,7 @@ test('settingProblem takes decimal digits within the limit and named choices onl
   for (const raw of ['0x10', '1e3', '-1', ' 1', '1.5', '70000']) assert.match(settingProblem('WORKLOG_PORT', raw) ?? '', /до 65535/);
   assert.equal(settingProblem('WORKLOG_PORT', '65535'), null);
   assert.equal(settingProblem('WORKLOG_IDLE_MS', 'soon'), 'нужно целое число');
-  assert.equal(settingProblem('WORKLOG_TERMINAL', 'termnal'), 'warp, iterm, terminal');
+  assert.equal(settingProblem('WORKLOG_TERMINAL', 'termnal'), 'warp, iterm, terminal, windows-terminal, powershell');
   assert.equal(settingProblem('WORKLOG_CODE_ROOT', 'Projects/app'), 'нужен полный путь');
   assert.equal(settingProblem('WORKLOG_CLAUDE_BIN', 'claude'), null);
 });

@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import type { SpawnOptions } from 'node:child_process';
 import { rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -8,6 +9,7 @@ import { readdirIfExists, writeTextAtomic, errorMessage } from './fs-utils.ts';
 import { HttpError, STATUS_INTERNAL_ERROR } from './http.ts';
 import type { Store } from './store.ts';
 import { ValidationError } from './store.ts';
+import { winSystemBin } from './platform.ts';
 import { hasRef, prepareWorktree } from './worktree.ts';
 
 const run = promisify(execFile);
@@ -32,13 +34,23 @@ export interface AgentConfig {
   cliCommand: string;
   /** the folder of the session's worktree; tests put a fake here */
   prepareWorktree?: typeof prepareWorktree;
+  /** Windows Terminal (null: not found) and PowerShell by full path */
+  windows?: { wtBin: string | null; powershellBin: string };
+  /** starts the Windows terminal detached; tests put a recorder here */
+  spawnTerminal?: TerminalSpawn;
 }
+
+export type TerminalSpawn = (bin: string, args: readonly string[], options: SpawnOptions) => Promise<void>;
 
 const TAB_PREFIX = 'worklog-run-';
 const TAB_EXT = '.toml';
 const TAB_FILE = /^worklog-run-[0-9a-z]+\.toml$/;
 // Warp opens a config within a second; an older one was never opened and only clutters its «+» menu
 const STALE_TAB_MS = 10 * 60_000;
+const RUN_SCRIPT_EXT = '.ps1';
+const RUN_SCRIPT_FILE = /^[0-9a-z]+\.ps1$/;
+// Windows PowerShell 5.1 reads a script without it as ANSI and breaks Cyrillic paths
+const BOM = '\uFEFF';
 
 /** the shell sees the text as one word, nothing in it expands */
 function shellQuoted(text: string): string {
@@ -56,6 +68,31 @@ export function promptFile(config: AgentConfig, runId: string): string {
 
 export function tabFile(config: AgentConfig, runId: string): string {
   return path.join(config.warpTabDir, `${TAB_PREFIX}${runId}${TAB_EXT}`);
+}
+
+/** Windows: the PowerShell script of the session, next to the prompt */
+export function runScriptFile(config: AgentConfig, runId: string): string {
+  return path.join(config.runsDir, `${runId}${RUN_SCRIPT_EXT}`);
+}
+
+/** a PowerShell string nothing in which expands */
+function psQuoted(text: string): string {
+  return `'${text.replaceAll("'", "''")}'`;
+}
+
+/** reads the prompt from its file, runs the agent with it as one argument, closes the run, removes itself */
+export function runScript(config: AgentConfig, run: AgentRun, folder: string): string {
+  const agent = run.agent ?? 'claude';
+  const root = agent === 'codex' ? ` -C ${psQuoted(folder)}` : '';
+  const exit = (code: number) => `& ${psQuoted(config.cliCommand)} agent exit ${run.id} ${code}`;
+  return [
+    `$env:WORKLOG_RUN_ID = ${psQuoted(run.id)}`,
+    `$prompt = Get-Content -Raw -Encoding UTF8 -LiteralPath ${psQuoted(promptFile(config, run.id))}`,
+    `& ${psQuoted(config.bins[agent] ?? agent)}${root} $prompt`,
+    `if ($LASTEXITCODE -eq 0) { ${exit(0)} } else { ${exit(1)} }`,
+    `Remove-Item -LiteralPath ${psQuoted(runScriptFile(config, run.id))} -Force -ErrorAction SilentlyContinue`,
+    '',
+  ].join('\r\n');
 }
 
 /** an interactive session of the run's agent with the prompt from the file, then its run closed */
@@ -113,14 +150,14 @@ export function tabConfig(config: AgentConfig, run: AgentRun, folder: string): s
   ].join('\n');
 }
 
-async function removeStaleTabs(config: AgentConfig, now: number): Promise<void> {
-  // an unreadable folder fails the launch here, not silently: the tab file goes there next
-  const names = await readdirIfExists(config.warpTabDir);
+async function removeStale(dir: string, pattern: RegExp, now: number): Promise<void> {
+  // an unreadable folder fails the launch here, not silently: the new file goes there next
+  const names = await readdirIfExists(dir);
   await Promise.all(
     names
-      .filter(name => TAB_FILE.test(name))
+      .filter(name => pattern.test(name))
       .map(async name => {
-        const file = path.join(config.warpTabDir, name);
+        const file = path.join(dir, name);
         const info = await stat(file).catch(() => null);
         if (info !== null && now - info.mtimeMs > STALE_TAB_MS) await rm(file, { force: true });
       }),
@@ -128,9 +165,39 @@ async function removeStaleTabs(config: AgentConfig, now: number): Promise<void> 
 }
 
 async function openWarp(config: AgentConfig, started: AgentRun, folder: string, now: Date): Promise<void> {
-  await removeStaleTabs(config, now.getTime());
+  await removeStale(config.warpTabDir, TAB_FILE, now.getTime());
   await writeTextAtomic(tabFile(config, started.id), tabConfig(config, started, folder));
   await run(config.openBin, [`warp://tab_config/${TAB_PREFIX}${started.id}`]);
+}
+
+/** detached, in its own visible console; resolves once the process has started */
+const spawnDetached: TerminalSpawn = (bin, args, options) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(bin, args, options);
+    child.once('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
+
+const DETACHED: SpawnOptions = { detached: true, windowsHide: false, stdio: 'ignore' };
+
+async function openWindows(config: AgentConfig, terminal: 'windows-terminal' | 'powershell', started: AgentRun, folder: string, now: Date): Promise<void> {
+  const windows = config.windows ?? { wtBin: null, powershellBin: winSystemBin(process.env, 'powershell') };
+  const script = runScriptFile(config, started.id);
+  const powershell = [windows.powershellBin, '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', script];
+  const start = config.spawnTerminal ?? spawnDetached;
+  if (terminal === 'windows-terminal') {
+    if (windows.wtBin === null) throw new Error('не найден wt.exe');
+    // wt splits its command line into commands at every «;», quoted or not
+    const withSemicolon = [folder, ...powershell].find(arg => arg.includes(';'));
+    if (withSemicolon !== undefined) throw new Error(`Windows Terminal не принимает «;» в пути: ${withSemicolon}; выбери окно PowerShell`);
+  }
+  await removeStale(config.runsDir, RUN_SCRIPT_FILE, now.getTime());
+  await writeTextAtomic(script, BOM + runScript(config, started, folder));
+  if (terminal === 'windows-terminal' && windows.wtBin !== null) await start(windows.wtBin, ['-w', '0', 'new-tab', '-d', folder, ...powershell], DETACHED);
+  else await start(windows.powershellBin, powershell.slice(1), { cwd: folder, ...DETACHED });
 }
 
 const NOT_ALLOWED = '(-1743)';
@@ -150,9 +217,12 @@ export async function launchAgent(store: Store, config: AgentConfig, request: Ag
   const { run: started, prompt } = await store.startRun({ ...request, agent }, now);
   const terminal = config.terminal;
   const discard = () =>
-    Promise.all([rm(promptFile(config, started.id), { force: true }), rm(tabFile(config, started.id), { force: true }), store.discardRun(started.id)]).catch(
-      () => undefined,
-    );
+    Promise.all([
+      rm(promptFile(config, started.id), { force: true }),
+      rm(tabFile(config, started.id), { force: true }),
+      rm(runScriptFile(config, started.id), { force: true }),
+      store.discardRun(started.id),
+    ]).catch(() => undefined);
   let folder = config.codeRoot;
   try {
     if (!DIRECTIONLESS_TEMPLATES.includes(started.template)) {
@@ -165,6 +235,7 @@ export async function launchAgent(store: Store, config: AgentConfig, request: Ag
   try {
     await writeTextAtomic(promptFile(config, started.id), prompt);
     if (terminal === 'warp') await openWarp(config, started, folder, now);
+    else if (terminal === 'windows-terminal' || terminal === 'powershell') await openWindows(config, terminal, started, folder, now);
     else await run(config.osascriptBin, [...terminalScript(terminal).flatMap(line => ['-e', line]), terminalCommand(config, started, folder)]);
   } catch (error) {
     await discard();

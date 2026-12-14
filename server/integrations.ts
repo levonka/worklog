@@ -1,7 +1,7 @@
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Agent, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, Profile, ProfileJira, Terminal } from '../shared/model.ts';
-import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS } from '../shared/model.ts';
+import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS_BY_PLATFORM } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
@@ -41,7 +41,8 @@ export interface IntegrationsEnv {
   chatService: string;
   /** the client that checks the saved Jenkins tokens; none, they are not checked */
   jenkins?: Jenkins;
-  terminalApps: Record<Terminal, string>;
+  /** where each terminal is installed; one without a place is not offered */
+  terminalApps: Partial<Record<Terminal, string>>;
   probes: DoctorProbes & { findBin(name: string): Promise<string | null> };
 }
 
@@ -141,9 +142,16 @@ async function secondAgentLine(env: IntegrationsEnv): Promise<IntegrationsView['
   return found === null ? null : { agent, state: 'none', detail: `${AGENT_LABELS[agent]} найден: ${found}` };
 }
 
+async function terminalInstalled(env: IntegrationsEnv, terminal: Terminal): Promise<boolean> {
+  const app = env.terminalApps[terminal];
+  return app !== undefined && (await exists(app));
+}
+
+/** only the terminals of the platform: the other system's are never offered */
 async function installedTerminals(env: IntegrationsEnv): Promise<Terminal[]> {
-  const present = await Promise.all(TERMINALS.map(terminal => exists(env.terminalApps[terminal])));
-  return TERMINALS.filter((_, i) => present[i]);
+  const own = TERMINALS_BY_PLATFORM[env.platform];
+  const present = await Promise.all(own.map(terminal => terminalInstalled(env, terminal)));
+  return own.filter((_, i) => present[i]);
 }
 
 async function editorBin(env: IntegrationsEnv, editor: Editor): Promise<string | null> {
@@ -280,15 +288,17 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     talk,
     chat,
     jenkins,
+    platform: env.platform,
   };
 }
 
 /** validates, writes the env file; the caller restarts the server */
 export async function applyIntegrationSetting(env: IntegrationsEnv, setting: IntegrationSetting, value: string): Promise<void> {
   if (setting === 'terminal') {
-    const terminal = TERMINALS.find(name => name === value);
-    if (terminal === undefined) throw new ValidationError(`Неизвестный терминал: ${value} (${TERMINALS.join(', ')})`);
-    if (!(await exists(env.terminalApps[terminal]))) throw new ValidationError(`Не установлен: ${TERMINAL_OPEN_LABELS[terminal]}`);
+    const own = TERMINALS_BY_PLATFORM[env.platform];
+    const terminal = own.find(name => name === value);
+    if (terminal === undefined) throw new ValidationError(`Неизвестный терминал: ${value} (${own.join(', ')})`);
+    if (!(await terminalInstalled(env, terminal))) throw new ValidationError(`Не установлен: ${TERMINAL_OPEN_LABELS[terminal]}`);
     await setEnvValue(env.envFile, 'WORKLOG_TERMINAL', terminal);
     return;
   }

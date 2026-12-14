@@ -134,7 +134,7 @@
           <span class="iv__sub">Куда открываются поручения агенту</span>
         </span>
         <select class="iv__select" aria-label="Терминал" (change)="choose('terminal', view.terminal.value, $event)">
-          @for (choice of terminals(view.terminal.value, view.terminal.installed); track choice.value) {
+          @for (choice of terminals(view.terminal.value, view.terminal.installed, view.platform); track choice.value) {
             <option [value]="choice.value" [selected]="choice.value === view.terminal.value">{{ choice.label }}</option>
           }
         </select>

@@ -20,6 +20,7 @@ const VIEW: IntegrationsView = {
   talk: { state: 'none', detail: 'нет адреса пространства и ключа', url: null },
   chat: { state: 'none', detail: 'нет адреса, нет user id, нет токена', url: null, userId: null },
   jenkins: [],
+  platform: 'mac',
 };
 
 function worklog(runs: AgentRun[]): WorklogState {

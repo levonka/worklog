@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
 import type { Agent, Profile, ProfileJira, Terminal } from '../shared/model.ts';
-import { INTEGRATION_TASK_PHRASES } from '../shared/model.ts';
+import { INTEGRATION_TASK_PHRASES, TERMINALS_BY_PLATFORM } from '../shared/model.ts';
 import type { EditorCommand } from './code-files.ts';
 import { EDITOR_BINS } from './code-files.ts';
 import type { AgentSetup } from './agents.ts';
@@ -21,7 +21,7 @@ import { isRecord } from './guards.ts';
 import type { JiraErrorKind, JiraFiles, JiraRequest, ReadPassword } from './jira.ts';
 import { JiraError, httpsRequest, jiraConfig, jiraUser } from './jira.ts';
 import type { Platform } from './platform.ts';
-import { SECRET_STORE_LABEL } from './platform.ts';
+import { SECRET_STORE_LABEL, winSystemBin } from './platform.ts';
 import type { SecretStore } from './secrets.ts';
 import { loadProfile } from './profile.ts';
 import { Store } from './store.ts';
@@ -53,7 +53,7 @@ export interface DoctorMachine {
   binDir: string;
   /** ~/Applications/Worklog.app */
   appDir: string;
-  apps: { chrome: string[]; terminals: Record<Terminal, string> };
+  apps: { chrome: string[]; terminals: Partial<Record<Terminal, string>> };
 }
 
 /** how snapshots of the data are kept: git (the default) or, in the program, copies in `snapshotsDir`; the program's command and skills lead into `programHome` */
@@ -91,7 +91,7 @@ export interface DoctorProbes {
 
 const MIN_NODE = 24;
 const HEALTH_TIMEOUT_MS = 2000;
-const TERMINAL_LABELS: Record<Terminal, string> = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Terminal' };
+const TERMINAL_LABELS: Record<Terminal, string> = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Terminal', 'windows-terminal': 'Windows Terminal', powershell: 'PowerShell' };
 const JIRA_FIXES: Record<JiraErrorKind, string> = {
   token: 'создай новый токен: INSTALL.md, раздел про токен Jira',
   cert: 'сертификат не тот, истёк или не открывается: INSTALL.md, раздел про сертификат Jira',
@@ -139,7 +139,10 @@ export function defaultMachine(rootDir: string, envFile: string): DoctorMachine 
     appDir: appBundlePath(),
     apps: {
       chrome: ['/Applications/Google Chrome.app', path.join(home, 'Applications', 'Google Chrome.app')],
-      terminals: { warp: '/Applications/Warp.app', iterm: '/Applications/iTerm.app', terminal: '/System/Applications/Utilities/Terminal.app' },
+      terminals:
+        process.platform === 'win32'
+          ? { 'windows-terminal': path.win32.join(process.env.LOCALAPPDATA || path.win32.join(home, 'AppData', 'Local'), 'Microsoft', 'WindowsApps', 'wt.exe'), powershell: winSystemBin(process.env, 'powershell') }
+          : { warp: '/Applications/Warp.app', iterm: '/Applications/iTerm.app', terminal: '/System/Applications/Utilities/Terminal.app' },
     },
   };
 }
@@ -497,8 +500,10 @@ async function cliCheck(machine: DoctorMachine, config: DoctorConfig): Promise<C
 
 async function terminalCheck(machine: DoctorMachine, terminal: Terminal): Promise<Check> {
   const app = machine.apps.terminals[terminal];
-  if (!(await exists(app))) return check('terminal', 'fail', `${TERMINAL_LABELS[terminal]} не установлен (${app})`, 'worklog config set WORKLOG_TERMINAL warp|iterm|terminal — из установленных');
-  return check('terminal', 'ok', terminal === 'warp' ? TERMINAL_LABELS[terminal] : `${TERMINAL_LABELS[terminal]}; ${AUTOMATION_NOTE}`);
+  const choices = TERMINALS_BY_PLATFORM[machine.platform === 'win32' ? 'win' : 'mac'].join('|');
+  if (app === undefined || !(await exists(app))) return check('terminal', 'fail', `${TERMINAL_LABELS[terminal]} не установлен${app === undefined ? '' : ` (${app})`}`, `worklog config set WORKLOG_TERMINAL ${choices} — из установленных`);
+  // only iTerm2 and Terminal.app are driven through Automation
+  return check('terminal', 'ok', terminal === 'iterm' || terminal === 'terminal' ? `${TERMINAL_LABELS[terminal]}; ${AUTOMATION_NOTE}` : TERMINAL_LABELS[terminal]);
 }
 
 async function dataCheck(config: DoctorConfig): Promise<Check> {

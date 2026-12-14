@@ -1,7 +1,8 @@
 import path from 'node:path';
+import type { Platform } from '../shared/model.ts';
+import { PLATFORMS } from '../shared/model.ts';
 
-export const PLATFORMS = ['mac', 'win'] as const;
-export type Platform = (typeof PLATFORMS)[number];
+export type { Platform };
 
 /** where the secrets are kept, for texts like «нет токена в …» */
 export const SECRET_STORE_LABEL: Record<Platform, string> = { mac: 'связке ключей', win: 'Диспетчере учётных данных Windows' };

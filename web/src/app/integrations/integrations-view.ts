@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, JenkinsLine, Terminal } from '@worklog/model';
-import { AGENT_LABELS, RESET_RUN_TITLE } from '@worklog/model';
+import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, JenkinsLine, Platform, Terminal } from '@worklog/model';
+import { AGENT_LABELS, RESET_RUN_TITLE, TERMINALS_BY_PLATFORM } from '@worklog/model';
 import { inBackground } from '../core/background';
 import { AgentAction } from './agent-action';
 import { ChatConnect } from './chat-connect';
@@ -11,7 +11,7 @@ import { JiraConnect } from './jira-connect';
 import { TalkConnect } from './talk-connect';
 
 export const STATE_LABELS: Record<IntegrationState, string> = { on: 'Подключено', none: 'Не подключено', off: 'Отключено', error: 'Ошибка' };
-const TERMINAL_LABELS: Record<Terminal, string> = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал' };
+const TERMINAL_LABELS: Record<Terminal, string> = { warp: 'Warp', iterm: 'iTerm2', terminal: 'Терминал', 'windows-terminal': 'Windows Terminal', powershell: 'PowerShell' };
 const EDITOR_LABELS: Record<Editor, string> = { jetbrains: 'JetBrains', vscode: 'VS Code', cursor: 'Cursor' };
 const NO_EDITOR = 'none';
 
@@ -64,9 +64,12 @@ export class IntegrationsView {
     inBackground(this.store.set('second-agent', 'off'));
   }
 
-  protected terminals(value: Terminal, installed: readonly Terminal[]): Choice[] {
-    const names = installed.includes(value) ? installed : [value, ...installed];
-    return names.map(name => ({ value: name, label: installed.includes(name) ? TERMINAL_LABELS[name] : `${TERMINAL_LABELS[name]} — не найден` }));
+  /** only this system's terminals */
+  protected terminals(value: Terminal, installed: readonly Terminal[], platform: Platform): Choice[] {
+    const own = TERMINALS_BY_PLATFORM[platform];
+    const found = installed.filter(name => own.includes(name));
+    const names = found.includes(value) || !own.includes(value) ? found : [value, ...found];
+    return names.map(name => ({ value: name, label: found.includes(name) ? TERMINAL_LABELS[name] : `${TERMINAL_LABELS[name]} — не найден` }));
   }
 
   protected editors(value: Editor | null, installed: readonly Editor[]): Choice[] {

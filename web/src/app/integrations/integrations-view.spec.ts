@@ -16,6 +16,7 @@ const VIEW: View = {
   talk: { state: 'none', detail: 'нет адреса пространства и ключа', url: null },
   chat: { state: 'none', detail: 'нет адреса, нет user id, нет токена', url: null, userId: null },
   jenkins: [],
+  platform: 'mac',
 };
 
 function fakeIntegrations(view: View | null) {
@@ -182,6 +183,19 @@ describe('IntegrationsView', () => {
     if (terminal !== null) terminal.value = 'warp';
     terminal?.dispatchEvent(new Event('change'));
     expect(store.set).toHaveBeenCalledWith('terminal', 'warp');
+  });
+
+  it('на Windows в списке только терминалы Windows', () => {
+    render({ ...VIEW, platform: 'win', terminal: { value: 'windows-terminal', installed: ['warp', 'windows-terminal', 'powershell'] } });
+    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
+    expect(Array.from(terminal?.options ?? []).map(option => option.textContent)).toEqual(['Windows Terminal', 'PowerShell']);
+    expect(terminal?.value).toBe('windows-terminal');
+  });
+
+  it('на маке терминалы Windows не предлагаются', () => {
+    render({ ...VIEW, terminal: { value: 'terminal', installed: ['warp', 'terminal', 'powershell'] } });
+    const terminal = host.querySelector<HTMLSelectElement>('select[aria-label="Терминал"]');
+    expect(Array.from(terminal?.options ?? []).map(option => option.textContent)).toEqual(['Warp', 'Терминал']);
   });
 
   it('a refused choice puts the list back to the saved value', async () => {

@@ -5,9 +5,10 @@ import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { SpawnOptions } from 'node:child_process';
 import type { AgentConfig } from './agent-launch.ts';
-import type { Terminal } from '../shared/model.ts';
-import { branchPlace, launchAgent, promptFile, tabConfig, tabFile, terminalCommand } from './agent-launch.ts';
+import type { AgentRun, Terminal } from '../shared/model.ts';
+import { branchPlace, launchAgent, promptFile, runScript, runScriptFile, tabConfig, tabFile, terminalCommand } from './agent-launch.ts';
 import { Store } from './store.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 
@@ -290,4 +291,133 @@ test('launchAgent records the agent and refuses one that is not installed', asyn
   const run = await launchAgent(store, both, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' });
   assert.equal(run.agent, 'codex');
   await assert.rejects(launchAgent(store, config, { agent: 'codex', template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' }), /Агент не установлен: codex/);
+});
+
+const WIN_HOME = "C:\\Users\\Тест Тестов";
+const WIN_FOLDER = `${WIN_HOME}\\Projects\\it's app-APP-6120`;
+const WT_BIN = `${WIN_HOME}\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe`;
+const POWERSHELL_BIN = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+const BOM = '\uFEFF';
+
+/** Windows: the terminal is started by a recorder instead of a real process */
+async function winSetup(t: TestContext, opts: { terminal: Terminal; wtBin?: string | null; spawnFails?: boolean; codeRoot?: string }) {
+  const base = await setup(t);
+  const spawns: { bin: string; args: string[]; options: SpawnOptions }[] = [];
+  const config: AgentConfig = {
+    ...base.config,
+    terminal: opts.terminal,
+    codeRoot: opts.codeRoot ?? `${WIN_HOME}\\Projects\\app`,
+    bins: { claude: `${WIN_HOME}\\AppData\\Roaming\\npm\\claude.cmd`, codex: `${WIN_HOME}\\AppData\\Roaming\\npm\\codex.cmd` },
+    cliCommand: 'worklog',
+    windows: { wtBin: opts.wtBin === undefined ? WT_BIN : opts.wtBin, powershellBin: POWERSHELL_BIN },
+    spawnTerminal: async (bin, args, options) => {
+      spawns.push({ bin, args: [...args], options });
+      if (opts.spawnFails) throw new Error('spawn UNKNOWN');
+    },
+    prepareWorktree: async () => opts.codeRoot ?? WIN_FOLDER,
+  };
+  return { ...base, config, spawns };
+}
+
+const winRun = (id: string, agent?: AgentRun['agent']): AgentRun => ({ id, ...(agent === undefined ? {} : { agent }), template: 'execute', branch: 'dev', title: 'x', startedAt: '' });
+
+test('Windows Terminal: новая вкладка в папке, PowerShell со скриптом запуска, без промпта в аргументах', async t => {
+  const { store, config, direction, spawns } = await winSetup(t, { terminal: 'windows-terminal' });
+  const run = await launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: 'секрет "в кавычках" 100% & <ещё>', branch: 'dev' });
+
+  const script = runScriptFile(config, run.id);
+  assert.equal(path.dirname(script), path.dirname(promptFile(config, run.id)));
+  assert.deepEqual(spawns, [
+    {
+      bin: WT_BIN,
+      args: ['-w', '0', 'new-tab', '-d', WIN_FOLDER, POWERSHELL_BIN, '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', script],
+      options: { detached: true, windowsHide: false, stdio: 'ignore' },
+    },
+  ]);
+  const prompt = await readFile(promptFile(config, run.id), 'utf8');
+  assert.match(prompt, /100% & <ещё>/);
+  assert.ok(spawns[0].args.every(arg => !arg.includes('100%')));
+  const bytes = await readFile(script);
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  const text = bytes.toString('utf8');
+  assert.equal(text, BOM + runScript(config, run, WIN_FOLDER));
+  assert.ok(!text.includes('100%'));
+});
+
+test('окно PowerShell: в папке, отдельной консолью, тот же скрипт', async t => {
+  const { store, config, direction, spawns } = await winSetup(t, { terminal: 'powershell' });
+  const run = await launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' });
+  assert.deepEqual(spawns, [
+    {
+      bin: POWERSHELL_BIN,
+      args: ['-NoExit', '-ExecutionPolicy', 'Bypass', '-File', runScriptFile(config, run.id)],
+      options: { cwd: WIN_FOLDER, detached: true, windowsHide: false, stdio: 'ignore' },
+    },
+  ]);
+  assert.equal(await readFile(runScriptFile(config, run.id), 'utf8'), BOM + runScript(config, run, WIN_FOLDER));
+});
+
+test('скрипт запуска: пути в одинарных кавычках с удвоенной кавычкой, промпт из файла, код выхода агенту worklog', async t => {
+  const { config } = await winSetup(t, { terminal: 'powershell' });
+  const local: AgentConfig = { ...config, runsDir: `${WIN_HOME}\\Worklog's data\\runs`, bins: { claude: `${WIN_HOME}\\it's\\claude.cmd` } };
+  const prompt = promptFile(local, 'abc');
+  const script = runScriptFile(local, 'abc');
+  assert.ok(prompt.includes("Worklog's data") && script.endsWith('abc.ps1'));
+  const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+  assert.equal(
+    runScript(local, winRun('abc'), WIN_FOLDER),
+    [
+      "$env:WORKLOG_RUN_ID = 'abc'",
+      `$prompt = Get-Content -Raw -Encoding UTF8 -LiteralPath ${quoted(prompt)}`,
+      "& 'C:\\Users\\Тест Тестов\\it''s\\claude.cmd' $prompt",
+      "if ($LASTEXITCODE -eq 0) { & 'worklog' agent exit abc 0 } else { & 'worklog' agent exit abc 1 }",
+      `Remove-Item -LiteralPath ${quoted(script)} -Force -ErrorAction SilentlyContinue`,
+      '',
+    ].join('\r\n'),
+  );
+  assert.ok(quoted(prompt).includes("Worklog''s data"));
+});
+
+test('скрипт запуска: codex получает папку через -C', async t => {
+  const { config } = await winSetup(t, { terminal: 'powershell' });
+  assert.match(runScript(config, winRun('r1', 'codex'), WIN_FOLDER), /^& 'C:\\Users\\Тест Тестов\\AppData\\Roaming\\npm\\codex\.cmd' -C 'C:\\Users\\Тест Тестов\\Projects\\it''s app-APP-6120' \$prompt$/m);
+});
+
+test('Windows: терминал не запустился — ни запуска, ни промпта, ни скрипта, и сказано, какой', async t => {
+  const { store, config, direction } = await winSetup(t, { terminal: 'windows-terminal', spawnFails: true });
+  await assert.rejects(launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }), {
+    message: 'Не удалось открыть: новая вкладка Windows Terminal (spawn UNKNOWN)',
+  });
+  assert.deepEqual((await store.read()).runs, []);
+  assert.deepEqual(await readdir(config.runsDir).catch(() => []), []);
+});
+
+test('Windows Terminal не найден — понятная ошибка без запуска', async t => {
+  const { store, config, direction, spawns } = await winSetup(t, { terminal: 'windows-terminal', wtBin: null });
+  await assert.rejects(launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' }), {
+    message: 'Не удалось открыть: новая вкладка Windows Terminal (не найден wt.exe)',
+  });
+  assert.deepEqual(spawns, []);
+  assert.deepEqual(await readdir(config.runsDir).catch(() => []), []);
+});
+
+test('Windows Terminal: путь с «;» не уходит в wt, он делит по нему команды', async t => {
+  const { store, config, spawns } = await winSetup(t, { terminal: 'windows-terminal', codeRoot: `${WIN_HOME}\\a;b` });
+  await assert.rejects(launchAgent(store, config, { template: 'tabs', include: [], extra: '', branch: 'dev' }), /Не удалось открыть: новая вкладка Windows Terminal \(.*«;».*\)/);
+  assert.deepEqual(spawns, []);
+});
+
+test('Windows: запуск убирает старые скрипты запуска, свежие и чужие файлы остаются', async t => {
+  const { store, config, direction } = await winSetup(t, { terminal: 'powershell' });
+  await mkdir(config.runsDir, { recursive: true });
+  const old = path.join(config.runsDir, 'old1.ps1');
+  const fresh = path.join(config.runsDir, 'new1.ps1');
+  const prompt = path.join(config.runsDir, 'old1.md');
+  for (const file of [old, fresh, prompt]) await writeFile(file, '');
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  for (const file of [old, prompt]) await utimes(file, hourAgo, hourAgo);
+
+  const run = await launchAgent(store, config, { template: 'execute', directionId: direction.id, include: [], extra: '', branch: 'dev' });
+  const names = (await readdir(config.runsDir)).filter(name => !name.endsWith('.json')).sort();
+  assert.deepEqual(names, [`${run.id}.md`, `${run.id}.ps1`, 'new1.ps1', 'old1.md'].sort());
 });

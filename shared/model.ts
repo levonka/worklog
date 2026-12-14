@@ -1785,11 +1785,31 @@ export type InstallMode = (typeof INSTALL_MODES)[number];
 export const EDITORS = ['jetbrains', 'vscode', 'cursor'] as const;
 export type Editor = (typeof EDITORS)[number];
 
+/** the system Worklog runs on */
+export const PLATFORMS = ['mac', 'win'] as const;
+export type Platform = (typeof PLATFORMS)[number];
+
 /** where the agent's session opens */
-export const TERMINALS = ['warp', 'iterm', 'terminal'] as const;
+export const TERMINALS = ['warp', 'iterm', 'terminal', 'windows-terminal', 'powershell'] as const;
 export type Terminal = (typeof TERMINALS)[number];
 
-export const TERMINAL_OPEN_LABELS: Record<Terminal, string> = { warp: 'новая вкладка Warp', iterm: 'новая вкладка iTerm2', terminal: 'новое окно Терминала' };
+export const TERMINALS_BY_PLATFORM: Record<Platform, readonly Terminal[]> = { mac: ['warp', 'iterm', 'terminal'], win: ['windows-terminal', 'powershell'] };
+
+export const TERMINAL_OPEN_LABELS: Record<Terminal, string> = {
+  warp: 'новая вкладка Warp',
+  iterm: 'новая вкладка iTerm2',
+  terminal: 'новое окно Терминала',
+  'windows-terminal': 'новая вкладка Windows Terminal',
+  powershell: 'новое окно PowerShell',
+};
+
+/** the saved terminal when it is the platform's; otherwise Terminal on the Mac, Windows Terminal when found or PowerShell on Windows */
+export function terminalFor(platform: Platform, saved: string | undefined, windowsTerminalFound: boolean): Terminal {
+  const own = TERMINALS_BY_PLATFORM[platform].find(name => name === saved);
+  if (own !== undefined) return own;
+  if (platform === 'mac') return 'terminal';
+  return windowsTerminalFound ? 'windows-terminal' : 'powershell';
+}
 
 export const DEFAULT_BASE_BRANCH = 'main';
 
@@ -2600,6 +2620,8 @@ export interface IntegrationsView {
   chat: IntegrationLine & { url: string | null; userId: string | null };
   /** one line per Jenkins of the profile's build templates; empty without them */
   jenkins: JenkinsLine[];
+  /** the page offers only this system's terminals */
+  platform: Platform;
 }
 
 /** a Jenkins the window starts builds on: the login and token saved for its host */
