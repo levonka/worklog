@@ -106,13 +106,21 @@ export async function runUpdate(deps: UpdateDeps, startedAt: string): Promise<Up
     });
     // the links were made at install; a name taken by something else is no reason to stay on the old version
     await deps.npm(['run', 'skills']).catch(quietly('Скиллы не переустановлены'));
+    const updateProfile = async (): Promise<void> => {
+      await mkdir(path.dirname(profileCopy), { recursive: true });
+      await copyFile(deps.profilePath, profileCopy);
+      profileSaved = true;
+      const updated = await deps.cli(['profile', 'update']);
+      if (updated.code !== 0) throw new Error(updated.output);
+    };
     if ((await deps.cli(['profile', 'check'])).code === PROFILE_OLD) {
-      await step(NEEDS_PROFILE, async () => {
-        await mkdir(path.dirname(profileCopy), { recursive: true });
-        await copyFile(deps.profilePath, profileCopy);
-        profileSaved = true;
-        const updated = await deps.cli(['profile', 'update']);
-        if (updated.code !== 0) throw new Error(updated.output);
+      await step(NEEDS_PROFILE, updateProfile);
+    } else {
+      // the company may have changed its profile without a new format: a failed fetch keeps the one that works
+      await updateProfile().catch(async error => {
+        quietly('Профиль не обновлён')(error);
+        await restoreProfile();
+        profileSaved = false;
       });
     }
     await step('не удалось остановить прежний сервер', () => deps.stopServer());

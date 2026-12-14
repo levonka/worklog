@@ -179,13 +179,21 @@ export async function runProgramUpdate(deps: ProgramUpdateDeps, startedAt: strin
       await rm(target, { recursive: true, force: true });
       await renameWithRetry(next, target);
     });
+    const updateProfile = async (): Promise<void> => {
+      await mkdir(path.dirname(profileCopy), { recursive: true });
+      await copyFile(deps.profilePath, profileCopy);
+      profileSaved = true;
+      const updated = await deps.cli(version, ['profile', 'update']);
+      if (updated.code !== 0) throw new Error(updated.output);
+    };
     if ((await deps.cli(version, ['profile', 'check'])).code === PROFILE_OLD) {
-      await step(NEEDS_PROFILE, async () => {
-        await mkdir(path.dirname(profileCopy), { recursive: true });
-        await copyFile(deps.profilePath, profileCopy);
-        profileSaved = true;
-        const updated = await deps.cli(version, ['profile', 'update']);
-        if (updated.code !== 0) throw new Error(updated.output);
+      await step(NEEDS_PROFILE, updateProfile);
+    } else {
+      // the company may have changed its profile without a new format: a failed fetch keeps the one that works
+      await updateProfile().catch(async error => {
+        quietly('Профиль не обновлён')(error);
+        await restoreProfile();
+        profileSaved = false;
       });
     }
     await step('не удалось остановить прежний сервер', () => deps.stopServer());

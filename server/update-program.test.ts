@@ -130,7 +130,37 @@ test('обновление: распаковано, переключено, ст
   assert.equal(await readFile(path.join(versionDir(s.paths, NEW), 'web', 'dist', 'web', 'browser', 'index.html'), 'utf8'), `${NEW} web/dist/web/browser/index.html`);
   assert.deepEqual(await readdir(s.paths.downloads), []);
   assert.equal((await readdir(s.paths.snapshots)).length, 1);
-  assert.deepEqual(s.calls, [`download https://example.com/r/download/v${NEW}/worklog-content-${NEW}.tar.gz`, `cli ${NEW} profile check`, 'stop', `start ${NEW}`, `healthy ${NEW}`]);
+  assert.deepEqual(s.calls, [`download https://example.com/r/download/v${NEW}/worklog-content-${NEW}.tar.gz`, `cli ${NEW} profile check`, `cli ${NEW} profile update`, 'stop', `start ${NEW}`, `healthy ${NEW}`]);
+});
+
+test('обновление заодно скачивает свежий профиль; не скачался — остаётся прежний без копии, обновление идёт дальше', async t => {
+  const fresh = await setup(t, {}, {
+    cli: async (_version, args) => {
+      if (args[1] === 'update') await writeFile(fresh.profilePath, 'new profile');
+      return { code: 0, output: '' };
+    },
+  });
+  assert.equal((await runProgramUpdate(fresh.deps, STARTED)).phase, 'done');
+  assert.equal(await readFile(fresh.profilePath, 'utf8'), 'new profile');
+  assert.equal(await exists(path.join(fresh.paths.logs, 'profile-before-update.json')), false);
+
+  const logs: string[] = [];
+  const offline = await setup(t, {}, {
+    log: message => void logs.push(message),
+    cli: async (_version, args) => {
+      if (args[1] !== 'update') return { code: 0, output: '' };
+      await writeFile(offline.profilePath, 'half-written');
+      return { code: 1, output: 'нет доступа к GitLab' };
+    },
+  });
+  const run = await runProgramUpdate(offline.deps, STARTED);
+
+  assert.equal(run.phase, 'done');
+  assert.equal(await readCurrent(offline.paths), NEW);
+  assert.equal(await readFile(offline.profilePath, 'utf8'), 'old profile');
+  assert.equal(await exists(path.join(offline.paths.logs, 'profile-before-update.json')), false);
+  assert.ok(logs.some(line => line.startsWith('Профиль не обновлён: нет доступа к GitLab')));
+  assert.ok(!logs.some(line => line.startsWith('Профиль не возвращён')));
 });
 
 test('после успешного обновления вызван afterSwitch с новой версией, до записи итога', async t => {

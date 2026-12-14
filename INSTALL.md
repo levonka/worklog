@@ -62,7 +62,7 @@ The window runs the same steps by itself from its «Обновить Worklog» b
 1. `~/.local/bin/worklog data commit` — a snapshot of the data before anything changes.
 2. `git -C <clone> status --porcelain` — if the code has local changes, stop and ask.
 3. `git -C <clone> pull --ff-only`.
-4. In the clone: `npm ci`, `npm ci --prefix web`, `npm run build`.
+4. In the clone: `npm ci`, `npm ci --prefix web`, `npm run build`, then `~/.local/bin/worklog profile update`: the company may have changed its profile. A failed fetch keeps the old profile; say so in one line.
 5. If the server runs (`lsof -tiTCP:4317 -sTCP:LISTEN` prints a pid), restart it as `CLAUDE.md` of the clone describes; the open window reconnects by itself.
 6. `npm run skills` in the clone.
 7. `doctor`, then tell the colleague what changed (`git log` of the pulled range, one line each).

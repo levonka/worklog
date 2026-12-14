@@ -117,6 +117,7 @@ test('a successful update pulls, installs, builds, swaps the build, restarts and
     'npm --prefix web run build -- --output-path dist-next/web',
     'npm run skills',
     'cli profile check',
+    'cli profile update',
     'stop',
     'start',
     'npm run launcher -- --update',
@@ -209,6 +210,44 @@ test('a profile the new version cannot read is updated, and restored when the up
 
   assert.equal(unhealthy.error, 'новая версия не запустилась');
   assert.equal(await readFile(later.profilePath, 'utf8'), 'old profile');
+});
+
+test('обновление заодно скачивает свежий профиль; не скачался — остаётся прежний, обновление идёт дальше', async t => {
+  const fresh = await setup(t);
+  fresh.deps.cli = async args => {
+    fresh.calls.push(`cli ${args.join(' ')}`);
+    if (args[1] === 'update') await writeFile(fresh.profilePath, 'new profile');
+    return { code: 0, output: '' };
+  };
+
+  assert.equal((await runUpdate(fresh.deps, STARTED)).phase, 'done');
+  assert.equal(await readFile(fresh.profilePath, 'utf8'), 'new profile');
+
+  const offline = await setup(t);
+  offline.deps.cli = async args => {
+    offline.calls.push(`cli ${args.join(' ')}`);
+    if (args[1] !== 'update') return { code: 0, output: '' };
+    await writeFile(offline.profilePath, 'half-written');
+    return { code: 1, output: 'нет доступа к GitLab' };
+  };
+
+  const run = await runUpdate(offline.deps, STARTED);
+
+  assert.equal(run.phase, 'done');
+  assert.equal(await readFile(path.join(offline.clone, 'version.txt'), 'utf8'), 'v2\n');
+  assert.equal(await readFile(offline.profilePath, 'utf8'), 'old profile');
+});
+
+test('свежий профиль откатывается вместе с версией, которая не запустилась', async t => {
+  const s = await setup(t, { healthy: async () => false });
+  s.deps.cli = async args => {
+    s.calls.push(`cli ${args.join(' ')}`);
+    if (args[1] === 'update') await writeFile(s.profilePath, 'new profile');
+    return { code: 0, output: '' };
+  };
+
+  assert.equal((await runUpdate(s.deps, STARTED)).error, 'новая версия не запустилась');
+  assert.equal(await readFile(s.profilePath, 'utf8'), 'old profile');
 });
 
 test('a new version that does not start is rolled back with its data', async t => {
