@@ -49,8 +49,8 @@ export const PORT = intSetting('WORKLOG_PORT', 4317);
 export const IDLE_MS = intSetting('WORKLOG_IDLE_MS', 180_000);
 const chromeDirSetting = setting('WORKLOG_CHROME_DIR');
 export const CHROME_DIR = chromeDirSetting === undefined ? chromeDir(PLATFORM, { LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()) : path.resolve(chromeDirSetting);
-/** worklog-secrets.exe, the Windows Credential Manager helper; empty when not set */
-export const SECRETS_BIN = setting('WORKLOG_SECRETS_BIN') ?? '';
+/** worklog-secrets.exe, the Windows Credential Manager helper: the setting, otherwise the program's own copy on Windows; empty in a clone and on the Mac */
+export const SECRETS_BIN = setting('WORKLOG_SECRETS_BIN') ?? (INSTALL_MODE === 'program' && PLATFORM === 'win' ? path.win32.join(PROGRAM_HOME, 'bin', 'worklog-secrets.exe') : '');
 export const STATIC_DIR = path.join(ROOT_DIR, 'web', 'dist', 'web', 'browser');
 const codeRoot = setting('WORKLOG_CODE_ROOT');
 /** the work project; none, opening files, the agent and MR links are off */

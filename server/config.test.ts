@@ -188,3 +188,26 @@ test('LINKS_BROWSER: по режиму и с перекрытием из нас�
     env.done();
   }
 });
+
+function secretsBinIn(extra: Record<string, string>): string {
+  const script = "const c = await import('./server/config.ts'); console.log(JSON.stringify(c.SECRETS_BIN))";
+  const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('WORKLOG_')));
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: path.resolve(import.meta.dirname, '..'),
+    env: { ...base, WORKLOG_ENV_FILE: '/nonexistent/worklog-env', WORKLOG_PROFILE: '/nonexistent/worklog-profile.json', WORKLOG_UPDATE_CHECK: 'off', ...extra },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test('SECRETS_BIN: программа на Windows — worklog-secrets.exe в bin папки программы, настройка перекрывает; клон и мак — пусто', t => {
+  const home = mkdtempSync(path.join(tmpdir(), 'worklog-home-Тест Тестов-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const program = { WORKLOG_INSTALL_MODE: 'program', WORKLOG_HOME: home };
+  assert.equal(secretsBinIn({ ...program, WORKLOG_PLATFORM: 'win' }), path.win32.join(home, 'bin', 'worklog-secrets.exe'));
+  assert.equal(secretsBinIn({ ...program, WORKLOG_PLATFORM: 'win', WORKLOG_SECRETS_BIN: '/opt/worklog-secrets' }), '/opt/worklog-secrets');
+  assert.equal(secretsBinIn({ WORKLOG_INSTALL_MODE: 'clone', WORKLOG_HOME: home, WORKLOG_PLATFORM: 'win' }), '');
+  assert.equal(secretsBinIn({ ...program, WORKLOG_PLATFORM: 'mac' }), '');
+  assert.equal(secretsBinIn({ WORKLOG_INSTALL_MODE: 'clone', WORKLOG_PLATFORM: 'mac' }), '');
+});

@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { NO_SECRETS_BIN, secretStore, secretWriteError, SecretsUnavailable, securityAddCommand } from './secrets.ts';
-import { WIN_SKIP } from './win-skip.ts';
+import { NOT_REAL_WINDOWS, REAL_WINDOWS, WIN_SKIP } from './win-skip.ts';
 
 const SECRET = 'p a"s\\s $x\'1 ключ ✓ 🔑';
 
@@ -172,4 +174,63 @@ test('mac: запись шлёт только команду add: security -i п
   const dir = await tempDir(t);
   const bin = await script(path.join(dir, 'security'), 'while IFS= read -r line; do case "$line" in add-generic-password*) ;; *) echo "security: unknown command \\"$line\\"" >&2; exit 1;; esac; done');
   await secretStore('mac', { securityBin: bin, secretsBin: '' }).write('worklog-jira-token', 's3cr3t-value');
+});
+
+/** the real worklog-secrets.exe from WORKLOG_SECRETS_BIN against the real Credential Manager, under a throwaway entry name */
+function realSecrets(): { bin: string; name: string; remove: () => number | null } {
+  const bin = process.env.WORKLOG_SECRETS_BIN ?? '';
+  assert.notEqual(bin, '', 'нужен WORKLOG_SECRETS_BIN — путь к собранному worklog-secrets.exe');
+  const name = `worklog-ci-${randomUUID()}`;
+  return { bin, name, remove: () => spawnSync(bin, ['delete', name], { windowsHide: true }).status };
+}
+
+test('настоящий Диспетчер учётных данных: секрет с кавычкой, обратной чертой, пробелами по краям, кириллицей и переводами строк — байт в байт', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, async () => {
+  const real = realSecrets();
+  const store = secretStore('win', { securityBin: '', secretsBin: real.bin });
+  const secret = '  p a"s\\s ключ ✓\nвторая строка\r\nтретья\\ ';
+  try {
+    assert.equal(await store.read(real.name), null);
+    await store.write(real.name, secret);
+    assert.equal(await store.read(real.name), secret);
+    await store.write(real.name, 'второе значение');
+    assert.equal(await store.read(real.name), 'второе значение');
+  } finally {
+    real.remove();
+  }
+  assert.equal(await store.read(real.name), null);
+});
+
+test('настоящий Диспетчер учётных данных: delete — 0, повторно и без записи — 1; get без записи — 1 и пустой вывод', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, () => {
+  const real = realSecrets();
+  try {
+    assert.equal(spawnSync(real.bin, ['set', real.name], { input: 'x', windowsHide: true }).status, 0);
+    assert.equal(real.remove(), 0);
+    assert.equal(real.remove(), 1);
+    const get = spawnSync(real.bin, ['get', real.name], { windowsHide: true });
+    assert.equal(get.status, 1);
+    assert.equal(get.stdout.length, 0);
+  } finally {
+    real.remove();
+  }
+});
+
+test('настоящий Диспетчер учётных данных: 2560 байт — да, 2561 — код 2 без значения в stderr; чужая команда — ошибка', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, async () => {
+  const real = realSecrets();
+  const store = secretStore('win', { securityBin: '', secretsBin: real.bin });
+  const fits = 'ж'.repeat(1280);
+  const tooLong = `${fits}!`;
+  try {
+    await store.write(real.name, fits);
+    assert.equal(await store.read(real.name), fits);
+    const refused = spawnSync(real.bin, ['set', real.name], { input: Buffer.from(tooLong, 'utf8'), windowsHide: true });
+    assert.equal(refused.status, 2);
+    assert.match(refused.stderr.toString('utf8'), /Секрет длиннее 2560 байт/);
+    assert.equal(refused.stderr.toString('utf8').includes(fits), false);
+    assert.equal(await store.read(real.name), fits);
+    const unknown = spawnSync(real.bin, ['list', real.name], { windowsHide: true });
+    assert.notEqual(unknown.status, 0);
+    assert.notEqual(unknown.status, 1);
+  } finally {
+    real.remove();
+  }
 });
