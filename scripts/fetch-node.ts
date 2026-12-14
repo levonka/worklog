@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -43,17 +43,23 @@ function expectedSum(shasums: string, file: string): string {
   throw new Error(`Файла ${file} нет в SHASUMS256.txt`);
 }
 
-function run(command: string, args: string[]): void {
+/** tar that reads .zip too: bsdtar on macOS, and on Windows the one in System32, not a GNU tar earlier in PATH */
+export function tarCommand(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string {
+  return platform === 'win32' ? win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+}
+
+/** unpacks only the given members into `into`; tar for both .tar.gz and .zip */
+export function unpackCommand(archive: string, members: string[], into: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } {
+  const mode = archive.endsWith('.zip') ? '-xf' : '-xzf';
+  return { command: tarCommand(platform, env), args: [mode, archive, '-C', into, ...members] };
+}
+
+function unpack(archive: string, members: string[], into: string): void {
+  const { command, args } = unpackCommand(archive, members, into);
   const result = spawnSync(command, args, { encoding: 'utf8' });
   if (result.error !== undefined || result.status !== 0) {
     throw new Error(`${command} не распаковал архив: ${result.error?.message ?? result.stderr.trim()}`);
   }
-}
-
-/** unpacks only the given members into `into`; tar for .tar.gz, `unzip` for .zip (mac and linux; plan 3 revisits Windows) */
-function unpack(archive: string, members: string[], into: string): void {
-  if (archive.endsWith('.zip')) run('unzip', ['-q', archive, ...members, '-d', into]);
-  else run('tar', ['-xzf', archive, '-C', into, ...members]);
 }
 
 /** downloads the official Node, checks it against SHASUMS256.txt and keeps the binary and LICENSE in `<outDir>/node-<platform>-<arch>/`; returns the binary */

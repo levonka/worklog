@@ -5,10 +5,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fetchNode } from './fetch-node.ts';
+import { fetchNode, tarCommand, unpackCommand } from './fetch-node.ts';
 
 const VERSION = '24.24.0';
 const HAS_ZIP = spawnSync('zip', ['-v']).status === 0;
+/** bsdtar reads .zip (macOS, Windows); GNU tar does not */
+const TAR_READS_ZIP = /bsdtar/.test(spawnSync(tarCommand(), ['--version'], { encoding: 'utf8' }).stdout ?? '');
 
 function workDir(): string {
   return mkdtempSync(join(tmpdir(), 'wl-fetch-node-'));
@@ -226,7 +228,7 @@ test('закреплённая сумма совпала с архивом, а S
   }
 });
 
-test('windows: из .zip берутся node.exe и LICENSE', { skip: !HAS_ZIP }, async () => {
+test('windows: из .zip берутся node.exe и LICENSE', { skip: HAS_ZIP && TAR_READS_ZIP ? false : 'нужны zip и bsdtar' }, async () => {
   const dir = workDir();
   try {
     const name = `node-v${VERSION}-win-x64.zip`;
@@ -246,4 +248,18 @@ test('windows: из .zip берутся node.exe и LICENSE', { skip: !HAS_ZIP }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('распаковка: .zip — tar -xf, unzip не нужен; .tar.gz — tar -xzf; берутся только нужные файлы', () => {
+  const members = ['node-v24.24.0-win-x64/node.exe', 'node-v24.24.0-win-x64/LICENSE'];
+  assert.deepEqual(unpackCommand('/w/node.zip', members, '/w/raw', 'darwin', {}), { command: 'tar', args: ['-xf', '/w/node.zip', '-C', '/w/raw', ...members] });
+  assert.equal(unpackCommand('/w/node.zip', members, '/w/raw', 'linux', {}).command, 'tar');
+  assert.deepEqual(unpackCommand('/w/node.tar.gz', ['a/bin/node'], '/w/raw', 'darwin', {}), { command: 'tar', args: ['-xzf', '/w/node.tar.gz', '-C', '/w/raw', 'a/bin/node'] });
+});
+
+test('распаковка на Windows: tar.exe из System32 (bsdtar), а не первый tar в PATH', () => {
+  assert.equal(tarCommand('win32', { SystemRoot: 'D:\\Win' }), 'D:\\Win\\System32\\tar.exe');
+  assert.equal(tarCommand('win32', {}), 'C:\\Windows\\System32\\tar.exe');
+  assert.equal(unpackCommand('C:\\w\\node.zip', ['n/node.exe'], 'C:\\w\\raw', 'win32', { SystemRoot: 'C:\\Windows' }).command, 'C:\\Windows\\System32\\tar.exe');
+  assert.equal(tarCommand('darwin', { SystemRoot: 'C:\\Windows' }), 'tar');
 });

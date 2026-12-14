@@ -90,7 +90,8 @@ export async function buildProgramMac(opts: {
   }
 }
 
-function nodePins(pkg: unknown): { nodeVersion: string; nodeSums: Record<string, string> } {
+/** the pinned Node version and archive sums from package.json */
+export function nodePins(pkg: unknown): { nodeVersion: string; nodeSums: Record<string, string> } {
   if (typeof pkg !== 'object' || pkg === null) throw new Error('package.json не объект');
   const nodeVersion = 'worklogNode' in pkg && typeof pkg.worklogNode === 'string' ? pkg.worklogNode : '';
   const sums = 'worklogNodeSums' in pkg && typeof pkg.worklogNodeSums === 'object' && pkg.worklogNodeSums !== null ? pkg.worklogNodeSums : {};
