@@ -14,7 +14,7 @@ import { isRecord } from './guards.ts';
 import { programHome, programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
 import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, withLaunchLock } from './program-launch.ts';
-import { installProgramLinks, linkTargets } from './program-links.ts';
+import { ensureRuntime, installProgramLinks, linkTargets } from './program-links.ts';
 import { listenerPid, startServer, stopServer } from './server-process.ts';
 
 const DEFAULT_PORT = 4317;
@@ -95,11 +95,11 @@ async function main(): Promise<void> {
       return { exited: () => !processAlive(pid) };
     },
     stop: pid => stopServer(port, pid),
-    afterDeploy: version =>
+    afterDeploy: async version =>
       installProgramLinks({
         home,
         version,
-        nodePath: process.execPath,
+        nodePath: await ensureRuntime(home, shellVersion, process.execPath, log),
         targets: linkTargets({ ...process.env, WORKLOG_CLAUDE_BIN: get('WORKLOG_CLAUDE_BIN'), WORKLOG_CODEX_BIN: get('WORKLOG_CODEX_BIN') }, homedir()),
         log,
       }),

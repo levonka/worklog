@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, cp, lstat, mkdir, readdir, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, lstat, mkdir, readdir, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { VERSION_PATTERN } from '../shared/model.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
 
 /** where the program puts its links: the folder of the `worklog` command and the skills folder of each coding agent on the machine */
@@ -51,6 +52,10 @@ async function copySkills(home: string, version: string): Promise<void> {
   const fresh = `${target}.new-${suffix}`;
   const old = `${target}.old-${suffix}`;
   try {
+    // what an interrupted copy left behind
+    for (const entry of await readdir(home).catch(() => [])) {
+      if (entry.startsWith('skills.new-') || entry.startsWith('skills.old-')) await rm(path.join(home, entry), { recursive: true, force: true });
+    }
     await mkdir(fresh, { recursive: true });
     await cp(path.join(home, 'app', version, 'skills'), fresh, { recursive: true }).catch(error => {
       // a version without skills leaves the copy empty
@@ -70,10 +75,54 @@ async function copySkills(home: string, version: string): Promise<void> {
   }
 }
 
+/** the Node the program's command runs: the copy of the shell's own Node, which stays where it is whatever happens to the .app */
+export function runtimeNode(home: string, shellVersion: string): string {
+  return path.join(home, 'runtime', `node-${shellVersion}`, 'bin', 'node');
+}
+
+/**
+ * copies the running Node to <home>/runtime/node-<shellVersion>/bin/node, once; the other runtime folders go after a copy.
+ * Returns the Node to use: the copy, or the running one when the copy cannot be made (said in the log)
+ */
+export async function ensureRuntime(home: string, shellVersion: string, nodePath: string, log: (message: string) => void): Promise<string> {
+  if (!VERSION_PATTERN.test(shellVersion)) return nodePath;
+  const target = runtimeNode(home, shellVersion);
+  if (await present(target)) return target;
+  const runtime = path.join(home, 'runtime');
+  const dir = path.dirname(path.dirname(target));
+  const staging = path.join(runtime, `.node-${shellVersion}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`);
+  try {
+    await mkdir(path.join(staging, 'bin'), { recursive: true });
+    await copyFile(nodePath, path.join(staging, 'bin', 'node'));
+    await chmod(path.join(staging, 'bin', 'node'), 0o755);
+    await rm(dir, { recursive: true, force: true });
+    await rename(staging, dir);
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true });
+    log(`Node не скопирован в ${runtime}: ${errorMessage(error)}`);
+    return nodePath;
+  }
+  const keep = path.basename(dir);
+  for (const entry of await readdir(runtime).catch(() => [])) {
+    if (entry.startsWith('node-') && entry !== keep) await rm(path.join(runtime, entry), { recursive: true, force: true }).catch(() => undefined);
+  }
+  return target;
+}
+
 /** bin/worklog: runs the cli of whichever version app/current names at that moment, so an update needs no new link */
 async function writeCommand(home: string, nodePath: string): Promise<string> {
   const file = path.join(home, 'bin', 'worklog');
-  const text = `#!/bin/sh\nWORKLOG_INSTALL_MODE=program WORKLOG_HOME=${quoted(home)} exec ${quoted(nodePath)} "${escaped(home)}/app/$(cat "${escaped(home)}/app/current")/cli/worklog.ts" "$@"\n`;
+  const current = `${escaped(home)}/app/current`;
+  const text = [
+    '#!/bin/sh',
+    `version=$(cat "${current}" 2>/dev/null)`,
+    'if [ -z "$version" ]; then',
+    `  echo "Worklog: нет версии в ${current} — запустите программу Worklog" >&2`,
+    '  exit 1',
+    'fi',
+    `WORKLOG_INSTALL_MODE=program WORKLOG_HOME=${quoted(home)} exec ${quoted(nodePath)} "${escaped(home)}/app/$version/cli/worklog.ts" "$@"`,
+    '',
+  ].join('\n');
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
   await mkdir(path.dirname(file), { recursive: true });
   try {
@@ -92,11 +141,12 @@ async function leadsTo(link: string): Promise<string> {
   return path.resolve(path.dirname(link), await readlink(link));
 }
 
+/** the file, with every link on its way followed, lies in the program folder */
 async function inside(file: string, dir: string, realDir: string): Promise<boolean> {
-  const resolved = path.resolve(file);
-  const within = (root: string): boolean => resolved === root || resolved.startsWith(`${root}${path.sep}`);
-  if (within(dir) || within(realDir)) return true;
-  return within(await realpath(path.dirname(resolved)).then(parent => path.join(parent, path.basename(resolved)), () => resolved));
+  const real = await realpath(file).catch(() => null);
+  if (real === null) return false;
+  const within = (root: string): boolean => real === root || real.startsWith(`${root}${path.sep}`);
+  return within(dir) || within(realDir);
 }
 
 /**
@@ -121,6 +171,7 @@ async function putLink(link: string, source: string, home: string, realHome: str
       log(`${name}: оставляю, уже ведёт в ${leads}`);
       return;
     }
+    if (!alive) log(`${name}: ссылка вела в ${leads}, а там ничего нет — заменяю`);
   }
   const staging = path.join(path.dirname(link), `.${name}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`);
   try {

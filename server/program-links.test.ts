@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { writeCurrent } from './content-dir.ts';
 import { programPaths } from './install-mode.ts';
 import type { LinkTargets } from './program-links.ts';
-import { installProgramLinks, linkTargets } from './program-links.ts';
+import { ensureRuntime, installProgramLinks, linkTargets, runtimeNode } from './program-links.ts';
 
 const V1 = '2026.12.10';
 const V2 = '2026.12.20';
@@ -31,9 +31,14 @@ async function addVersion(home: string, version: string, skills: string[]): Prom
   await mkdir(path.join(home, 'app', version, 'cli'), { recursive: true });
 }
 
+/** a temp folder with no link on its way: the program tells a path from its realpath, so must the tests */
+async function realTemp(prefix: string): Promise<string> {
+  return mkdtemp(path.join(await realpath(tmpdir()), prefix));
+}
+
 /** a program folder as a user with a Cyrillic name and a space would have it, app/V1 with two skills */
 async function setup(t: TestContext): Promise<Setup> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'worklog-links-'));
+  const dir = await realTemp('worklog-links-');
   t.after(() => rm(dir, { recursive: true, force: true }));
   const home = path.join(dir, 'Мой Worklog');
   await addVersion(home, V1, ['worklog', 'worklog-notes']);
@@ -83,7 +88,7 @@ test('команда запускает cli текущей версии', async 
 });
 
 test('команда работает, когда в пути кавычки, доллар и обратная кавычка', async t => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'worklog-links-'));
+  const dir = await realTemp('worklog-links-');
   t.after(() => rm(dir, { recursive: true, force: true }));
   const home = path.join(dir, 'a "b" $HOME `c` \\d');
   await addVersion(home, V1, ['worklog']);
@@ -149,12 +154,17 @@ test('битая или своя ссылка обновляется, чужой
   assert.equal(await readlink(path.join(claude, 'worklog')), path.join(s.home, 'skills', 'worklog'));
   assert.equal(await readFile(path.join(claude, 'worklog-notes'), 'utf8'), 'mine');
   assert.equal((await lstat(path.join(s.targets.skillDirs[1], 'worklog'))).isDirectory(), true);
-  assert.equal(s.logs.length, 2);
-  assert.ok(s.logs.every(line => line.includes('оставляю')));
+  const kept = (): string[] => s.logs.filter(line => line.includes('оставляю'));
+  assert.equal(kept().length, 2);
+  // a replaced dead link says where it led
+  assert.ok(s.logs.includes(`worklog: ссылка вела в ${path.join(s.dir, 'gone', 'bin', 'worklog')}, а там ничего нет — заменяю`));
+  assert.ok(s.logs.includes(`worklog: ссылка вела в ${path.join(s.home, 'old-skills', 'worklog')}, а там ничего нет — заменяю`));
+  assert.equal(s.logs.length, 4);
   // the second run changes nothing and says the same about the foreign ones
   s.logs.length = 0;
   await s.install();
   assert.equal(s.logs.length, 2);
+  assert.equal(kept().length, 2);
 });
 
 test('навык исчез в новой версии — его ссылка убрана, чужие остались', async t => {
@@ -225,4 +235,109 @@ test('linkTargets: папки по тем же правилам, что у scrip
   assert.deepEqual(linkTargets({ WORKLOG_CODEX_BIN: '/bin/codex' }, bare).skillDirs, [path.join(bare, '.agents', 'skills')]);
   assert.deepEqual(linkTargets({ CODEX_HOME: path.join(dir, '.codex') }, bare).skillDirs, [path.join(bare, '.agents', 'skills')]);
   assert.deepEqual(linkTargets({ CODEX_HOME: path.join(bare, 'nope') }, bare).skillDirs, []);
+});
+
+test('живая ссылка на клон под реальным путём не заменяется, живая ссылка внутри папки программы обновляется', async t => {
+  const s = await setup(t);
+  assert.equal(s.dir, await realpath(s.dir));
+  const clone = path.join(s.dir, 'clone');
+  await mkdir(path.join(clone, 'bin'), { recursive: true });
+  await writeFile(path.join(clone, 'bin', 'worklog'), '');
+  await mkdir(path.join(clone, 'skills', 'worklog'), { recursive: true });
+  const [claude, agents] = s.targets.skillDirs;
+  await mkdir(s.targets.binDir, { recursive: true });
+  await mkdir(claude, { recursive: true });
+  await mkdir(agents, { recursive: true });
+  await symlink(path.join(clone, 'bin', 'worklog'), path.join(s.targets.binDir, 'worklog'));
+  await symlink(path.join(clone, 'skills', 'worklog'), path.join(claude, 'worklog'));
+  // a live link inside the program folder, to a copy of the skill that is not the current one
+  await mkdir(path.join(s.home, 'old-skills', 'worklog'), { recursive: true });
+  await symlink(path.join(s.home, 'old-skills', 'worklog'), path.join(agents, 'worklog'));
+  await s.install();
+
+  assert.equal(await readlink(path.join(s.targets.binDir, 'worklog')), path.join(clone, 'bin', 'worklog'));
+  assert.equal(await readlink(path.join(claude, 'worklog')), path.join(clone, 'skills', 'worklog'));
+  assert.equal(await readlink(path.join(agents, 'worklog')), path.join(s.home, 'skills', 'worklog'));
+  assert.deepEqual(s.logs.sort(), [`worklog: оставляю, уже ведёт в ${path.join(clone, 'bin', 'worklog')}`, `worklog: оставляю, уже ведёт в ${path.join(clone, 'skills', 'worklog')}`].sort());
+});
+
+test('папка программы за ссылкой: живая ссылка внутрь неё своя, на клон рядом — чужая', async t => {
+  const s = await setup(t);
+  const alias = path.join(s.dir, 'alias');
+  await symlink(s.home, alias);
+  const clone = path.join(s.dir, 'clone');
+  await mkdir(path.join(clone, 'bin'), { recursive: true });
+  await writeFile(path.join(clone, 'bin', 'worklog'), '');
+  await mkdir(s.targets.binDir, { recursive: true });
+  await symlink(path.join(clone, 'bin', 'worklog'), path.join(s.targets.binDir, 'worklog'));
+  await installProgramLinks({ home: alias, version: V1, nodePath: s.nodePath, targets: s.targets, log: message => void s.logs.push(message) });
+
+  assert.equal(await readlink(path.join(s.targets.binDir, 'worklog')), path.join(clone, 'bin', 'worklog'));
+  assert.equal(s.logs.length, 1);
+});
+
+test('скрипт без app/current или с пустым — понятная строка в stderr и код 1', async t => {
+  const s = await setup(t);
+  await s.install();
+  const command = path.join(s.targets.binDir, 'worklog');
+  for (const content of [null, '\n']) {
+    if (content === null) await rm(path.join(s.home, 'app', 'current'));
+    else await writeFile(path.join(s.home, 'app', 'current'), content);
+    const result = spawnSync(command, ['x'], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /^Worklog: нет версии в .*app\/current/);
+  }
+});
+
+test('остатки прерванной копии навыков убираются', async t => {
+  const s = await setup(t);
+  await mkdir(path.join(s.home, 'skills.new-1-aa', 'x'), { recursive: true });
+  await mkdir(path.join(s.home, 'skills.old-2-bb'), { recursive: true });
+  await s.install();
+
+  assert.deepEqual((await readdir(s.home)).sort(), ['app', 'bin', 'skills']);
+});
+
+test('рантайм: Node копируется один раз, исполняемый, скрипт указывает на копию', async t => {
+  const s = await setup(t);
+  const copy = await ensureRuntime(s.home, V1, s.nodePath, message => void s.logs.push(message));
+
+  assert.equal(copy, runtimeNode(s.home, V1));
+  assert.equal(copy, path.join(s.home, 'runtime', `node-${V1}`, 'bin', 'node'));
+  assert.ok(((await stat(copy)).mode & 0o111) !== 0);
+  assert.equal(await readFile(copy, 'utf8'), await readFile(s.nodePath, 'utf8'));
+  assert.deepEqual(await readdir(path.join(s.home, 'runtime')), [`node-${V1}`]);
+
+  // a second run copies nothing: the file keeps its time and its content
+  await writeFile(copy, '#!/bin/sh\necho copy\n');
+  const past = new Date('2020-01-01T00:00:00Z');
+  await utimes(copy, past, past);
+  assert.equal(await ensureRuntime(s.home, V1, s.nodePath, message => void s.logs.push(message)), copy);
+  assert.equal(await readFile(copy, 'utf8'), '#!/bin/sh\necho copy\n');
+  assert.equal((await stat(copy)).mtimeMs, past.getTime());
+
+  await installProgramLinks({ home: s.home, version: V1, nodePath: copy, targets: s.targets, log: message => void s.logs.push(message) });
+  assert.match(await readFile(path.join(s.home, 'bin', 'worklog'), 'utf8'), new RegExp(`exec "${copy.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')}"`));
+  assert.deepEqual(s.logs, []);
+});
+
+test('рантайм: старая копия убирается после новой', async t => {
+  const s = await setup(t);
+  await ensureRuntime(s.home, V1, s.nodePath, () => {});
+  await mkdir(path.join(s.home, 'runtime', 'other'), { recursive: true });
+  await ensureRuntime(s.home, V2, s.nodePath, () => {});
+
+  assert.deepEqual((await readdir(path.join(s.home, 'runtime'))).sort(), [`node-${V2}`, 'other']);
+});
+
+test('рантайм: не скопировался — работает запущенный Node, в логе причина', async t => {
+  const s = await setup(t);
+  const logs: string[] = [];
+  const missing = path.join(s.dir, 'no node');
+  assert.equal(await ensureRuntime(s.home, V1, missing, message => void logs.push(message)), missing);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(await readdir(path.join(s.home, 'runtime')), []);
+  // a shell version that is not a version never reaches a path
+  assert.equal(await ensureRuntime(s.home, '../x', s.nodePath, () => {}), s.nodePath);
 });

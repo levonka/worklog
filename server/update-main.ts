@@ -2,6 +2,7 @@
 // Only static imports: everything is loaded before `git pull`, so the files it rewrites do not change this run.
 // The installed program runs it from app/<current version>, which the update leaves in place.
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
@@ -10,7 +11,7 @@ import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PORT, PROFILE_PATH, PROGRAM_HOME, REL
 import { readCurrent, versionDir } from './content-dir.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
-import { installProgramLinks, linkTargets } from './program-links.ts';
+import { installProgramLinks, linkTargets, runtimeNode } from './program-links.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
 import { gitIn, updateEnv } from './update-check.ts';
@@ -65,6 +66,12 @@ function linksEnv(): NodeJS.ProcessEnv {
   return { ...process.env, WORKLOG_CLAUDE_BIN: setting('WORKLOG_CLAUDE_BIN'), WORKLOG_CODEX_BIN: setting('WORKLOG_CODEX_BIN') };
 }
 
+/** the shell's Node copied into the program folder when it is there, else the one running this */
+function commandNode(): string {
+  const runtime = SHELL_VERSION === null ? null : runtimeNode(PROGRAM_HOME, SHELL_VERSION);
+  return runtime !== null && existsSync(runtime) ? runtime : process.execPath;
+}
+
 async function startVersion(version: string): Promise<void> {
   serverPid = await startServerIn(versionDir(program, version), LOGS_DIR, programEnv, log);
 }
@@ -86,7 +93,7 @@ async function updateProgram(): Promise<void> {
       portFree,
       startServer: startVersion,
       healthy,
-      afterSwitch: version => installProgramLinks({ home: PROGRAM_HOME, version, nodePath: process.execPath, targets: linkTargets(linksEnv(), homedir()), log }),
+      afterSwitch: async version => installProgramLinks({ home: PROGRAM_HOME, version, nodePath: commandNode(), targets: linkTargets(linksEnv(), homedir()), log }),
       writeRun,
       now: () => new Date(),
       log,
