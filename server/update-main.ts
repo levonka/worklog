@@ -1,13 +1,18 @@
 // node server/update-main.ts --pid <server pid> --started-at <ISO> — started by the server, detached, on «Обновить Worklog».
 // Only static imports: everything is loaded before `git pull`, so the files it rewrites do not change this run.
+// The installed program runs it from app/<current version>, which the update leaves in place.
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import type { UpdateRun } from '../shared/model.ts';
-import { DATA_DIR, LOGS_DIR, PORT, PROFILE_PATH, ROOT_DIR, UPDATE_RUN_FILE } from './config.ts';
+import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PORT, PROFILE_PATH, PROGRAM_HOME, RELEASES_URL, ROOT_DIR, setting, SHELL_VERSION, UPDATE_RUN_FILE } from './config.ts';
+import { readCurrent, versionDir } from './content-dir.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
+import { programPaths } from './install-mode.ts';
+import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
 import { gitBatchEnv, gitIn } from './update-check.ts';
+import { downloadFile, extractTar, runProgramUpdate, sha256File } from './update-program.ts';
 import { runUpdate } from './update-run.ts';
 
 const run = promisify(execFile);
@@ -21,7 +26,7 @@ let serverPid = Number(values.pid);
 const startedAt = values['started-at'] ?? new Date().toISOString();
 const nodeDir = path.dirname(process.execPath);
 // npm is a node script next to node; the app may have started with a bare PATH
-const env = { ...(await gitBatchEnv(ROOT_DIR)), PATH: `${nodeDir}:${process.env.PATH ?? ''}` };
+const env = { ...(await gitBatchEnv(ROOT_DIR)), PATH: `${nodeDir}${path.delimiter}${process.env.PATH ?? ''}` };
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
 const writeRun = (next: UpdateRun): Promise<void> => writeJsonAtomic(UPDATE_RUN_FILE, next);
 
@@ -33,9 +38,9 @@ async function startServer(): Promise<void> {
   serverPid = await startServerIn(ROOT_DIR, LOGS_DIR, env, log);
 }
 
-async function cli(args: string[]): Promise<{ code: number; output: string }> {
+async function cli(args: string[], rootDir = ROOT_DIR, cliEnv: NodeJS.ProcessEnv = env): Promise<{ code: number; output: string }> {
   try {
-    const { stdout, stderr } = await run(process.execPath, [path.join(ROOT_DIR, 'cli', 'worklog.ts'), ...args], { cwd: ROOT_DIR, env, timeout: CLI_TIMEOUT_MS });
+    const { stdout, stderr } = await run(process.execPath, [path.join(rootDir, 'cli', 'worklog.ts'), ...args], { cwd: rootDir, env: cliEnv, timeout: CLI_TIMEOUT_MS });
     return { code: 0, output: `${stdout}${stderr}` };
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'number' ? error.code : 1;
@@ -44,10 +49,44 @@ async function cli(args: string[]): Promise<{ code: number; output: string }> {
   }
 }
 
-// first of all: while this process lives the window shows the update as running, however long it takes
-await writeRun({ phase: 'running', startedAt, pid: process.pid });
+const program = programPaths(PROGRAM_HOME);
+// the new version must find the same folder and shell as this one, whatever told them to it
+const programEnv: NodeJS.ProcessEnv = {
+  ...env,
+  WORKLOG_INSTALL_MODE: 'program',
+  WORKLOG_HOME: PROGRAM_HOME,
+  ...(SHELL_VERSION === null ? {} : { WORKLOG_SHELL_VERSION: SHELL_VERSION }),
+};
 
-try {
+async function startVersion(version: string): Promise<void> {
+  serverPid = await startServerIn(versionDir(program, version), LOGS_DIR, programEnv, log);
+}
+
+async function updateProgram(): Promise<void> {
+  const key = releaseKeyOf(RELEASES_URL, setting('WORKLOG_RELEASE_PUBLIC_KEY'));
+  await runProgramUpdate(
+    {
+      paths: program,
+      dataDir: DATA_DIR,
+      profilePath: PROFILE_PATH,
+      shell: SHELL_VERSION,
+      latest: () => fetchLatest(httpText, RELEASES_URL, key),
+      download: (url, file) => downloadFile(url, file),
+      sha256: sha256File,
+      extract: extractTar,
+      cli: (version, args) => cli(args, versionDir(program, version), programEnv),
+      stopServer,
+      startServer: startVersion,
+      healthy,
+      writeRun,
+      now: () => new Date(),
+      log,
+    },
+    startedAt,
+  );
+}
+
+async function updateClone(): Promise<void> {
   await runUpdate(
     {
       rootDir: ROOT_DIR,
@@ -59,7 +98,7 @@ try {
       npm: async args => {
         await run(path.join(nodeDir, 'npm'), args, { cwd: ROOT_DIR, env, maxBuffer: OUTPUT_LIMIT, timeout: NPM_TIMEOUT_MS });
       },
-      cli,
+      cli: args => cli(args),
       stopServer,
       startServer,
       healthy,
@@ -69,9 +108,24 @@ try {
     },
     startedAt,
   );
+}
+
+/** whichever version app/current names now, else the one this process came from */
+async function startAfterCrash(): Promise<void> {
+  if (INSTALL_MODE === 'clone') return startServer();
+  const current = await readCurrent(program).catch(() => null);
+  if (current === null) serverPid = await startServerIn(ROOT_DIR, LOGS_DIR, programEnv, log);
+  else await startVersion(current);
+}
+
+// first of all: while this process lives the window shows the update as running, however long it takes
+await writeRun({ phase: 'running', startedAt, pid: process.pid });
+
+try {
+  await (INSTALL_MODE === 'program' ? updateProgram() : updateClone());
 } catch (error) {
-  // runUpdate keeps its own failures; this is whatever slipped past it
+  // the update keeps its own failures; this is whatever slipped past it
   log(`Обновление прервано: ${error instanceof Error ? error.message : String(error)}`);
   await writeRun({ phase: 'failed', startedAt, finishedAt: new Date().toISOString(), error: 'обновление прервалось' }).catch(() => undefined);
-  if (await portFree()) await startServer().catch(() => undefined);
+  if (await portFree()) await startAfterCrash().catch(() => undefined);
 }

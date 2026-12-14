@@ -93,8 +93,6 @@ export interface AppOptions {
   /** the look at GitHub for a newer Worklog and the update by the button; none, both are off; `facts` for a clone, `release` for the installed program */
   update?: {
     facts?: () => Promise<UpdateFacts | null>;
-    /** why the update by the button cannot start yet; the check still runs */
-    unavailable?: string;
     release?: { latest: () => Promise<ReleaseManifest>; content: string; shell: string | null };
     intervalMs: number;
     version: string | null;

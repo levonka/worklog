@@ -3,7 +3,7 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -982,7 +982,7 @@ test('программа: статус new-shell несёт страницу в�
   assert.equal(launches, 0);
 });
 
-test('программа: пока нет своего обновления, кнопка отказывает и ничего не запускает', async t => {
+test('программа: найдена новая версия — кнопка запускает обновление', async t => {
   const dir = await tempDir(t, 'worklog-api-release-');
   const runFile = path.join(dir, 'logs', 'update.json');
   let launches = 0;
@@ -992,16 +992,15 @@ test('программа: пока нет своего обновления, к�
       content: '2026.12.01',
       shell: '2026.12.05',
     },
-    unavailable: 'Обновление программы по кнопке ещё не готово',
     intervalMs: 60_000,
     version: '2026.12.01',
     runFile,
     launch: () => void launches++,
   });
   await waitForCheck(base, 'available');
-  assert.deepEqual(await errorOf(await call(base, 'POST', '/api/update')), [503, 'Обновление программы по кнопке ещё не готово']);
-  assert.equal(launches, 0);
-  assert.equal(await stat(runFile).then(() => true, () => false), false);
+  assert.equal((await call(base, 'POST', '/api/update')).status, 202);
+  assert.equal(launches, 1);
+  assert.equal(JSON.parse(await readFile(runFile, 'utf8')).phase, 'running');
 });
 
 test('программа: найденная новая версия — available без страницы', async t => {

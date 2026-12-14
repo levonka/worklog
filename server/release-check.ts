@@ -8,6 +8,9 @@ import { createChecker } from './update-check.ts';
 /** a dead network must not keep the check waiting: the server stays alive, the check says «could not ask» */
 const MANIFEST_TIMEOUT_MS = 30_000;
 
+/** also the reason an update by the button stops with */
+export const UNSIGNED_RELEASE = 'выпуск не подписан Worklog';
+
 export type FetchText = (url: string, timeoutMs: number) => Promise<string>;
 
 export const httpText: FetchText = async (url, timeoutMs) => {
@@ -21,7 +24,7 @@ export async function fetchLatest(fetchText: FetchText, releasesUrl: string, pub
   const base = `${releasesUrl.replace(/\/+$/, '')}/latest/download/latest.json`;
   const [text, signature] = await Promise.all([fetchText(base, MANIFEST_TIMEOUT_MS), fetchText(`${base}.sig`, MANIFEST_TIMEOUT_MS)]);
   const manifest = verifyRelease(text, signature.trim(), publicKey) ? parseReleaseManifest(parseJson(text)) : null;
-  if (manifest === null) throw new Error('выпуск не подписан Worklog');
+  if (manifest === null) throw new Error(UNSIGNED_RELEASE);
   return manifest;
 }
 
