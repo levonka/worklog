@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseReleaseManifest } from '../shared/model.ts';
 import { verifyRelease } from '../server/release-sign.ts';
-import { releaseManifest, writeRelease } from './release-manifest.ts';
+import { releaseManifest, SHELL_FILES, writeRelease } from './release-manifest.ts';
 
 const BASE = 'https://github.com/example/worklog/releases/download/v2026.12.14';
+const WIN_INSTALLER = SHELL_FILES['win-x64'];
 
 function workDir(): string {
   return mkdtempSync(join(tmpdir(), 'wl-manifest-'));
@@ -169,7 +170,7 @@ test('release.yml: тег v* и пробный запуск вручную, по
   const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.match(yml, /on:\n\s+push:\n\s+tags:\n\s+- 'v\*'\n\s+workflow_dispatch:/);
   assert.match(yml, /\npermissions: \{\}\n/);
-  assert.deepEqual(Object.keys(jobsOf(yml)), ['build', 'sign-publish']);
+  assert.deepEqual(Object.keys(jobsOf(yml)), ['build', 'build-win', 'sign-publish']);
   const uses = yml.split('\n').filter(line => line.trim().startsWith('- uses:') || line.trim().startsWith('uses:'));
   assert.ok(uses.length >= 5);
   for (const line of uses) assert.match(line, /uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, line);
@@ -208,9 +209,40 @@ test('release.yml: сборка без секретов и права запис
   }
 });
 
+test('release.yml: установщик Windows — после build на windows-latest, только чтение, из архива содержимого build', () => {
+  const job = jobsOf(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'))['build-win'] ?? '';
+  assert.match(job, /\n\s+needs: build\n/);
+  assert.match(job, /runs-on: windows-latest/);
+  assert.match(job, /timeout-minutes: \d+/);
+  assert.match(job, /permissions:\n\s+contents: read\n/);
+  assert.doesNotMatch(job, /secrets\.|environment:|contents: write/);
+  assert.match(job, /persist-credentials: false/);
+  assert.match(job, /node-version: '24\.x'/);
+  // build-program-win.ts runs on node built-ins and repo files: no package is installed next to the build of the installer
+  assert.doesNotMatch(job, /npm ci|npm install/);
+  inOrder(job, ['actions/checkout', 'actions/setup-node', 'actions/download-artifact', 'choco install innosetup', 'npm run program:win -- "$VERSION"', 'actions/upload-artifact']);
+  const steps = job.split('\n      - ');
+  const download = steps.find(step => step.includes('actions/download-artifact')) ?? '';
+  assert.match(download, /name: release-files\n/);
+  assert.match(download, /path: release$/m);
+  const inno = steps.find(step => step.includes('choco install innosetup')) ?? '';
+  assert.match(inno, /shell: pwsh\n/);
+  assert.match(inno, /choco install innosetup --version=6\.\d+\.\d+ -y --no-progress/);
+  // only when the image has no Inno Setup 6, where findIscc looks for it
+  assert.ok(inno.includes('if (-not (Test-Path -LiteralPath "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe") -and -not (Test-Path -LiteralPath "$env:ProgramFiles\\Inno Setup 6\\ISCC.exe"))'), inno);
+  const program = steps.find(step => step.includes('npm run program:win')) ?? '';
+  assert.match(program, /shell: bash\n/);
+  assert.match(program, /env:\n\s+VERSION: \$\{\{ needs\.build\.outputs\.version \}\}\n/);
+  assert.doesNotMatch(program, /run:[^\n]*\$\{\{/);
+  const upload = steps.find(step => step.includes('actions/upload-artifact')) ?? '';
+  assert.match(upload, /name: release-files-win\n/);
+  assert.match(upload, new RegExp(`path: release/${WIN_INSTALLER.replaceAll('.', '\\.')}\n`));
+  assert.match(upload, /if-no-files-found: error/);
+});
+
 test('release.yml: подпись и выпуск — без npm, ключ только в шаге манифеста из окружения release', () => {
   const job = jobsOf(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'))['sign-publish'] ?? '';
-  assert.match(job, /needs: build/);
+  assert.match(job, /\n\s+needs: \[build, build-win\]\n/);
   assert.match(job, /environment: release/);
   assert.match(job, /permissions:\n\s+contents: write/);
   assert.match(job, /persist-credentials: false/);
@@ -222,10 +254,11 @@ test('release.yml: подпись и выпуск — без npm, ключ то�
   assert.equal(withKey.length, 1);
   assert.match(withKey[0] ?? '', /env:\n\s+WORKLOG_RELEASE_KEY:/);
   assert.match(withKey[0] ?? '', /run: node scripts\/release-manifest\.ts /);
-  inOrder(job, ['actions/download-artifact', 'scripts/release-manifest.ts', 'gh release create', '--draft ', 'gh release edit', '--draft=false --latest']);
-  const download = steps.find(step => step.includes('actions/download-artifact')) ?? '';
-  assert.match(download, /path: \$\{\{ runner\.temp \}\}\/release$/m, 'артефакт — вне рабочей копии');
-  const shells = ['Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip'];
+  inOrder(job, ['actions/download-artifact', 'actions/download-artifact', 'scripts/release-manifest.ts', 'gh release create', '--draft ', 'gh release edit', '--draft=false --latest']);
+  const downloads = steps.filter(step => step.includes('actions/download-artifact'));
+  assert.deepEqual(downloads.map(step => /name: ([^\n]+)\n/.exec(step)?.[1]), ['release-files', 'release-files-win']);
+  for (const download of downloads) assert.match(download, /path: \$\{\{ runner\.temp \}\}\/release$/m, 'артефакт — вне рабочей копии');
+  const shells = ['Worklog-mac-arm64.zip', 'Worklog-mac-x64.zip', WIN_INSTALLER];
   const manifest = withKey[0] ?? '';
   assert.match(manifest, /release-manifest\.ts "\$VERSION" "\$RUNNER_TEMP\/release" /);
   for (const file of ['worklog-content-$VERSION.tar.gz', ...shells]) assert.ok(manifest.includes(`"$RUNNER_TEMP/release/${file}"`), file);
@@ -240,7 +273,8 @@ test('release.yml: подпись и выпуск — без npm, ключ то�
   assert.doesNotMatch(job, /^\s+release\/|"release\//m, 'ничего из рабочей копии в выпуск');
 });
 
-test('скрипт манифеста обходится встроенными модулями node и файлами репозитория', () => {
+/** the files a script loads at run time; fails on any import but a node built-in or a repo file */
+function runtimeImports(entry: URL): Set<string> {
   const seen = new Set<string>();
   const visit = (url: URL): void => {
     if (seen.has(url.href)) return;
@@ -252,8 +286,16 @@ test('скрипт манифеста обходится встроенными 
       visit(new URL(spec, url));
     }
   };
-  visit(new URL('./release-manifest.ts', import.meta.url));
-  assert.ok(seen.size > 1);
+  visit(entry);
+  return seen;
+}
+
+test('скрипт манифеста обходится встроенными модулями node и файлами репозитория', () => {
+  assert.ok(runtimeImports(new URL('./release-manifest.ts', import.meta.url)).size > 1);
+});
+
+test('сборка программы для Windows обходится встроенными модулями node и файлами репозитория: build-win без npm ci', () => {
+  assert.ok(runtimeImports(new URL('./build-program-win.ts', import.meta.url)).size > 1);
 });
 
 const WINDOWS_TESTED_FILES = [
@@ -269,13 +311,17 @@ const WINDOWS_TESTED_FILES = [
 
 const pinnedActions = (yml: string): string[] => [...yml.matchAll(/uses: ([\w-]+\/[\w-]+@[0-9a-f]{40}) # v\d+\.\d+\.\d+$/gm)].map(match => match[1] ?? '');
 
-test('windows-tests.yml: пуш в main и запуск вручную, права только на чтение, одна задача на windows-latest', () => {
+test('windows-tests.yml: пуш в main и запуск вручную, права только на чтение, задачи слоя и оболочки на windows-latest', () => {
   const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
   assert.match(yml, /on:\n\s+push:\n\s+branches:\n\s+- main\n\s+workflow_dispatch:/);
   assert.match(yml, /\npermissions:\n\s+contents: read\n/);
   assert.match(yml, /\nconcurrency:\n\s+group: windows-tests-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: true\n/);
-  assert.deepEqual(Object.keys(jobsOf(yml)), ['layer']);
-  assert.match(yml, /runs-on: windows-latest/);
+  const jobs = jobsOf(yml);
+  assert.deepEqual(Object.keys(jobs), ['layer', 'shell']);
+  for (const job of Object.values(jobs)) {
+    assert.match(job, /runs-on: windows-latest/);
+    assert.match(job, /timeout-minutes: \d+/);
+  }
   assert.doesNotMatch(yml, /\$\{\{ secrets\.|environment:|contents: write|pull_request/);
 });
 
@@ -283,18 +329,21 @@ test('windows-tests.yml: действия по тем же хэшам, что в
   const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
   const release = pinnedActions(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8'));
   const uses = yml.split('\n').filter(line => line.trim().startsWith('- uses:') || line.trim().startsWith('uses:'));
-  assert.equal(uses.length, 2);
+  assert.equal(uses.length, 4);
   for (const line of uses) assert.match(line, /uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, line);
-  assert.deepEqual(pinnedActions(yml), ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce']);
+  for (const job of Object.values(jobsOf(yml))) {
+    assert.deepEqual(pinnedActions(job), ['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce']);
+    assert.match(job, /persist-credentials: false/);
+  }
   for (const action of pinnedActions(yml)) assert.ok(release.includes(action), action);
-  assert.match(yml, /persist-credentials: false/);
 });
 
 test('windows-tests.yml: Node ровно worklogNode из package.json', () => {
   const yml = readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8');
   const raw: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(typeof raw === 'object' && raw !== null && 'worklogNode' in raw && typeof raw.worklogNode === 'string');
-  assert.match(yml, new RegExp(`node-version: '${raw.worklogNode.replaceAll('.', '\\.')}'`));
+  const versions = [...yml.matchAll(/node-version: ([^\n]+)/g)].map(match => match[1]);
+  assert.deepEqual(versions, [`'${raw.worklogNode}'`, `'${raw.worklogNode}'`]);
 });
 
 test('windows-tests.yml: npm ci без скриптов, затем node --test по списку файлов слоя на настоящем win32', () => {
@@ -313,4 +362,38 @@ test('windows-tests.yml: npm ci без скриптов, затем node --test 
   assert.match(run, /env:\n(\s+\w+: [^\n]+\n)*\s+WORKLOG_ENV_FILE: [^\n]+\n/);
   assert.match(run, /WORKLOG_PROFILE: [^\n]+\n/);
   assert.match(run, /WORKLOG_UPDATE_CHECK: off\n/);
+});
+
+const REAL_WINDOWS_FILES = ['server/secrets.test.ts', 'server/program-links.test.ts', 'cli/worklog-exe.test.ts'];
+
+test('windows-tests.yml: оболочка — тесты C# на обеих платформах, сборка помощников по lock-файлам, затем тесты Node на настоящем Windows', () => {
+  const job = jobsOf(readFileSync(new URL('../.github/workflows/windows-tests.yml', import.meta.url), 'utf8'))['shell'] ?? '';
+  assert.match(job, /permissions:\n\s+contents: read\n/);
+  inOrder(job, [
+    'actions/checkout',
+    'actions/setup-node',
+    'npm ci --ignore-scripts',
+    'dotnet test launcher-win/Tests -c Release',
+    'dotnet publish launcher-win/WorklogSecrets',
+    'dotnet publish launcher-win/WorklogCli',
+    'node --test',
+  ]);
+  // both target frameworks of Tests.csproj: no -f
+  assert.match(job, /run: dotnet test launcher-win\/Tests -c Release -p:ContinuousIntegrationBuild=true\n/);
+  const steps = job.split('\n      - ');
+  for (const [project, out] of [['WorklogSecrets', 'worklog-secrets'], ['WorklogCli', 'worklog-cli']]) {
+    assert.match(job, new RegExp(`run: dotnet publish launcher-win/${project} -c Release -o "\\$\\{\\{ runner\\.temp \\}\\}/${out}" -p:ContinuousIntegrationBuild=true\n`), project);
+  }
+  const run = steps.find(step => step.includes('node --test')) ?? '';
+  assert.deepEqual(/node --test ([^\n]+)\n/.exec(run)?.[1]?.trim().split(' '), REAL_WINDOWS_FILES);
+  for (const file of REAL_WINDOWS_FILES) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
+  const env = Object.fromEntries([...(/env:\n((?: {10}\w+: [^\n]+\n)+)/.exec(run)?.[1] ?? '').matchAll(/(\w+): ([^\n]+)/g)].map(match => [match[1], match[2]]));
+  assert.deepEqual(env, {
+    WORKLOG_ENV_FILE: '/nonexistent/worklog-env',
+    WORKLOG_PROFILE: '/nonexistent/worklog-profile.json',
+    WORKLOG_UPDATE_CHECK: 'off',
+    WORKLOG_REAL_WINDOWS: "'1'",
+    WORKLOG_SECRETS_BIN: '${{ runner.temp }}/worklog-secrets/worklog-secrets.exe',
+    WORKLOG_TEST_SHIM: '${{ runner.temp }}/worklog-cli/worklog.exe',
+  });
 });

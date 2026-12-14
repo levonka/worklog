@@ -8,7 +8,7 @@ import { signRelease } from '../server/release-sign.ts';
 
 const DEFAULT_REPO = 'levonka/worklog';
 /** the file names the shells are published under */
-const SHELL_FILES: Record<ReleaseShell, string> = {
+export const SHELL_FILES: Record<ReleaseShell, string> = {
   'mac-arm64': 'Worklog-mac-arm64.zip',
   'mac-x64': 'Worklog-mac-x64.zip',
   'win-x64': 'Worklog-setup-win-x64.exe',

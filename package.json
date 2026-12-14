@@ -26,7 +26,7 @@
     "node:fetch": "node scripts/fetch-node.ts",
     "program:mac": "node scripts/build-program-mac.ts",
     "program:win": "node scripts/build-program-win.ts",
-    "test:win-shell": "${DOTNET:-dotnet} test launcher-win/Tests"
+    "test:win-shell": "${DOTNET:-dotnet} test launcher-win/Tests -f net10.0"
   },
   "devDependencies": {
     "@types/node": "^24",

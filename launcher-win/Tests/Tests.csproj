@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- net48 as the programs ship, net10.0 to run on the Mac; the props' single TargetFramework would hide the list -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <RootNamespace>Worklog.Core.Tests</RootNamespace>
   </PropertyGroup>

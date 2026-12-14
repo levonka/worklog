@@ -32,3 +32,30 @@ jobs:
           WORKLOG_PROFILE: /nonexistent/worklog-profile.json
           WORKLOG_UPDATE_CHECK: off
         run: node --test server/win-command.test.ts server/secrets.test.ts server/platform.test.ts server/program-links.test.ts server/program-launch.test.ts server/fs-utils.test.ts server/port-owner.test.ts server/agent-launch.test.ts
+
+  shell:
+    # the shell's C# tests on both target frameworks, then its helpers against the real Credential Manager, registry and command line
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+      - run: npm ci --ignore-scripts
+      - run: dotnet test launcher-win/Tests -c Release -p:ContinuousIntegrationBuild=true
+      - run: dotnet publish launcher-win/WorklogSecrets -c Release -o "${{ runner.temp }}/worklog-secrets" -p:ContinuousIntegrationBuild=true
+      - run: dotnet publish launcher-win/WorklogCli -c Release -o "${{ runner.temp }}/worklog-cli" -p:ContinuousIntegrationBuild=true
+      - name: Tests on the real Windows
+        env:
+          WORKLOG_ENV_FILE: /nonexistent/worklog-env
+          WORKLOG_PROFILE: /nonexistent/worklog-profile.json
+          WORKLOG_UPDATE_CHECK: off
+          WORKLOG_REAL_WINDOWS: '1'
+          WORKLOG_SECRETS_BIN: ${{ runner.temp }}/worklog-secrets/worklog-secrets.exe
+          WORKLOG_TEST_SHIM: ${{ runner.temp }}/worklog-cli/worklog.exe
+        run: node --test server/secrets.test.ts server/program-links.test.ts cli/worklog-exe.test.ts

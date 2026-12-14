@@ -12,7 +12,7 @@ import type { LinkFs, LinkTargets, PowerShellRun, ProgramLinksOptions } from './
 import { winSystemBin } from './platform.ts';
 import { withLaunchLock } from './program-launch.ts';
 import { agentCliCommand, ensureRuntime, installProgramLinks, installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
-import { WIN_SKIP } from './win-skip.ts';
+import { NOT_REAL_WINDOWS, REAL_WINDOWS, WIN_SKIP } from './win-skip.ts';
 
 const V1 = '2026.12.10';
 const V2 = '2026.12.20';
@@ -904,4 +904,57 @@ test('agentCliCommand: программа на Windows — полный путь
   assert.equal(agentCliCommand('win', 'clone', 'C:\\Users\\Тест Тестов\\AppData\\Local\\Worklog'), 'worklog');
   assert.equal(agentCliCommand('mac', 'program', '/Users/test/Library/Application Support/Worklog'), '~/.local/bin/worklog');
   assert.equal(agentCliCommand('mac', 'clone', '/Users/test/Library/Application Support/Worklog'), '~/.local/bin/worklog');
+});
+
+/** HKCU\Environment\Path as the registry holds it, %…% unexpanded; null: there is none */
+interface UserPath {
+  kind: string;
+  value: string;
+}
+
+const PATH_ABSENT = 'absent';
+
+// the value crosses PowerShell as base64 of UTF-16: no console code page on the way
+function readUserPath(): UserPath | null {
+  const script = `$ErrorActionPreference = 'Stop'; $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment'); if ($null -eq $key -or -not ($key.GetValueNames() -contains 'Path')) { '${PATH_ABSENT}' } else { $key.GetValueKind('Path').ToString() + ' ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames'))) }`;
+  const result = spawnSync(winSystemBin(process.env, 'powershell'), ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  const [kind = '', encoded = ''] = result.stdout.trim().split(' ');
+  return kind === PATH_ABSENT ? null : { kind, value: Buffer.from(encoded, 'base64').toString('utf16le') };
+}
+
+function writeUserPath(next: UserPath | null): void {
+  const script = `$ErrorActionPreference = 'Stop'; $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true); if ($env:WORKLOG_CI_PATH_KIND -eq '${PATH_ABSENT}') { $key.DeleteValue('Path', $false) } else { $key.SetValue('Path', [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String([string]$env:WORKLOG_CI_PATH_VALUE)), [Microsoft.Win32.RegistryValueKind]$env:WORKLOG_CI_PATH_KIND) }`;
+  const env = { ...process.env, WORKLOG_CI_PATH_KIND: next?.kind ?? PATH_ABSENT, WORKLOG_CI_PATH_VALUE: Buffer.from(next?.value ?? '', 'utf16le').toString('base64') };
+  const result = spawnSync(winSystemBin(process.env, 'powershell'), ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, env });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+test('настоящий реестр: PATH пользователя — папка добавляется один раз, %…% не раскрываются, тип значения прежний', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, async t => {
+  const probe = '%USERPROFILE%\\worklog-ci-probe';
+  const saved = readUserPath();
+  try {
+    for (const kind of ['ExpandString', 'String']) {
+      const s = await setup(t);
+      const binDir = path.join(s.dir, 'Папка команды');
+      const before = saved?.value ?? '';
+      const seeded = before === '' || before.endsWith(';') ? `${before}${probe}` : `${before};${probe}`;
+      writeUserPath({ kind, value: seeded });
+      // the real PowerShell of installProgramLinks, twice
+      const install = (): Promise<void> => installProgramLinks({ platform: 'win', home: s.home, version: V1, nodePath: s.nodePath, targets: { binDir, skillDirs: [] }, log: message => void s.logs.push(message), shellBin: s.shellBin });
+      await install();
+      assert.equal(s.logs.length, 1, s.logs.join('\n'));
+      assert.match(s.logs[0], /^PATH пользователя: добавлена /);
+      await install();
+      assert.equal(s.logs.length, 1, s.logs.join('\n'));
+
+      const after = readUserPath();
+      assert.equal(after?.kind, kind);
+      assert.equal(after.value.split(';').filter(part => part === binDir).length, 1);
+      assert.equal(after.value, `${seeded};${binDir}`);
+    }
+  } finally {
+    writeUserPath(saved);
+  }
+  assert.deepEqual(readUserPath(), saved);
 });
