@@ -28,6 +28,8 @@ export interface AgentConfig {
   openBin: string;
   /** /usr/bin/osascript for iTerm2 and Terminal.app; tests put a recorder here */
   osascriptBin: string;
+  /** the worklog CLI as a shell word, typed after the agent to close its run; tests put a recorder here */
+  cliCommand: string;
   /** the folder of the session's worktree; tests put a fake here */
   prepareWorktree?: typeof prepareWorktree;
 }
@@ -56,13 +58,15 @@ export function tabFile(config: AgentConfig, runId: string): string {
   return path.join(config.warpTabDir, `${TAB_PREFIX}${runId}${TAB_EXT}`);
 }
 
-/** an interactive session of the run's agent with the prompt from the file */
+/** an interactive session of the run's agent with the prompt from the file, then its run closed */
 function agentCommand(config: AgentConfig, run: AgentRun, folder: string): string {
   const agent = run.agent ?? 'claude';
   const bin = shellQuoted(config.bins[agent] ?? agent);
   const prompt = `"$(cat ${shellQuoted(promptFile(config, run.id))})"`;
   const root = agent === 'codex' ? ` -C ${shellQuoted(folder)}` : '';
-  return `WORKLOG_RUN_ID=${run.id} ${bin}${root} ${prompt}`;
+  // && and || rather than $?, which fish does not know
+  const exit = (code: number) => `${config.cliCommand} agent exit ${run.id} ${code}`;
+  return `WORKLOG_RUN_ID=${run.id} ${bin}${root} ${prompt} && ${exit(0)} || ${exit(1)}`;
 }
 
 /** what iTerm2 and Terminal.app type into the new session */

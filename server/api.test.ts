@@ -714,6 +714,7 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
     warpTabDir: path.join(tools, 'tabs'),
     openBin,
     osascriptBin: '/usr/bin/false',
+    cliCommand: 'true',
     prepareWorktree: async () => tools,
   };
   const base = await startApp(t, { agent });
@@ -747,19 +748,19 @@ test('agent runs: launch opens Warp outside undo, finish is undoable, bad reques
 
 test('GET /api/agent/launcher names the terminal and the folder', async t => {
   const tools = await tempDir(t, 'worklog-api-agent-');
-  const agent: AgentConfig = { runsDir: path.join(tools, 'runs'), codeRoot: tools, bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'iterm', warpTabDir: tools, openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false' };
+  const agent: AgentConfig = { runsDir: path.join(tools, 'runs'), codeRoot: tools, bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'iterm', warpTabDir: tools, openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true' };
   const base = await startApp(t, { agent });
   assert.deepEqual(await json(await call(base, 'GET', '/api/agent/launcher')), { terminal: 'iterm', codeRoot: tools, agents: ['claude'], defaultAgent: 'claude' });
 });
 
 test('launcher lists installed agents and the default, shortening the home folder to ~', async t => {
-  const agent: AgentConfig = { runsDir: '/tmp/runs', codeRoot: path.join(homedir(), 'Projects', 'app'), bins: { claude: 'claude', codex: 'codex' }, defaultAgent: 'codex', terminal: 'warp', warpTabDir: '/tmp', openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false' };
+  const agent: AgentConfig = { runsDir: '/tmp/runs', codeRoot: path.join(homedir(), 'Projects', 'app'), bins: { claude: 'claude', codex: 'codex' }, defaultAgent: 'codex', terminal: 'warp', warpTabDir: '/tmp', openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true' };
   const base = await startApp(t, { agent });
   assert.deepEqual(await json(await call(base, 'GET', '/api/agent/launcher')), { terminal: 'warp', codeRoot: '~/Projects/app', agents: ['claude', 'codex'], defaultAgent: 'codex' });
 });
 
 test('launching an agent that is not installed answers 400', async t => {
-  const agent: AgentConfig = { runsDir: '/tmp/runs', codeRoot: '/tmp', bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'warp', warpTabDir: '/tmp', openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false' };
+  const agent: AgentConfig = { runsDir: '/tmp/runs', codeRoot: '/tmp', bins: { claude: 'claude' }, defaultAgent: 'claude', terminal: 'warp', warpTabDir: '/tmp', openBin: '/usr/bin/false', osascriptBin: '/usr/bin/false', cliCommand: 'true' };
   const base = await startApp(t, { agent });
   const direction = await createDirection(base, { title: 'Сео' });
   const missing = await call(base, 'POST', '/api/agent/runs', { agent: 'codex', template: 'execute', directionId: direction.id, branch: 'dev' });

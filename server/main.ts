@@ -2,7 +2,7 @@ import { createApp } from './app.ts';
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import path from 'node:path';
-import { UPDATE_CHECK_MS } from '../shared/model.ts';
+import { UPDATE_CHECK_MS, WORKLOG_CLI } from '../shared/model.ts';
 import {
   CHROME_DIR,
   AGENT_SETUP,
@@ -87,6 +87,7 @@ try {
             warpTabDir: WARP_TAB_DIR,
             openBin: OPEN_BIN,
             osascriptBin: OSASCRIPT_BIN,
+            cliCommand: WORKLOG_CLI,
           },
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),

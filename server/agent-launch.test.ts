@@ -37,12 +37,26 @@ async function fakeOsascript(dir: string, fails = false, stderr = 'нет дос
 
 const WORKTREE = '/Users/me/Projects/app-APP-6120';
 
+/** the worklog CLI the tab calls after the agent: records its arguments one call per line */
+async function fakeCli(dir: string): Promise<{ bin: string; calls: string }> {
+  const bin = path.join(dir, 'worklog');
+  const calls = path.join(dir, 'cli.txt');
+  await writeFile(bin, `#!/bin/sh\necho "$*" >> '${calls}'\n`);
+  await chmod(bin, 0o755);
+  return { bin, calls };
+}
+
+function exitTail(config: AgentConfig, id: string): string {
+  return ` && ${config.cliCommand} agent exit ${id} 0 || ${config.cliCommand} agent exit ${id} 1`;
+}
+
 async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Terminal; stderr?: string; worktreeFails?: boolean } = {}) {
   const worktrees: string[][] = [];
   const dataDir = await tempDir(t, 'worklog-agent-data-');
   const tools = await tempDir(t, 'worklog-agent-tools-');
   const open = await fakeOpen(tools, opts.fails);
   const osascript = await fakeOsascript(tools, opts.fails, opts.stderr);
+  const cli = await fakeCli(tools);
   const config: AgentConfig = {
     runsDir: path.join(dataDir, 'runs'),
     codeRoot: '/Users/me/Projects/app',
@@ -52,6 +66,7 @@ async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Termina
     warpTabDir: path.join(tools, 'tab_configs'),
     openBin: open.bin,
     osascriptBin: osascript.bin,
+    cliCommand: cli.bin,
     prepareWorktree: async (codeRoot, branch, base, runId) => {
       worktrees.push([codeRoot, branch, base, runId]);
       if (opts.worktreeFails) throw new Error('fatal: занято');
@@ -60,7 +75,7 @@ async function setup(t: TestContext, opts: { fails?: boolean; terminal?: Termina
   };
   const store = new Store(dataDir, { profile: TEST_PROFILE });
   const direction = await store.createDirection({ title: 'Фильтры "App"', ticketKeys: ['APP-6120'] });
-  return { store, config, direction, worktrees, calls: open.calls, osascriptCalls: osascript.calls };
+  return { store, config, direction, worktrees, calls: open.calls, osascriptCalls: osascript.calls, cliCalls: cli.calls };
 }
 
 test('launchAgent records the run, prepares its worktree, writes the prompt and the tab config, and opens it in Warp', async t => {
@@ -103,12 +118,12 @@ test('tabConfig runs claude in the code root with the prompt file, after removin
   const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(text)?.[1] ?? '""');
   assert.equal(
     command,
-    `rm -f '${config.warpTabDir}/worklog-run-abc.toml'; WORKLOG_RUN_ID=abc '/opt/it'\\''s/claude' "$(cat '${config.runsDir}/abc.md')"`,
+    `rm -f '${config.warpTabDir}/worklog-run-abc.toml'; WORKLOG_RUN_ID=abc '/opt/it'\\''s/claude' "$(cat '${config.runsDir}/abc.md')"${exitTail(config, 'abc')}`,
   );
 });
 
-test('the tab command hands the prompt over unchanged', async t => {
-  const { config } = await setup(t);
+test('the tab command hands the prompt over unchanged and reports the agent\'s exit', async t => {
+  const { config, cliCalls } = await setup(t);
   const dir = path.dirname(config.openBin);
   const fakeClaude = path.join(dir, 'claude');
   const received = path.join(dir, 'received.txt');
@@ -122,6 +137,21 @@ test('the tab command hands the prompt over unchanged', async t => {
   const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(text)?.[1] ?? '""');
   execFileSync('/bin/zsh', ['-c', command]);
   assert.equal(await readFile(received, 'utf8'), `r1|${prompt}`);
+  assert.equal(await readFile(cliCalls, 'utf8'), 'agent exit r1 0\n');
+});
+
+test('an agent that fails reports exit 1 after itself', async t => {
+  const { config, cliCalls } = await setup(t);
+  const dir = path.dirname(config.openBin);
+  const failing = path.join(dir, 'claude');
+  await writeFile(failing, '#!/bin/sh\nexit 3\n');
+  await chmod(failing, 0o755);
+  const local = { ...config, bins: { claude: failing } };
+  await mkdir(local.runsDir, { recursive: true });
+  await writeFile(promptFile(local, 'r2'), 'x');
+  const command = JSON.parse(/^commands = \[(.*)\]$/m.exec(tabConfig(local, { id: 'r2', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, config.codeRoot))?.[1] ?? '""');
+  execFileSync('/bin/zsh', ['-c', command]);
+  assert.equal(await readFile(cliCalls, 'utf8'), 'agent exit r2 1\n');
 });
 
 for (const terminal of ['terminal', 'iterm'] as const) {
@@ -142,7 +172,7 @@ test('terminal command keeps a code root with a quote and a space as one word', 
   const { config } = await setup(t, { terminal: 'terminal' });
   assert.equal(
     terminalCommand(config, { id: 'r1', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, "/tmp/it's dir"),
-    `cd '/tmp/it'\\''s dir' && WORKLOG_RUN_ID=r1 '/usr/local/bin/claude' "$(cat '${config.runsDir}/r1.md')"`,
+    `cd '/tmp/it'\\''s dir' && WORKLOG_RUN_ID=r1 '/usr/local/bin/claude' "$(cat '${config.runsDir}/r1.md')"${exitTail(config, 'r1')}`,
   );
 });
 
@@ -243,7 +273,7 @@ test('terminal command starts codex in the given folder with the prompt', async 
   const both = { ...config, bins: { claude: '/usr/local/bin/claude', codex: '/opt/bin/codex' } };
   assert.equal(
     terminalCommand(both, { id: 'r1', agent: 'codex', template: 'execute', branch: 'dev', title: 'x', startedAt: '' }, WORKTREE),
-    `cd '${WORKTREE}' && WORKLOG_RUN_ID=r1 '/opt/bin/codex' -C '${WORKTREE}' "$(cat '${config.runsDir}/r1.md')"`,
+    `cd '${WORKTREE}' && WORKLOG_RUN_ID=r1 '/opt/bin/codex' -C '${WORKTREE}' "$(cat '${config.runsDir}/r1.md')"${exitTail(config, 'r1')}`,
   );
 });
 
