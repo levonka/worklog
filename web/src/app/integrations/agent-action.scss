@@ -1,0 +1,33 @@
+:host {
+  --aa-fill: color-mix(in srgb, var(--wl-text) 6%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.aa__button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--aa-fill);
+  color: var(--wl-text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aa__hint,
+.aa__working {
+  color: var(--wl-text-2);
+  font-size: 12px;
+}
+
+.aa__failed {
+  flex-basis: 100%;
+  color: var(--wl-danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

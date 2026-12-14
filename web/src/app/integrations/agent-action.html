@@ -1,0 +1,12 @@
+@if (store.running().has(task())) {
+  <span class="aa__working">Агент работает в терминале…</span>
+  <button type="button" class="aa__button" [title]="resetTitle" (click)="reset()">Сбросить</button>
+} @else {
+  <button type="button" class="aa__button" (click)="start()">Через агента</button>
+  @if (hint()) {
+    <span class="aa__hint">{{ hint() }}</span>
+  }
+  @if (store.failures().get(task()); as reason) {
+    <span class="aa__failed">Не получилось: {{ reason }}</span>
+  }
+}

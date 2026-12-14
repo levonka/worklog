@@ -125,6 +125,25 @@ describe('IntegrationsView', () => {
     expect(store.reset).toHaveBeenCalledWith(['second-agent-connect', 'second-agent-fix']);
   });
 
+  function sectionButton(label: string, text: string): HTMLButtonElement | undefined {
+    return Array.from(section(label)?.querySelectorAll('button') ?? []).find(item => item.textContent?.trim() === text);
+  }
+
+  it('у Толка, Rocket.Chat и Jenkins - агент в любой момент', () => {
+    render({ ...VIEW, jenkins: [{ host: 'ci.example.com', state: 'none', detail: 'нет токена', user: null, tokenPageUrl: 'https://ci.example.com/me/configure' }] });
+    sectionButton('Толк', 'Через агента')?.click();
+    sectionButton('Rocket.Chat', 'Через агента')?.click();
+    sectionButton('Jenkins', 'Через агента')?.click();
+    expect(store.start.mock.calls).toEqual([['talk-connect'], ['chat-connect'], ['jenkins-connect']]);
+  });
+
+  it('подключённые расшифровку и второго агента можно проверить через агента', () => {
+    render({ ...VIEW, transcribe: { state: 'on', detail: 'whisper' }, secondAgent: { agent: 'codex', state: 'on', detail: 'Codex' } });
+    sectionButton('Расшифровка созвонов', 'Проверить через агента')?.click();
+    sectionButton('Второй агент', 'Проверить через агента')?.click();
+    expect(store.start.mock.calls).toEqual([['transcribe-fix'], ['second-agent-fix']]);
+  });
+
   it('the second agent is switched off in place', () => {
     render({ ...VIEW, secondAgent: { agent: 'codex', state: 'on', detail: '/opt/codex' } });
     button('Отключить')?.click();

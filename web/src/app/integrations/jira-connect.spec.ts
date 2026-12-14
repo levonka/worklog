@@ -125,7 +125,7 @@ describe('JiraConnect', () => {
     expect(host.textContent).toContain('Агент работает в терминале…');
     expect(host.textContent).not.toContain('Не получилось');
     button('Сбросить')?.click();
-    expect(store.reset).toHaveBeenCalledWith(['jira-repack']);
+    expect(store.reset).toHaveBeenCalledWith(['jira-repack', 'jira-fix', 'jira-connect']);
   });
 
   it('сертификат уже в порядке - старой причины нет', () => {
@@ -141,7 +141,30 @@ describe('JiraConnect', () => {
     expect(button('Починить через агента')).toBeDefined();
     working('jira-fix');
     button('Сбросить')?.click();
-    expect(store.reset).toHaveBeenCalledWith(['jira-fix']);
+    expect(store.reset).toHaveBeenCalledWith(['jira-repack', 'jira-fix', 'jira-connect']);
+  });
+
+  it('Jira можно подключить или проверить через агента, кроме ошибки', () => {
+    render(JIRA);
+    button('Через агента')?.click();
+    expect(store.start).toHaveBeenCalledWith('jira-connect');
+    TestBed.resetTestingModule();
+    render({ ...JIRA, state: 'on', detail: 'отвечает' });
+    expect(button('Через агента')).toBeDefined();
+    TestBed.resetTestingModule();
+    render({ ...JIRA, state: 'error', detail: 'сеть недоступна', steps: { cert: 'done', password: 'done', token: 'done' } });
+    expect(button('Через агента')).toBeUndefined();
+    expect(button('Починить через агента')).toBeDefined();
+  });
+
+  it('пока работает любой агент Jira - одна строка и сброс всех задач Jira', () => {
+    render({ ...JIRA, steps: { cert: 'legacy', password: 'done', token: 'done' } });
+    working('jira-repack');
+    expect(button('Перепаковать через агента')).toBeUndefined();
+    expect(button('Через агента')).toBeUndefined();
+    expect(host.textContent?.split('Агент работает в терминале…').length).toBe(2);
+    button('Сбросить')?.click();
+    expect(store.reset).toHaveBeenCalledWith(['jira-repack', 'jira-fix', 'jira-connect']);
   });
 
   it('a broken Jira shows the reason, the steps and the agent to fix it', () => {

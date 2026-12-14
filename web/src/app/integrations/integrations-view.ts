@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import type { Editor, IntegrationLine, IntegrationState, IntegrationTask, Terminal } from '@worklog/model';
 import { AGENT_LABELS, RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
+import { AgentAction } from './agent-action';
 import { ChatConnect } from './chat-connect';
 import { JenkinsConnect } from './jenkins-connect';
 import { IntegrationsStore } from './integrations-store';
@@ -21,7 +22,7 @@ interface Choice {
 /** Projected content goes to the end of the header: the pane puts its own controls there */
 @Component({
   selector: 'wl-integrations-view',
-  imports: [JiraConnect, TalkConnect, ChatConnect, JenkinsConnect],
+  imports: [JiraConnect, TalkConnect, ChatConnect, JenkinsConnect, AgentAction],
   templateUrl: './integrations-view.html',
   styleUrl: './integrations-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

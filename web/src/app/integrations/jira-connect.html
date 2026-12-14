@@ -25,14 +25,11 @@
         <span class="jc__step-name">Сертификат <span class="jc__step-sub">файл .p12, который выдали для Jira</span></span>
         @if (current.steps.cert === 'legacy' && !replacing().has('cert')) {
           <span class="jc__done jc__done_warn">Старый формат — Node его не открывает</span>
-          @if (store.running().has('jira-repack')) {
-            <span class="jc__note">Агент работает в терминале…</span>
-            <button type="button" class="jc__link" [title]="resetTitle" (click)="reset('jira-repack')">Сбросить</button>
-          } @else {
+          @if (!agentWorks()) {
             <button type="button" class="jc__button jc__button_primary" (click)="repack()">Перепаковать через агента</button>
           }
           <button type="button" class="jc__link" (click)="replace('cert')">Выбрать другой</button>
-          @if (!store.running().has('jira-repack') && store.failures().get('jira-repack'); as reason) {
+          @if (!agentWorks() && store.failures().get('jira-repack'); as reason) {
             <span class="jc__failed">Не получилось: {{ reason }}</span>
           }
         } @else if (shows('cert', current.steps.cert)) {
@@ -77,9 +74,9 @@
 }
 
 <div class="jc__actions">
-  @if (store.running().has('jira-fix')) {
+  @if (agentWorks()) {
     <span class="jc__note">Агент работает в терминале…</span>
-    <button type="button" class="jc__link" [title]="resetTitle" (click)="reset('jira-fix')">Сбросить</button>
+    <button type="button" class="jc__link" [title]="resetTitle" (click)="reset()">Сбросить</button>
   } @else if (current.state === 'on') {
     <button type="button" class="jc__button" (click)="turn(false)">Отключить</button>
     <button type="button" class="jc__link" (click)="replace('token')">Заменить токен</button>
@@ -98,5 +95,11 @@
     }
   } @else {
     <button type="button" class="jc__button jc__button_primary" (click)="unfold()">Подключить</button>
+  }
+  @if (!agentWorks() && current.state !== 'error') {
+    <button type="button" class="jc__button" title="Агент найдёт и подготовит сертификат, проверит сеть и подключение; пароль и токен вы введёте здесь" (click)="connect()">Через агента</button>
+    @if (store.failures().get('jira-connect'); as reason) {
+      <span class="jc__failed">Не получилось: {{ reason }}</span>
+    }
   }
 </div>

@@ -6,6 +6,8 @@ import { IntegrationsStore } from './integrations-store';
 
 type Jira = NonNullable<IntegrationsView['jira']>;
 
+const JIRA_TASKS: readonly IntegrationTask[] = ['jira-repack', 'jira-fix', 'jira-connect'];
+
 /** Jira on the page: the certificate file, its password and the token go straight to the server, never through an agent */
 @Component({
   selector: 'wl-jira-connect',
@@ -34,6 +36,8 @@ export class JiraConnect {
     return this.unfolded() || Object.values(jira.steps).some(step => step === 'done' || step === 'legacy');
   });
   protected readonly ready = computed(() => jiraStepsDone(this.jira().steps));
+  /** one Jira run at a time: its line and «Сбросить» stand in the actions */
+  protected readonly agentWorks = computed(() => JIRA_TASKS.some(task => this.store.running().has(task)));
 
   protected unfold(): void {
     this.unfolded.set(true);
@@ -89,8 +93,12 @@ export class JiraConnect {
     inBackground(this.store.start('jira-repack'));
   }
 
-  protected reset(task: IntegrationTask): void {
-    inBackground(this.store.reset([task]));
+  protected reset(): void {
+    inBackground(this.store.reset(JIRA_TASKS));
+  }
+
+  protected connect(): void {
+    inBackground(this.store.start('jira-connect'));
   }
 
   protected fix(): void {
