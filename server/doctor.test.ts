@@ -87,6 +87,7 @@ async function rig(t: TestContext, profile: Profile | null = NO_JIRA): Promise<R
       dataDir,
       codeRoot: dir,
       chromeDir: path.join(dir, 'chrome-profile'),
+      linksBrowser: 'chrome',
       agents: { main: 'claude', bins: { claude: await executable(path.join(dir, 'claude')) } },
       editor: { name: 'jetbrains', bin: await executable(path.join(dir, 'webstorm')) },
       terminal: 'warp',
@@ -463,6 +464,33 @@ test('doctor checks swiftc and the app built from this clone', async t => {
   assert.equal(missing.status, 'warn');
   assert.equal(missing.detail, 'приложение Worklog не собрано');
   assert.equal(missing.fix, `в ${machine.rootDir}: npm run launcher`);
+});
+
+test('doctor в программе: без проверок swiftc и приложения, Chrome не обязателен', async t => {
+  const { machine, config, probes } = await rig(t);
+  const snapshotsDir = path.join(path.dirname(config.dataDir), 'program-snapshots');
+  const noChrome: DoctorMachine = { ...machine, apps: { ...machine.apps, chrome: [path.join(path.dirname(config.dataDir), 'NoChrome.app')] } };
+  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir, linksBrowser: 'system', chromeDir: path.join(path.dirname(config.dataDir), 'no-chrome-profile') };
+
+  const system = await runDoctor(noChrome, program, probes);
+  assert.equal(system.some(item => item.id === 'swiftc' || item.id === 'app'), false);
+  assert.equal(byId(system, 'chrome').status, 'skip');
+
+  const wantsChrome = await runDoctor(noChrome, { ...program, linksBrowser: 'chrome' }, probes);
+  assert.equal(wantsChrome.some(item => item.id === 'swiftc' || item.id === 'app'), false);
+  assert.equal(byId(wantsChrome, 'chrome').status, 'warn');
+  assert.equal(byId(wantsChrome, 'chrome').detail, 'Google Chrome не установлен');
+
+  assert.equal(byId(await runDoctor(machine, { ...program, linksBrowser: 'chrome', chromeDir: config.chromeDir }, probes), 'chrome').status, 'ok');
+});
+
+test('doctor в клоне: Chrome по-прежнему обязателен, swiftc и приложение проверяются', async t => {
+  const { machine, config, probes } = await rig(t);
+  const noChrome: DoctorMachine = { ...machine, apps: { ...machine.apps, chrome: [path.join(path.dirname(config.dataDir), 'NoChrome.app')] } };
+  const checks = await runDoctor(noChrome, { ...config, linksBrowser: 'system' }, probes);
+  assert.equal(byId(checks, 'chrome').status, 'fail');
+  assert.equal(byId(checks, 'swiftc').status, 'ok');
+  assert.equal(byId(checks, 'app').status, 'ok');
 });
 
 test('doctor without swiftc warns: Worklog stays in the Chrome window', async t => {

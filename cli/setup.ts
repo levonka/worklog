@@ -50,6 +50,7 @@ async function doctorConfig(): Promise<DoctorConfig | string> {
       ...config.SNAPSHOT_PLACE,
       codeRoot: config.CODE_ROOT,
       chromeDir: config.CHROME_DIR,
+      linksBrowser: config.LINKS_BROWSER,
       agents: config.AGENT_SETUP,
       editor: config.EDITOR,
       terminal: config.TERMINAL,

@@ -11,7 +11,7 @@ import type { SettingName } from './env-file.ts';
 import { envFilePath, readEnvFile, settingIn } from './env-file.ts';
 import { errorMessage, isErrorCode, processAlive } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
-import { programHome, programPaths } from './install-mode.ts';
+import { linksBrowserOf, programHome, programPaths } from './install-mode.ts';
 import type { LaunchDeps } from './program-launch.ts';
 import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, launchProgram, withLaunchLock } from './program-launch.ts';
 import { ensureRuntime, installProgramLinks, linkTargets } from './program-links.ts';
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
     }
   };
   const port = Number(get('WORKLOG_PORT') ?? DEFAULT_PORT);
-  const links = get('WORKLOG_LINKS_BROWSER');
+  const links = linksBrowserOf('program', get('WORKLOG_LINKS_BROWSER'));
 
   // the server takes the rest of its settings from the env file itself
   const serverEnv: NodeJS.ProcessEnv = {
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
     shellVersion,
     port,
     nodePath: process.execPath,
-    env: { ...process.env, ...(links === undefined ? {} : { WORKLOG_LINKS_BROWSER: links }) },
+    env: { ...process.env, WORKLOG_LINKS_BROWSER: links },
     health,
     portBusy,
     start: async versionRoot => {

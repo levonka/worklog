@@ -14,7 +14,7 @@ import { appBundlePath, appBundleState, launcherSourceHash } from './app-bundle.
 import { dataRepoState } from './data-git.ts';
 import type { SnapshotPlace } from './data-snapshot.ts';
 import { listSnapshots } from './data-snapshot.ts';
-import type { SettingName } from './env-file.ts';
+import type { LinksBrowser, SettingName } from './env-file.ts';
 import { isSettingName, parseEnvFile } from './env-file.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
@@ -60,6 +60,8 @@ interface DoctorFields {
   dataDir: string;
   codeRoot: string | undefined;
   chromeDir: string;
+  /** where links open; Chrome is needed only for 'chrome' in the program */
+  linksBrowser: LinksBrowser;
   agents: AgentSetup;
   /** null: the colleague has no editor of ours */
   editor: EditorCommand | null;
@@ -206,14 +208,16 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
   const web = exists(path.join(machine.rootDir, 'web', 'dist', 'web', 'browser', 'index.html')).then(built =>
     built ? check('web', 'ok', 'фронт собран') : check('web', 'fail', 'фронт не собран', `в ${machine.rootDir}: npm ci && npm ci --prefix web && npm run build`),
   );
+  // the program is itself the app: nothing to build, so no swiftc and no Worklog.app checks
+  const program = config.installMode === 'program';
   const [chrome, agents, env, codeRoot, webCheck, swiftc, app, jira, port, skills, codexData, cli, terminal, editor, transcribe, data] = await Promise.all([
     chromeCheck(machine, config),
     agentsCheck(config.agents),
     envCheck(machine),
     codeRootCheck(config, probes),
     web,
-    swiftcCheck(probes),
-    appCheck(machine, probes),
+    program ? null : swiftcCheck(probes),
+    program ? null : appCheck(machine, probes),
     jiraChecks,
     portCheck(config.port, machine.rootDir, probes),
     skillsCheck(machine, config.agents),
@@ -224,7 +228,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     transcribeCheck(config.transcribe, probes),
     dataCheck(config),
   ]);
-  checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, swiftc, app, ...jira, port, skills, codexData, cli, terminal, editor, transcribe, data);
+  checks.push(chrome, agents, env, codeRoot, profileCheck(config, profile, profileError), webCheck, ...(swiftc === null ? [] : [swiftc]), ...(app === null ? [] : [app]), ...jira, port, skills, codexData, cli, terminal, editor, transcribe, data);
   return checks;
 }
 
@@ -267,8 +271,12 @@ async function gitCheck(probes: DoctorProbes): Promise<Check> {
 
 async function chromeCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {
   const apps = await Promise.all(machine.apps.chrome.map(exists));
-  if (!apps.some(Boolean)) return check('chrome', 'fail', 'Google Chrome не установлен', 'поставь Google Chrome');
-  if (!(await exists(config.chromeDir))) return check('chrome', 'fail', `нет папки профиля Chrome ${config.chromeDir}`, 'открой Chrome хотя бы раз или укажи папку: worklog config set WORKLOG_CHROME_DIR <папка>');
+  // links open in the default browser in the program unless WORKLOG_LINKS_BROWSER=chrome; then a missing Chrome is a warning, not an error
+  const program = config.installMode === 'program';
+  const problem = program ? 'warn' : 'fail';
+  if (program && config.linksBrowser !== 'chrome') return check('chrome', 'skip', 'ссылки открываются в браузере по умолчанию');
+  if (!apps.some(Boolean)) return check('chrome', problem, 'Google Chrome не установлен', 'поставь Google Chrome');
+  if (!(await exists(config.chromeDir))) return check('chrome', problem, `нет папки профиля Chrome ${config.chromeDir}`, 'открой Chrome хотя бы раз или укажи папку: worklog config set WORKLOG_CHROME_DIR <папка>');
   return check('chrome', 'ok', config.chromeDir);
 }
 

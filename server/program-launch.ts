@@ -9,7 +9,7 @@ import type { LinksBrowser } from './env-file.ts';
 import { LINKS_BROWSERS } from './env-file.ts';
 import { errorMessage, lockOwner, processAlive, withLockDir } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
-import { programPaths } from './install-mode.ts';
+import { linksBrowserOf, programPaths } from './install-mode.ts';
 
 /** what the shell gets on its stdout: the window address and where links open */
 export interface LaunchResult {
@@ -232,7 +232,7 @@ async function startCurrent(deps: LaunchDeps, paths: ProgramPaths): Promise<void
 /** waits out an update, deploys the bundled content, then makes sure a server of app/current answers on the port */
 export async function launchProgram(deps: LaunchDeps): Promise<LaunchResult> {
   const paths = programPaths(deps.home);
-  const links = LINKS_BROWSERS.find(browser => browser === deps.env.WORKLOG_LINKS_BROWSER) ?? 'system';
+  const links = linksBrowserOf('program', deps.env.WORKLOG_LINKS_BROWSER);
   await withLaunchLock(deps.home, async () => {
     await deployAfterUpdate(deps);
     const current = await readCurrent(paths);
