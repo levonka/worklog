@@ -38,14 +38,19 @@ test('scanOutput: children sharing a head without the base get no MR; the base s
   assert.deepEqual(scanOutput(output, [BASE]).get(BASE), [{ name: BASE, mr: null }, { name: `${BASE}_a`, mr: null }, { name: `${BASE}_b`, mr: null }]);
 });
 
-test('scanBranches asks git about the branches by prefix and the MR heads, nothing without bases', async () => {
+test('scanBranches reads all heads and the MR heads in one call and gives the heads back', async () => {
   const asked: string[][] = [];
   const lsRemote: LsRemote = async (_root, patterns) => {
     asked.push([...patterns]);
-    return '';
+    return `${SHA(1)}\trefs/heads/${BASE}\n${SHA(2)}\trefs/heads/APP-3\n${SHA(1)}\trefs/merge-requests/7/head\n`;
   };
 
-  assert.deepEqual(await scanBranches('/code', [BASE], lsRemote), new Map([[BASE, [{ name: BASE, mr: null }]]]));
-  assert.deepEqual(await scanBranches('/code', [], lsRemote), new Map());
-  assert.deepEqual(asked, [[`refs/heads/${BASE}*`, 'refs/merge-requests/*/head']]);
+  const found = await scanBranches('/code', [BASE], lsRemote);
+  assert.deepEqual(found.byBase, new Map([[BASE, [{ name: BASE, mr: 7 }]]]));
+  assert.deepEqual(found.heads, [BASE, 'APP-3']);
+  assert.deepEqual((await scanBranches('/code', [], lsRemote)).byBase, new Map());
+  assert.deepEqual(asked, [
+    ['refs/heads/*', 'refs/merge-requests/*/head'],
+    ['refs/heads/*', 'refs/merge-requests/*/head'],
+  ]);
 });

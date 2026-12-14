@@ -671,6 +671,34 @@ test('applyMergeRequests adds the MR of each branch once, the child ones with th
   assert.equal(saved.updatedAt, dir.updatedAt);
 });
 
+test('applyFoundBranches пишет найденную ветку без события', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+
+  assert.equal(await store.applyFoundBranches(new Map([[dir.id, 'APP-7301-seo']])), 1);
+
+  const saved = (await store.read()).directions[0];
+  assert.equal(saved.branch, 'APP-7301-seo');
+  assert.deepEqual(saved.events, []);
+});
+
+test('applyFoundBranches не трогает направление со своей веткой, готовое, пример и без задач проектов профиля', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  assert.equal(await store.seedExample(), true);
+  const own = await store.createDirection({ title: 'Своя', ticketKeys: ['APP-1'] });
+  assert.equal(await store.applyFoundBranches(new Map([[own.id, 'mine']])), 1);
+  const done = await store.createDirection({ title: 'Готово', ticketKeys: ['APP-2'], status: 'done' });
+  const other = await store.createDirection({ title: 'Бэк', ticketKeys: ['CRM-3'] });
+  const example = (await store.read()).directions.find(item => item.example === true);
+  assert.ok(example !== undefined);
+  const found = new Map([[own.id, 'APP-1'], [done.id, 'APP-2'], [other.id, 'CRM-3'], [example.id, 'APP-9']]);
+
+  assert.equal(await store.applyFoundBranches(found), 0);
+  const saved = (await store.read()).directions;
+  assert.equal(saved.find(item => item.id === own.id)?.branch, 'mine');
+  assert.ok(saved.every(item => item.id === own.id || item.branch === undefined));
+});
+
 test('applyMergeRequests adds no link without a merge request url', async t => {
   const { gitlab: _gitlab, ...withoutGitlab } = TEST_PROFILE;
   const store = new Store(await tempDataDir(t), { profile: withoutGitlab });

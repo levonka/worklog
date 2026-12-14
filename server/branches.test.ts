@@ -75,6 +75,7 @@ test('scan finds the children in origin, their MR, and tells the windows once', 
     enabled: true,
     current: 'dev',
     directions: { [id]: [{ name: BASE, mr: null }, { name: `${BASE}_aliases`, mr: 5 }, { name: `${BASE}_imports`, mr: null }, { name: `${BASE}_late`, mr: null }] },
+    candidates: {},
   });
   assert.equal(changes, 1);
   assert.deepEqual((await store.read()).directions[0].links.map(link => link.title), ['MR !5 _aliases']);
@@ -240,4 +241,56 @@ test('filesInTheWay reads every git way of naming files in the way', () => {
 test('inTheWayMessage names up to five files and counts the rest', () => {
   assert.equal(inTheWayMessage(['a', 'b']), 'Есть правки в: a, b');
   assert.equal(inTheWayMessage(['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'Есть правки в: a, b, c, d, e и ещё 2');
+});
+
+/** origin with dev and the given branches, all at one commit; the clone on dev */
+async function originWith(t: TestContext, names: readonly string[]): Promise<{ store: Store; code: string }> {
+  const dir = await tempDir(t);
+  const origin = path.join(dir, 'origin.git');
+  const seed = path.join(dir, 'seed');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'dev', origin]);
+  execFileSync('git', ['init', '-q', '-b', 'dev', seed]);
+  git(seed, 'commit', '-q', '--allow-empty', '-m', 'first');
+  git(seed, 'remote', 'add', 'origin', origin);
+  git(seed, 'push', '-q', 'origin', 'dev', ...names.map(name => `dev:${name}`));
+  const code = path.join(dir, 'app');
+  execFileSync('git', ['clone', '-q', '-b', 'dev', origin, code]);
+  return { store: new Store(path.join(dir, 'data'), { profile: TEST_PROFILE }), code };
+}
+
+test('опрос записывает единственную найденную ветку и смотрит её детей', async t => {
+  const { store, code } = await originWith(t, ['WEB-2_APP-1', 'WEB-2_APP-1_aliases']);
+  const direction = await store.createDirection({ title: 'Сторы', ticketKeys: ['APP-1', 'WEB-2'] });
+  let changes = 0;
+  const branches = createBranches({ store, codeRoot: code, onChange: () => changes++ });
+
+  await branches.scan();
+
+  assert.equal((await store.read()).directions[0].branch, 'WEB-2_APP-1');
+  const state = await branches.state();
+  assert.deepEqual(state.candidates, {});
+  assert.deepEqual(state.directions[direction.id].map(item => item.name), ['WEB-2_APP-1', 'WEB-2_APP-1_aliases']);
+  assert.ok(changes > 0);
+});
+
+test('опрос отдаёт несколько кандидатов окну и не пишет данные', async t => {
+  const { store, code } = await originWith(t, ['APP-1', 'release/APP-1']);
+  const direction = await store.createDirection({ title: 'Сторы', ticketKeys: ['APP-1'] });
+  const branches = createBranches({ store, codeRoot: code, onChange: () => {} });
+
+  await branches.scan();
+
+  assert.equal((await store.read()).directions[0].branch, undefined);
+  assert.deepEqual((await branches.state()).candidates, { [direction.id]: ['APP-1', 'release/APP-1'] });
+});
+
+test('опрос ничего не пишет, когда ветка по шаблону есть в origin', async t => {
+  const { store, code } = await originWith(t, ['feature/APP-1', 'APP-1']);
+  await store.createDirection({ title: 'Сторы', ticketKeys: ['APP-1'] });
+  const branches = createBranches({ store, codeRoot: code, onChange: () => {} });
+
+  await branches.scan();
+
+  assert.equal((await store.read()).directions[0].branch, undefined);
+  assert.deepEqual((await branches.state()).candidates, {});
 });

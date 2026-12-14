@@ -64,6 +64,7 @@ import {
   clampIndex,
   detectLinkKind,
   directionBranch,
+  templateBranch,
   isChildBranch,
   mergeRequestTitle,
   directionStage,
@@ -526,6 +527,21 @@ export class Store {
           direction.links.push({ title: mergeRequestTitle(id, base, branch.name), url, kind: 'mr' });
           added++;
         }
+      }
+      return added;
+    });
+  }
+
+  /** direction id → the one branch found in origin; only open directions without a branch, with tickets of the profile's projects */
+  async applyFoundBranches(found: ReadonlyMap<string, string>): Promise<number> {
+    return this.mutate(s => {
+      let added = 0;
+      for (const direction of s.directions) {
+        const name = found.get(direction.id);
+        if (name === undefined || direction.branch !== undefined || direction.status === 'done' || isExample(direction)) continue;
+        if (templateBranch(direction.tickets, this.profile) === null) continue;
+        direction.branch = name;
+        added++;
       }
       return added;
     });

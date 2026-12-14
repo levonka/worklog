@@ -35,7 +35,7 @@ const NO_CONTENT = 204;
 const CONFLICT = 409;
 const UNAVAILABLE = 503;
 const UNKNOWN_STATUS = 'неизвестный статус';
-const BRANCHES_OFF: BranchesState = { enabled: false, current: null, directions: {} };
+const BRANCHES_OFF: BranchesState = { enabled: false, current: null, directions: {}, candidates: {} };
 const JIRA_OFF: JiraHealth = { state: 'off', message: 'Jira не настроена', checkedAt: null, polling: false };
 
 type Params = Record<string, unknown>;

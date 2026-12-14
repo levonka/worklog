@@ -898,7 +898,7 @@ test('POST /api/jira/refresh also scans the branches and links their merge reque
 test('without a code root the branches are off: empty state, checkout 503', async t => {
   const base = await startApp(t);
 
-  assert.deepEqual(await json(await call(base, 'GET', '/api/branches')), { enabled: false, current: null, directions: {} });
+  assert.deepEqual(await json(await call(base, 'GET', '/api/branches')), { enabled: false, current: null, directions: {}, candidates: {} });
   assert.equal((await call(base, 'POST', '/api/branches/checkout', { branch: 'feature/APP-1' })).status, 503);
 });
 

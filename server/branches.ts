@@ -7,8 +7,8 @@ import type { LsRemote } from './merge-requests.ts';
 import { ValidationError } from './store.ts';
 import type { Store } from './store.ts';
 import { checkedOutAt, hasRef } from './worktree.ts';
-import { directionBranch, isBranchName, ownDirections } from '../shared/model.ts';
-import type { BranchesState, DirectionBranch } from '../shared/model.ts';
+import { branchCandidates, directionBranch, isBranchName, ownDirections, templateBranch } from '../shared/model.ts';
+import type { BranchesState, BranchOwner, Direction, DirectionBranch, Profile } from '../shared/model.ts';
 
 const run = promisify(execFile);
 const CONFLICT = 409;
@@ -73,32 +73,53 @@ export function inTheWayMessage(files: readonly string[]): string {
   return `Есть правки в: ${files.slice(0, NAMED_FILES).join(', ')}${rest > 0 ? ` и ещё ${rest}` : ''}`;
 }
 
+function ownerOf(direction: Direction, profile: Profile | null): BranchOwner {
+  const projects = profile?.projects.map(project => project.label) ?? [];
+  return {
+    id: direction.id,
+    keys: direction.tickets.filter(ticket => projects.includes(ticket.platform)).map(ticket => ticket.key),
+    template: templateBranch(direction.tickets, profile),
+    branch: direction.branch ?? null,
+  };
+}
+
 export function createBranches(opts: BranchesOptions): Branches {
   const { store, codeRoot, onChange } = opts;
   const lsRemote = opts.lsRemote ?? gitLsRemote;
   let found = new Map<string, DirectionBranch[]>();
+  let candidates: Record<string, string[]> = {};
   let scanning: Promise<void> | null = null;
   let switching = false;
 
   const directions = (): Record<string, DirectionBranch[]> => Object.fromEntries(found);
-  const state = async (): Promise<BranchesState> => ({ enabled: true, current: await currentBranch(codeRoot), directions: directions() });
+  const state = async (): Promise<BranchesState> => ({ enabled: true, current: await currentBranch(codeRoot), directions: directions(), candidates });
 
   const scanOnce = async (): Promise<void> => {
     try {
-      const open = ownDirections((await store.read()).directions).filter(direction => direction.status !== 'done');
-      const bases = new Map(open.flatMap(direction => {
-        const base = directionBranch(direction, store.profile);
-        return base === null ? [] : [[direction.id, base] as const];
-      }));
-      const byBase = await scanBranches(codeRoot, [...new Set(bases.values())], lsRemote);
-      const next = new Map([...bases].flatMap(([id, base]) => {
-        const list = byBase.get(base);
-        return list === undefined ? [] : [[id, list] as const];
-      }));
-      const changed = JSON.stringify([...next]) !== JSON.stringify([...found]);
-      found = next;
-      if (store.profile?.gitlab?.mergeRequestsUrl !== undefined && next.size > 0) await store.applyMergeRequests(next);
-      if (changed) onChange();
+      for (let pass = 0; pass < 2; pass++) {
+        const open = ownDirections((await store.read()).directions).filter(direction => direction.status !== 'done');
+        const bases = new Map(open.flatMap(direction => {
+          const base = directionBranch(direction, store.profile);
+          return base === null ? [] : [[direction.id, base] as const];
+        }));
+        if (bases.size === 0 && found.size === 0 && Object.keys(candidates).length === 0) return;
+        const { byBase, heads } = await scanBranches(codeRoot, [...new Set(bases.values())], lsRemote);
+        const searched = branchCandidates(open.map(direction => ownerOf(direction, store.profile)), heads);
+        const single = new Map(Object.entries(searched).flatMap(([id, list]) => (list.length === 1 ? [[id, list[0]] as const] : [])));
+        // a found branch becomes the base: its children and MRs need another look
+        if (pass === 0 && single.size > 0 && (await store.applyFoundBranches(single)) > 0) continue;
+        const next = new Map([...bases].flatMap(([id, base]) => {
+          const list = byBase.get(base);
+          return list === undefined ? [] : [[id, list] as const];
+        }));
+        const nextCandidates = Object.fromEntries(Object.entries(searched).filter(([, list]) => list.length > 1));
+        const changed = JSON.stringify([...next]) !== JSON.stringify([...found]) || JSON.stringify(nextCandidates) !== JSON.stringify(candidates);
+        found = next;
+        candidates = nextCandidates;
+        if (store.profile?.gitlab?.mergeRequestsUrl !== undefined && next.size > 0) await store.applyMergeRequests(next);
+        if (changed) onChange();
+        return;
+      }
     } catch {
       // the next scan tries again
     }

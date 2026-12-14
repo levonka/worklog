@@ -22,7 +22,7 @@ const BOT_OFF: BotView = {
 };
 const CHAT_DIRECTS_OFF = { origin: null, directs: [], checkedAt: null, error: null };
 const BRANCHES_REQUEST = { method: 'GET', url: '/api/branches' };
-const BRANCHES_OFF = { enabled: false, current: null, directions: {} };
+const BRANCHES_OFF = { enabled: false, current: null, directions: {}, candidates: {} };
 const UPDATE_NONE = { check: 'none', version: null, run: null };
 
 class FakeEventSource extends EventTarget {

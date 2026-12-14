@@ -1914,6 +1914,8 @@ export interface BranchesState {
   current: string | null;
   /** direction id → its base branch first, then the children found in origin */
   directions: Record<string, DirectionBranch[]>;
+  /** direction id → branches found in origin by its keys when more than one fits: the window offers them */
+  candidates: Record<string, string[]>;
 }
 
 /** the direction's branch; questions, reading docs and directions without one stay on the base branch */

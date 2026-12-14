@@ -44,7 +44,12 @@ export function scanOutput(output: string, bases: readonly string[]): Map<string
   return found;
 }
 
-export async function scanBranches(codeRoot: string, bases: readonly string[], lsRemote: LsRemote = gitLsRemote): Promise<Map<string, DirectionBranch[]>> {
-  if (bases.length === 0) return new Map();
-  return scanOutput(await lsRemote(codeRoot, [...bases.map(base => `${BRANCH_HEAD}${base}*`), MR_HEADS]), bases);
+/** all heads of origin and the MR heads in one call: the bases with their children and MRs, and every branch name for the search */
+export async function scanBranches(codeRoot: string, bases: readonly string[], lsRemote: LsRemote = gitLsRemote): Promise<{ byBase: Map<string, DirectionBranch[]>; heads: string[] }> {
+  const output = await lsRemote(codeRoot, [`${BRANCH_HEAD}*`, MR_HEADS]);
+  const heads = output.split('\n').flatMap(line => {
+    const ref = line.split('\t')[1];
+    return ref?.startsWith(BRANCH_HEAD) === true ? [ref.slice(BRANCH_HEAD.length)] : [];
+  });
+  return { byBase: scanOutput(output, bases), heads };
 }
