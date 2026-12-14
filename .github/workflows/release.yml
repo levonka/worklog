@@ -63,7 +63,7 @@ jobs:
           retention-days: 7
 
   build-win:
-    # the installer from the content archive of build; build-program-win.ts needs only node built-ins: no packages installed
+    # the installer from the content archive of build: no secrets, no npm packages; NuGet restore pinned by lock files, choco (Inno Setup) and ISCC
     needs: build
     runs-on: windows-latest
     timeout-minutes: 30

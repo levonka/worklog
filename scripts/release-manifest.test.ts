@@ -218,7 +218,7 @@ test('release.yml: установщик Windows — после build на window
   assert.doesNotMatch(job, /secrets\.|environment:|contents: write/);
   assert.match(job, /persist-credentials: false/);
   assert.match(job, /node-version: '24\.x'/);
-  // build-program-win.ts runs on node built-ins and repo files: no package is installed next to the build of the installer
+  // no npm install next to the build of the installer: build-program-win.ts runs on node built-ins and repo files
   assert.doesNotMatch(job, /npm ci|npm install/);
   inOrder(job, ['actions/checkout', 'actions/setup-node', 'actions/download-artifact', 'choco install innosetup', 'npm run program:win -- "$VERSION"', 'actions/upload-artifact']);
   const steps = job.split('\n      - ');
@@ -382,7 +382,7 @@ test('windows-tests.yml: оболочка — тесты C# на обеих пл
   assert.match(job, /run: dotnet test launcher-win\/Tests -c Release -p:ContinuousIntegrationBuild=true\n/);
   const steps = job.split('\n      - ');
   for (const [project, out] of [['WorklogSecrets', 'worklog-secrets'], ['WorklogCli', 'worklog-cli']]) {
-    assert.match(job, new RegExp(`run: dotnet publish launcher-win/${project} -c Release -o "\\$\\{\\{ runner\\.temp \\}\\}/${out}" -p:ContinuousIntegrationBuild=true\n`), project);
+    assert.match(job, new RegExp(`run: dotnet publish launcher-win/${project} -c Release -o "\\$env:RUNNER_TEMP/${out}" -p:ContinuousIntegrationBuild=true\n`), project);
   }
   const run = steps.find(step => step.includes('node --test')) ?? '';
   assert.deepEqual(/node --test ([^\n]+)\n/.exec(run)?.[1]?.trim().split(' '), REAL_WINDOWS_FILES);

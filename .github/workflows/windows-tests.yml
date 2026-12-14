@@ -48,8 +48,8 @@ jobs:
           node-version: '24.24.0'
       - run: npm ci --ignore-scripts
       - run: dotnet test launcher-win/Tests -c Release -p:ContinuousIntegrationBuild=true
-      - run: dotnet publish launcher-win/WorklogSecrets -c Release -o "${{ runner.temp }}/worklog-secrets" -p:ContinuousIntegrationBuild=true
-      - run: dotnet publish launcher-win/WorklogCli -c Release -o "${{ runner.temp }}/worklog-cli" -p:ContinuousIntegrationBuild=true
+      - run: dotnet publish launcher-win/WorklogSecrets -c Release -o "$env:RUNNER_TEMP/worklog-secrets" -p:ContinuousIntegrationBuild=true
+      - run: dotnet publish launcher-win/WorklogCli -c Release -o "$env:RUNNER_TEMP/worklog-cli" -p:ContinuousIntegrationBuild=true
       - name: Tests on the real Windows
         env:
           WORKLOG_ENV_FILE: /nonexistent/worklog-env

@@ -53,9 +53,9 @@ function run(exe: string, args: readonly string[]): Promise<{ code: number | nul
   });
 }
 
-test('настоящий worklog.exe: аргументы с кавычками, &, %PATH%, !, обратной чертой в конце, пустые и кириллица доходят до cli/worklog.ts как есть', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, async t => {
+test('настоящий worklog.exe: аргументы с кавычками, &, %PATH%, !, обратной чертой в конце, пустые, кириллица и символ вне BMP доходят до cli/worklog.ts как есть', { skip: !REAL_WINDOWS && NOT_REAL_WINDOWS }, async t => {
   const { exe } = await shim(t);
-  const args = ['todo', 'a b', 'say "hi"', '"', '""', 'a&b', '&', '%PATH%', '!x!', '^|<>', 'trail\\', 'C:\\dir with space\\', '\\\\server\\"q', '', ' ', '  края  ', 'кириллица ✓', 'a\tb'];
+  const args = ['todo', 'a b', 'say "hi"', '"', '""', 'a&b', '&', '%PATH%', '!x!', '^|<>', 'trail\\', 'C:\\dir with space\\', '\\\\server\\"q', '', ' ', '  края  ', 'кириллица ✓', 'смайл 😀', 'a\tb'];
   const result = await run(exe, args);
   assert.doesNotMatch(result.stderr, /Worklog:/);
   assert.equal(result.code, 0);
