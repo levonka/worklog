@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import type { Agreement, Call, CallFrame, CallTopic, Colleague, ColleagueHistoryEntry, Direction, EventSource, LinkKind, Note, NoteFile, NoteUrl, Profile, RepeatRule, Status, Todo, WorklogState } from '../shared/model.ts';
 import {
   activeRuns,
+  runExitFailure,
   noteStale,
   noteStaleText,
   noteVerifiedAt,
@@ -187,7 +188,8 @@ const USAGES = {
   'chat list': 'chat list [--json]',
   'chat unread': 'chat unread [--mark-read] [--json]',
   'agent list': 'agent list [--json]',
-  'agent done': 'agent done <id>',
+  'agent done': 'agent done <id> [--failed T]',
+  'agent exit': 'agent exit <id> <код выхода агента>',
   'profile fetch': 'profile fetch <source> [--from FILE]',
   'profile update': 'profile update',
   'profile check': 'profile check',
@@ -219,7 +221,7 @@ const COMMANDS: Record<string, Record<string, Handler> | Handler> = {
   quicklink: { add: quicklinkAdd, desc: quicklinkDesc, rm: quicklinkRm, 'group-rm': quicklinkGroupRm, import: quicklinkImport },
   note: { add: noteAdd, edit: noteEdit, show: noteShow, list: noteList, rm: noteRm, check: noteCheck },
   tabs: tabsCommand,
-  agent: { list: agentList, done: agentDone },
+  agent: { list: agentList, done: agentDone, exit: agentExit },
   colleague: { add: colleagueAdd, edit: colleagueEdit, show: colleagueShow, list: colleagueList, rm: colleagueRm },
   agreement: { add: agreementAdd, list: agreementList, edit: agreementEdit, rm: agreementRm },
   call: { add: callAdd, edit: callEdit, show: callShow, list: callList, rm: callRm, frames: callFrames, transcribe: callTranscribe, talk: callTalk },
@@ -730,10 +732,21 @@ async function agentList(args: string[], store: Store): Promise<string> {
 }
 
 async function agentDone(args: string[], store: Store): Promise<string> {
-  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs({ args, options: { failed: { type: 'string' } }, allowPositionals: true, strict: true });
   const [id] = positionalsOf(positionals, 'agent done');
-  const run = await store.finishRun(id);
-  return `Отметка снята: ${run.title}`;
+  const failure = values.failed?.trim();
+  if (failure === '') throw new Error('Причина пуста');
+  const run = await store.finishRun(id, new Date(), failure);
+  return `${failure === undefined ? 'Отметка снята' : 'Отметка снята, не получилось'}: ${run.title}`;
+}
+
+/** after the agent's process ended: a run it did not finish closes with the reason */
+async function agentExit(args: string[], store: Store): Promise<string> {
+  const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
+  const [id, rawCode] = positionalsOf(positionals, 'agent exit');
+  if (!/^\d+$/.test(rawCode)) throw new Error(`Код выхода — целое число: ${rawCode}`);
+  await store.finishRun(id, new Date(), runExitFailure(Number(rawCode)));
+  return '';
 }
 
 async function quicklinkAdd(args: string[], store: Store): Promise<string> {

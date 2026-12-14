@@ -216,6 +216,12 @@ test('startRun refuses a bad branch, an empty question and a missing target; fin
   assert.equal(finished.finishedAt, '2026-11-05T12:00:00.000Z');
   assert.equal((await store.finishRun(run.id)).finishedAt, '2026-11-05T12:00:00.000Z');
   await assert.rejects(store.finishRun('nope'), /Запуск агента не найден/);
+
+  const other = (await store.startRun(base)).run;
+  const failed = await store.finishRun(other.id, new Date('2026-11-05T12:00:00Z'), 'нет пароля');
+  assert.equal(failed.failure, 'нет пароля');
+  const again = await store.finishRun(other.id, new Date('2026-11-06T12:00:00Z'), 'другое');
+  assert.deepEqual([again.finishedAt, again.failure], ['2026-11-05T12:00:00.000Z', 'нет пароля']);
 });
 
 test('branchPlace finds a local branch, a branch only in origin, or none', async t => {

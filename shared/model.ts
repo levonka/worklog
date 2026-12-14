@@ -564,6 +564,8 @@ export interface AgentRun {
   title: string;
   startedAt: string;
   finishedAt?: string;
+  /** why it did not work out, a lowercase clause for «Не получилось: …» */
+  failure?: string;
 }
 
 export interface AgentRequest {
@@ -1711,7 +1713,7 @@ export const BRANCH_PLACES = ['local', 'remote', 'none'] as const;
 export type BranchPlace = (typeof BRANCH_PLACES)[number];
 const AGENT_RECENT_EVENTS = 5;
 /** the one form of the CLI path, so one permission rule covers every call */
-const WORKLOG_CLI = '~/.local/bin/worklog';
+export const WORKLOG_CLI = '~/.local/bin/worklog';
 
 const BRANCHLESS_TEMPLATES: readonly AgentTemplate[] = ['question', 'docs', 'tabs', 'integration'];
 
@@ -1781,6 +1783,24 @@ export function backgroundTodos(todos: readonly Todo[]): Todo[] {
 
 export function activeRuns(runs: readonly AgentRun[]): AgentRun[] {
   return runs.filter(run => run.finishedAt === undefined).sort((a, b) => compareText(a.startedAt, b.startedAt));
+}
+
+export const RUN_RESET_FAILURE = 'запуск сброшен вручную, результат неизвестен - посмотрите вывод в терминале';
+
+/** the agent process ended before the agent said how it went */
+export function runExitFailure(code: number): string {
+  return code === 0 ? 'агент завершился, не сообщив результат' : 'агент завершился с ошибкой - подробности в терминале';
+}
+
+/** the failure of each integration task's latest finished run, if it failed */
+export function integrationFailures(runs: readonly AgentRun[]): ReadonlyMap<IntegrationTask, string> {
+  const latest = new Map<IntegrationTask, AgentRun>();
+  for (const run of runs) {
+    if (run.integration === undefined || run.finishedAt === undefined) continue;
+    const seen = latest.get(run.integration);
+    if (seen === undefined || compareText(seen.startedAt, run.startedAt) < 0) latest.set(run.integration, run);
+  }
+  return new Map([...latest].flatMap(([task, run]) => (run.failure === undefined ? [] : [[task, run.failure] as const])));
 }
 
 export interface AgentContext {
@@ -1895,6 +1915,7 @@ export function agentPrompt(state: WorklogState, request: AgentRequest, runId: s
     ...gitRules,
     ...(direction === undefined ? [] : [`Перед работой посмотри заметки базы знаний по направлению: \`${WORKLOG_CLI} note list --dir ${direction.id}\`.`]),
     ...(setup ? [] : [resultsRule(dirFlag)]),
+    ...(setup ? [`Если сделать не получилось, выполни \`${WORKLOG_CLI} agent done ${runId} --failed "<что случилось и что сделать, одной строкой>"\` вместо обычного \`agent done\`.`] : []),
     `Когда работа закончена или я скажу, что закончили, выполни \`${WORKLOG_CLI} agent done ${runId}\`.`,
   ];
   parts.push(`# Правила\n${rules.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`);

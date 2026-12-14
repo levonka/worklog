@@ -1278,10 +1278,13 @@ export class Store {
     });
   }
 
-  async finishRun(id: string, now: Date = new Date()): Promise<AgentRun> {
+  /** a finished run keeps its end and failure */
+  async finishRun(id: string, now: Date = new Date(), failure?: string): Promise<AgentRun> {
     return this.mutate(s => {
       const run = findRun(s, id);
-      if (run.finishedAt === undefined) run.finishedAt = now.toISOString();
+      if (run.finishedAt !== undefined) return run;
+      run.finishedAt = now.toISOString();
+      if (failure !== undefined) run.failure = failure;
       return run;
     });
   }
@@ -1983,6 +1986,7 @@ function isAgentRun(v: unknown): v is AgentRun {
     isString(v.branch) &&
     isString(v.title) &&
     isString(v.startedAt) &&
-    isOptionalString(v.finishedAt)
+    isOptionalString(v.finishedAt) &&
+    isOptionalString(v.failure)
   );
 }

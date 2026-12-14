@@ -126,7 +126,8 @@ worklog chat history <ссылка на переписку|ссылка на с�
 worklog chat list [--json]   # личные переписки с сообщениями, новые сверху: логин, число сообщений, коллега с этой ссылкой и есть ли у него непрочитанное после отметки
 worklog chat unread [--mark-read] [--json]   # все непрочитанные переписки коллег одним файлом (разделы «=== @Имя · ссылка ===»), строка на коллегу и «Без карточки» с логинами; --mark-read двигает отметки
 worklog agent list [--json]
-worklog agent done <id>
+worklog agent done <id> [--failed T]   # --failed: не получилось, причина видна в окне
+worklog agent exit <id> <код>   # сам вызывается после выхода агента: запуск без отчёта закрывается с причиной
 worklog profile fetch <source> [--from FILE]
 worklog profile update
 worklog profile check

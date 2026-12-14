@@ -548,6 +548,37 @@ test('agent list shows running agents and agent done takes the mark off', async 
   assert.equal((await runCli(['agent', 'done'], { dataDir })).code, 1);
 });
 
+test('agent done --failed пишет причину, agent exit закрывает запуск без отчёта', async t => {
+  const dataDir = await tempDir(t);
+  const store = new Store(dataDir, { profile: TEST_PROFILE });
+  const start = async () => (await store.startRun({ template: 'integration', integration: 'jira-repack', include: [], extra: '', branch: 'dev' })).run;
+  const failureOf = async (id: string) => (await store.read()).runs.find(run => run.id === id)?.failure;
+
+  const reported = await start();
+  assert.equal((await runCli(['agent', 'done', reported.id, '--failed', '  '], { dataDir })).code, 1);
+  const done = await runCli(['agent', 'done', reported.id, '--failed', ' нет OpenSSL 3 '], { dataDir });
+  assert.equal(done.code, 0, done.stderr);
+  assert.match(done.stdout, /^Отметка снята, не получилось: /);
+  assert.equal(await failureOf(reported.id), 'нет OpenSSL 3');
+
+  const crashed = await start();
+  assert.equal((await runCli(['agent', 'exit', crashed.id, '1'], { dataDir })).code, 0);
+  assert.equal(await failureOf(crashed.id), 'агент завершился с ошибкой - подробности в терминале');
+
+  const quiet = await start();
+  await runCli(['agent', 'exit', quiet.id, '0'], { dataDir });
+  assert.equal(await failureOf(quiet.id), 'агент завершился, не сообщив результат');
+
+  const finished = await start();
+  await runCli(['agent', 'done', finished.id], { dataDir });
+  const after = await runCli(['agent', 'exit', finished.id, '1'], { dataDir });
+  assert.deepEqual([after.code, after.stdout], [0, '']);
+  assert.equal(await failureOf(finished.id), undefined);
+
+  assert.equal((await runCli(['agent', 'exit', 'nope', '0'], { dataDir })).code, 1);
+  assert.equal((await runCli(['agent', 'exit', quiet.id, 'x'], { dataDir })).code, 1);
+});
+
 test('repeat add makes today\'s todo at once; list, state and rm', async t => {
   const dataDir = await tempDir(t);
   const added = await runCli(['repeat', 'add', 'Проверить почту', '--every', 'day'], { dataDir });

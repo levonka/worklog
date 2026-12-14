@@ -234,7 +234,30 @@ test('noteMatches looks for every word in the note and its directions', () => {
 // --- agent ---
 
 import type { AgentRequest, AgentRun } from './model.ts';
-import { activeRuns, agentContext, backgroundTodos, agentPrompt, agentRunTitle, baseBranch, directionBranch, isBranchName, suggestBranch } from './model.ts';
+import { activeRuns, agentContext, backgroundTodos, agentPrompt, agentRunTitle, baseBranch, directionBranch, integrationFailures, isBranchName, runExitFailure, suggestBranch } from './model.ts';
+
+test('integrationFailures: причина последнего законченного запуска каждой задачи', () => {
+  const run = (id: string, startedAt: string, extra: Partial<AgentRun>): AgentRun => ({ id, template: 'integration', branch: 'dev', title: id, startedAt, ...extra });
+  const failedThenOk = [
+    run('a', iso(5, 9), { integration: 'jira-repack', finishedAt: iso(5, 10), failure: 'нет OpenSSL 3' }),
+    run('b', iso(5, 11), { integration: 'jira-repack', finishedAt: iso(5, 12) }),
+  ];
+  assert.equal(integrationFailures(failedThenOk).size, 0);
+  const okThenFailed = [
+    run('b', iso(5, 11), { integration: 'jira-repack', finishedAt: iso(5, 12), failure: 'нет OpenSSL 3' }),
+    run('a', iso(5, 9), { integration: 'jira-repack', finishedAt: iso(5, 10) }),
+  ];
+  assert.equal(integrationFailures(okThenFailed).get('jira-repack'), 'нет OpenSSL 3');
+  const running = [run('c', iso(5, 13), { integration: 'jira-fix', failure: 'x' })];
+  assert.equal(integrationFailures(running).size, 0);
+  const plain = [{ ...run('d', iso(5, 9), { finishedAt: iso(5, 10), failure: 'x' }), template: 'execute' as const }];
+  assert.equal(integrationFailures(plain).size, 0);
+});
+
+test('runExitFailure: без отчёта или с ошибкой', () => {
+  assert.equal(runExitFailure(0), 'агент завершился, не сообщив результат');
+  assert.equal(runExitFailure(130), 'агент завершился с ошибкой - подробности в терминале');
+});
 
 test('directionBranch joins one key per project in the profile order', () => {
   const keys = (...list: string[]) => list.map(key => ticketFromKey(key, TEST_PROFILE));
@@ -994,6 +1017,7 @@ test('agentPrompt for an integration names the phrase and leaves git and records
   assert.match(prompt, /разделы «Rules» и «Integrations»/);
   assert.match(prompt, new RegExp(`Фраза: «${INTEGRATION_TASK_PHRASES['transcribe-connect']}»`));
   assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1/);
+  assert.match(prompt, /~\/\.local\/bin\/worklog agent done r1 --failed "/);
   assert.doesNotMatch(prompt, /worklog-update|worklog-notes|Коммить|переключись/);
   assert.equal(agentRunTitle({ direction: undefined, todo: undefined }, 'integration', 'transcribe-connect'), 'Интеграция · подключи расшифровку созвонов в worklog');
 });
