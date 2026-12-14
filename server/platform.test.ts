@@ -42,10 +42,12 @@ function configWith(extra: Record<string, string>) {
   });
 }
 
-test('config: без WORKLOG_PLATFORM платформа системная, CHROME_DIR мака от HOME, SECRETS_BIN пуст', { skip: WIN_SKIP && 'ожидается Chrome мака от HOME, а на Windows папка берётся из LOCALAPPDATA' }, () => {
-  const mac = configWith({});
-  assert.equal(mac.status, 0, mac.stderr);
-  assert.deepEqual(JSON.parse(mac.stdout), { platform: platformOf(process.platform), chromeDir: '/Users/test/Library/Application Support/Google/Chrome', secretsBin: '' });
+test('config: без WORKLOG_PLATFORM платформа системная, CHROME_DIR от HOME (мак) или LOCALAPPDATA (Windows), SECRETS_BIN пуст', () => {
+  const localAppData = 'C:\\Users\\Тест Тестов\\AppData\\Local';
+  const system = configWith({ LOCALAPPDATA: localAppData });
+  assert.equal(system.status, 0, system.stderr);
+  const chrome = WIN_SKIP ? path.win32.join(localAppData, 'Google', 'Chrome', 'User Data') : '/Users/test/Library/Application Support/Google/Chrome';
+  assert.deepEqual(JSON.parse(system.stdout), { platform: platformOf(process.platform), chromeDir: chrome, secretsBin: '' });
 });
 
 test('config: PLATFORM и CHROME_DIR из WORKLOG_PLATFORM, SECRETS_BIN из WORKLOG_SECRETS_BIN', () => {

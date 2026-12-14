@@ -409,12 +409,12 @@ interface FsCall {
   type?: string | null;
 }
 
-/** the real file system, with every symlink and rm recorded; a junction becomes a folder link, which the Mac can make */
+/** the real file system, with every symlink and rm recorded; a junction becomes a folder link on the Mac, which can make it; on Windows it stays a junction */
 function recordingFs(calls: FsCall[]): LinkFs {
   return {
     symlink: async (target, file, type) => {
       calls.push({ op: 'symlink', path: String(file), type });
-      await symlink(target, file, type === 'junction' ? 'dir' : type);
+      await symlink(target, file, type === 'junction' && !WIN_SKIP ? 'dir' : type);
     },
     rm: async (file, options) => {
       calls.push({ op: 'rm', path: String(file) });
@@ -427,6 +427,17 @@ function recordingFs(calls: FsCall[]): LinkFs {
     readFile,
     writeFile,
   };
+}
+
+/** a link to a folder as the test makes it: a junction on Windows (no privilege needed), a plain symlink on the Mac */
+function dirLink(target: string, file: string): Promise<void> {
+  return symlink(target, file, WIN_SKIP ? 'junction' : undefined);
+}
+
+/** where a link leads; a junction's `\\?\` prefix and trailing `\` are not part of the path (Windows only) */
+async function linkTarget(file: string): Promise<string> {
+  const target = await readlink(file);
+  return WIN_SKIP ? target.replace(/^\\\\\?\\/, '').replace(/\\$/, '') : target;
 }
 
 interface PowerShellCall {
@@ -562,7 +573,7 @@ test('Windows: копия worklog.cmd из папки программы, кот
   assert.equal(runs.length, 1);
 });
 
-test('Windows: навыки — junction, своя заменяется удалением и новой junction без rename, чужая остаётся', { skip: WIN_SKIP && 'в теле теста обычный symlink (на Windows нужны привилегии) и сверка readlink junction, вид которого на Windows не проверен' }, async t => {
+test('Windows: навыки — junction: четыре ссылки на копию навыков, SKILL.md читается через неё', async t => {
   const s = await setup(t);
   const [claude, agents] = s.targets.skillDirs;
   const calls: FsCall[] = [];
@@ -573,16 +584,23 @@ test('Windows: навыки — junction, своя заменяется удал
   for (const call of made) assert.equal(call.type, 'junction');
   assert.deepEqual(made.map(call => call.path).sort(), [path.join(claude, 'worklog'), path.join(claude, 'worklog-notes'), path.join(agents, 'worklog'), path.join(agents, 'worklog-notes')].sort());
   assert.equal(await readFile(path.join(claude, 'worklog', 'SKILL.md'), 'utf8'), `${V1} worklog`);
+});
+
+test('Windows: навыки — junction: своя заменяется удалением и новой junction без rename, чужая остаётся', async t => {
+  const s = await setup(t);
+  const [claude] = s.targets.skillDirs;
+  await installWin(s);
 
   // ours, to an old copy inside the program folder, and a clone's
   const clone = path.join(s.dir, 'clone');
   await mkdir(path.join(clone, 'skills', 'worklog'), { recursive: true });
   await mkdir(path.join(s.home, 'old-skills', 'worklog-notes'), { recursive: true });
   await rm(path.join(claude, 'worklog'));
-  await symlink(path.join(clone, 'skills', 'worklog'), path.join(claude, 'worklog'));
+  await dirLink(path.join(clone, 'skills', 'worklog'), path.join(claude, 'worklog'));
   await rm(path.join(claude, 'worklog-notes'));
-  await symlink(path.join(s.home, 'old-skills', 'worklog-notes'), path.join(claude, 'worklog-notes'));
-  calls.length = 0;
+  await dirLink(path.join(s.home, 'old-skills', 'worklog-notes'), path.join(claude, 'worklog-notes'));
+  const calls: FsCall[] = [];
+  s.logs.length = 0;
   await installWin(s, { fs: recordingFs(calls) });
 
   const own = path.join(claude, 'worklog-notes');
@@ -590,8 +608,8 @@ test('Windows: навыки — junction, своя заменяется удал
     { op: 'rm', path: own },
     { op: 'symlink', path: own, type: 'junction' },
   ]);
-  assert.equal(await readlink(own), path.join(s.home, 'skills', 'worklog-notes'));
-  assert.equal(await readlink(path.join(claude, 'worklog')), path.join(clone, 'skills', 'worklog'));
+  assert.equal(await linkTarget(own), path.join(s.home, 'skills', 'worklog-notes'));
+  assert.equal(await linkTarget(path.join(claude, 'worklog')), path.join(clone, 'skills', 'worklog'));
   assert.deepEqual(s.logs, [`worklog: оставляю, уже ведёт в ${path.join(clone, 'skills', 'worklog')}`]);
 });
 

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DataError, LIVE_LOCK_MAX_MS, readJsonFile, renameWithRetry, withLock, withLockDir, writeJsonAtomic, writeTextAtomic } from './fs-utils.ts';
+import { WIN_SKIP } from './win-skip.ts';
 
 async function tempDir(t: TestContext): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'worklog-fs-'));
@@ -58,7 +59,7 @@ test('a waiter outlasts a lock left by a crash until it counts as abandoned', as
   assert.ok(Date.now() - started >= 250, 'took over a lock that was still fresh');
 });
 
-test('the error of fn is kept when releasing the lock fails as well', async t => {
+test('the error of fn is kept when releasing the lock fails as well', { skip: WIN_SKIP && 'chmod каталога на Windows ничего не запрещает' }, async t => {
   const dir = await tempDir(t);
   await assert.rejects(
     withLock(dir, async () => {
