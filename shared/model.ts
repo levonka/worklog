@@ -2737,3 +2737,21 @@ export function botPrompt(input: { question: string; thread: string; branch: str
     `<question>\n${input.question.trim()}\n</question>`,
   ].join('\n');
 }
+
+export const BOT_STATUSES = ['off', 'connecting', 'live', 'down'] as const;
+export type BotStatus = (typeof BOT_STATUSES)[number];
+
+export interface BotState {
+  status: BotStatus;
+  error: string | null;
+  queue: number;
+  busy: boolean;
+}
+
+/** GET /api/bot: the settings, what the bot is doing, its latest answers and what it lacks */
+export interface BotView {
+  settings: BotSettings;
+  state: BotState;
+  entries: BotEntry[];
+  ready: { chat: boolean; claude: boolean; code: boolean };
+}

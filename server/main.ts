@@ -29,7 +29,14 @@ import {
 } from './config.ts';
 import { appBundlePath, systemAppBundle } from './app-bundle.ts';
 import { ROCKET_CHAT_APP_PATHS, rocketChatInstalled } from './chat-app.ts';
-import { chatFetch } from './chat.ts';
+import type { ChatFetch, ChatSpace } from './chat.ts';
+import { chatFetch, fetchChatDirects, fetchChatHistory, fetchChatThread, postChatMessage } from './chat.ts';
+import { connectChatRealtime } from './chat-realtime.ts';
+import type { BotCode } from './bot.ts';
+import { botAgentArgs, runBotAgent } from './bot-agent.ts';
+import { cleanBotCopies, findQuestionBranch, prepareBotCopy } from './bot-code.ts';
+import { readBotLog, saveBotEntry } from './bot-log.ts';
+import { setEnvValue } from './env-file.ts';
 import { defaultMachine, defaultProbes } from './doctor.ts';
 import { chromeProfileDir } from './favicons.ts';
 import { keychainWriter } from './integration-secrets.ts';
@@ -46,6 +53,23 @@ if (profileError !== null) console.error(profileError);
 const profileJira = profile?.jira;
 const clone = gitIn(ROOT_DIR);
 const jenkins = createJenkins({ readPassword: keychainPassword, tls: companyTls(JIRA_FILES, keychainPassword) });
+
+/** the chat as the settings are now: a chat connected on «Интеграции» works without a restart */
+async function chatConnect(): Promise<{ space: ChatSpace; fetch: ChatFetch } | null> {
+  const { chatOrigin, chatUser, chatService } = integrationSettings();
+  if (chatOrigin === null || chatUser === null) return null;
+  const token = await keychainPassword(chatService);
+  return token === null || token === '' ? null : { space: { origin: chatOrigin, userId: chatUser, token }, fetch: chatFetch };
+}
+
+/** the bot's copies of the code beside the project; none without a project folder or a branch in the profile */
+function botCode(): BotCode | null {
+  if (CODE_ROOT === undefined || profile?.branch === undefined) return null;
+  const opts = { codeRoot: CODE_ROOT, base: profile.branch.base, branchPrefix: profile.branch.prefix };
+  return { base: opts.base, find: (texts, keys) => findQuestionBranch(opts, texts, keys), prepare: branch => prepareBotCopy(opts, branch), clean: () => cleanBotCopies(opts) };
+}
+
+const claudeBin = AGENT_SETUP.bins.claude ?? null;
 
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
 function launchUpdate(startedAt: string): void {
@@ -92,15 +116,23 @@ try {
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES)), pollMs: JIRA_POLL_MS },
-    chat: {
-      // the settings as they are now: a chat connected on «Интеграции» is polled without a restart
-      connect: async () => {
-        const { chatOrigin, chatUser, chatService } = integrationSettings();
-        if (chatOrigin === null || chatUser === null) return null;
-        const token = await keychainPassword(chatService);
-        return token === null || token === '' ? null : { space: { origin: chatOrigin, userId: chatUser, token }, fetch: chatFetch };
+    chat: { connect: chatConnect, pollMs: CHAT_POLL_MS },
+    bot: {
+      deps: {
+        settings: () => integrationSettings().bot,
+        chat: chatConnect,
+        realtime: connectChatRealtime,
+        directs: chat => fetchChatDirects(chat.space, chat.fetch),
+        thread: (chat, id) => fetchChatThread(id, chat.space, chat.fetch),
+        history: (chat, roomId, since) => fetchChatHistory({ path: 'direct', name: roomId }, chat.space, chat.fetch, since),
+        code: botCode(),
+        runAgent: ({ prompt, cwd, diffDir, model, signal }) => runBotAgent({ bin: claudeBin ?? 'claude', args: botAgentArgs({ model, diffDir }), prompt, cwd, signal }),
+        post: (chat, message) => postChatMessage(chat.space, chat.fetch, message),
+        log: { read: () => readBotLog(DATA_DIR), save: entry => saveBotEntry(DATA_DIR, entry) },
+        profile,
+        claudeBin,
       },
-      pollMs: CHAT_POLL_MS,
+      saveSetting: (name, value) => setEnvValue(ENV_FILE, name, value),
     },
     recordings: { open: file => openWithSystem(file, 'запись') },
     chatApp: { origin: () => integrationSettings().chatOrigin, installed: rocketChatInstalled(ROCKET_CHAT_APP_PATHS), open: link => openWithSystem(link, 'переписка') },

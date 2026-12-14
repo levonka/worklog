@@ -1305,3 +1305,9 @@ test('a todo «в день» is set on create and switched through PATCH', async
   assert.equal('onDay' in deadline, false);
   assert.equal((await json<Todo>(await call(base, 'PATCH', `/api/todos/${todo.id}`, { onDay: true }))).onDay, true);
 });
+
+test('бот: без опции — 503', async t => {
+  const base = await startApp(t);
+  assert.equal((await call(base, 'GET', '/api/bot')).status, 503);
+  assert.equal((await call(base, 'POST', '/api/bot', { on: true })).status, 503);
+});

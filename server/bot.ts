@@ -1,4 +1,4 @@
-import type { BotEntry, BotFailure, BotSettings, ChatDirect, Profile } from '../shared/model.ts';
+import type { BotEntry, BotFailure, BotSettings, BotState, BotStatus, ChatDirect, Profile } from '../shared/model.ts';
 import { botAskedToday, botFailureText, botIsFresh, botPrompt, botQuestion, botReply, botTicketKeys } from '../shared/model.ts';
 import type { BotAgentResult } from './bot-agent.ts';
 import type { BotCopy, QuestionBranch } from './bot-code.ts';
@@ -38,15 +38,6 @@ export interface BotDeps {
   claudeBin: string | null;
   now?: () => Date;
   onChange: () => void;
-}
-
-export type BotStatus = 'off' | 'connecting' | 'live' | 'down';
-
-export interface BotState {
-  status: BotStatus;
-  error: string | null;
-  queue: number;
-  busy: boolean;
 }
 
 export interface Bot {
@@ -277,7 +268,14 @@ export function createBot(deps: BotDeps): Bot {
 
   return {
     sync() {
-      syncing = syncing.then(syncNow, syncNow);
+      const safe = (): Promise<void> =>
+        syncNow().catch(syncError => {
+          stop();
+          status = 'down';
+          error = errorText(syncError);
+          changed();
+        });
+      syncing = syncing.then(safe, safe);
       return syncing;
     },
     state: () => ({ status, error, queue: session?.queue.length ?? 0, busy: session?.busy ?? false }),

@@ -21,6 +21,10 @@ import type { JiraFetch } from './jira.ts';
 import { createJiraPoller } from './jira-poller.ts';
 import type { ChatPollerOptions } from './chat-poller.ts';
 import { createChatPoller } from './chat-poller.ts';
+import type { Bot, BotDeps } from './bot.ts';
+import type { BotRoutesOptions } from './bot-routes.ts';
+import { createBot } from './bot.ts';
+import type { SettingName } from './env-file.ts';
 import { createBranches } from './branches.ts';
 import type { LsRemote } from './merge-requests.ts';
 import { createLiveHub } from './live.ts';
@@ -62,6 +66,8 @@ export interface AppOptions {
   snapshotCheckMs?: number;
   /** how to build the Jira client and how often to poll; none, Jira is off */
   jira?: { connect: () => Promise<JiraFetch | string>; pollMs: number };
+  /** the chat bot: answers the allowed people's questions by the code; none, its routes answer 503 */
+  bot?: { deps: Omit<BotDeps, 'onChange'>; saveSetting: (name: SettingName, value: string) => Promise<void> };
   /** the list of direct conversations for «new messages» marks; none, it is not polled */
   chat?: Pick<ChatPollerOptions, 'connect' | 'pollMs'>;
   /** where the directions' branches and their merge requests are looked up and checked out; none, only the base branch shows */
@@ -107,6 +113,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const store = new Store(opts.dataDir, { onCommit: changes => history.record(changes), profile: opts.profile ?? null });
   const jira = opts.jira === undefined ? undefined : createJiraPoller({ store, connect: opts.jira.connect, pollMs: opts.jira.pollMs, onHealth: live.notify });
   const chat = opts.chat === undefined ? undefined : createChatPoller({ connect: opts.chat.connect, pollMs: opts.chat.pollMs, onChange: live.notify });
+  const bot = opts.bot === undefined ? undefined : createBot({ ...opts.bot.deps, onChange: live.notify });
   const branches = opts.branches === undefined ? undefined : createBranches({ store, codeRoot: opts.branches.codeRoot, lsRemote: opts.branches.lsRemote, onChange: live.notify });
   // a change of what the check found reaches the windows like a change of data
   const checker = opts.update === undefined ? undefined : createUpdateChecker({ facts: opts.update.facts, intervalMs: opts.update.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) });
@@ -140,7 +147,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds });
+  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, builds: opts.builds, bot: botRoutes(opts.bot, bot) });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {
@@ -190,6 +197,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   snapshotTimer.unref();
   jira?.start();
   chat?.start();
+  void bot?.sync();
   checker?.start();
   let branchTimer: NodeJS.Timeout | undefined;
   if (opts.branches !== undefined && branches !== undefined) {
@@ -207,6 +215,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
       clearInterval(snapshotTimer);
       jira?.close();
       chat?.close();
+      bot?.close();
       checker?.close();
       clearInterval(branchTimer);
       await new Promise<void>((resolve, reject) => {
@@ -267,4 +276,16 @@ async function handle(req: IncomingMessage, res: ServerResponse, ctx: HandlerCon
 
   if (method === 'GET') await serveStatic(ctx.staticDir, url.pathname, res);
   else sendText(res, STATUS_NOT_FOUND, 'Не найдено');
+}
+
+function botRoutes(options: AppOptions['bot'], bot: Bot | undefined): BotRoutesOptions | undefined {
+  if (options === undefined || bot === undefined) return undefined;
+  const { deps } = options;
+  return {
+    bot,
+    settings: deps.settings,
+    ready: async () => ({ chat: (await deps.chat().catch(() => null)) !== null, claude: deps.claudeBin !== null, code: deps.code !== null }),
+    log: () => deps.log.read(),
+    saveSetting: options.saveSetting,
+  };
 }

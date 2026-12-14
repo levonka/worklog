@@ -378,3 +378,13 @@ test('соединение упало с ошибкой — down с тексто
   h.live().onState({ status: 'down', error: 'Чат не принял токен' });
   assert.deepEqual(h.bot.state(), { status: 'down', error: 'Чат не принял токен', queue: 0, busy: false });
 });
+
+test('чат бросил ошибку при включении — down с текстом, sync не падает', async t => {
+  const h = harness(t, {
+    chat: async () => {
+      throw new Error('Связка ключей недоступна');
+    },
+  });
+  await h.bot.sync();
+  assert.deepEqual(h.bot.state(), { status: 'down', error: 'Связка ключей недоступна', queue: 0, busy: false });
+});
