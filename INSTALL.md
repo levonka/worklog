@@ -139,7 +139,7 @@ A clone on a Mac moves to the installed program: the program's `Worklog.app` tak
 - No command: 6.1 removed it and the program has not put its own yet. With `~/Applications/Worklog (клон).app`, the clone is its `WorklogRoot`, as above; go to step 6. With only a clone's `~/Applications/Worklog.app`, the clone is its `WorklogRoot`; go on with the checks below. With neither, ask the colleague where the clone is.
 
 Then check the clone:
-- **Code.** If `git -C <clone> status --porcelain` or `git -C <clone> log --oneline @{u}..` prints anything, it is a developer's working copy: say so and ask whether to go on.
+- **Code.** If `git -C <clone> status --porcelain` or `git -C <clone> log --oneline @{u}..` prints anything, it is a developer's working copy: say so and ask whether to go on. If `@{u}..` fails (the branch has no upstream), whether it has commits of its own is unknown: say so and ask.
 - **Settings.** `cat ~/.config/worklog/env`. A setting whose value lies inside the clone (such as `WORKLOG_DATA_DIR` under the clone), and `WORKLOG_INSTALL_MODE`, would keep the program on the clone. Show each one and ask. Before removing one, save its line for the way back: `grep '^<NAME>=' ~/.config/worklog/env >> <program folder>/env-before-move` (`mkdir -p <program folder>` first). Then `<clone>/bin/worklog config set <NAME> ''`.
 - With `WORKLOG_DATA_DIR` outside the clone, the program uses the same folder: skip step 4.
 - `WORKLOG_NODE`, the agent paths and the other settings stay.
@@ -204,9 +204,12 @@ Say also that macOS asks again for notifications and for «Автоматиза�
 **Нет.** Go back to the clone, and keep what the program made:
 1. Ask the colleague to quit the window (⌘Q). If `/api/health` names the program, `kill` its `pid`.
 2. Remove the program's links: `find <link folders> -maxdepth 1 -type l -lname '<program folder>/*'`, then the same with `-delete`.
-3. `mv ~/Applications/Worklog.app "$HOME/Applications/Worklog (программа).app"`, then `mv "$HOME/Applications/Worklog (клон).app" ~/Applications/Worklog.app`.
+3. Swap the apps:
+   - If `~/Applications/Worklog.app` is the program (`WorklogMode` prints `program`), move it aside with `mv ~/Applications/Worklog.app "$HOME/Applications/Worklog (программа).app"`. If «Worklog (программа).app» already exists, show it and ask first; never overwrite it.
+   - If `$HOME/Applications/Worklog (клон).app` exists and `~/Applications/Worklog.app` is now free, `mv "$HOME/Applications/Worklog (клон).app" ~/Applications/Worklog.app`.
+   - If there is no clone's app (it was built without `swiftc`), there is nothing to put back.
 4. Restore each setting saved in `<program folder>/env-before-move` with `<clone>/bin/worklog config set <NAME> <value>`, then remove that file.
-5. `rm <program data>/migration.json`: the program then never reminds about a clone that is in use again.
+5. `rm -f <program data>/migration.json`: the program then never reminds about a clone that is in use again.
 6. `npm run skills` in the clone, then `open ~/Applications/Worklog.app`.
 7. Remove the `<program data>` path that step 5 added to `writable_roots`.
 8. Say what stays: `<program data>` and «Worklog (программа).app». Offer to delete each, a separate yes for each.
@@ -222,13 +225,21 @@ After the move, the clone stays on the disk until the colleague says this phrase
    - If the folder is gone, say so and go to step 6.
 3. **Check what only the clone has.**
    - Code: step 1's check of the move (`git -C <clone> status --porcelain`, `git -C <clone> log --oneline @{u}..`).
-   - Data: `git -C <clone>/data status --porcelain` must print nothing, and `git -C <clone>/data rev-parse HEAD` must equal `git -C <data> rev-parse HEAD`. Otherwise show `git -C <clone>/data log --oneline <program HEAD>..` and the changed files. Say plainly that these entries are only in the clone and will be lost.
-   - If `<clone>/data` does not exist, or `<data>` has no `.git`, say that the check cannot be made.
+   - Data. The clone's data must already be in the program's data git.
+     - `git -C <clone>/data status --porcelain` must print nothing.
+     - `git -C <data> merge-base --is-ancestor <clone HEAD> HEAD` must succeed, with `<clone HEAD>` from `git -C <clone>/data rev-parse HEAD`. The commit is in the program's git because the data was copied with its `.git`. The program's own later commits do not matter.
+   - If the data check fails (any non-zero exit, 128 included: the commit is unknown there), show what only the clone has.
+     - Fetch the clone's commits without touching the program's branches: `git -C <data> fetch --no-tags <clone>/data HEAD`.
+     - Show them: `git -C <data> log --oneline HEAD..FETCH_HEAD`, together with the changed files from `status`.
+     - Say plainly that these entries are only in the clone and will be lost.
+   - If `<clone>/data` does not exist, there is nothing to compare.
+   - If `<clone>/data` exists but `<data>` has no `.git`, the check cannot be made. Say plainly that the clone may hold the only copy of these entries, then ask.
 4. **Ask.** Show the path and `du -sh <clone>`. Say that this deletes the clone's code and its `data/` with its own git; the program keeps its copy in `data` of `where`. Then ask.
 5. **Delete.** Only on a clear yes: `rm -rf <clone>`.
 6. **Codex.** Remove `<clone>/data` from `writable_roots` in `~/.codex/config.toml`, keeping everything else.
 7. **The old app.** If the `WorklogRoot` of `~/Applications/Worklog (клон).app` is the clone, `rm -rf` the app. If it names another folder, show the app and ask.
-8. **Report.** Tell the colleague what was removed, with the real paths.
+8. **Leftovers of the move.** `rm -f <home>/env-before-move` (`home` of `where`).
+9. **Report.** Tell the colleague what was removed, with the real paths.
 
 ## Uninstall («удали worklog»)
 
