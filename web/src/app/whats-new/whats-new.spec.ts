@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { EMPTY_STATE } from '@worklog/model';
+import type { MigrationView } from '@worklog/model';
 import type { Release } from '@worklog/whats-new';
 import { RELEASES } from '@worklog/whats-new';
 import { WhatsNew } from './whats-new';
@@ -16,16 +17,38 @@ const OLDER: Release = {
   items: [{ title: 'Старое', subtitle: 'раньше', text: 'Было раньше.', icon: '★', tint: 'gray', image: 'whats-new/old.png', alt: 'старый кадр' }],
 };
 
+const MOVE: Release = {
+  id: '2026-12-20',
+  date: '2026-12-20',
+  items: [
+    {
+      title: 'Программа',
+      subtitle: 'без git',
+      text: 'Можно перейти.',
+      icon: '★',
+      tint: 'blue',
+      image: 'whats-new/move.png',
+      alt: 'кадр',
+      prompt: { clone: 'переведи worklog на программу', program: 'Вы уже в программе' },
+    },
+  ],
+};
+
+const MIGRATION = { method: 'GET', url: '/api/migration' };
+const CLONE_VIEW: MigrationView = { mode: 'clone', clone: null, remind: false };
+
 describe('WhatsNew', () => {
   let fixture: ComponentFixture<WhatsNew>;
   let http: HttpTestingController;
   let host: HTMLElement;
 
-  async function render(releases: readonly Release[]): Promise<void> {
+  /** the mode answer for the window; null leaves /api/migration unanswered */
+  async function render(releases: readonly Release[], migration: MigrationView | null = CLONE_VIEW): Promise<void> {
     fixture = TestBed.createComponent(WhatsNew);
     fixture.componentRef.setInput('releases', releases);
     host = fixture.nativeElement;
     document.body.append(host);
+    if (migration !== null) http.match(MIGRATION).forEach(request => request.flush(migration));
     await fixture.whenStable();
   }
 
@@ -147,5 +170,39 @@ describe('WhatsNew', () => {
     expect(host.querySelector('.wn__sheet')?.classList).toContain('wn__sheet_single');
     expect(host.querySelector('.wn__nav')).toBeNull();
     expect(text(host.querySelector('.wn__title'))).toBe('Старое');
+  });
+
+  describe('фраза для агента', () => {
+    const phrase = (): string => text(host.querySelector('.wn__main .pr__text'));
+    const programLine = (): Element | null => host.querySelector('.wn__program');
+
+    it('в клоне показывает фразу с кнопкой «Скопировать»', async () => {
+      await render([MOVE]);
+      expect(phrase()).toBe('переведи worklog на программу');
+      expect(text(host.querySelector('.wn__main .pr__copy'))).toBe('Скопировать');
+      expect(programLine()).toBeNull();
+    });
+
+    it('в программе вместо фразы — «Вы уже в программе»', async () => {
+      await render([MOVE], { mode: 'program', clone: null, remind: false });
+      expect(host.querySelector('.wn__main wl-prompt')).toBeNull();
+      expect(text(programLine())).toBe('Вы уже в программе');
+    });
+
+    it('пока режим неизвестен, нет ни фразы, ни строки, и без ответа сервера тоже', async () => {
+      await render([MOVE], null);
+      expect(host.querySelector('.wn__main wl-prompt')).toBeNull();
+      expect(programLine()).toBeNull();
+      http.expectOne(MIGRATION).flush({ error: 'нет' }, { status: 503, statusText: 'Unavailable' });
+      await fixture.whenStable();
+      expect(host.querySelector('.wn__main wl-prompt')).toBeNull();
+      expect(programLine()).toBeNull();
+    });
+
+    it('у новинки без фразы её нет и в клоне', async () => {
+      await render([OLDER]);
+      expect(host.querySelector('.wn__main wl-prompt')).toBeNull();
+      expect(programLine()).toBeNull();
+    });
   });
 });

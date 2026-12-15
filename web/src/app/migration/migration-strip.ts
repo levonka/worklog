@@ -1,8 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
-import { ApiClient } from '../core/api';
-import { inBackground } from '../core/background';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Prompt } from '../onboarding/prompt';
+import { MigrationStore } from './migration-store';
 
 /** A week after the move to the program: the old clone is still on disk, the agent can remove it */
 @Component({
@@ -14,26 +12,12 @@ import { Prompt } from '../onboarding/prompt';
   host: { class: 'wl-migration-strip' },
 })
 export class MigrationStrip {
-  private readonly api = inject(ApiClient);
+  private readonly store = inject(MigrationStore);
 
-  protected readonly clone = signal<string | null>(null);
+  protected readonly clone = this.store.reminder;
   protected readonly phrase = 'удали старую копию worklog';
 
-  constructor() {
-    inBackground(this.load());
-  }
-
   protected dismiss(): void {
-    this.clone.set(null);
-    inBackground(firstValueFrom(this.api.dismissMigration()));
-  }
-
-  private async load(): Promise<void> {
-    try {
-      const view = await firstValueFrom(this.api.getMigration());
-      this.clone.set(view.remind ? view.clone : null);
-    } catch {
-      // without an answer there is simply no reminder
-    }
+    this.store.dismiss();
   }
 }

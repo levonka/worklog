@@ -49,6 +49,13 @@
     }
     <h3 class="wn__title">{{ item().title }}</h3>
     <p class="wn__text">{{ item().text }}</p>
+    @if (item().prompt; as prompt) {
+      @if (mode() === 'clone') {
+        <wl-prompt class="wn__prompt" [text]="prompt.clone" />
+      } @else if (mode() === 'program') {
+        <p class="wn__program">{{ prompt.program }}</p>
+      }
+    }
     <div class="wn__foot">
       @if (!single()) {
         <span class="wn__keys">↑ ↓ — переключать · Esc — закрыть</span>

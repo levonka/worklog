@@ -2,6 +2,8 @@ import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import type { Release, WhatsNewItem } from '@worklog/whats-new';
 import { hotkeyOf } from '../core/hotkeys';
+import { MigrationStore } from '../migration/migration-store';
+import { Prompt } from '../onboarding/prompt';
 import { WhatsNewStore } from './whats-new-store';
 
 const DATE_FORMAT = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' });
@@ -25,6 +27,7 @@ function dateLabel(date: string): string {
 /** The releases since the last look: the list on the left, the picture of the chosen item on the right */
 @Component({
   selector: 'wl-whats-new',
+  imports: [Prompt],
   templateUrl: './whats-new.html',
   styleUrl: './whats-new.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +36,7 @@ function dateLabel(date: string): string {
 export class WhatsNew {
   private readonly store = inject(WhatsNewStore);
   private readonly document = inject(DOCUMENT);
+  protected readonly mode = inject(MigrationStore).mode;
   private readonly ok = viewChild<ElementRef<HTMLButtonElement>>('ok');
 
   readonly releases = input.required<readonly Release[]>();

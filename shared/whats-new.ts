@@ -14,6 +14,8 @@ export interface WhatsNewItem {
   /** from the site root: whats-new/<release id>/<name>.png, 1080 px wide, taken in the demo */
   image: string;
   alt: string;
+  /** a phrase for the agent: copied in a clone; in the program the line in its place */
+  prompt?: { clone: string; program: string };
 }
 
 export interface Release {
@@ -26,6 +28,22 @@ export interface Release {
 
 /** newest first */
 export const RELEASES: readonly Release[] = [
+  {
+    id: '2026-12-15',
+    date: '2026-12-15',
+    items: [
+      {
+        title: 'Worklog как обычная программа',
+        subtitle: 'Для мака и Windows, обновления без git',
+        text: 'Worklog теперь ставится как обычная программа со страницы GitHub Releases — на мак и на Windows. У неё своё окно, а обновления приходят по кнопке, без git. Чтобы перейти с клона, дайте агенту фразу ниже: он поставит программу, а данные, настройки и секреты останутся при вас. Клон остаётся режимом разработчика.',
+        icon: '📦',
+        tint: 'blue',
+        image: 'whats-new/2026-12-15/program.png',
+        alt: 'Новинка «Worklog как обычная программа»: под текстом фраза «переведи worklog на программу» и кнопка «Скопировать»',
+        prompt: { clone: 'переведи worklog на программу', program: 'Вы уже в программе' },
+      },
+    ],
+  },
   {
     id: '2026-12-14-7',
     date: '2026-12-14',

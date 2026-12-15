@@ -202,6 +202,17 @@
   color: var(--wl-text-2);
 }
 
+.wn__prompt,
+.wn__program {
+  margin: 12px 0 0;
+}
+
+.wn__program {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--wl-text);
+}
+
 .wn__foot {
   display: flex;
   align-items: center;

@@ -29,3 +29,18 @@ test('every item of a release has its picture: a PNG 1080 px wide, not too tall,
     assert.ok(item.alt.trim() !== '' && item.text.trim() !== '', item.image);
   }
 });
+
+test('a phrase for the agent says what to copy in a clone and what to show in the program instead', () => {
+  for (const item of RELEASES.flatMap(release => release.items)) {
+    if (item.prompt === undefined) continue;
+    for (const line of [item.prompt.clone, item.prompt.program]) {
+      assert.ok(line.trim() === line && line !== '' && !line.includes('\n'), item.image);
+    }
+  }
+});
+
+test('the release of the program hands the clone its phrase for the move', () => {
+  const item = RELEASES.find(release => release.id === '2026-12-15')?.items.find(entry => entry.prompt !== undefined);
+  assert.deepEqual(item?.prompt, { clone: 'переведи worklog на программу', program: 'Вы уже в программе' });
+  assert.equal(item?.image, 'whats-new/2026-12-15/program.png');
+});
