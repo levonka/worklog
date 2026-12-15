@@ -191,7 +191,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
   const checks: Check[] = [
     ...(mac ? [machine.platform === 'darwin' ? check('macos', 'ok', 'macOS') : check('macos', 'fail', `нужна macOS, а это ${machine.platform}`)] : []),
     nodeCheck(machine),
-    await gitCheck(probes),
+    await gitCheck(probes, typeof config !== 'string' && config.installMode === 'program'),
   ];
   if (typeof config === 'string') {
     checks.push(check('env', 'fail', config, 'worklog config set <ИМЯ> <значение>'));
@@ -225,7 +225,7 @@ export async function runDoctor(machine: DoctorMachine, config: DoctorConfig | s
     chromeCheck(machine, config),
     agentsCheck(config.agents, probes.secretsPlatform),
     envCheck(machine),
-    codeRootCheck(config, probes),
+    codeRootCheck(config, probes, checks.some(item => item.id === 'git' && item.status === 'ok')),
     web,
     ownApp ? swiftcCheck(probes) : null,
     ownApp ? appCheck(machine, probes) : null,
@@ -279,10 +279,12 @@ async function appCheck(machine: DoctorMachine, probes: DoctorProbes): Promise<C
   return check('app', 'warn', 'приложение Worklog не собрано', `в ${machine.rootDir}: npm run launcher`);
 }
 
-async function gitCheck(probes: DoctorProbes): Promise<Check> {
+/** the program runs without git; only task branches and agent runs in a worktree need it */
+async function gitCheck(probes: DoctorProbes, program: boolean): Promise<Check> {
   const result = await probes.run('git', ['--version']);
   const fix = probes.secretsPlatform === 'win' ? 'поставь Git for Windows: https://git-scm.com/download/win' : 'xcode-select --install';
-  return result.code === 0 ? check('git', 'ok', result.stdout.trim()) : check('git', 'fail', 'git не найден', fix);
+  if (result.code === 0) return check('git', 'ok', result.stdout.trim());
+  return program ? check('git', 'warn', 'git не найден: без него нет веток задач и поручений агенту в рабочей копии', fix) : check('git', 'fail', 'git не найден', fix);
 }
 
 async function chromeCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {
@@ -347,9 +349,10 @@ async function envCheck(machine: DoctorMachine): Promise<Check> {
   return check('env', 'ok', machine.envFile);
 }
 
-async function codeRootCheck(config: DoctorConfig, probes: DoctorProbes): Promise<Check> {
+async function codeRootCheck(config: DoctorConfig, probes: DoctorProbes, hasGit: boolean): Promise<Check> {
   const fix = 'worklog config set WORKLOG_CODE_ROOT <полный путь к папке рабочего проекта>';
   if (config.codeRoot === undefined) return check('code-root', 'fail', 'папка проекта не задана', fix);
+  if (!hasGit && config.installMode === 'program') return check('code-root', 'warn', `${config.codeRoot} — без git не проверить, git-репозиторий ли это`);
   const result = await probes.run('git', ['-C', config.codeRoot, 'rev-parse', '--is-inside-work-tree']);
   if (result.code !== 0) return check('code-root', 'fail', `${config.codeRoot} — не git-репозиторий`, fix);
   return check('code-root', 'ok', config.codeRoot);

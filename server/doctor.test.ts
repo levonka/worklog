@@ -235,6 +235,29 @@ test('doctor в программе: снимки данных копиями, gi
   assert.match(unreadable.detail, /снимки данных не читаются/);
 });
 
+test('doctor в программе без git: git и папка проекта — предупреждения, в клоне — ошибки', async t => {
+  const { machine, config, probes } = await rig(t);
+  const noGit: DoctorProbes = { ...probes, run: async (bin, args, cwd) => (bin === 'git' ? { code: 1, stdout: '', stderr: 'spawn git ENOENT' } : probes.run(bin, args, cwd)) };
+  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir: path.join(path.dirname(config.dataDir), 'snapshots'), programHome: path.dirname(config.dataDir) };
+
+  const checks = await runDoctor(machine, program, noGit);
+  assert.deepEqual(byId(checks, 'git'), { id: 'git', status: 'warn', detail: 'git не найден: без него нет веток задач и поручений агенту в рабочей копии', fix: 'xcode-select --install' });
+  const codeRoot = byId(checks, 'code-root');
+  assert.equal(codeRoot.status, 'warn');
+  assert.match(codeRoot.detail, /без git не проверить/);
+
+  const win = byId(await runDoctor(machine, program, { ...noGit, secretsPlatform: 'win' }), 'git');
+  assert.equal(win.status, 'warn');
+  assert.match(win.fix ?? '', /Git for Windows/);
+
+  const unset = byId(await runDoctor(machine, { ...program, codeRoot: undefined }, noGit), 'code-root');
+  assert.equal(unset.status, 'fail');
+
+  const clone = await runDoctor(machine, config, noGit);
+  assert.equal(byId(clone, 'git').status, 'fail');
+  assert.equal(byId(clone, 'code-root').status, 'fail');
+});
+
 test('doctor flags unknown env names', async t => {
   const { machine, config, probes } = await rig(t);
   await writeFile(machine.envFile, 'WORKLOG_TERMNAL=warp\n');
