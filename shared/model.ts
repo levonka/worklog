@@ -1902,7 +1902,7 @@ const BRANCHLESS_TEMPLATES: readonly AgentTemplate[] = ['question', 'docs', 'tab
 export function templateBranch(tickets: readonly Ticket[], profile: Profile | null): string | null {
   const branch = profile?.branch;
   if (profile === null || branch === undefined) return null;
-  const keys = profile.projects.flatMap(project => tickets.find(t => t.platform === project.label)?.key ?? []);
+  const keys = profile.projects.flatMap(project => tickets.filter(t => t.platform === project.label).map(t => t.key));
   return keys.length === 0 ? null : `${branch.prefix}${keys.join(branch.separator)}`;
 }
 

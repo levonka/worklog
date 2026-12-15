@@ -277,12 +277,13 @@ test('runExitFailure: без отчёта или с ошибкой', () => {
   assert.equal(runExitFailure(130), 'агент завершился с ошибкой - подробности в терминале');
 });
 
-test('templateBranch joins one key per project in the profile order', () => {
+test('templateBranch joins every key, projects in the profile order, keys in the direction order', () => {
   const keys = (...list: string[]) => list.map(key => ticketFromKey(key, TEST_PROFILE));
   assert.equal(templateBranch(keys('WEB-4410', 'APP-7301'), TEST_PROFILE), 'feature/APP-7301_WEB-4410');
   assert.equal(templateBranch(keys('CORE-580', 'APP-6120', 'WEB-3380'), TEST_PROFILE), 'feature/APP-6120_WEB-3380');
   assert.equal(templateBranch(keys('WEB-5489'), TEST_PROFILE), 'feature/WEB-5489');
-  assert.equal(templateBranch(keys('APP-8260', 'APP-8259'), TEST_PROFILE), 'feature/APP-8260');
+  assert.equal(templateBranch(keys('APP-8260', 'APP-8259'), TEST_PROFILE), 'feature/APP-8260_APP-8259');
+  assert.equal(templateBranch(keys('APP-8260', 'WEB-3380', 'APP-8259'), TEST_PROFILE), 'feature/APP-8260_APP-8259_WEB-3380');
   assert.equal(templateBranch(keys('CRM-1190'), TEST_PROFILE), null);
   assert.equal(templateBranch([], TEST_PROFILE), null);
 });
