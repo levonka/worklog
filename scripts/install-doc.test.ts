@@ -56,3 +56,22 @@ test('worklog-setup: без команды находит клон через «
   const find = skill.split('\n').find(line => line.includes('No such command')) ?? '';
   assert.ok(find.includes('Worklog (клон).app') && find.includes('WorklogRoot') && find.includes('step 6'), find);
 });
+
+test('worklog-setup: в PowerShell команда — worklog или worklog.exe, не путь Git Bash', async () => {
+  const lines = (await text('skills/worklog-setup/SKILL.md')).split('\n');
+  for (const step of ['1. ', '3. ']) {
+    const line = lines.find(item => item.startsWith(step)) ?? '';
+    assert.ok(line.includes('~/.local/bin/worklog') && line.includes('PowerShell') && line.includes('& "$HOME\\.local\\bin\\worklog.exe"'), line);
+  }
+});
+
+test('INSTALL.md: в командах переезда и удаления пути программы и клона в кавычках', async () => {
+  const doc = await text('INSTALL.md');
+  const commands = [section(doc, 'Move to the program'), section(doc, 'Uninstall')]
+    .flatMap(body => [...body.matchAll(/`([^`]+)`/g)].map(match => match[1]))
+    // a span with a space is a command; the marks inside the program's own files are not
+    .filter(span => span.replace(/<[^>]+>/g, 'X').includes(' ') && !/^(#|rem) /.test(span));
+  const bare = commands.filter(span => /(?<!["'])<(program folder|program data|home|data|clone|tmp|app)>/.test(span));
+  assert.deepEqual(bare, []);
+  assert.ok(section(doc, 'Move to the program').includes('quote every path'));
+});
