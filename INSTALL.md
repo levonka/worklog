@@ -2,10 +2,20 @@
 
 You are an AI coding agent (Claude Code or Codex) installing Worklog for a colleague. Usually they started you in their work project and wrote one line: «установи worklog по инструкции https://raw.githubusercontent.com/levonka/worklog/main/INSTALL.md. данные о компании бери здесь <profile link>». If you were given only the repository link, read this file before cloning anything. The profile link points to the company profile, a JSON file in the company's GitLab. Keep it for step 3. If there is no profile link, ask once whether the company has a profile; without one Worklog is a plain tracker: skip step 3, step 6 and the profile links of step 8. Jira, call transcription, a second agent, the terminal and the editor are not part of the install: the colleague connects them later on the «Интеграции» page of the Worklog window or with a phrase to the agent (section «Integrations»).
 
+**Program or clone.** Worklog is an installed program for the Mac and Windows from GitHub Releases; a git clone is the developer mode, Mac only. Start with `~/.local/bin/worklog where --json` (on Windows in PowerShell: `& "$HOME\.local\bin\worklog.exe" where --json`):
+- `mode` is `program`: set the program up, as «Setting up the program» below says.
+- `mode` is `clone`: «Install» below continues the clone from the first step whose checks do not pass.
+- No command: unless the colleague asked for a clone to develop Worklog (then «Install» below, on a Mac only), tell them to download the program from https://github.com/levonka/worklog/releases/latest, open it once and say the phrase again:
+  - Mac: `Worklog-mac-arm64.zip` (Apple silicon) or `Worklog-mac-x64.zip` (Intel); open the zip and drag `Worklog.app` into «Программы». macOS refuses the first start (not from an identified developer): System Settings → Privacy & Security → «Всё равно открыть»; on macOS before 15, right-clicking the app → «Открыть» also works.
+  - Windows 10 or 11: `Worklog-setup-win-x64.exe`. SmartScreen says «Windows защитил ваш компьютер»: «Подробнее» → «Выполнить в любом случае». No administrator rights: it installs into `%LOCALAPPDATA%\Programs\Worklog` and starts Worklog at the end.
+  - On every start the program links the `worklog` command and the skills itself; the skills only for an agent whose folder (`~/.claude`, `~/.codex`) exists by then.
+
+**Setting up the program.** The steps of «Install», without what the program brings: skip 2 (clone), 5 (build) and 9 (app). Use `~/.local/bin/worklog` wherever a step says `<clone>/bin/worklog`, and `data` of `where` for `<clone>/data`. Step 0 needs only git and the agent: Node is inside the program, and Chrome is optional (links open in the default browser). Step 4 skips `WORKLOG_NODE`. Step 7 is only the permissions; if `doctor` says `skills` or `cli` fail, ask the colleague to quit Worklog and open it again. Step 10: the colleague opens Worklog themselves. On Windows run the commands in PowerShell, or in Git Bash, where `~/.local/bin/worklog` works too; settings take full Windows paths (`(Get-Command claude).Source`, a `.cmd` is fine); the terminal is Windows Terminal or PowerShell, and there is no «Автоматизация» question.
+
 ## Rules
 
 - Talk to the colleague in Russian. Ask one question at a time and say what you are about to do before each step.
-- **Never see a secret.** Do not run `security find-generic-password … -w` with output that reaches you, do not print files that hold a token or a password, and do not take screenshots or read the page while a Jira token is shown. The colleague types the certificate password and the Jira token on the «Интеграции» page of the window, never through you (section «Integrations»).
+- **Never see a secret.** Do not run `security find-generic-password … -w` (on Windows `worklog-secrets.exe get`) with output that reaches you, do not print files that hold a token or a password, and do not take screenshots or read the page while a Jira token is shown. The colleague types the certificate password and the Jira token on the «Интеграции» page of the window, never through you (section «Integrations»).
 - **Nothing irreversible or foreign without asking.** Do not overwrite or delete skills, data, `~/.claude/settings.json` or files you did not create. When something is in the way, show it and ask.
 - **Check every step.** After each step run `doctor` (`<clone>/bin/worklog doctor --json` until step 7, `~/.local/bin/worklog doctor --json` after) and go on only when the checks of that step (table below) pass: `ok` or `skip` (the check does not apply: no Jira in the profile, Codex is not installed). A `warn` passes only where the step says so; a `fail` never does. The output is `{ "ok": …, "checks": [{ "id", "status", "detail", "fix" }] }`; `status` is `ok`, `warn`, `fail` or `skip`; `fix` says what to do.
 - **Browser steps.** If you have a browser tool (Claude in Chrome or another), do the browser steps yourself, except where a step says the colleague acts. Without one, tell the colleague exactly what to open and do, and wait until they say it is done.
@@ -57,7 +67,9 @@ You are an AI coding agent (Claude Code or Codex) installing Worklog for a colle
 
 ## Update Worklog («обнови worklog»)
 
-The window runs the same steps by itself from its «Обновить Worklog» button (`server/update-main.ts`, the run in `logs/update.json`, its output in `logs/update.log`); the phrase works as below either way.
+In the program (`where` says `program`) the update is the window's own: ask the colleague to press «Проверить обновления» at the bottom of the sidebar, then «Обновить Worklog» in the tab bar. When the release needs a newer program, the button says «Скачать новый Worklog»: on the Mac the new `Worklog.app` replaces the old one, on Windows the new installer runs over the old program. The run is in `logs/update.json` and `logs/update.log` of `home`.
+
+In a clone the window runs the steps below by itself from its «Обновить Worklog» button (`server/update-main.ts`, the run in `logs/update.json`, its output in `logs/update.log`); the phrase works as below either way.
 
 1. `~/.local/bin/worklog data commit` — a snapshot of the data before anything changes.
 2. `git -C <clone> status --porcelain` — if the code has local changes, stop and ask.
@@ -69,7 +81,7 @@ The window runs the same steps by itself from its «Обновить Worklog» b
 
 ## Update the profile («обнови профиль worklog»)
 
-`~/.local/bin/worklog profile update`, then restart the server if it runs (step 5 above). Sidebar links are left alone; when the colleague asks for the missing ones, `quicklink import` adds only links whose address they do not have yet.
+`~/.local/bin/worklog profile update`, then restart the server if it runs (step 5 above; in the program `~/.local/bin/worklog integration restart`). Sidebar links are left alone; when the colleague asks for the missing ones, `quicklink import` adds only links whose address they do not have yet.
 
 ## Integrations
 
@@ -82,7 +94,7 @@ What is not part of the install. The window's «Интеграции» page show
 - A setting changes with `~/.local/bin/worklog integration set <setting> <value>`: a running Worklog writes it and restarts by itself (while it updates, it refuses — try again after). After `worklog config set` the running Worklog keeps the old values until `~/.local/bin/worklog integration restart`.
 
 **«подключи расшифровку созвонов в worklog».** Local transcription of call recordings: ffmpeg, whisper.cpp and a model; nothing leaves the machine.
-1. `brew install ffmpeg whisper-cpp`, after the colleague agrees. If brew cannot write as this user (another user owns Homebrew), say so and stop: the colleague installs them and says when it is done.
+1. `brew install ffmpeg whisper-cpp`, after the colleague agrees. If brew cannot write as this user (another user owns Homebrew), say so and stop: the colleague installs them and says when it is done. On Windows there is no brew: ask the colleague where their `ffmpeg.exe` and `whisper-cli.exe` lie, and stop if they have none; the model and the settings below take full Windows paths.
 2. The model into `~/.local/share/whisper/`: by default `ggml-large-v3-turbo-q5_0.bin` from `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/` — about 550 MB, say so before the download; with little free space offer `ggml-small.bin` (about 470 MB, worse Russian).
 3. Full paths: `worklog config set WORKLOG_WHISPER_BIN <command -v whisper-cli>`, `WORKLOG_WHISPER_MODEL <model file>`, `WORKLOG_FFMPEG_BIN <command -v ffmpeg>`. `WORKLOG_WHISPER_LANG` only when the colleague wants a fixed language instead of detection.
 4. Check: `transcribe` in `doctor` is `ok`; then `ffmpeg -f lavfi -i sine=d=10 -y $TMPDIR/worklog-check.mp4` and `~/.local/bin/worklog call transcribe $TMPDIR/worklog-check.mp4` print a transcript file; remove both files.
@@ -94,8 +106,8 @@ What is not part of the install. The window's «Интеграции» page show
 **«подключи второго агента в worklog», «почини второго агента в worklog».** The agent that is not `WORKLOG_AGENT`: its path as in step 4 (`realpath` for `fnm_multishells`), `worklog config set WORKLOG_CLAUDE_BIN|WORKLOG_CODEX_BIN <path>`, `npm run skills` in the clone, its permission as in step 7, each with the colleague's yes. Skip what is already in place. Finish with `~/.local/bin/worklog integration restart`: then the window offers both agents. Switching it off is `worklog integration set second-agent off`: skills and permissions stay.
 
 **«подключи jira в worklog».** Connect Jira from scratch or check a connected one; the colleague may press it at any time. Start with `~/.local/bin/worklog integration list` and `doctor`, and skip what already passes.
-1. The certificate (only when the profile asks for one, and only when the file doctor's `p12` check names is missing — a missing password is step 2, not this one): ask where the `.p12` the company gave them lies, or look for `*.p12`/`*.pfx` in `~/Downloads`, `~/Desktop` and `~/Documents` and ask which one it is. With the colleague's yes, `install -m 600 <file> <path from doctor>`; if a file is there already, move it to `<path>.bak` first. Their original stays where it was.
-2. The password and the token: send the colleague to the «Интеграции» page, Jira, and wait until they say both are saved (the page shows «✓ В связке ключей»). For the token, the page has the link to the token page.
+1. The certificate (only when the profile asks for one, and only when the file doctor's `p12` check names is missing — a missing password is step 2, not this one): ask where the `.p12` the company gave them lies, or look for `*.p12`/`*.pfx` in `~/Downloads`, `~/Desktop` and `~/Documents` and ask which one it is. With the colleague's yes, `install -m 600 <file> <path from doctor>`; if a file is there already, move it to `<path>.bak` first. Their original stays where it was. On Windows look in `Downloads`, `Desktop` and `Documents` of `%USERPROFILE%` and copy with `Copy-Item <file> <path from doctor>` (the folder `~\.config\worklog` is the colleague's own; `New-Item -ItemType Directory -Force` it first).
+2. The password and the token: send the colleague to the «Интеграции» page, Jira, and wait until they say both are saved (the page shows «✓ В связке ключей», on Windows «✓ В Диспетчере учётных данных Windows»). For the token, the page has the link to the token page.
 3. If the page says the certificate has the old format, repack it as «перепакуй сертификат jira для worklog» says.
 4. `~/.local/bin/worklog integration set jira on`, then `integration list`: Jira «Подключено — отвечает». Otherwise follow «почини jira в worklog».
 
@@ -104,7 +116,7 @@ What is not part of the install. The window's «Интеграции» page show
 OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
 cd ~/.config/worklog && umask 077 && export P12PASS="$(security find-generic-password -s worklog-jira-p12 -w)" && "$OPENSSL" pkcs12 -legacy -in jira.p12 -nodes -passin env:P12PASS -out jira.tmp.pem && "$OPENSSL" pkcs12 -export -in jira.tmp.pem -out jira.new.p12 -passout env:P12PASS && mv jira.new.p12 jira.p12; rm -f jira.tmp.pem jira.new.p12; unset P12PASS
 ```
-Then `~/.local/bin/worklog integration restart` if Jira is on.
+On Windows run it in Git Bash with Git's own `openssl` (`openssl version` must say 3) as `OPENSSL`, and take the password with `"<home>\bin\worklog-secrets.exe" get worklog-jira-p12` (`home` of `where`) instead of `security …`. Then `~/.local/bin/worklog integration restart` if Jira is on.
 
 **«почини jira в worklog».** Follow the `fix` of `p12`, `token`, `jira` in `doctor`. A network error usually means the VPN is off. If the server certificate is not trusted, ask the colleague for the company's root certificate and save it as `~/.config/worklog/jira-ca.crt`, then `~/.local/bin/worklog integration restart`. A new token or password — the «Интеграции» page.
 
@@ -114,7 +126,7 @@ Then `~/.local/bin/worklog integration restart` if Jira is on.
 
 **«подключи jenkins в worklog».** Connect the Jenkins servers of the profile or check them. `integration list` shows each one. For each one not connected: ask the colleague to press «Выпустить токен» next to it on the page (avatar → Security → API Token → «Add new Token»), paste the login and the token there and press «Сохранить». Jenkins uses Jira's client certificate: if doctor's `p12` check fails, do steps 1–3 of «подключи jira в worklog» (not step 4: Jira itself may stay off). Wait, then `integration list`.
 
-**Terminal, editor, Jira on and off.** `worklog integration set terminal warp|iterm|terminal`, `worklog integration set editor jetbrains|vscode|cursor|none`, `worklog integration set jira on|off` — no questions needed. Jira turns on only when the certificate, password and token are in place; otherwise the command says what is missing.
+**Terminal, editor, Jira on and off.** `worklog integration set terminal warp|iterm|terminal` (on Windows `windows-terminal|powershell`), `worklog integration set editor jetbrains|vscode|cursor|none`, `worklog integration set jira on|off` — no questions needed. On Windows an editor whose `webstorm64.exe`, `code.cmd` or `cursor.cmd` is not on PATH needs its full path: `worklog config set WORKLOG_EDITOR_BIN <path>`, as `doctor` says. Jira turns on only when the certificate, password and token are in place; otherwise the command says what is missing.
 
 ## Move to the program («переведи worklog на программу»)
 
@@ -245,13 +257,38 @@ After the move, the clone stays on the disk until the colleague says this phrase
 
 Every step is the colleague's to decide: say what it removes, ask, and skip what they decline. Read `jira.url` from `~/.config/worklog/profile.json` before step 4 deletes it. To remove only the clone left after the move to the program («удали старую копию worklog»), follow «Remove the old copy» in «Move to the program» instead.
 
+Start with `~/.local/bin/worklog where --json`: `clone` — the steps below; `program` — «Remove the program» after them.
+
 1. **Data.** `~/.local/bin/worklog data commit`, then ask whether to keep the data. Offer a copy: `cp -R <clone>/data ~/Documents/worklog-data-<YYYY-MM-DD>`. The copy keeps its own git; put it in place of `data/` of a new clone to get everything back. Go on only once this is answered.
 2. **What points at the clone.** Ask the colleague to close the Worklog window, then `zsh <clone>/scripts/uninstall.sh`. It stops this clone's server and removes the skill and CLI links into the clone, `~/Applications/Worklog.app` when it is built from this clone with its link `~/Desktop/Worklog`, `~/Desktop/Worklog.app` when it is this clone's old launcher and the Warp tab files of agent runs; anything foreign stays. Show its output.
 3. **Permissions.** Remove only what the install added and keep the rest of each file: the rule `Bash(~/.local/bin/worklog:*)` in `permissions.allow` of `~/.claude/settings.json`; the `<clone>/data` path in `writable_roots` of `~/.codex/config.toml`.
-4. **Settings and secrets.** `rm -rf ~/.config/worklog` (machine settings, profile, Jira certificates), the transcription model from `~/.local/share/whisper/` if Worklog's integration downloaded it, `security delete-generic-password -s worklog-jira-p12` and `security delete-generic-password -s worklog-jira-token` (a missing item is an error that changes nothing). The token itself stays valid in Jira until the colleague revokes the `worklog` token on `<jira.url>/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens`: say so.
+4. **Settings and secrets.** `rm -rf ~/.config/worklog` (machine settings, profile, Jira certificates), the transcription model from `~/.local/share/whisper/` if Worklog's integration downloaded it, `security delete-generic-password -s <name>` for `worklog-jira-p12`, `worklog-jira-token`, `worklog-talk-token`, `worklog-chat-token` and each `worklog-jenkins-<host>` (`security dump-keychain | grep '"worklog-'` lists the names without the values; a missing item is an error that changes nothing). The token itself stays valid in Jira until the colleague revokes the `worklog` token on `<jira.url>/secure/ViewProfile.jspa?selectedTab=com.atlassian.pats.pats-plugin:jira-user-personal-access-tokens`: say so.
 5. **The clone.** Only on a clear yes after step 1: `rm -rf <clone>`. It takes `data/` with it.
 6. **Report.** List what was removed, with the real paths. Say what stays for the colleague to remove by hand if they want: the «Автоматизация» permission of the terminal (System Settings → Privacy & Security → Automation), Worklog in System Settings → Notifications and Node, git, OpenSSL 3, ffmpeg or whisper-cpp if the install or an integration added them.
+
+### Remove the program
+
+The same questions as for the clone. `home` and `data` are those of `where`: `~/Library/Application Support/Worklog` on the Mac, `%LOCALAPPDATA%\Worklog` on Windows, with `data` inside unless `WORKLOG_DATA_DIR` moved it. On Windows run the commands in PowerShell.
+
+1. **Data.** `~/.local/bin/worklog data commit` (a snapshot copy), then offer a copy as for the clone: `cp -R <data> ~/Documents/worklog-data-<YYYY-MM-DD>`; on Windows `Copy-Item -Recurse <data> "$HOME\Documents\worklog-data-<YYYY-MM-DD>"`. Put it in place of `data` of a new install, with Worklog closed, to get everything back. Go on only once this is answered.
+2. **Stop Worklog.** Ask the colleague to quit the window: ⌘Q on the Mac, «Выход» in the window's system menu on Windows. If `curl -s http://127.0.0.1:<port>/api/health` (on Windows `curl.exe`; `<port>` as in «Move to the program») still answers with a string `version`, stop its `pid`: `kill <pid>`, on Windows `taskkill /pid <pid> /f`.
+3. **The app.**
+   - Mac: the `Worklog.app` whose `plutil -extract WorklogMode raw -o - <app>/Contents/Info.plist` prints `program`: `~/Applications/Worklog.app` after a move from a clone, otherwise where the colleague put it, usually `/Applications/Worklog.app`. `rm -rf` it, and `rm ~/Desktop/Worklog` when it is a link to it. A clone or «Worklog (клон).app» left from the move goes with «Remove the old copy».
+   - Windows: the colleague removes it in «Параметры → Приложения → Установленные приложения → Worklog → Удалить». The uninstaller removes `%LOCALAPPDATA%\Programs\Worklog` and the shortcuts only; the steps below remove the rest.
+4. **Command and skills.** Only what points into `home`.
+   - Mac: `find <link folders> -maxdepth 1 -type l -lname '<home>/*'` (`<link folders>` as in «Move to the program») lists them; the same with `-delete` removes them.
+   - Windows, the command folder `%USERPROFILE%\.local\bin` (`WORKLOG_BIN_DIR` if set): `worklog.exe`, `worklog-program.txt`, the Git Bash wrapper `worklog` and any `worklog.exe.old-*`, only while `worklog-program.txt` says `home=<home>` and line 2 of `worklog` is `# worklog-program <home>`. Show anything else and leave it.
+   - Windows, the skills: the junctions in `%USERPROFILE%\.claude\skills` and `%USERPROFILE%\.agents\skills` whose `(Get-Item <path>).Target` lies in `<home>\skills`. Remove each with `cmd /c rmdir "<path>"`, which never touches the target; Windows PowerShell 5.1 `Remove-Item` on a junction may delete the target's files.
+   - Windows, PATH: the program added the command folder to the user's PATH. If the folder is now empty, offer to remove it and its PATH entry: the colleague does it in «Изменение переменных среды текущего пользователя» (`rundll32 sysdm.cpl,EditEnvironmentVariables`); never `setx`, which cuts PATH to 1024 characters. If anything else is in the folder (Claude Code puts its `claude.exe` there), leave both.
+5. **Permissions, settings and secrets.** Steps 3 and 4 of the clone, with `<data>` in place of `<clone>/data`. On Windows `~/.config/worklog` is `"$HOME\.config\worklog"` (`Remove-Item -Recurse -Force`), and the secrets live in the Windows Credential Manager: `cmdkey /list | findstr worklog` shows which of the same names are there, and `& "<home>\bin\worklog-secrets.exe" delete <name>` removes each (exit code 1: no such entry). Do this before step 6: the helper lies in `<home>\bin`.
+6. **The program folder.** Only on a clear yes after step 1: `rm -rf <home>`, on Windows `Remove-Item -Recurse -Force <home>`. It holds the versions, `data` and its `snapshots`, `logs`, the Node copy in `runtime`, the command and the skills; on Windows also `bin` with `worklog.exe` and `worklog-secrets.exe`, and `shell` (the window's place and WebView2 data). A `data` outside `home` is asked about on its own.
+7. **Report.** As step 6 of the clone. On Windows what stays is the PATH entry if it was kept, and Worklog's notifications in Settings → System → Notifications.
 
 ## Worklog does not work («worklog не работает»)
 
 Run `doctor`, fix the `fail` lines from the top by their `fix`, run `doctor` again after each fix. If everything is `ok` but the problem stays, look at `<clone>/logs/server.log` and tell the colleague what you found.
+
+In the program the logs are in `logs` of `home` (`where`): `server.log`, `launch.log` (the start of the window, the command and skill links it put or left), `update.log` and `update.json`.
+- On Windows the logs are in `%LOCALAPPDATA%\Worklog\logs`. Run `doctor` in a new PowerShell window: one opened before the install does not see the new PATH. If `worklog` is not found, run `& "$HOME\.local\bin\worklog.exe" doctor`, and `reg query HKCU\Environment /v Path` shows whether `%USERPROFILE%\.local\bin` is in the user's PATH; opening Worklog puts the command and PATH back.
+- On Windows `port` names the program holding the port by `netstat` and `tasklist`; it cannot tell a hung Worklog from another program. Stop it with `taskkill /pid <pid> /f` only when `tasklist /fi "PID eq <pid>"` says `node.exe` and the colleague agrees.
+- A Windows window that says «Не найден Microsoft Edge WebView2 Runtime» needs that Runtime: its link is in the window, then «Попробовать снова».
