@@ -43,3 +43,16 @@ test('worklog-setup: обе фразы в описании и ведут в ра
   assert.ok(route.includes('«Move to the program»'), route);
   assert.ok(route.includes(`«${REMOVE_OLD}»`) && route.includes('«Remove the old copy»'), route);
 });
+
+test('INSTALL.md: переезд берёт порт из WORKLOG_PORT и папки ссылок из переопределений', async () => {
+  const move = section(await text('INSTALL.md'), 'Move to the program');
+  assert.ok(!/127\.0\.0\.1:4317|TCP:4317/.test(move), 'порт в командах — <port>');
+  for (const name of ['WORKLOG_PORT', 'WORKLOG_BIN_DIR', 'CLAUDE_SKILLS_DIR', 'CODEX_SKILLS_DIR']) assert.ok(move.includes(`\`${name}\``), name);
+  assert.ok(!/-lname '~/.test(move), '-lname без ~');
+});
+
+test('worklog-setup: без команды находит клон через «Worklog (клон).app» и продолжает переезд с шага 6', async () => {
+  const skill = await text('skills/worklog-setup/SKILL.md');
+  const find = skill.split('\n').find(line => line.includes('No such command')) ?? '';
+  assert.ok(find.includes('Worklog (клон).app') && find.includes('WorklogRoot') && find.includes('step 6'), find);
+});

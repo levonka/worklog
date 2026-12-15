@@ -120,39 +120,61 @@ Then `~/.local/bin/worklog integration restart` if Jira is on.
 
 A clone on a Mac moves to the installed program: the program's `Worklog.app` takes the place of the clone's, the data is copied into the program folder, the `worklog` command and the skills point at the program. Windows has only the program: there is nothing to move.
 
-- Only one Worklog runs at a time: both listen on port 4317 (`WORKLOG_PORT` in `~/.config/worklog/env` if set).
 - **The clone is never changed.** The move copies `<clone>/data`, never moves or deletes it, and changes nothing else in the clone. Only «удали старую копию worklog» below deletes the clone, on a clear yes.
 - **The phrase said again continues the move.** Each step first checks whether it is already done and then skips it.
 - Codex: the move writes outside the project (`~/Applications`, `~/Library/Application Support`, `~/.local/bin`, `~/.codex/config.toml`) and downloads, so run those commands with escalated permissions, as in «Integrations».
-- Below, `<clone>` is the clone's real path (`realpath`), as its links and app name it; `<program folder>` is `~/Library/Application Support/Worklog` (`WORKLOG_HOME` in `~/.config/worklog/env` if set) and `<program data>` is `<program folder>/data`.
+- Names used below, each a full path with `~` and `$HOME` expanded (inside quotes, `~` stays a literal `~`, and `find -lname` then matches nothing):
+  - `<clone>`: the clone's real path (`realpath`), as its links and app name it.
+  - `<program folder>`: `$HOME/Library/Application Support/Worklog`, or `WORKLOG_HOME` from `~/.config/worklog/env`.
+  - `<program data>`: `<program folder>/data`.
+  - `<port>`: `WORKLOG_PORT` from `~/.config/worklog/env`, else 4317. Only one Worklog runs at a time: the clone and the program both listen on it.
+  - `<link folders>`: `WORKLOG_BIN_DIR` (else `$HOME/.local/bin`), `CLAUDE_SKILLS_DIR` (else `$HOME/.claude/skills`) and `CODEX_SKILLS_DIR` (else `$HOME/.agents/skills`), each from the environment if set, as `scripts/install-skills.sh` and the program take them.
+- **Who runs `/api/health` on `<port>`.** `curl -s http://127.0.0.1:<port>/api/health`. A string `version` means the program, and `pid` is its server. `version: null` or no `version` means the clone.
 
 **1. Where Worklog is.** `~/.local/bin/worklog where --json`.
 - `mode` is `clone`: `root` is the clone; go on.
-- `mode` is `program` and the `clone` named in `<data>/migration.json` is still on the disk: the move is done up to the question, go to step 7.
+- `mode` is `program`, the `clone` named in `<data>/migration.json` is still on the disk and `~/Applications/Worklog (клон).app` exists: the move is done up to the question, go to step 7. Warn first: going back to the clone loses what was entered in the program since; it stays in `<program data>`.
 - `mode` is `program` without that file, but `~/Applications/Worklog (клон).app` exists: the move stopped in step 6. The clone is `plutil -extract WorklogRoot raw -o - "$HOME/Applications/Worklog (клон).app/Contents/Info.plist"`; go to step 6.
-- `mode` is `program` otherwise: say that Worklog is already the program and stop.
-- No command (a move stopped in step 6 removed it): the clone is `WorklogRoot` of `~/Applications/Worklog (клон).app` or of `~/Applications/Worklog.app`, as above; without either, ask the colleague where the clone is.
+- `mode` is `program` otherwise: the move is finished, or Worklog was the program from the start. Say so and stop; a clone left on the disk goes with «удали старую копию worklog».
+- No command: 6.1 removed it and the program has not put its own yet. With `~/Applications/Worklog (клон).app`, the clone is its `WorklogRoot`, as above; go to step 6. With only a clone's `~/Applications/Worklog.app`, the clone is its `WorklogRoot`; go on with the checks below. With neither, ask the colleague where the clone is.
 
-Then check the clone. If `git -C <clone> status --porcelain` or `git -C <clone> log --oneline @{u}..` prints anything, it is a developer's working copy: say so and ask whether to go on. Then `cat ~/.config/worklog/env`: a setting whose value lies inside the clone (`WORKLOG_DATA_DIR` under the clone) or `WORKLOG_INSTALL_MODE` would keep the program on the clone. Show each one and ask before removing it with `<clone>/bin/worklog config set <NAME> ''`. With `WORKLOG_DATA_DIR` outside the clone, the program uses the same folder: skip step 4. `WORKLOG_NODE`, the agent paths and the other settings stay.
+Then check the clone:
+- **Code.** If `git -C <clone> status --porcelain` or `git -C <clone> log --oneline @{u}..` prints anything, it is a developer's working copy: say so and ask whether to go on.
+- **Settings.** `cat ~/.config/worklog/env`. A setting whose value lies inside the clone (such as `WORKLOG_DATA_DIR` under the clone), and `WORKLOG_INSTALL_MODE`, would keep the program on the clone. Show each one and ask. Before removing one, save its line for the way back: `grep '^<NAME>=' ~/.config/worklog/env >> <program folder>/env-before-move` (`mkdir -p <program folder>` first). Then `<clone>/bin/worklog config set <NAME> ''`.
+- With `WORKLOG_DATA_DIR` outside the clone, the program uses the same folder: skip step 4.
+- `WORKLOG_NODE`, the agent paths and the other settings stay.
 
-**2. Stop the clone.** `<clone>/bin/worklog data commit`. Ask the colleague to quit the Worklog window (⌘Q). Then the clone's server, as `scripts/uninstall.sh` finds it (do not run the script: it removes the app this move still renames):
-- `lsof -tiTCP:4317 -sTCP:LISTEN` prints nothing: done.
-- `curl -s http://127.0.0.1:4317/api/health` has `version`: the program already runs, nothing to stop.
+**2. Stop the clone.** Ask the colleague to quit the Worklog window (⌘Q) and not to open Worklog again until step 6. Then stop the clone's server, the way `scripts/uninstall.sh` finds it. Do not run the script: it removes the app this move still renames.
+- `lsof -tiTCP:<port> -sTCP:LISTEN` prints nothing: nothing runs.
+- `/api/health` names the program: the program already runs. Ask the colleague to quit it; the data copied in step 4 must not be written meanwhile.
 - Otherwise, if `ps -o command= -p <pid>` ends with `<clone>/server/main.ts`, or with `server/main.ts` and `lsof -a -p <pid> -d cwd -Fn` names the clone: `kill <pid>`. Anything else on the port: show it and ask.
+
+Then, with nothing writing the data, `<clone>/bin/worklog data commit`.
 
 **3. The app.** Done when `plutil -extract WorklogMode raw -o - ~/Applications/Worklog.app/Contents/Info.plist` prints `program`.
 1. The architecture: `uname -m` prints `arm64` → `arm64`, `x86_64` → `x64`. If `sysctl -n hw.optional.arm64` prints `1`, it is `arm64` anyway: the shell runs under Rosetta.
-2. `mktemp -d`, then `curl -fL -o <tmp>/Worklog-mac-<arch>.zip https://github.com/levonka/worklog/releases/latest/download/Worklog-mac-<arch>.zip` and `ditto -x -k <tmp>/Worklog-mac-<arch>.zip <tmp>/app`. `WorklogMode` of `<tmp>/app/Worklog.app` must print `program`.
-3. The clone's app: `~/Applications/Worklog.app` with `CFBundleIdentifier` `local.worklog.app` and `WorklogRoot` the clone. Rename it: `mv ~/Applications/Worklog.app "$HOME/Applications/Worklog (клон).app"`. It is the way back in step 7. If `Worklog (клон).app` is there already, this was done; no app at all (built without `swiftc`): nothing to rename. If another app is in the way, show it and ask.
-4. `mv <tmp>/app/Worklog.app ~/Applications/Worklog.app`, then `rm -rf <tmp>`.
-5. `~/Desktop/Worklog` is a link to `~/Applications/Worklog.app`: it now opens the program by itself. If there is no link, offer `ln -s ~/Applications/Worklog.app ~/Desktop/Worklog`. If Worklog is kept in the Dock, the Dock follows the renamed clone's app: ask the colleague to remove it from the Dock and keep the program there after step 6.
-6. Do not open the program yet: on a first start without data it makes the example direction in an empty data folder.
+2. Download: `mktemp -d`, then `curl -fL -o <tmp>/Worklog-mac-<arch>.zip https://github.com/levonka/worklog/releases/latest/download/Worklog-mac-<arch>.zip`.
+3. Unpack: `ditto -x -k <tmp>/Worklog-mac-<arch>.zip <tmp>/app`. `WorklogMode` of `<tmp>/app/Worklog.app` must print `program`.
+4. The clone's app is `~/Applications/Worklog.app` with `CFBundleIdentifier` `local.worklog.app` and `WorklogRoot` the clone. Rename it: `mv ~/Applications/Worklog.app "$HOME/Applications/Worklog (клон).app"`. It is the way back in step 7.
+   - `Worklog (клон).app` is there already: this was done.
+   - No app at all (built without `swiftc`): nothing to rename.
+   - Another app is in the way: show it and ask.
+5. `mv <tmp>/app/Worklog.app ~/Applications/Worklog.app`, then `rm -rf <tmp>`.
+6. `~/Desktop/Worklog` is a link to `~/Applications/Worklog.app`: it now opens the program by itself. If there is no link, offer `ln -s ~/Applications/Worklog.app ~/Desktop/Worklog`.
+7. If Worklog is kept in the Dock, the Dock follows the renamed clone's app. Ask the colleague to remove it from the Dock, and to keep the program there after step 6.
+8. Do not open the program yet: on a first start without data it makes the example direction in an empty data folder.
 
 **4. Data.** Copy `<clone>/data` to `<program data>` (the `data` of `where` in the clone is the folder to copy).
 - `<program data>` has `.git` and `git -C <program data> rev-parse HEAD` equals that of `<clone>/data`: done.
-- `<program data>` exists and is not empty otherwise: show what is in it (`ls -la`) and ask. Never delete it: with a yes, move it aside to `<program folder>/data-before-move-<YYYY-MM-DD>`, then copy.
+- `<program data>` exists and is not empty otherwise: show what is in it (`ls -la`) and ask. Never delete it. With a yes, move it aside to `<program folder>/data-before-move-<YYYY-MM-DD>` (if taken, add `-2`, `-3`, … until the name is free), then copy.
 - `<program folder>/data.moving` is left from a copy that broke off: `rm -rf` it, it is the move's own.
-- Copy: `mkdir -p <program folder>`, `rmdir <program data>` if it is an empty folder, `ditto <clone>/data <program folder>/data.moving`, `mv <program folder>/data.moving <program data>`. The copy comes into place whole or not at all.
+- Copy:
+  1. `mkdir -p <program folder>`
+  2. `rmdir <program data>` if it is an empty folder
+  3. `ditto <clone>/data <program folder>/data.moving`
+  4. `mv <program folder>/data.moving <program data>`
+
+  The copy comes into place whole or not at all.
 - Check: `diff -rq <clone>/data <program data>` prints nothing.
 
 **5. Settings, secrets and permissions.** `~/.config/worklog/` and the keychain stay as they are: the program reads them in the same place.
@@ -160,33 +182,53 @@ Then check the clone. If `git -C <clone> status --porcelain` or `git -C <clone> 
 - Codex: if `writable_roots` in `~/.codex/config.toml` lists `<clone>/data`, add the full path of `<program data>` beside it, keeping everything else in the file. The clone's path goes only when the clone is deleted.
 
 **6. Command and skills.**
-1. The clone's links: `find ~/.local/bin ~/.claude/skills ~/.agents/skills -maxdepth 1 -type l -lname '<clone>/*'` lists them (a missing folder is only an error line). Remove only those: the same `find` with `-delete`. Nothing listed: done.
-2. `open ~/Applications/Worklog.app`. The program puts its version in place and links `~/.local/bin/worklog` and the skills to `<program folder>` by itself. If macOS says the app cannot be opened (it is not signed by an identified developer): System Settings → Privacy & Security → «Всё равно открыть»; on macOS before 15 also right-click the app → «Открыть». Wait for the window.
-3. `~/.local/bin/worklog where --json`: `mode` is `program` and `data` is `<program data>`. A link that did not change is named in `<program folder>/logs/launch.log`: show it and ask.
-4. `~/.local/bin/worklog migration done <clone>`: in a week the window reminds the colleague of the clone if it is still on the disk. Saying it again is harmless.
-5. `~/.local/bin/worklog doctor --json`: everything passes as in the install; `port` says `работает Worklog`.
+1. The clone's links: `find <link folders> -maxdepth 1 -type l -lname '<clone>/*'` lists them (a missing folder is only an error line). Remove only those: the same `find` with `-delete`. Nothing listed: done.
+2. `open ~/Applications/Worklog.app`. The program puts its version in place, and links `~/.local/bin/worklog` and the skills to `<program folder>` by itself. Wait for the window.
+   - If macOS says the app cannot be opened (it is not signed by an identified developer): System Settings → Privacy & Security → «Всё равно открыть».
+   - On macOS before 15, right-clicking the app → «Открыть» also works.
+3. `~/.local/bin/worklog where --json`: `mode` is `program` and `data` is `<program data>`. A link that did not change is named in `<program folder>/logs/launch.log`: show it.
+4. If the window does not come up, or 6.3 does not show the program, do not repair it in place: go straight to step 7 «Нет».
+5. `~/.local/bin/worklog migration done <clone>`: in a week the window reminds the colleague of the clone if it is still on the disk. Saying it again is harmless.
+6. `~/.local/bin/worklog doctor --json`: everything passes as in the install; `port` says `работает Worklog`.
 
 **7. Check with the colleague.** Ask: «направления, дела и заметки на месте?».
-- **Yes.** Tell the colleague what changed: the program in `~/Applications/Worklog.app`, the data in `<program data>`, the command and the skills point at the program, the clone and «Worklog (клон).app» are still there. Offer to delete them now («удали старую копию worklog» below, a separate yes). Declined: the window reminds in a week, and the phrase works any time.
-- **No.** Go back to the clone and keep what the program made:
-  1. Ask the colleague to quit the window (⌘Q). `curl -s http://127.0.0.1:4317/api/health` with `version`: `kill` its `pid`.
-  2. The program's links: `find ~/.local/bin ~/.claude/skills ~/.agents/skills -maxdepth 1 -type l -lname '<program folder>/*'`, then with `-delete`.
-  3. `mv ~/Applications/Worklog.app "$HOME/Applications/Worklog (программа).app"`, then `mv "$HOME/Applications/Worklog (клон).app" ~/Applications/Worklog.app`.
-  4. `npm run skills` in the clone, then `open ~/Applications/Worklog.app`.
-  5. `<program data>` stays: delete it only on a separate yes. Remove the `<program data>` path that step 5 added to `writable_roots`.
-  6. Ask what was missing, so the colleague can report it.
+
+**Да.** Tell the colleague what changed:
+- the program is in `~/Applications/Worklog.app`;
+- the data is in `<program data>`;
+- the command and the skills point at the program;
+- the clone and «Worklog (клон).app» are still there.
+
+Say also that macOS asks again for notifications and for «Автоматизация» of the terminal: the program is a different app. Offer to delete the clone now («удали старую копию worklog» below, a separate yes). If they decline: the window reminds them in a week, and the phrase works any time.
+
+**Нет.** Go back to the clone, and keep what the program made:
+1. Ask the colleague to quit the window (⌘Q). If `/api/health` names the program, `kill` its `pid`.
+2. Remove the program's links: `find <link folders> -maxdepth 1 -type l -lname '<program folder>/*'`, then the same with `-delete`.
+3. `mv ~/Applications/Worklog.app "$HOME/Applications/Worklog (программа).app"`, then `mv "$HOME/Applications/Worklog (клон).app" ~/Applications/Worklog.app`.
+4. Restore each setting saved in `<program folder>/env-before-move` with `<clone>/bin/worklog config set <NAME> <value>`, then remove that file.
+5. `rm <program data>/migration.json`: the program then never reminds about a clone that is in use again.
+6. `npm run skills` in the clone, then `open ~/Applications/Worklog.app`.
+7. Remove the `<program data>` path that step 5 added to `writable_roots`.
+8. Say what stays: `<program data>` and «Worklog (программа).app». Offer to delete each, a separate yes for each.
+9. Ask what was missing, so the colleague can report it.
 
 ### Remove the old copy («удали старую копию worklog»)
 
-After the move, the clone is left on the disk until the colleague says this phrase or the window's reminder.
+After the move, the clone stays on the disk until the colleague says this phrase, or acts on the window's reminder.
 
-1. `~/.local/bin/worklog where --json`. In a clone this phrase does not apply: say so and stop (to remove Worklog, «удали worklog»). The clone is `clone` in `<data>/migration.json`. No file: ask the colleague where the old copy is.
-2. Check it: it has `.git` and `bin/worklog`, and it is neither `root`, `home` nor `data` of `where`, nor holds them. Otherwise say what does not fit and stop. If the folder is gone, say so and go to step 5.
-3. Show the path and `du -sh <clone>`. Say it takes the clone's code and its `data/` with its own git; the program keeps its copy in `data` of `where`. Ask.
-4. Only on a clear yes: `rm -rf <clone>`.
-5. Codex: remove `<clone>/data` from `writable_roots` in `~/.codex/config.toml`, keeping everything else.
-6. `~/Applications/Worklog (клон).app` with `WorklogRoot` the clone: `rm -rf` it. If its `WorklogRoot` is another folder, show it and ask.
-7. Tell the colleague what was removed, with the real paths.
+1. **Find the clone.** `~/.local/bin/worklog where --json`. In a clone this phrase does not apply: say so and stop (to remove Worklog, «удали worklog»). The clone is `clone` in `<data>/migration.json`. No file: ask the colleague where the old copy is.
+2. **Check that it is the clone.**
+   - It must have `.git` and `bin/worklog`, and must be neither `root`, `home` nor `data` of `where`, nor hold any of them. Otherwise say what does not fit and stop.
+   - If the folder is gone, say so and go to step 6.
+3. **Check what only the clone has.**
+   - Code: step 1's check of the move (`git -C <clone> status --porcelain`, `git -C <clone> log --oneline @{u}..`).
+   - Data: `git -C <clone>/data status --porcelain` must print nothing, and `git -C <clone>/data rev-parse HEAD` must equal `git -C <data> rev-parse HEAD`. Otherwise show `git -C <clone>/data log --oneline <program HEAD>..` and the changed files. Say plainly that these entries are only in the clone and will be lost.
+   - If `<clone>/data` does not exist, or `<data>` has no `.git`, say that the check cannot be made.
+4. **Ask.** Show the path and `du -sh <clone>`. Say that this deletes the clone's code and its `data/` with its own git; the program keeps its copy in `data` of `where`. Then ask.
+5. **Delete.** Only on a clear yes: `rm -rf <clone>`.
+6. **Codex.** Remove `<clone>/data` from `writable_roots` in `~/.codex/config.toml`, keeping everything else.
+7. **The old app.** If the `WorklogRoot` of `~/Applications/Worklog (клон).app` is the clone, `rm -rf` the app. If it names another folder, show the app and ask.
+8. **Report.** Tell the colleague what was removed, with the real paths.
 
 ## Uninstall («удали worklog»)
 
