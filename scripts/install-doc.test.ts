@@ -39,7 +39,7 @@ test('worklog-setup: обе фразы в описании и ведут в ра
   const skill = await text('skills/worklog-setup/SKILL.md');
   const description = skill.split('\n').find(line => line.startsWith('description:')) ?? '';
   for (const phrase of [MOVE, REMOVE_OLD]) assert.ok(description.includes(`«${phrase}»`), phrase);
-  const route = skill.split('\n').find(line => line.includes(`«${MOVE}»`) && !line.startsWith('description:')) ?? '';
+  const route = skill.split('\n').find(line => line.trimStart().startsWith(`- «${MOVE}»`)) ?? '';
   assert.ok(route.includes('«Move to the program»'), route);
   assert.ok(route.includes(`«${REMOVE_OLD}»`) && route.includes('«Remove the old copy»'), route);
 });
