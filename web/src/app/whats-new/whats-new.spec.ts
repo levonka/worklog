@@ -199,6 +199,16 @@ describe('WhatsNew', () => {
       expect(programLine()).toBeNull();
     });
 
+    it('фраза появляется, когда приходит ответ, что это клон', async () => {
+      await render([MOVE], null);
+      expect(host.querySelector('.wn__main wl-prompt')).toBeNull();
+      http.expectOne(MIGRATION).flush(CLONE_VIEW);
+      await new Promise(resolve => setTimeout(resolve));
+      await fixture.whenStable();
+      expect(phrase()).toBe('переведи worklog на программу');
+      expect(programLine()).toBeNull();
+    });
+
     it('у новинки без фразы её нет и в клоне', async () => {
       await render([OLDER]);
       expect(host.querySelector('.wn__main wl-prompt')).toBeNull();

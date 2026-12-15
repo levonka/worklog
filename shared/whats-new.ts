@@ -39,7 +39,7 @@ export const RELEASES: readonly Release[] = [
         icon: '📦',
         tint: 'blue',
         image: 'whats-new/2026-12-15/program.png',
-        alt: 'Новинка «Worklog как обычная программа»: под текстом фраза «переведи worklog на программу» и кнопка «Скопировать»',
+        alt: 'Окно Worklog: слева меню, в середине доска с направлениями, вверху справа кнопка «Обновить Worklog»',
         prompt: { clone: 'переведи worklog на программу', program: 'Вы уже в программе' },
       },
     ],
