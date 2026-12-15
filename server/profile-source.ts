@@ -33,6 +33,8 @@ export interface FetchProfileOptions {
   gitlab?: ProfileGitlab;
   /** the work project, a clone from the same GitLab: its origin gives the SSH port */
   codeRoot?: string;
+  /** false: git would ask to install the developer tools, so a link is not fetched; by default always true */
+  gitReady?: () => Promise<boolean>;
 }
 
 /** `https://<host>/<project>/-/blob|raw/<ref>/<file>`; the ref is one path segment */
@@ -100,6 +102,7 @@ async function sourceText(source: string, opts: FetchProfileOptions): Promise<st
   }
   if (opts.from !== undefined) return readFile(opts.from, 'utf8');
   if (file === null) return readFile(source, 'utf8');
+  if (opts.gitReady !== undefined && !(await opts.gitReady())) throw new Error(`git не найден: профиль по ссылке не забрать. Забери файл через браузер: worklog profile fetch --from <файл> ${source}`);
   const origin = opts.codeRoot === undefined ? null : await remoteOrigin(opts.codeRoot);
   return gitShowFile(gitlabSshUrl(file, opts.gitlab, origin), file.ref, file.file);
 }

@@ -116,6 +116,33 @@ test('a failed scan keeps what was found', async t => {
   assert.equal((await branches.state()).directions[direction.id]?.length, 4);
 });
 
+test('без готового git опрос веток и текущая ветка не запускают git', async t => {
+  const { dir, code } = await project(t);
+  const store = new Store(path.join(dir, 'data'), { profile: TEST_PROFILE });
+  await store.createDirection({ title: 'Сторы', ticketKeys: ['APP-1', 'WEB-2'] });
+  let ready = false;
+  let lookups = 0;
+  const branches = createBranches({
+    store,
+    codeRoot: code,
+    onChange: () => {},
+    gitReady: async () => ready,
+    lsRemote: async (root, patterns) => {
+      lookups++;
+      return execFileSync('git', ['-C', root, 'ls-remote', 'origin', ...patterns], { encoding: 'utf8' });
+    },
+  });
+
+  await branches.scan();
+  assert.equal(lookups, 0);
+  assert.deepEqual(await branches.state(), { enabled: true, current: null, directions: {}, candidates: {} });
+
+  ready = true;
+  await branches.scan();
+  assert.ok(lookups > 0);
+  assert.equal((await branches.state()).current, 'dev');
+});
+
 test('checkout of a branch only in origin fetches it and tracks origin', async t => {
   const { branches, code } = await setup(t);
   await branches.scan();

@@ -64,6 +64,7 @@ import { createJiraFetch, jiraConfig } from './jira.ts';
 import { SECURITY_BIN, secretStore } from './secrets.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
 import { dataSnapshotsFor } from './data-snapshot.ts';
+import { gitReadyCheck } from './git-ready.ts';
 import { loadProfile } from './profile.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { currentVersion, gitIn, updateFacts } from './update-check.ts';
@@ -77,6 +78,8 @@ const profileJira = profile?.jira;
 /** the profile with the personal branch template; the bot keeps the company's, it looks for colleagues' branches */
 const ownProfile = withPersonalBranch(profile, PERSONAL_BRANCH);
 const clone = gitIn(ROOT_DIR);
+/** in the program on a Mac without the developer tools git only opens their install dialog: nothing runs it then */
+const gitReady = gitReadyCheck(INSTALL_MODE, PLATFORM);
 const secrets = secretStore(PLATFORM, { securityBin: SECURITY_BIN, secretsBin: SECRETS_BIN });
 const readSecret = (service: string): Promise<string | null> => secrets.read(service);
 const jenkins = createJenkins({ readPassword: readSecret, tls: companyTls(JIRA_FILES, readSecret) });
@@ -93,7 +96,16 @@ async function chatConnect(): Promise<{ space: ChatSpace; fetch: ChatFetch } | n
 function botCode(): BotCode | null {
   if (CODE_ROOT === undefined || profile?.branch === undefined) return null;
   const opts = { platform: PLATFORM, codeRoot: CODE_ROOT, base: profile.branch.base, branchPrefix: profile.branch.prefix };
-  return { base: opts.base, find: (texts, keys) => findQuestionBranch(opts, texts, keys), prepare: branch => prepareBotCopy(opts, branch), clean: () => cleanBotCopies(opts) };
+  const withGit = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (!(await gitReady())) throw new Error('git не найден');
+    return work();
+  };
+  return {
+    base: opts.base,
+    find: (texts, keys) => withGit(() => findQuestionBranch(opts, texts, keys)),
+    prepare: branch => withGit(() => prepareBotCopy(opts, branch)),
+    clean: () => withGit(() => cleanBotCopies(opts)),
+  };
 }
 
 const claudeBin = AGENT_SETUP.bins.claude ?? null;
@@ -154,7 +166,7 @@ try {
             cliCommand: agentCliCommand(PLATFORM, INSTALL_MODE, PROGRAM_HOME),
             windows: { wtBin: WT_BIN, powershellBin: POWERSHELL_BIN, cmdBin: CMD_BIN },
           },
-          ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS } }),
+          ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS, gitReady } }),
         }),
     jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES, PLATFORM), readSecret), pollMs: JIRA_POLL_MS },
     chat: { connect: chatConnect, pollMs: CHAT_POLL_MS },

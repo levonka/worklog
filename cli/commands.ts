@@ -100,6 +100,8 @@ interface EnvFields {
   chromeDir?: string;
   /** the repository note file paths are relative to */
   codeRoot?: string;
+  /** false: git would ask to install the developer tools; by default always true */
+  gitReady?: () => Promise<boolean>;
   profile?: Profile | null;
   envFile?: string;
   profilePath?: string;
@@ -837,7 +839,7 @@ function settingsPaths(env: Env): { envFile: string; profilePath: string } {
 
 async function saveProfile(source: string, env: Env, from: string | undefined): Promise<string> {
   const paths = settingsPaths(env);
-  const profile = await fetchProfile(source, { ...paths, from, gitlab: env.profile?.gitlab, codeRoot: env.codeRoot });
+  const profile = await fetchProfile(source, { ...paths, from, gitlab: env.profile?.gitlab, codeRoot: env.codeRoot, gitReady: env.gitReady });
   return `Профиль сохранён: ${paths.profilePath}, версия ${profile.version}. Перезапусти сервер, если он работает.`;
 }
 

@@ -16,6 +16,7 @@ import { listSnapshots } from './data-snapshot.ts';
 import type { LinksBrowser, SettingName } from './env-file.ts';
 import { isSettingName, parseEnvFile } from './env-file.ts';
 import { errorMessage, isErrorCode } from './fs-utils.ts';
+import { gitReady, systemGitProbes } from './git-ready.ts';
 import { isRecord } from './guards.ts';
 import type { JiraErrorKind, JiraFiles, JiraRequest, ReadPassword } from './jira.ts';
 import { JiraError, httpsRequest, jiraConfig, jiraUser } from './jira.ts';
@@ -91,6 +92,8 @@ export interface DoctorProbes {
   secretsPlatform: Platform;
   jiraRequest: JiraRequest;
   health(port: number): Promise<Health>;
+  /** the `git` that PATH gives first; by default looked up in this process's PATH */
+  gitOnPath?(): Promise<string | null>;
 }
 
 const MIN_NODE = 24;
@@ -159,6 +162,7 @@ export function doctorProbes(secretsPlatform: Platform, secrets: SecretStore): D
     secretsPlatform,
     jiraRequest: httpsRequest,
     health: worklogHealth,
+    gitOnPath: systemGitProbes().gitOnPath,
   };
 }
 
@@ -281,10 +285,12 @@ async function appCheck(machine: DoctorMachine, probes: DoctorProbes): Promise<C
 
 /** the program runs without git; only task branches and agent runs in a worktree need it */
 async function gitCheck(probes: DoctorProbes, program: boolean): Promise<Check> {
-  const result = await probes.run('git', ['--version']);
   const fix = probes.secretsPlatform === 'win' ? 'поставь Git for Windows: https://git-scm.com/download/win' : 'xcode-select --install';
-  if (result.code === 0) return check('git', 'ok', result.stdout.trim());
-  return program ? check('git', 'warn', 'git не найден: без него нет веток задач и поручений агенту в рабочей копии', fix) : check('git', 'fail', 'git не найден', fix);
+  const missing = program ? check('git', 'warn', 'git не найден: без него нет веток задач и поручений агенту в рабочей копии', fix) : check('git', 'fail', 'git не найден', fix);
+  const ready = await gitReady(program ? 'program' : 'clone', probes.secretsPlatform, { gitOnPath: probes.gitOnPath ?? systemGitProbes().gitOnPath, run: probes.run });
+  if (!ready) return missing;
+  const result = await probes.run('git', ['--version']);
+  return result.code === 0 ? check('git', 'ok', result.stdout.trim()) : missing;
 }
 
 async function chromeCheck(machine: DoctorMachine, config: DoctorConfig): Promise<Check> {

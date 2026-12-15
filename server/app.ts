@@ -77,7 +77,7 @@ export interface AppOptions {
   /** the list of direct conversations for «new messages» marks; none, it is not polled */
   chat?: Pick<ChatPollerOptions, 'connect' | 'pollMs'>;
   /** where the directions' branches and their merge requests are looked up and checked out; none, only the base branch shows */
-  branches?: { codeRoot: string; pollMs: number; lsRemote?: LsRemote };
+  branches?: { codeRoot: string; pollMs: number; lsRemote?: LsRemote; gitReady?: () => Promise<boolean> };
   /** the company profile; none, no Jira, branches, stands or platforms */
   profile?: Profile | null;
   /** put the onboarding example into empty data on start: the real app does, tests ask for it */
@@ -125,7 +125,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const jira = opts.jira === undefined ? undefined : createJiraPoller({ store, connect: opts.jira.connect, pollMs: opts.jira.pollMs, onHealth: live.notify });
   const chat = opts.chat === undefined ? undefined : createChatPoller({ connect: opts.chat.connect, pollMs: opts.chat.pollMs, onChange: live.notify });
   const bot = opts.bot === undefined ? undefined : createBot({ ...opts.bot.deps, onChange: live.notify });
-  const branches = opts.branches === undefined ? undefined : createBranches({ store, codeRoot: opts.branches.codeRoot, lsRemote: opts.branches.lsRemote, onChange: live.notify });
+  const branches = opts.branches === undefined ? undefined : createBranches({ store, codeRoot: opts.branches.codeRoot, lsRemote: opts.branches.lsRemote, gitReady: opts.branches.gitReady, onChange: live.notify });
   // a change of what the check found reaches the windows like a change of data
   const checks = (source: NonNullable<AppOptions['update']>): { checker: UpdateChecker; page?: () => string | null } | undefined => {
     const common = { intervalMs: source.intervalMs, onChange: live.notify, busy: (): Promise<boolean> => updateRunning(update) };

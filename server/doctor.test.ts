@@ -258,6 +258,35 @@ test('doctor в программе без git: git и папка проекта 
   assert.equal(byId(clone, 'code-root').status, 'fail');
 });
 
+test('doctor в программе на маке без инструментов разработчика не запускает git: он открыл бы окно установки', async t => {
+  const { machine, config, probes } = await rig(t);
+  const program: DoctorConfig = { ...config, installMode: 'program', snapshotsDir: path.join(path.dirname(config.dataDir), 'snapshots'), programHome: path.dirname(config.dataDir) };
+  const runs: string[] = [];
+  const withTools = (git: string, xcodeSelect: number): DoctorProbes => ({
+    ...probes,
+    gitOnPath: async () => git,
+    run: async (bin, args, cwd) => {
+      runs.push(bin);
+      return bin === '/usr/bin/xcode-select' ? { code: xcodeSelect, stdout: '', stderr: '' } : probes.run(bin, args, cwd);
+    },
+  });
+
+  const checks = await runDoctor(machine, program, withTools('/usr/bin/git', 2));
+  assert.deepEqual(byId(checks, 'git'), { id: 'git', status: 'warn', detail: 'git не найден: без него нет веток задач и поручений агенту в рабочей копии', fix: 'xcode-select --install' });
+  assert.equal(byId(checks, 'code-root').status, 'warn');
+  assert.ok(!runs.includes('git'));
+
+  runs.length = 0;
+  assert.equal(byId(await runDoctor(machine, program, withTools('/opt/homebrew/bin/git', 2)), 'git').status, 'ok');
+  assert.ok(!runs.includes('/usr/bin/xcode-select'));
+
+  assert.equal(byId(await runDoctor(machine, program, withTools('/usr/bin/git', 0)), 'git').status, 'ok');
+
+  runs.length = 0;
+  assert.equal(byId(await runDoctor(machine, config, withTools('/usr/bin/git', 2)), 'git').status, 'ok');
+  assert.ok(!runs.includes('/usr/bin/xcode-select'));
+});
+
 test('doctor flags unknown env names', async t => {
   const { machine, config, probes } = await rig(t);
   await writeFile(machine.envFile, 'WORKLOG_TERMNAL=warp\n');

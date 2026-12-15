@@ -23,6 +23,8 @@ export interface BranchesOptions {
   store: Store;
   codeRoot: string;
   lsRemote?: LsRemote;
+  /** false: git would ask to install the developer tools, so nothing runs it; by default always true */
+  gitReady?: () => Promise<boolean>;
   /** what was found or the checked-out branch changed: the windows reload */
   onChange: () => void;
 }
@@ -86,16 +88,18 @@ function ownerOf(direction: Direction, profile: Profile | null): BranchOwner {
 export function createBranches(opts: BranchesOptions): Branches {
   const { store, codeRoot, onChange } = opts;
   const lsRemote = opts.lsRemote ?? gitLsRemote;
+  const gitReady = opts.gitReady ?? (async () => true);
   let found = new Map<string, DirectionBranch[]>();
   let candidates: Record<string, string[]> = {};
   let scanning: Promise<void> | null = null;
   let switching = false;
 
   const directions = (): Record<string, DirectionBranch[]> => Object.fromEntries(found);
-  const state = async (): Promise<BranchesState> => ({ enabled: true, current: await currentBranch(codeRoot), directions: directions(), candidates });
+  const state = async (): Promise<BranchesState> => ({ enabled: true, current: (await gitReady()) ? await currentBranch(codeRoot) : null, directions: directions(), candidates });
 
   const scanOnce = async (): Promise<void> => {
     try {
+      if (!(await gitReady())) return;
       for (let pass = 0; pass < 2; pass++) {
         const open = ownDirections((await store.read()).directions).filter(direction => direction.status !== 'done');
         const bases = new Map(open.flatMap(direction => {

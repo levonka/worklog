@@ -69,6 +69,17 @@ test('fetchProfile keeps the old profile when its source cannot be recorded', as
   assert.equal(await readFile(profilePath, 'utf8'), '{"old":true}\n');
 });
 
+test('fetchProfile без готового git не берёт профиль по ссылке, а из файла берёт', async t => {
+  const dir = await tempDir(t);
+  const opts = { profilePath: path.join(dir, 'profile.json'), envFile: path.join(dir, 'env'), codeRoot: path.join(dir, 'missing'), gitReady: async () => false };
+  await assert.rejects(fetchProfile('https://git.example.com/team/docs/-/blob/main/profile.json', opts), /git не найден.*--from/);
+  await assert.rejects(readFile(opts.profilePath, 'utf8'));
+
+  const source = path.join(dir, 'company.json');
+  await writeFile(source, `${JSON.stringify(TEST_PROFILE, null, 2)}\n`);
+  assert.equal((await fetchProfile(source, opts)).version, 1);
+});
+
 test('gitShowFile names the cause of an SSH failure, not git advice', async () => {
   await assert.rejects(gitShowFile('ssh://git@127.0.0.1:1/team/docs.git', 'main', 'p.json'), (error: unknown) => {
     assert.ok(error instanceof Error);
