@@ -869,6 +869,12 @@ export function ticketKeysIn(text: string): string[] {
   return [...new Set(text.match(TICKET_KEYS_IN_TEXT) ?? [])];
 }
 
+/** a merge request Jira links to the ticket is its own unless its title names only other tickets */
+export function mergeRequestOfTicket(title: string, key: string): boolean {
+  const keys = ticketKeysIn(title);
+  return keys.length === 0 || keys.includes(key);
+}
+
 export function ticketFromKey(key: string, profile: Profile | null): Ticket {
   const project = profile?.projects.find(p => key.startsWith(p.prefix));
   const jira = profile?.jira;

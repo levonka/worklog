@@ -4,7 +4,7 @@ import tls from 'node:tls';
 import { isErrorCode } from './fs-utils.ts';
 import { isRecord, isString } from './guards.ts';
 import type { JiraMergeRequest, ProfileJira } from '../shared/model.ts';
-import { mergeRequestNumber } from '../shared/model.ts';
+import { mergeRequestNumber, mergeRequestOfTicket } from '../shared/model.ts';
 import type { Platform } from './platform.ts';
 import { SECRET_STORE_LABEL } from './platform.ts';
 import type { JiraIssue } from './store.ts';
@@ -45,7 +45,7 @@ export interface JiraAuth {
 
 export interface JiraClient {
   search(keys: readonly string[]): Promise<JiraIssue[]>;
-  /** the merge requests among the ticket's remote links; none for a ticket Jira does not show */
+  /** the ticket's own merge requests among its remote links; none for a ticket Jira does not show */
   mergeRequests(key: string): Promise<JiraMergeRequest[]>;
 }
 /** `user` is Jira's `X-AUSERNAME`: who it took the request for */
@@ -149,7 +149,7 @@ export async function createJiraClient(config: JiraConfig, readPassword: ReadPas
     async mergeRequests(key: string) {
       const answer = await ask(remoteLinksUrl(config.url, key));
       if (answer.status === 404 && answer.user !== 'anonymous') return [];
-      return parseRemoteLinks(parseAnswer(answer));
+      return parseRemoteLinks(parseAnswer(answer)).filter(mr => mergeRequestOfTicket(mr.title, key));
     },
   };
 }

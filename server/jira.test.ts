@@ -258,3 +258,17 @@ test('mergeRequests: 404 гостю - ошибка токена, а не пус�
   const client = await fetchOf(config, answering(() => ({ status: 404, body: '', user: 'anonymous' })).request);
   await assert.rejects(client.mergeRequests('APP-1'), { message: 'истёк или неверный токен' });
 });
+
+test('mergeRequests отбрасывает MR, чей заголовок называет только другие задачи', async t => {
+  const config = await tempConfig(t);
+  const body = JSON.stringify([
+    { object: { url: 'https://git.example.com/team/app/-/merge_requests/12', title: 'Merge request - APP-1 Поиск' } },
+    { object: { url: 'https://git.example.com/team/app/-/merge_requests/13', title: 'Merge request - APP-7 Экран успеха' } },
+    { object: { url: 'https://git.example.com/team/api/-/merge_requests/14', title: 'Merge request - Поиск на бэке' } },
+  ]);
+  const client = await fetchOf(config, answering(() => ({ status: 200, body })).request);
+  assert.deepEqual(
+    (await client.mergeRequests('APP-1')).map(mr => mr.url.split('/').at(-1)),
+    ['12', '14'],
+  );
+});

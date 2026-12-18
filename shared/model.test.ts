@@ -592,6 +592,16 @@ test('ticketKeysWithoutLinks - ключи открытых направлени�
   assert.deepEqual(ticketKeysWithoutLinks(directions), ['APP-1', 'APP-4']);
 });
 
+import { mergeRequestOfTicket } from './model.ts';
+
+test('mergeRequestOfTicket: MR задачи - с её ключом в заголовке или без ключей вовсе', () => {
+  assert.equal(mergeRequestOfTicket('APP-1 WEB-2 Поиск', 'APP-1'), true);
+  assert.equal(mergeRequestOfTicket('Поиск по карте', 'APP-1'), true);
+  assert.equal(mergeRequestOfTicket('', 'APP-1'), true);
+  assert.equal(mergeRequestOfTicket('APP-7 WEB-8 Экран успеха', 'APP-1'), false);
+  assert.equal(mergeRequestOfTicket('APP-10 Экран', 'APP-1'), false);
+});
+
 test('sameMergeRequest сравнивает адрес до номера MR', () => {
   const mr = 'https://git.example.com/team/app/-/merge_requests/12';
   assert.equal(sameMergeRequest(mr, `${mr}/diffs?commit_id=1`), true);
