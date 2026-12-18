@@ -149,6 +149,8 @@ async function tryCreateDir(dir: string): Promise<boolean> {
     return true;
   } catch (error) {
     if (isErrorCode(error, 'EEXIST')) return false;
+    // on Windows a folder another holder is still deleting refuses mkdir with EPERM: it is taken, try again
+    if (process.platform === 'win32' && isErrorCode(error, 'EPERM')) return false;
     throw error;
   }
 }
