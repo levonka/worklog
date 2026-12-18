@@ -73,6 +73,12 @@ describe('WhatsNew', () => {
     return image;
   }
 
+  function part(selector: string): Element {
+    const element = host.querySelector(selector);
+    if (!element) throw new Error(`no ${selector}`);
+    return element;
+  }
+
   function expectSeen(): void {
     const request = http.expectOne({ method: 'PATCH', url: '/api/onboarding' });
     expect(request.request.body).toStrictEqual({ whatsNewSeen: RELEASES[0].id });
@@ -156,7 +162,17 @@ describe('WhatsNew', () => {
 
   it('a tall picture stays inside its frame', async () => {
     await render(SHOWN);
-    expect(getComputedStyle(shot()).maxHeight).toBe('100%');
+    expect(getComputedStyle(shot()).maxHeight).toBe('290px');
+  });
+
+  it('a short picture leaves no empty frame under it', async () => {
+    await render(SHOWN);
+    expect(getComputedStyle(part('.wn__frame')).height).not.toBe('290px');
+  });
+
+  it('the button keeps its bottom space when the text scrolls', async () => {
+    await render(SHOWN);
+    expect(getComputedStyle(part('.wn__foot')).paddingBottom).toBe('20px');
   });
 
   it('several releases get a date over each', async () => {
