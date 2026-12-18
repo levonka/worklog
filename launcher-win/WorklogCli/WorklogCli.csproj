@@ -3,6 +3,9 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>worklog</AssemblyName>
     <RootNamespace>Worklog.Cli</RootNamespace>
+    <!-- without it .NET on Windows picks win-x86 for a console exe, and the lock file made without a runtime no longer fits -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Core\CommandLine.cs" Link="Core\CommandLine.cs" />

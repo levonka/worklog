@@ -479,7 +479,7 @@ for (const [what, change] of [
   });
 }
 
-test('модель и effort из «Настроек» уходят агенту флагами и записываются в запуск', async t => {
+test('модель и effort из «Настроек» уходят агенту флагами и записываются в запуск', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t);
   const local = { ...config, models: { claude: { model: 'opus', effort: 'high' } } };
   const run = await launchAgent(store, local, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev' });
@@ -490,7 +490,7 @@ test('модель и effort из «Настроек» уходят агенту
   assert.match(command, /WORKLOG_RUN_ID=\w+ '\/usr\/local\/bin\/claude' '--model' 'opus' '--effort' 'high' "\$\(cat /);
 });
 
-test('окно поручения меняет модель на один запуск; пустое значение — как в самом агенте', async t => {
+test('окно поручения меняет модель на один запуск; пустое значение — как в самом агенте', { skip: WIN_SKIP && 'подделка терминала или агента — sh-скрипт (или zsh -c), на Windows её не запустить' }, async t => {
   const { store, config, direction } = await setup(t);
   const local = { ...config, models: { claude: { model: 'opus', effort: 'high' } } };
   const run = await launchAgent(store, local, { template: 'question', directionId: direction.id, include: [], extra: 'Вопрос', branch: 'dev', model: 'sonnet', effort: '' });
