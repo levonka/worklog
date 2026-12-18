@@ -14,8 +14,8 @@ permissions: {}
 
 jobs:
   build:
-    # the tests drive macOS tools (zsh, plutil, codesign) the way the clone uses them
-    runs-on: macos-latest
+    # the tests drive macOS tools (zsh, plutil, codesign) the way the clone uses them; Intel, as the arm64 runners stay queued for long
+    runs-on: macos-26-intel
     permissions:
       contents: read
     outputs:

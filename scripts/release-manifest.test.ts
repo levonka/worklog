@@ -186,6 +186,8 @@ test('release.yml: сборка без секретов и права запис
   assert.match(build, /permissions:\n\s+contents: read/);
   assert.match(build, /persist-credentials: false/);
   assert.match(build, /node-version: '24\.x'/);
+  // the arm64 runners of GitHub keep release builds queued until they are cancelled; the Intel ones build both arches
+  assert.match(build, /runs-on: macos-26-intel\n/);
   assert.match(build, /VERSION_PATTERN/);
   inOrder(build, [
     'VERSION_PATTERN',
