@@ -12,5 +12,5 @@
   </div>
 }
 @if (hasDone()) {
-  <button type="button" class="st__toggle" [attr.aria-expanded]="unfolded()" (click)="unfolded.set(!unfolded())">{{ toggleText() }}</button>
+  <button type="button" class="st__toggle" [attr.aria-expanded]="unfolded()" (click)="unfolded.set(!unfolded())">{{ toggleText() }}@if (!unfolded()) {<span aria-hidden="true"> ▸</span>}</button>
 }

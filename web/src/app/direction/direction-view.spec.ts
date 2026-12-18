@@ -243,6 +243,7 @@ describe('DirectionView', () => {
       expect(link?.href).toBe('https://jira.example.com/browse/APP-1');
       expect(link?.target).toBe('_blank');
       expect(text(toggle())).toBe('ещё 3 решённые ▸');
+      expect(text(toggle()?.querySelector('[aria-hidden="true"]') ?? null)).toBe('▸');
 
       toggle()?.click();
       await fixture.whenStable();

@@ -368,9 +368,15 @@ export class Store {
   restore(changes: readonly FileChange[], direction: 'back' | 'forward'): Promise<boolean> {
     return withLock(this.dataDir, async () => {
       const current = fileTexts(this.dataDir, await readState(this.dataDir));
-      const expected = (change: FileChange): string | null => (direction === 'back' ? change.after : change.before);
-      if (changes.some(change => (current.get(change.file) ?? null) !== expected(change))) return false;
-      await writeFiles(changes.map(change => ({ file: change.file, text: direction === 'back' ? change.before : change.after })));
+      const writes: { file: string; text: string | null }[] = [];
+      for (const change of changes) {
+        const [expected, target] = direction === 'back' ? [change.after, change.before] : [change.before, change.after];
+        const now = current.get(change.file) ?? null;
+        const text = now === expected ? target : withJiraOf(now, expected, target);
+        if (text === undefined) return false;
+        writes.push({ file: change.file, text });
+      }
+      await writeFiles(writes);
       return true;
     });
   }
@@ -1882,6 +1888,41 @@ function fileTexts(dataDir: string, state: WorklogState): Map<string, string> {
   if (state.onboarding !== undefined && Object.keys(state.onboarding).length > 0) texts.set(path.join(dataDir, ONBOARDING_FILE), JSON.stringify(state.onboarding));
   if (state.focus !== undefined) texts.set(path.join(dataDir, FOCUS_FILE), JSON.stringify(state.focus));
   return texts;
+}
+
+/** a direction file that only the Jira poll changed since: the target with the poll's ticket fields; undefined when anything else changed */
+function withJiraOf(now: string | null, expected: string | null, target: string | null): string | null | undefined {
+  if (now === null || expected === null) return undefined;
+  const current = parseDirectionText(now);
+  const wanted = parseDirectionText(expected);
+  if (current === null || wanted === null || JSON.stringify(withoutJira(current)) !== JSON.stringify(withoutJira(wanted))) return undefined;
+  if (target === null) return null;
+  const next = parseDirectionText(target);
+  if (next === null) return undefined;
+  const polled = new Map(current.tickets.map(ticket => [ticket.key, ticket]));
+  return JSON.stringify({ ...next, tickets: next.tickets.map(ticket => ({ ...withoutJiraFields(ticket), ...jiraFieldsOf(polled.get(ticket.key)) })) });
+}
+
+function parseDirectionText(text: string): Direction | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isDirection(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function withoutJira(direction: Direction): Direction {
+  return { ...direction, tickets: direction.tickets.map(withoutJiraFields) };
+}
+
+function withoutJiraFields(ticket: Ticket): Ticket {
+  const { jira: _jira, linksCheckedAt: _checked, ...rest } = ticket;
+  return rest;
+}
+
+function jiraFieldsOf(ticket: Ticket | undefined): Pick<Ticket, 'jira' | 'linksCheckedAt'> {
+  return { ...(ticket?.jira === undefined ? {} : { jira: ticket.jira }), ...(ticket?.linksCheckedAt === undefined ? {} : { linksCheckedAt: ticket.linksCheckedAt }) };
 }
 
 // one by one: a failed write must stop the commit before the lock is released

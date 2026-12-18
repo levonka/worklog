@@ -179,3 +179,40 @@ test('untracked внутри запроса пишет мимо шага отм�
   const titles = (await store.read()).directions.map(item => item.title).sort();
   assert.deepEqual(titles, ['Опрос', 'Сео']);
 });
+
+test('опрос Jira между шагом и отменой не мешает: отмена применяется, свежие данные Jira остаются', async t => {
+  const { store, history } = await setup(t);
+  const direction = await store.createDirection({ title: 'Сео', ticketKeys: ['APP-1'] });
+  await history.track(() => store.renameDirection(direction.id, 'SEO-текст'));
+  const bug = { key: 'APP-2', summary: 'Кнопка', type: 'Bug', status: 'Open', done: false };
+  await store.applyJira([{ key: 'APP-1', status: 'Open', segments: ['EU'], subtasks: [bug] }], '2026-12-18T09:00:00.000Z');
+  await store.applyJiraLinks(new Map([['APP-1', []]]), '2026-12-18T09:00:00.000Z');
+
+  assert.equal(await history.undo(store), 'applied');
+  const saved = (await store.read()).directions[0];
+  assert.equal(saved.title, 'Сео');
+  assert.deepEqual(saved.tickets[0].jira?.subtasks, [bug]);
+  assert.equal(saved.tickets[0].linksCheckedAt, '2026-12-18T09:00:00.000Z');
+
+  assert.equal(await history.redo(store), 'applied');
+  assert.equal((await store.read()).directions[0].title, 'SEO-текст');
+});
+
+test('отмена создания направления после опроса Jira удаляет его', async t => {
+  const { store, history } = await setup(t);
+  await history.track(() => store.createDirection({ title: 'Сео', ticketKeys: ['APP-1'] }));
+  await store.applyJira([{ key: 'APP-1', status: 'Open', segments: [] }], '2026-12-18T09:00:00.000Z');
+
+  assert.equal(await history.undo(store), 'applied');
+  assert.deepEqual((await store.read()).directions, []);
+});
+
+test('направление изменено не только Jira - отмена по-прежнему отказывает', async t => {
+  const { store, history } = await setup(t);
+  const direction = await store.createDirection({ title: 'Сео', ticketKeys: ['APP-1'] });
+  await history.track(() => store.renameDirection(direction.id, 'SEO-текст'));
+  await store.applyJira([{ key: 'APP-1', status: 'Open', segments: [] }], '2026-12-18T09:00:00.000Z');
+  await store.addEvent(direction.id, 'Начал', 'manual');
+
+  assert.equal(await history.undo(store), 'conflict');
+});

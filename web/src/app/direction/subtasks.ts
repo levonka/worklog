@@ -26,7 +26,7 @@ export class Subtasks {
   protected readonly toggleText = computed(() => {
     if (this.unfolded()) return 'свернуть';
     const count = this.doneCount();
-    return `ещё ${count} ${plural(count, { one: 'решённая', few: 'решённые', many: 'решённых' })} ▸`;
+    return `ещё ${count} ${plural(count, { one: 'решённая', few: 'решённые', many: 'решённых' })}`;
   });
   protected readonly hasDone = computed(() => this.doneCount() > 0);
 }
