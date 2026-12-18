@@ -38,9 +38,10 @@ jobs:
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm ci --prefix web
+      # the window first: the tests of start.sh and serve.sh build it themselves if it is missing, past their timeout
+      - run: npm run build
       - run: npm test
       - run: npm run typecheck
-      - run: npm run build
       - name: Content archive
         env:
           VERSION: ${{ steps.version.outputs.value }}
