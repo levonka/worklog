@@ -87,6 +87,8 @@ export interface Ticket {
   url: string;
   /** the last known status from Jira; none until Jira was asked */
   jira?: TicketJira;
+  /** when its merge requests were taken from Jira's remote links, ISO */
+  linksCheckedAt?: string;
 }
 
 export interface Link {
@@ -95,6 +97,13 @@ export interface Link {
   kind: LinkKind;
   /** what the page is and anything useful about it, several lines */
   description?: string;
+}
+
+/** a merge request among a Jira ticket's remote links */
+export interface JiraMergeRequest {
+  url: string;
+  /** without Jira's «Merge request - »; empty when Jira gave none */
+  title: string;
 }
 
 export interface WorkEvent {
@@ -1358,6 +1367,12 @@ export function jiraTicketKeys(directions: readonly Direction[]): string[] {
   return [...new Set(ownDirections(directions).filter(d => d.status !== 'done').flatMap(d => d.tickets.map(t => t.key)))];
 }
 
+/** tickets of open directions whose merge requests were not yet taken from Jira */
+export function ticketKeysWithoutLinks(directions: readonly Direction[]): string[] {
+  const open = ownDirections(directions).filter(d => d.status !== 'done');
+  return [...new Set(open.flatMap(d => d.tickets.filter(t => t.linksCheckedAt === undefined).map(t => t.key)))];
+}
+
 export function isExample(direction: Direction): boolean {
   return direction.example === true;
 }
@@ -1466,6 +1481,14 @@ const MERGE_REQUEST_NUMBER = /\/merge_requests\/(\d+)(?:[/?#]|$)/;
 export function mergeRequestUrl(id: number, profile: Profile | null): string | null {
   const base = profile?.gitlab?.mergeRequestsUrl;
   return base === undefined ? null : `${base}${id}`;
+}
+
+const MERGE_REQUEST_ADDRESS = /^(.*\/merge_requests\/\d+)(?:[/?#]|$)/;
+
+/** one page: a merge request up to its number, anything else without a trailing slash */
+export function sameMergeRequest(a: string, b: string): boolean {
+  const key = (url: string): string => MERGE_REQUEST_ADDRESS.exec(url)?.[1] ?? url.replace(/\/+$/, '');
+  return key(a) === key(b);
 }
 
 /** the MR a link points to, its diffs and commits pages too */

@@ -214,6 +214,18 @@ describe('DirectionView', () => {
     expect(text(host.querySelector('.bl__mr'))).toBe('🔀MR !3015');
   });
 
+  it('MR другого репозитория с тем же номером, что у ветки, остаётся в ссылках', async () => {
+    const other = 'https://git.example.com/team/api/-/merge_requests/3015';
+    await loadState(withSeo({ links: [...SEO.links, { title: 'MR !3015', url: other, kind: 'mr' }] }));
+
+    const branches = TestBed.inject(BranchesStore).load();
+    http.expectOne({ method: 'GET', url: '/api/branches' }).flush({ enabled: true, current: 'dev', directions: { seo: [{ name: 'feature/APP-7301_WEB-4410', mr: 3015 }] } });
+    await branches;
+    await fixture.whenStable();
+
+    expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'MR !3015', 'SRS']);
+  });
+
   it('↻ refreshes Jira statuses and waits for the answer', async () => {
     const refresh = query(refreshLabel, HTMLButtonElement);
     expect(refresh.title).toBe('Обновить статусы Jira');

@@ -52,7 +52,8 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('event', certificate, 'Создал задачу девопсам на выпуск сертификата, жду реакции');
 
   const theme = worklog('dir', 'add', 'Тёмная тема настроек', '--ticket', 'APP-120', '--status', 'mr');
-  worklog('link', 'add', theme, 'https://git.example.com/team/app/-/merge_requests/42', '--title', 'MR !42');
+  worklog('link', 'add', theme, 'https://git.example.com/team/app/-/merge_requests/42', '--title', 'MR !42', '--desc', 'APP-120 Тёмная тема в настройках');
+  worklog('link', 'add', theme, 'https://git.example.com/team/api/-/merge_requests/318', '--title', 'MR !318', '--desc', 'APP-120 Цвета темы в ответе настроек');
   worklog('event', theme, 'Поправил замечания ревью по контрасту');
 
   worklog('dir', 'add', 'Экспорт истории заказов', '--ticket', 'APP-160', '--status', 'backlog');

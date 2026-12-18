@@ -60,7 +60,7 @@ import { chromeProfileDir } from './favicons.ts';
 import { findBin } from './integrations.ts';
 import { launchRestart, liveNode } from './server-process.ts';
 import { isErrorCode } from './fs-utils.ts';
-import { createJiraFetch, jiraConfig } from './jira.ts';
+import { createJiraClient, jiraConfig } from './jira.ts';
 import { SECURITY_BIN, secretStore } from './secrets.ts';
 import { companyTls, createJenkins } from './jenkins.ts';
 import { dataSnapshotsFor } from './data-snapshot.ts';
@@ -168,7 +168,7 @@ try {
           },
           ...(profile?.branch === undefined ? {} : { branches: { codeRoot: CODE_ROOT, pollMs: JIRA_POLL_MS, gitReady } }),
         }),
-    jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraFetch(jiraConfig(profileJira, JIRA_FILES, PLATFORM), readSecret), pollMs: JIRA_POLL_MS },
+    jira: profileJira === undefined || !JIRA_ON ? undefined : { connect: () => createJiraClient(jiraConfig(profileJira, JIRA_FILES, PLATFORM), readSecret), pollMs: JIRA_POLL_MS },
     chat: { connect: chatConnect, pollMs: CHAT_POLL_MS },
     bot: {
       deps: {

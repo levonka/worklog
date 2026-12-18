@@ -899,7 +899,7 @@ test('POST /api/jira/refresh polls and answers health, outside undo', async t =>
     port: 0,
     staticDir: path.join(await tempDir(t, 'worklog-api-static-'), 'missing'),
     idleMs: IDLE_MS,
-    jira: { connect: async () => async () => [{ key: 'APP-1', status: 'In QA', segments: ['EU'] }], pollMs: 3_600_000 },
+    jira: { connect: async () => ({ search: async () => [{ key: 'APP-1', status: 'In QA', segments: ['EU'] }], mergeRequests: async () => [] }), pollMs: 3_600_000 },
   });
   t.after(() => app.close());
 

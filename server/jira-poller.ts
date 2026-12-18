@@ -1,12 +1,12 @@
-import type { JiraHealth } from '../shared/model.ts';
-import { jiraTicketKeys } from '../shared/model.ts';
-import type { JiraFetch } from './jira.ts';
+import type { JiraHealth, JiraMergeRequest } from '../shared/model.ts';
+import { jiraTicketKeys, ticketKeysWithoutLinks } from '../shared/model.ts';
+import type { JiraClient } from './jira.ts';
 import type { Store } from './store.ts';
 
 export interface JiraPollerOptions {
   store: Store;
   /** builds the client from the certificate, token and password, or says what is missing */
-  connect: () => Promise<JiraFetch | string>;
+  connect: () => Promise<JiraClient | string>;
   pollMs: number;
   /** the state or its message changed */
   onHealth: () => void;
@@ -26,7 +26,7 @@ export function createJiraPoller(opts: JiraPollerOptions): JiraPoller {
   const now = opts.now ?? (() => new Date());
   let current: JiraHealth = { state: 'ok', message: null, checkedAt: null, polling: false };
   // kept while it works; built again after a failure, so a replaced token or a finished setup is picked up
-  let client: JiraFetch | null = null;
+  let client: JiraClient | null = null;
   let running: Promise<JiraHealth> | null = null;
   let timer: NodeJS.Timeout | undefined;
   let closed = false;
@@ -47,9 +47,11 @@ export function createJiraPoller(opts: JiraPollerOptions): JiraPoller {
         client = connected;
       }
       const keys = jiraTicketKeys((await opts.store.read()).directions);
-      const issues = keys.length === 0 ? [] : await client(keys);
+      const issues = keys.length === 0 ? [] : await client.search(keys);
       const at = now().toISOString();
       if (!closed && issues.length > 0) await opts.store.applyJira(issues, at);
+      const found = await mergeRequestsOf(client, ticketKeysWithoutLinks((await opts.store.read()).directions));
+      if (!closed && found.size > 0) await opts.store.applyJiraLinks(found, at);
       return settle({ state: 'ok', message: null, checkedAt: at });
     } catch (error) {
       client = null;
@@ -78,4 +80,23 @@ export function createJiraPoller(opts: JiraPollerOptions): JiraPoller {
       clearInterval(timer);
     },
   };
+}
+
+const LINK_REQUESTS = 4;
+
+/** the merge requests of each ticket Jira answered for; a failed ticket is left for the next poll */
+async function mergeRequestsOf(client: JiraClient, keys: readonly string[]): Promise<Map<string, JiraMergeRequest[]>> {
+  const found = new Map<string, JiraMergeRequest[]>();
+  const queue = [...keys];
+  const worker = async (): Promise<void> => {
+    for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+      try {
+        found.set(key, await client.mergeRequests(key));
+      } catch {
+        // asked again next poll
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LINK_REQUESTS, keys.length) }, worker));
+  return found;
 }

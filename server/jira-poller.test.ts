@@ -5,8 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { JiraFetch } from './jira.ts';
-import { createJiraFetch, JiraError } from './jira.ts';
+import type { JiraClient } from './jira.ts';
+import { createJiraClient, JiraError } from './jira.ts';
 import { secretStore } from './secrets.ts';
 import type { JiraPoller } from './jira-poller.ts';
 import { createJiraPoller } from './jira-poller.ts';
@@ -24,11 +24,17 @@ async function tempStore(t: TestContext): Promise<Store> {
   return new Store(dir, { profile: TEST_PROFILE });
 }
 
-function poller(t: TestContext, store: Store, fetch: JiraFetch | string, opts: { now?: () => Date; onHealth?: () => void; pollMs?: number } = {}): JiraPoller {
-  return connecting(t, store, async () => fetch, opts);
+/** a client whose tickets have no merge requests unless told */
+function searching(search: JiraClient['search'], mergeRequests: JiraClient['mergeRequests'] = async () => []): JiraClient {
+  return { search, mergeRequests };
 }
 
-function connecting(t: TestContext, store: Store, connect: () => Promise<JiraFetch | string>, opts: { now?: () => Date; onHealth?: () => void; pollMs?: number } = {}): JiraPoller {
+function poller(t: TestContext, store: Store, fetch: JiraClient['search'] | JiraClient | string, opts: { now?: () => Date; onHealth?: () => void; pollMs?: number } = {}): JiraPoller {
+  const client = typeof fetch === 'function' ? searching(fetch) : fetch;
+  return connecting(t, store, async () => client, opts);
+}
+
+function connecting(t: TestContext, store: Store, connect: () => Promise<JiraClient | string>, opts: { now?: () => Date; onHealth?: () => void; pollMs?: number } = {}): JiraPoller {
   const created = createJiraPoller({ store, connect, pollMs: opts.pollMs ?? 3_600_000, onHealth: opts.onHealth ?? (() => {}), now: opts.now ?? (() => T1) });
   t.after(() => created.close());
   return created;
@@ -138,7 +144,7 @@ test('not configured is off with the reason', async t => {
 test('setup finished while running: the next refresh connects and polls', async t => {
   const store = await tempStore(t);
   await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
-  const clients: (JiraFetch | string)[] = ['нет пароля от сертификата в связке ключей (worklog-jira-p12)', async () => [issue('APP-1', 'Open')]];
+  const clients: (JiraClient | string)[] = ['нет пароля от сертификата в связке ключей (worklog-jira-p12)', searching(async () => [issue('APP-1', 'Open')])];
   const jira = connecting(t, store, async () => clients.shift() ?? 'нет клиента');
 
   assert.equal((await jira.refresh()).state, 'off');
@@ -151,7 +157,7 @@ test('Windows без программы секретов: опрос показ�
   await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
   const secrets = secretStore('win', { securityBin: '/nonexistent/security', secretsBin: '' });
   const config = { url: 'https://jira.example.com', clientCert: false, p12Path: '/nonexistent/jira.p12', caPath: '/nonexistent/ca.crt', keychainService: 'worklog-jira-p12', tokenService: 'worklog-jira-token', secretsPlatform: 'win' } as const;
-  const jira = connecting(t, store, () => createJiraFetch(config, service => secrets.read(service)));
+  const jira = connecting(t, store, () => createJiraClient(config, service => secrets.read(service)));
   const health = await jira.refresh();
   assert.equal(health.state, 'error');
   assert.equal(health.message, 'Не найдена программа секретов Worklog (WORKLOG_SECRETS_BIN)');
@@ -161,10 +167,10 @@ test('after an error the client is built again, so a replaced token is read', as
   const store = await tempStore(t);
   await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
   let connects = 0;
-  const expired: JiraFetch = async () => {
+  const expired = searching(async () => {
     throw new JiraError('истёк или неверный токен');
-  };
-  const renewed: JiraFetch = async () => [issue('APP-1', 'Open')];
+  });
+  const renewed = searching(async () => [issue('APP-1', 'Open')]);
   const jira = connecting(t, store, async () => (++connects === 1 ? expired : renewed));
 
   assert.equal((await jira.refresh()).state, 'error');
@@ -178,7 +184,7 @@ test('a working client is kept between polls', async t => {
   let connects = 0;
   const jira = connecting(t, store, async () => {
     connects++;
-    return async () => [issue('APP-1', 'Open')];
+    return searching(async () => [issue('APP-1', 'Open')]);
   });
 
   await jira.refresh();
@@ -248,4 +254,107 @@ test('polls on the timer once started, stops on close', async t => {
   const stopped = calls;
   await sleep(80);
   assert.equal(calls, stopped);
+});
+
+const MR_URL = 'https://git.example.com/team/app/-/merge_requests/12';
+
+test('опрос берёт MR у тикетов без отметки один раз', async t => {
+  const store = await tempStore(t);
+  await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  const asked: string[] = [];
+  const jira = poller(
+    t,
+    store,
+    searching(
+      async () => [issue('APP-1', 'Open')],
+      async key => {
+        asked.push(key);
+        return [{ url: MR_URL, title: 'APP-1 Поиск' }];
+      },
+    ),
+  );
+
+  await jira.refresh();
+  await jira.refresh();
+
+  const saved = (await store.read()).directions[0];
+  assert.deepEqual(asked, ['APP-1']);
+  assert.deepEqual(saved.links, [{ title: 'MR !12', url: MR_URL, kind: 'mr', description: 'APP-1 Поиск' }]);
+  assert.equal(saved.tickets[0].linksCheckedAt, T1.toISOString());
+});
+
+test('сбой MR одного тикета: опрос ok, тикет спрашивается снова', async t => {
+  const store = await tempStore(t);
+  await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1', 'APP-2'] });
+  const asked: string[] = [];
+  const jira = poller(
+    t,
+    store,
+    searching(
+      async () => [],
+      async key => {
+        asked.push(key);
+        if (key === 'APP-1') throw new JiraError('нет связи', 'network');
+        return [];
+      },
+    ),
+  );
+
+  assert.equal((await jira.refresh()).state, 'ok');
+  const tickets = (await store.read()).directions[0].tickets;
+  assert.deepEqual(
+    tickets.map(ticket => ticket.linksCheckedAt),
+    [undefined, T1.toISOString()],
+  );
+  await jira.refresh();
+  assert.deepEqual(asked.sort(), ['APP-1', 'APP-1', 'APP-2']);
+});
+
+test('статусы не прочитались - MR не спрашиваются', async t => {
+  const store = await tempStore(t);
+  await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  let asked = 0;
+  const jira = poller(
+    t,
+    store,
+    searching(
+      async () => {
+        throw new JiraError('истёк или неверный токен', 'token');
+      },
+      async () => {
+        asked++;
+        return [];
+      },
+    ),
+  );
+
+  assert.equal((await jira.refresh()).state, 'error');
+  assert.equal(asked, 0);
+});
+
+test('MR спрашиваются не больше чем по 4 одновременно', async t => {
+  const store = await tempStore(t);
+  const keys = Array.from({ length: 10 }, (_, i) => `APP-${i + 1}`);
+  await store.createDirection({ title: 'SEO', ticketKeys: keys });
+  let running = 0;
+  let most = 0;
+  const asked: string[] = [];
+  const jira = poller(
+    t,
+    store,
+    searching(
+      async () => [],
+      async key => {
+        asked.push(key);
+        most = Math.max(most, ++running);
+        await sleep(5);
+        running--;
+        return [];
+      },
+    ),
+  );
+
+  await jira.refresh();
+  assert.equal(most, 4);
+  assert.deepEqual(asked.sort(), [...keys].sort());
 });

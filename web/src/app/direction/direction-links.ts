@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { Direction, Link } from '@worklog/model';
-import { directionBranch, mergeRequestNumber, ownBranches, withScheme } from '@worklog/model';
+import { directionBranch, mergeRequestUrl, ownBranches, sameMergeRequest, withScheme } from '@worklog/model';
 import { BranchesStore } from '../core/branches-store';
 import { ProfileStore } from '../core/profile-store';
 import { LINK_ICONS } from '../core/link-icons';
@@ -40,15 +40,13 @@ export class DirectionLinks {
     const direction = this.direction();
     const base = directionBranch(direction, this.profiles.profile());
     const state = this.branches.state();
-    if (base === null || state?.enabled !== true) return new Set<number>();
-    return new Set(ownBranches(base, state.directions[direction.id] ?? []).flatMap(branch => branch.mr ?? []));
+    const profile = this.profiles.profile();
+    if (base === null || state?.enabled !== true) return [];
+    return ownBranches(base, state.directions[direction.id] ?? []).flatMap(branch => (branch.mr === null ? [] : (mergeRequestUrl(branch.mr, profile) ?? [])));
   });
   protected readonly links = computed(() =>
     this.direction()
-      .links.filter(link => {
-        const id = mergeRequestNumber(link.url);
-        return id === null || !this.atBranches().has(id);
-      })
+      .links.filter(link => !this.atBranches().some(url => sameMergeRequest(link.url, url)))
       .map(link => ({ ...link, ...LINK_ICONS[link.kind] })),
   );
   /** links of one site together, in the order the first of each was added; a group of one has no heading */

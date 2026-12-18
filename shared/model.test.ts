@@ -572,6 +572,36 @@ test('mergeRequestUrl and mergeRequestNumber go both ways', () => {
   assert.equal(mergeRequestNumber('https://jira.example.com/browse/APP-1'), null);
 });
 
+import { sameMergeRequest, ticketKeysWithoutLinks } from './model.ts';
+
+test('ticketKeysWithoutLinks - ключи открытых направлений, чьи ссылки в Jira ещё не смотрели', () => {
+  const at = '2026-11-01T09:00:00.000Z';
+  const dir = (id: string, status: Direction['status'], keys: string[], checked: string[] = [], example = false): Direction => ({
+    id,
+    title: id,
+    status,
+    tickets: keys.map(key => ({ ...ticketFromKey(key, TEST_PROFILE), ...(checked.includes(key) ? { linksCheckedAt: at } : {}) })),
+    links: [],
+    events: [],
+    order: 0,
+    createdAt: at,
+    updatedAt: at,
+    ...(example ? { example: true as const } : {}),
+  });
+  const directions = [dir('a', 'in_progress', ['APP-1', 'WEB-2'], ['WEB-2']), dir('b', 'testing', ['APP-1', 'APP-4']), dir('c', 'done', ['APP-3']), dir('d', 'in_progress', ['APP-5'], [], true)];
+  assert.deepEqual(ticketKeysWithoutLinks(directions), ['APP-1', 'APP-4']);
+});
+
+test('sameMergeRequest сравнивает адрес до номера MR', () => {
+  const mr = 'https://git.example.com/team/app/-/merge_requests/12';
+  assert.equal(sameMergeRequest(mr, `${mr}/diffs?commit_id=1`), true);
+  assert.equal(sameMergeRequest(mr, `${mr}/`), true);
+  assert.equal(sameMergeRequest(mr, 'https://git.example.com/team/app/-/merge_requests/121'), false);
+  assert.equal(sameMergeRequest(mr, 'https://git.example.com/team/api/-/merge_requests/12'), false);
+  assert.equal(sameMergeRequest('https://example.com/page/', 'https://example.com/page'), true);
+  assert.equal(sameMergeRequest('https://example.com/page', mr), false);
+});
+
 // --- stage of a direction and the stage from Jira ---
 
 import type { Stage } from './model.ts';

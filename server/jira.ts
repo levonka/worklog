@@ -3,7 +3,8 @@ import https from 'node:https';
 import tls from 'node:tls';
 import { isErrorCode } from './fs-utils.ts';
 import { isRecord, isString } from './guards.ts';
-import type { ProfileJira } from '../shared/model.ts';
+import type { JiraMergeRequest, ProfileJira } from '../shared/model.ts';
+import { mergeRequestNumber } from '../shared/model.ts';
 import type { Platform } from './platform.ts';
 import { SECRET_STORE_LABEL } from './platform.ts';
 import type { JiraIssue } from './store.ts';
@@ -42,7 +43,11 @@ export interface JiraAuth {
   ca: string[] | undefined;
 }
 
-export type JiraFetch = (keys: readonly string[]) => Promise<JiraIssue[]>;
+export interface JiraClient {
+  search(keys: readonly string[]): Promise<JiraIssue[]>;
+  /** the merge requests among the ticket's remote links; none for a ticket Jira does not show */
+  mergeRequests(key: string): Promise<JiraMergeRequest[]>;
+}
 /** `user` is Jira's `X-AUSERNAME`: who it took the request for */
 export type JiraRequest = (url: string, auth: JiraAuth) => Promise<JiraAnswer>;
 export interface JiraAnswer {
@@ -83,6 +88,21 @@ export function parseSearch(body: unknown, segmentField: string | undefined): Ji
   });
 }
 
+export function remoteLinksUrl(base: string, key: string): string {
+  return `${base.replace(/\/+$/, '')}/rest/api/2/issue/${encodeURIComponent(key)}/remotelink`;
+}
+
+const MERGE_REQUEST_PREFIX = /^Merge request - /;
+
+export function parseRemoteLinks(body: unknown): JiraMergeRequest[] {
+  if (!Array.isArray(body)) throw new JiraError('непонятный ответ');
+  return body.flatMap((link: unknown) => {
+    if (!isRecord(link) || !isRecord(link.object) || !isString(link.object.url) || mergeRequestNumber(link.object.url) === null) return [];
+    const title = isString(link.object.title) ? link.object.title.replace(MERGE_REQUEST_PREFIX, '').trim() : '';
+    return [{ url: link.object.url, title }];
+  });
+}
+
 export const httpsRequest: JiraRequest = (url, auth) =>
   new Promise((resolve, reject) => {
     const options = {
@@ -109,19 +129,28 @@ export const httpsRequest: JiraRequest = (url, auth) =>
   });
 
 /** The Jira client, or what is missing for one */
-export async function createJiraFetch(config: JiraConfig, readPassword: ReadPassword, request: JiraRequest = httpsRequest): Promise<JiraFetch | string> {
+export async function createJiraClient(config: JiraConfig, readPassword: ReadPassword, request: JiraRequest = httpsRequest): Promise<JiraClient | string> {
   const auth = await jiraAuth(config, readPassword);
   if (auth instanceof JiraError) return auth.message;
+  const ask = (url: string): Promise<JiraAnswer> =>
+    request(url, auth).catch((error: unknown) => {
+      throw requestError(error);
+    });
 
-  return async keys => {
-    const issues: JiraIssue[] = [];
-    for (let start = 0; start < keys.length; start += BATCH) {
-      const answer = await request(searchUrl(config.url, keys.slice(start, start + BATCH), config.segmentField), auth).catch((error: unknown) => {
-        throw requestError(error);
-      });
-      issues.push(...parseSearch(parseAnswer(answer), config.segmentField));
-    }
-    return issues;
+  return {
+    async search(keys: readonly string[]) {
+      const issues: JiraIssue[] = [];
+      for (let start = 0; start < keys.length; start += BATCH) {
+        const answer = await ask(searchUrl(config.url, keys.slice(start, start + BATCH), config.segmentField));
+        issues.push(...parseSearch(parseAnswer(answer), config.segmentField));
+      }
+      return issues;
+    },
+    async mergeRequests(key: string) {
+      const answer = await ask(remoteLinksUrl(config.url, key));
+      if (answer.status === 404 && answer.user !== 'anonymous') return [];
+      return parseRemoteLinks(parseAnswer(answer));
+    },
   };
 }
 

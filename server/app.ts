@@ -19,7 +19,7 @@ import type { Favicons } from './favicons.ts';
 import { History } from './history.ts';
 import type { Profile } from '../shared/model.ts';
 import { nextFocusChange } from '../shared/model.ts';
-import type { JiraFetch } from './jira.ts';
+import type { JiraClient } from './jira.ts';
 import { createJiraPoller } from './jira-poller.ts';
 import type { ChatPollerOptions } from './chat-poller.ts';
 import { createChatPoller } from './chat-poller.ts';
@@ -71,7 +71,7 @@ export interface AppOptions {
   /** how the daily snapshot of the data is made; none, commits of the data's own git */
   snapshots?: DataSnapshots;
   /** how to build the Jira client and how often to poll; none, Jira is off */
-  jira?: { connect: () => Promise<JiraFetch | string>; pollMs: number };
+  jira?: { connect: () => Promise<JiraClient | string>; pollMs: number };
   /** the chat bot: answers the allowed people's questions by the code; none, its routes answer 503 */
   bot?: { deps: Omit<BotDeps, 'onChange'>; saveSetting: (name: SettingName, value: string) => Promise<void>; saveStyle: (text: string) => Promise<void> };
   /** the list of direct conversations for «new messages» marks; none, it is not polled */

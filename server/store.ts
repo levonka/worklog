@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import type {
   DirectionBranch,
+  JiraMergeRequest,
   Agreement,
   Call,
   CallFrame,
@@ -80,6 +81,7 @@ import {
   markClearedText,
   markOf,
   mergeRequestNumber,
+  sameMergeRequest,
   mergeRequestUrl,
   moveInList,
   normalizeTicketKey,
@@ -522,6 +524,28 @@ export class Store {
     });
   }
 
+  /** ticket key → its merge requests in Jira; marks the tickets of open directions and adds the MRs they lack. Returns how many links were added */
+  async applyJiraLinks(found: ReadonlyMap<string, readonly JiraMergeRequest[]>, at: string): Promise<number> {
+    return this.mutate(s => {
+      let added = 0;
+      for (const direction of s.directions) {
+        if (direction.status === 'done' || isExample(direction)) continue;
+        for (const ticket of direction.tickets) {
+          const mergeRequests = found.get(ticket.key);
+          if (mergeRequests === undefined || ticket.linksCheckedAt !== undefined) continue;
+          ticket.linksCheckedAt = at;
+          for (const mr of mergeRequests) {
+            const id = mergeRequestNumber(mr.url);
+            if (id === null || direction.links.some(link => sameMergeRequest(link.url, mr.url))) continue;
+            direction.links.push({ title: `MR !${id}`, url: mr.url, kind: 'mr', ...(mr.title === '' ? {} : { description: mr.title }) });
+            added++;
+          }
+        }
+      }
+      return added;
+    });
+  }
+
   /** direction id → its branches; each MR becomes a link once, the base branch named by the tickets */
   async applyMergeRequests(found: ReadonlyMap<string, readonly DirectionBranch[]>): Promise<number> {
     return this.mutate(s => {
@@ -533,7 +557,7 @@ export class Store {
           if (branch.name !== base && !isChildBranch(base, branch.name)) continue;
           const id = branch.mr;
           const url = id === null ? null : mergeRequestUrl(id, this.profile);
-          if (id === null || url === null || direction.links.some(link => mergeRequestNumber(link.url) === id)) continue;
+          if (id === null || url === null || direction.links.some(link => sameMergeRequest(link.url, url))) continue;
           direction.links.push({ title: mergeRequestTitle(id, base, branch.name), url, kind: 'mr' });
           added++;
         }
@@ -1729,7 +1753,7 @@ function requireDue(value: string): string {
 function filledTicket(ticket: Ticket, profile: Profile | null): Ticket {
   if (ticket.url !== '') return ticket;
   const filled = ticketFromKey(ticket.key, profile);
-  return filled.url === '' ? ticket : { ...filled, ...(ticket.jira === undefined ? {} : { jira: ticket.jira }) };
+  return filled.url === '' ? ticket : { ...ticket, ...filled };
 }
 
 function parseTicketKey(raw: string, profile: Profile | null): Ticket {
@@ -1880,7 +1904,7 @@ const isRepeatList = arrayOf(isRepeatRule);
 const isLinkGroupList = arrayOf(isQuickLinkGroup);
 
 function isTicket(v: unknown): v is Ticket {
-  return isRecord(v) && isString(v.key) && isString(v.platform) && isString(v.url) && (v.jira === undefined || isTicketJira(v.jira));
+  return isRecord(v) && isString(v.key) && isString(v.platform) && isString(v.url) && (v.jira === undefined || isTicketJira(v.jira)) && isOptionalString(v.linksCheckedAt);
 }
 
 function isTicketJira(v: unknown): v is TicketJira {

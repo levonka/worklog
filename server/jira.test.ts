@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { JiraAuth, JiraConfig, JiraFetch, JiraRequest } from './jira.ts';
-import { createJiraFetch, JiraError, jiraConfig, jiraUser, parseSearch, searchUrl } from './jira.ts';
+import type { JiraAuth, JiraConfig, JiraClient, JiraRequest } from './jira.ts';
+import { createJiraClient, JiraError, jiraConfig, jiraUser, parseRemoteLinks, parseSearch, remoteLinksUrl, searchUrl } from './jira.ts';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
 
 const FIELD = 'customfield_10001';
@@ -51,8 +51,8 @@ function searchBody(keys: readonly string[]): string {
   return JSON.stringify({ issues: keys.map(key => ({ key, fields: { status: { name: 'Open' }, [FIELD]: [{ value: 'EU' }] } })) });
 }
 
-async function fetchOf(config: JiraConfig, request: JiraRequest, readPassword = password): Promise<JiraFetch> {
-  const fetch = await createJiraFetch(config, readPassword, request);
+async function fetchOf(config: JiraConfig, request: JiraRequest, readPassword = password): Promise<JiraClient> {
+  const fetch = await createJiraClient(config, readPassword, request);
   if (typeof fetch === 'string') throw new Error(`not configured: ${fetch}`);
   return fetch;
 }
@@ -102,37 +102,37 @@ test('parseSearch reads status and Segment values', () => {
   assert.throws(() => parseSearch({ total: 0 }, FIELD), { message: 'непонятный ответ' });
 });
 
-test('createJiraFetch explains what is missing', async t => {
-  const noP12 = String(await createJiraFetch(await tempConfig(t, { p12: false }), password));
-  const noToken = String(await createJiraFetch(await tempConfig(t), keychain({ 'worklog-test': 'pass' })));
-  const noPassword = String(await createJiraFetch(await tempConfig(t), keychain({ 'worklog-test-token': TOKEN })));
+test('createJiraClient explains what is missing', async t => {
+  const noP12 = String(await createJiraClient(await tempConfig(t, { p12: false }), password));
+  const noToken = String(await createJiraClient(await tempConfig(t), keychain({ 'worklog-test': 'pass' })));
+  const noPassword = String(await createJiraClient(await tempConfig(t), keychain({ 'worklog-test-token': TOKEN })));
   assert.match(noP12, /сертификат/);
   assert.equal(noToken, 'нет токена в связке ключей (worklog-test-token)');
   assert.match(noPassword, /пароля/);
   for (const text of [noP12, noToken, noPassword]) assert.equal(text.includes(TOKEN), false);
 });
 
-test('createJiraFetch на Windows называет Диспетчер учётных данных', async t => {
-  const noToken = String(await createJiraFetch({ ...(await tempConfig(t)), secretsPlatform: 'win' }, keychain({ 'worklog-test': 'pass' })));
-  const noPassword = String(await createJiraFetch({ ...(await tempConfig(t)), secretsPlatform: 'win' }, keychain({ 'worklog-test-token': TOKEN })));
+test('createJiraClient на Windows называет Диспетчер учётных данных', async t => {
+  const noToken = String(await createJiraClient({ ...(await tempConfig(t)), secretsPlatform: 'win' }, keychain({ 'worklog-test': 'pass' })));
+  const noPassword = String(await createJiraClient({ ...(await tempConfig(t)), secretsPlatform: 'win' }, keychain({ 'worklog-test-token': TOKEN })));
   assert.equal(noToken, 'нет токена в Диспетчере учётных данных Windows (worklog-test-token)');
   assert.equal(noPassword, 'нет пароля от сертификата в Диспетчере учётных данных Windows (worklog-test)');
 });
 
-test('createJiraFetch needs no certificate when the profile says so', async t => {
+test('createJiraClient needs no certificate when the profile says so', async t => {
   const config = await tempConfig(t, { p12: false, clientCert: false });
   const { request, calls } = answering(keys => ({ status: 200, body: searchBody(keys) }));
-  await (await fetchOf(config, request, keychain({ 'worklog-test-token': TOKEN })))(['APP-1']);
+  await (await fetchOf(config, request, keychain({ 'worklog-test-token': TOKEN }))).search(['APP-1']);
 
   assert.equal(calls[0].auth.token, TOKEN);
   assert.equal(calls[0].auth.pfx, undefined);
   assert.equal(calls[0].auth.passphrase, undefined);
 });
 
-test('createJiraFetch takes the token from the keychain and sends the certificate', async t => {
+test('createJiraClient takes the token from the keychain and sends the certificate', async t => {
   const config = await tempConfig(t);
   const { request, calls } = answering(keys => ({ status: 200, body: searchBody(keys) }));
-  const issues = await (await fetchOf(config, request))(['APP-1']);
+  const issues = await (await fetchOf(config, request)).search(['APP-1']);
 
   assert.deepEqual(issues, [{ key: 'APP-1', status: 'Open', segments: ['EU'] }]);
   assert.equal(calls[0].auth.token, TOKEN);
@@ -141,17 +141,17 @@ test('createJiraFetch takes the token from the keychain and sends the certificat
   assert.equal(calls[0].auth.ca, undefined);
 });
 
-test('createJiraFetch adds the CA file to the default ones when it exists', async t => {
+test('createJiraClient adds the CA file to the default ones when it exists', async t => {
   const config = await tempConfig(t);
   await writeFile(config.caPath, 'CA TEXT');
   const { request, calls } = answering(keys => ({ status: 200, body: searchBody(keys) }));
-  await (await fetchOf(config, request))(['APP-1']);
+  await (await fetchOf(config, request)).search(['APP-1']);
 
   assert.equal(calls[0].auth.ca?.at(-1), 'CA TEXT');
   assert.ok((calls[0].auth.ca?.length ?? 0) > 1);
 });
 
-test('createJiraFetch maps HTTP answers to user messages', async t => {
+test('createJiraClient maps HTTP answers to user messages', async t => {
   const config = await tempConfig(t);
   const cases: [{ status: number; body: string } | Error, string][] = [
     [{ status: 401, body: '' }, 'истёк или неверный токен'],
@@ -166,7 +166,7 @@ test('createJiraFetch maps HTTP answers to user messages', async t => {
   ];
   for (const [answer, message] of cases) {
     const fetch = await fetchOf(config, answering(() => answer).request);
-    await assert.rejects(fetch(['APP-1']), (error: unknown) => error instanceof JiraError && error.message === message && !error.message.includes(TOKEN), message);
+    await assert.rejects(fetch.search(['APP-1']), (error: unknown) => error instanceof JiraError && error.message === message && !error.message.includes(TOKEN), message);
   }
 });
 
@@ -174,17 +174,17 @@ test('an anonymous answer means the token was not accepted', async t => {
   // with a wrong or expired token Jira answers 200 with no issues, as to a guest
   const config = await tempConfig(t);
   const fetch = await fetchOf(config, answering(() => ({ status: 200, body: searchBody([]), user: 'anonymous' })).request);
-  await assert.rejects(fetch(['APP-1']), { message: 'истёк или неверный токен' });
+  await assert.rejects(fetch.search(['APP-1']), { message: 'истёк или неверный токен' });
 
   const known = await fetchOf(config, answering(keys => ({ status: 200, body: searchBody(keys), user: 'jdoe' })).request);
-  assert.equal((await known(['APP-1'])).length, 1);
+  assert.equal((await known.search(['APP-1'])).length, 1);
 });
 
-test('createJiraFetch asks in batches of 50 and joins the answers', async t => {
+test('createJiraClient asks in batches of 50 and joins the answers', async t => {
   const config = await tempConfig(t);
   const { request, calls } = answering(keys => ({ status: 200, body: searchBody(keys) }));
   const keys = Array.from({ length: 120 }, (_, i) => `APP-${i + 1}`);
-  const issues = await (await fetchOf(config, request))(keys);
+  const issues = await (await fetchOf(config, request)).search(keys);
 
   assert.equal(calls.length, 3);
   assert.deepEqual(
@@ -219,4 +219,42 @@ test('jiraUser tells token, certificate and network failures apart', async t => 
   assert.equal(await kindOf(withCode('self signed', 'SELF_SIGNED_CERT_IN_CHAIN')), 'server-cert');
   assert.equal(await kindOf({ status: 200, body: '{}' }, keychain({ 'worklog-test': 'pass' })), 'token');
   assert.equal(await kindOf({ status: 200, body: '{}' }, keychain({ 'worklog-test-token': TOKEN })), 'cert');
+});
+
+test('remoteLinksUrl ведёт на ссылки тикета', () => {
+  assert.equal(remoteLinksUrl('https://jr.example.test/', 'APP-1'), 'https://jr.example.test/rest/api/2/issue/APP-1/remotelink');
+});
+
+test('parseRemoteLinks берёт только MR и снимает префикс заголовка', () => {
+  const links = [
+    { object: { url: 'https://git.example.com/team/app/-/commit/abc', title: 'Commit - APP-1 правка' } },
+    { object: { url: 'https://git.example.com/team/app/-/merge_requests/12', title: 'Merge request - APP-1 Поиск' } },
+    { object: { url: 'https://git.example.com/team/api/-/merge_requests/7', title: 'Бэк для поиска' } },
+    { object: { title: 'Без адреса' } },
+    'мусор',
+  ];
+  assert.deepEqual(parseRemoteLinks(links), [
+    { url: 'https://git.example.com/team/app/-/merge_requests/12', title: 'APP-1 Поиск' },
+    { url: 'https://git.example.com/team/api/-/merge_requests/7', title: 'Бэк для поиска' },
+  ]);
+  assert.deepEqual(parseRemoteLinks([{ object: { url: 'https://git.example.com/team/app/-/merge_requests/3' } }]), [{ url: 'https://git.example.com/team/app/-/merge_requests/3', title: '' }]);
+  assert.throws(() => parseRemoteLinks({ issues: [] }), { message: 'непонятный ответ' });
+});
+
+test('mergeRequests спрашивает ссылки тикета; нет тикета - пусто, чужой токен - ошибка токена', async t => {
+  const config = await tempConfig(t);
+  const body = JSON.stringify([{ object: { url: 'https://git.example.com/team/app/-/merge_requests/12', title: 'Merge request - APP-1 Поиск' } }]);
+  const { request, calls } = answering(() => ({ status: 200, body }));
+  assert.deepEqual(await (await fetchOf(config, request)).mergeRequests('APP-1'), [{ url: 'https://git.example.com/team/app/-/merge_requests/12', title: 'APP-1 Поиск' }]);
+  assert.equal(calls[0].url, 'https://jr.example.test/rest/api/2/issue/APP-1/remotelink');
+
+  assert.deepEqual(await (await fetchOf(config, answering(() => ({ status: 404, body: '' })).request)).mergeRequests('APP-1'), []);
+  await assert.rejects((await fetchOf(config, answering(() => ({ status: 401, body: '' })).request)).mergeRequests('APP-1'), (error: unknown) => error instanceof JiraError && error.kind === 'token');
+  await assert.rejects((await fetchOf(config, answering(() => withCode('refused', 'ECONNREFUSED')).request)).mergeRequests('APP-1'), { message: 'нет связи' });
+});
+
+test('mergeRequests: 404 гостю - ошибка токена, а не пустой список', async t => {
+  const config = await tempConfig(t);
+  const client = await fetchOf(config, answering(() => ({ status: 404, body: '', user: 'anonymous' })).request);
+  await assert.rejects(client.mergeRequests('APP-1'), { message: 'истёк или неверный токен' });
 });

@@ -565,6 +565,72 @@ test('removing a repeat rule keeps its todos as ordinary ones; deleting a direct
 const JIRA_AT = '2026-11-06T09:00:00.000Z';
 const JIRA_LATER = '2026-11-06T09:05:00.000Z';
 
+const MR_12 = { url: 'https://git.example.com/team/app/-/merge_requests/12', title: 'APP-1 Поиск' };
+
+test('applyJiraLinks добавляет MR из Jira и отмечает тикет', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1', 'APP-2'] });
+
+  assert.equal(await store.applyJiraLinks(new Map([['APP-1', [MR_12]], ['APP-2', []]]), JIRA_AT), 1);
+
+  const saved = (await store.read()).directions.find(d => d.id === dir.id);
+  assert.deepEqual(saved?.links, [{ title: 'MR !12', url: MR_12.url, kind: 'mr', description: 'APP-1 Поиск' }]);
+  assert.deepEqual(saved?.tickets.map(ticket => ticket.linksCheckedAt), [JIRA_AT, JIRA_AT]);
+});
+
+test('applyJiraLinks: MR без заголовка - без описания; повтор не дублирует и не пишет файлы', async t => {
+  const dataDir = await tempDataDir(t);
+  await new Store(dataDir, { profile: TEST_PROFILE }).createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  const bare = { url: 'https://git.example.com/team/app/-/merge_requests/3', title: '' };
+  await new Store(dataDir, { profile: TEST_PROFILE }).applyJiraLinks(new Map([['APP-1', [bare]]]), JIRA_AT);
+  let commits = 0;
+  const store = new Store(dataDir, { onCommit: () => commits++, profile: TEST_PROFILE });
+
+  assert.equal(await store.applyJiraLinks(new Map([['APP-1', [bare]]]), JIRA_LATER), 0);
+
+  const saved = (await store.read()).directions[0];
+  assert.deepEqual(saved.links, [{ title: 'MR !3', url: bare.url, kind: 'mr' }]);
+  assert.equal(saved.tickets[0].linksCheckedAt, JIRA_AT);
+  assert.equal(commits, 0);
+});
+
+test('applyJiraLinks: тот же MR с хвостом адреса уже есть - не добавляется', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  await store.addLink(dir.id, { url: `${MR_12.url}/diffs`, title: 'MR !12', kind: 'mr' });
+
+  assert.equal(await store.applyJiraLinks(new Map([['APP-1', [MR_12]]]), JIRA_AT), 0);
+  assert.equal((await store.read()).directions[0].links.length, 1);
+});
+
+test('applyJiraLinks: тикет двух направлений - MR в обоих; закрытое и пример не трогаются', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const first = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  const second = await store.createDirection({ title: 'Карта', ticketKeys: ['APP-1'] });
+  const done = await store.createDirection({ title: 'Готово', status: 'done', ticketKeys: ['APP-1'] });
+
+  assert.equal(await store.applyJiraLinks(new Map([['APP-1', [MR_12]]]), JIRA_AT), 2);
+
+  const state = await store.read();
+  for (const id of [first.id, second.id]) assert.equal(state.directions.find(d => d.id === id)?.links.length, 1);
+  const closed = state.directions.find(d => d.id === done.id);
+  assert.deepEqual(closed?.links, []);
+  assert.equal(closed?.tickets[0].linksCheckedAt, undefined);
+});
+
+test('тикет, заведённый без профиля, сохраняет отметку ссылок, когда профиль появился', async t => {
+  const dataDir = await tempDataDir(t);
+  const bare = new Store(dataDir, { profile: null });
+  await bare.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  await bare.applyJiraLinks(new Map([['APP-1', []]]), JIRA_AT);
+
+  await new Store(dataDir, { profile: TEST_PROFILE }).applyJira([{ key: 'APP-1', status: 'Open', segments: [] }], JIRA_LATER);
+
+  const ticket = (await new Store(dataDir, { profile: TEST_PROFILE }).read()).directions[0].tickets[0];
+  assert.notEqual(ticket.url, '');
+  assert.equal(ticket.linksCheckedAt, JIRA_AT);
+});
+
 test('applyJira stores the first status without an event', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
@@ -669,6 +735,19 @@ test('applyMergeRequests adds the MR of each branch once, the child ones with th
   ]);
   assert.deepEqual(saved.events, []);
   assert.equal(saved.updatedAt, dir.updatedAt);
+});
+
+test('applyMergeRequests: MR другого репозитория с тем же номером не мешает MR своей ветки', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+  const other = 'https://git.example.com/team/api/-/merge_requests/3015';
+  await store.addLink(dir.id, { url: other, title: 'MR !3015', kind: 'mr' });
+
+  assert.equal(await store.applyMergeRequests(new Map([[dir.id, [{ name: 'feature/APP-7301', mr: 3015 }]]])), 1);
+  assert.deepEqual(
+    (await store.read()).directions[0].links.map(link => link.url),
+    [other, MR_3015],
+  );
 });
 
 test('applyFoundBranches пишет найденную ветку без события', async t => {
