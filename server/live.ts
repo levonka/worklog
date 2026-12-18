@@ -21,7 +21,10 @@ export type WatchFn = (dir: string, onChange: (filename: string | null) => void)
 
 export interface LiveHubOptions {
   dataDir: string;
+  /** how long a server no window has opened yet waits for one */
   idleMs: number;
+  /** how long it waits once a window has been and the last one left; idleMs when absent */
+  closeMs?: number;
   onIdle: () => void;
   pingMs?: number;
   watch?: WatchFn;
@@ -44,6 +47,7 @@ export function createLiveHub(opts: LiveHubOptions): LiveHub {
   const clients = new Set<ServerResponse>();
   let closed = false;
   let idleTimer: NodeJS.Timeout | undefined;
+  let hadWindow = false;
   let debounceTimer: NodeJS.Timeout | undefined;
   let rewatchTimer: NodeJS.Timeout | undefined;
   let pendingSince: number | undefined;
@@ -69,7 +73,7 @@ export function createLiveHub(opts: LiveHubOptions): LiveHub {
     idleTimer = setTimeout(() => {
       idleTimer = undefined;
       opts.onIdle();
-    }, opts.idleMs);
+    }, hadWindow ? (opts.closeMs ?? opts.idleMs) : opts.idleMs);
   };
   const stopIdleTimer = (): void => {
     clearTimeout(idleTimer);
@@ -118,6 +122,7 @@ export function createLiveHub(opts: LiveHubOptions): LiveHub {
       res.writeHead(OK, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       res.flushHeaders();
       clients.add(res);
+      hadWindow = true;
       stopIdleTimer();
       res.on('close', () => {
         clients.delete(res);

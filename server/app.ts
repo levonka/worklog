@@ -59,6 +59,7 @@ export interface AppOptions {
   port: number;
   staticDir: string;
   idleMs: number;
+  closeMs?: number;
   onIdle?: () => void;
   /** Chrome profile whose favicon cache gives the links their icons; none, no icons */
   chromeProfileDir?: string;
@@ -119,7 +120,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
   const setup = new Store(opts.dataDir, { profile: opts.profile ?? null });
   await setup.releaseJiraStages().catch(() => 0);
   if (opts.seedExample === true) await setup.seedExample().catch(() => false);
-  const live = createLiveHub({ dataDir: opts.dataDir, idleMs: opts.idleMs, onIdle: opts.onIdle ?? (() => {}) });
+  const live = createLiveHub({ dataDir: opts.dataDir, idleMs: opts.idleMs, closeMs: opts.closeMs, onIdle: opts.onIdle ?? (() => {}) });
   const history = new History();
   const store = new Store(opts.dataDir, { onCommit: changes => history.record(changes), profile: opts.profile ?? null });
   const jira = opts.jira === undefined ? undefined : createJiraPoller({ store, connect: opts.jira.connect, pollMs: opts.jira.pollMs, onHealth: live.notify });

@@ -23,6 +23,7 @@ export const SETTINGS = [
   'WORKLOG_DATA_DIR',
   'WORKLOG_PORT',
   'WORKLOG_IDLE_MS',
+  'WORKLOG_CLOSE_MS',
   'WORKLOG_CHROME_DIR',
   'WORKLOG_WARP_TAB_DIR',
   'WORKLOG_OPEN_BIN',
@@ -94,6 +95,7 @@ const CHOICES: Partial<Record<SettingName, readonly string[]>> = {
 const NUMBERS: Partial<Record<SettingName, number>> = {
   WORKLOG_PORT: 65535,
   WORKLOG_IDLE_MS: Number.MAX_SAFE_INTEGER,
+  WORKLOG_CLOSE_MS: Number.MAX_SAFE_INTEGER,
   WORKLOG_JIRA_POLL_MS: Number.MAX_SAFE_INTEGER,
   WORKLOG_BOT_LIMIT: BOT_LIMIT_MAX,
 };

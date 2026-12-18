@@ -35,11 +35,18 @@ if [[ ! -f $ROOT/web/dist/web/browser/index.html ]]; then
   PATH=${NODE:h}:$PATH npm --prefix "$ROOT" run build >/dev/null
 fi
 
-# an installed program's server says its version, a clone's says null: the window of this clone must not attach to it
-if [[ $(curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null) =~ '"version" *: *"' ]]; then
-  print -u2 "На порту $PORT работает установленная программа Worklog, не этот клон — закройте её и откройте Worklog снова"
-  exit 1
-fi
+# an installed program's server says its version, a clone's says null: the window of this clone must not attach to it.
+# One without windows stops by itself WORKLOG_CLOSE_MS after its last window: wait up to twice that
+worklog_setting WORKLOG_CLOSE_MS
+close_ms=${REPLY:-15000}
+deadline=$(( $(date +%s) * 1000 + 2 * close_ms + 2000 ))
+while health=$(curl -fsS --max-time 2 "$HEALTH_URL" 2>/dev/null) && [[ $health =~ '"version" *: *"' ]]; do
+  if [[ ! $health =~ '"clients" *: *0[,}]' ]] || (( $(date +%s) * 1000 >= deadline )); then
+    print -u2 "На порту $PORT работает установленная программа Worklog, не этот клон — закройте её и откройте Worklog снова"
+    exit 1
+  fi
+  sleep 0.2
+done
 
 if ! is_up; then
   # a second server would only fail on the taken port

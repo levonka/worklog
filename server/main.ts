@@ -15,6 +15,7 @@ import {
   ENV_FILE,
   integrationSettings,
   IDLE_MS,
+  CLOSE_MS,
   INSTALL_MODE,
   JIRA_FILES,
   JIRA_ON,
@@ -146,6 +147,7 @@ try {
     port: PORT,
     staticDir: STATIC_DIR,
     idleMs: IDLE_MS,
+    closeMs: CLOSE_MS,
     onIdle: () => process.exit(0),
     chromeProfileDir: await chromeProfileDir(CHROME_DIR),
     ...(CODE_ROOT === undefined

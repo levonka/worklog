@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, get } from 'node:http';
+import type { Server as HttpServer } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { createServer } from 'node:net';
 import type { Socket } from 'node:net';
@@ -374,21 +375,49 @@ test('serve.sh fails at once on a port held by a server that does not answer', a
   assert.equal(result.stderr, `Порт ${box.port} занят, а Worklog на нём не отвечает. Подробности: worklog doctor\n`);
 });
 
-test('serve.sh не цепляется к установленной программе на порту: код 1 и понятная строка', async t => {
-  const box = await sandbox(t);
-  // answers as a server of the installed program: with its version
+// answers as a server of the installed program: with its version
+async function programServer(t: TestContext, port: number, clients: number): Promise<HttpServer> {
   const program = createHttpServer((_req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ ok: true, clients: 0, version: '2026.12.20', pid: 1 }));
+    res.setHeader('Connection', 'close');
+    res.end(JSON.stringify({ ok: true, clients, version: '2026.12.20', pid: 1 }));
   });
-  program.listen(box.port, '127.0.0.1');
+  program.listen(port, '127.0.0.1');
   await once(program, 'listening');
   t.after(() => program.close());
+  return program;
+}
+
+test('serve.sh не цепляется к установленной программе с открытым окном: код 1 и понятная строка сразу', async t => {
+  const box = await sandbox(t);
+  await programServer(t, box.port, 1);
 
   const result = await runServe(box.env);
 
   assert.equal(result.code, 1);
   assert.equal(result.stdout, '');
+  assert.equal(result.stderr, `На порту ${box.port} работает установленная программа Worklog, не этот клон — закройте её и откройте Worklog снова\n`);
+});
+
+test('serve.sh ждёт, пока программа без окон завершится сама, и запускает сервер клона', async t => {
+  const box = await sandbox(t);
+  const program = await programServer(t, box.port, 0);
+  setTimeout(() => program.close(), 300);
+
+  const result = await runServe({ ...box.env, WORKLOG_CLOSE_MS: '500' });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, `http://localhost:${box.port}\n`);
+  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 0, version: null });
+});
+
+test('serve.sh: программа без окон не завершилась за 2 паузы закрытия - та же понятная строка', async t => {
+  const box = await sandbox(t);
+  await programServer(t, box.port, 0);
+
+  const result = await runServe({ ...box.env, WORKLOG_CLOSE_MS: '300' });
+
+  assert.equal(result.code, 1);
   assert.equal(result.stderr, `На порту ${box.port} работает установленная программа Worklog, не этот клон — закройте её и откройте Worklog снова\n`);
 });
 

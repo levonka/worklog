@@ -29,7 +29,7 @@ async function tempDir(t: TestContext): Promise<string> {
   return dir;
 }
 
-async function startApp(t: TestContext, opts: { idleMs?: number; onIdle?: () => void } = {}): Promise<{ app: App; dataDir: string }> {
+async function startApp(t: TestContext, opts: { idleMs?: number; closeMs?: number; onIdle?: () => void } = {}): Promise<{ app: App; dataDir: string }> {
   const root = await mkdtemp(path.join(tmpdir(), 'worklog-live-'));
   const dataDir = path.join(root, 'data');
   const app = await createApp({
@@ -37,6 +37,7 @@ async function startApp(t: TestContext, opts: { idleMs?: number; onIdle?: () => 
     port: 0,
     staticDir: path.join(root, 'missing'),
     idleMs: opts.idleMs ?? 60_000,
+    closeMs: opts.closeMs,
     onIdle: opts.onIdle,
   });
   // close before removing the directory the app is watching
@@ -204,6 +205,32 @@ test('any request restarts the idle countdown', async t => {
   await sleep(150);
   assert.equal(idleCalls, 0);
   assert.ok(await waitFor(() => idleCalls === 1, 1_000), 'onIdle did not fire after the countdown restarted');
+});
+
+test('после закрытия последнего окна сервер ждёт closeMs, а не idleMs; до первого окна - idleMs', async t => {
+  let idleCalls = 0;
+  const { app } = await startApp(t, { idleMs: 60_000, closeMs: IDLE_MS, onIdle: () => idleCalls++ });
+  await sleep(IDLE_MS * 2);
+  assert.equal(idleCalls, 0, 'до первого окна сервер ждёт idleMs');
+
+  const live = await connectLive(t, app.url);
+  live.disconnect();
+  assert.ok(await waitFor(() => idleCalls === 1, IDLE_MS * 5), 'сервер не завершился через closeMs после ухода окна');
+});
+
+test('окно, вернувшееся в паузу closeMs (⌘R), сервер не останавливает; запрос без окон после первого окна ждёт closeMs', async t => {
+  let idleCalls = 0;
+  const { app } = await startApp(t, { idleMs: 60_000, closeMs: 300, onIdle: () => idleCalls++ });
+  (await connectLive(t, app.url)).disconnect();
+  await sleep(100);
+  const again = await connectLive(t, app.url);
+  await sleep(500);
+  assert.equal(idleCalls, 0);
+
+  again.disconnect();
+  await sleep(200);
+  await health(app.url);
+  assert.ok(await waitFor(() => idleCalls === 1, 1_000), 'после запроса без окон сервер ждёт closeMs, а не idleMs');
 });
 
 class FakeWatcher extends EventEmitter {

@@ -46,7 +46,10 @@ export const LOGS_DIR = INSTALL_MODE === 'program' ? PROGRAM.logs : path.join(RO
 /** copies of the data in the program; a clone commits into the data's own git */
 export const SNAPSHOT_PLACE: SnapshotPlace = INSTALL_MODE === 'program' ? { installMode: 'program', snapshotsDir: PROGRAM.snapshots } : { installMode: 'clone' };
 export const PORT = intSetting('WORKLOG_PORT', 4317);
+/** a server waits this long for its first window */
 export const IDLE_MS = intSetting('WORKLOG_IDLE_MS', 180_000);
+/** and this long after the last window closed: enough for a reload, not for work without a window */
+export const CLOSE_MS = intSetting('WORKLOG_CLOSE_MS', 15_000);
 const chromeDirSetting = setting('WORKLOG_CHROME_DIR');
 export const CHROME_DIR = chromeDirSetting === undefined ? chromeDir(PLATFORM, { LOCALAPPDATA: process.env.LOCALAPPDATA }, homedir()) : path.resolve(chromeDirSetting);
 /** worklog-secrets.exe, the Windows Credential Manager helper: the setting, otherwise the program's own copy on Windows; empty in a clone and on the Mac */

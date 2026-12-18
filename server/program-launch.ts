@@ -34,7 +34,8 @@ export interface LaunchDeps {
   /** the launcher's environment with its settings resolved */
   env: NodeJS.ProcessEnv;
   /** null when nothing on the port answers as Worklog */
-  health(port: number): Promise<{ version: string | null; pid: number } | null>;
+  /** clients: the windows open on it, when the server tells */
+  health(port: number): Promise<{ version: string | null; pid: number; clients?: number } | null>;
   portBusy(port: number): Promise<boolean>;
   start(versionRoot: string): Promise<StartedServer>;
   stop(pid: number): Promise<void>;
@@ -53,7 +54,9 @@ const UPDATE_WAIT_MS = UPDATE_HEALTH_MS * 2;
 /** the worst of stopServer: SIGTERM, then SIGKILL, ten seconds each */
 const STOP_WAIT_MS = 20_000;
 /** above the worst case of a whole launch: the lock, an update, the stop of an old server and two starts */
-export const HANDOFF_TIMEOUT_MS = LOCK_WAIT_MS + UPDATE_WAIT_MS + STOP_WAIT_MS + 2 * START_WAIT_MS + 10_000;
+/** a clone's server whose last window closed stops by itself after WORKLOG_CLOSE_MS (15 s) */
+const CLONE_EXIT_WAIT_MS = 30_000;
+export const HANDOFF_TIMEOUT_MS = LOCK_WAIT_MS + UPDATE_WAIT_MS + STOP_WAIT_MS + CLONE_EXIT_WAIT_MS + 2 * START_WAIT_MS + 10_000;
 const POLL_MS = 100;
 const FAILURE_LIMIT = 200;
 const UPDATE_RUN_NAME = 'update.json';
@@ -212,10 +215,25 @@ async function startFailure(logFile: string, offset: number): Promise<string> {
   return [...(error || last)].slice(0, FAILURE_LIMIT).join('');
 }
 
+/** a clone's server without windows is on its way out: wait for it; what answers on the port then */
+async function cloneGone(deps: LaunchDeps, answer: Awaited<ReturnType<LaunchDeps['health']>>): Promise<Awaited<ReturnType<LaunchDeps['health']>>> {
+  if (answer === null || answer.version !== null || answer.clients !== 0) return answer;
+  deps.log(`На порту сервер клона без окон — жду, пока он завершится (pid ${answer.pid})`);
+  const deadline = deps.now().getTime() + CLONE_EXIT_WAIT_MS;
+  let last = answer;
+  while (deps.now().getTime() < deadline) {
+    await sleep(POLL_MS);
+    const next = await deps.health(deps.port);
+    if (next === null || next.version !== null || next.clients !== 0) return next;
+    last = next;
+  }
+  return last;
+}
+
 async function startCurrent(deps: LaunchDeps, paths: ProgramPaths): Promise<void> {
   const current = await readCurrent(paths);
   if (current === null) throw new Error(`Не прочитана текущая версия Worklog: ${paths.current}`);
-  const answer = await deps.health(deps.port);
+  const answer = await cloneGone(deps, await deps.health(deps.port));
   if (answer !== null && answer.version === current) {
     deps.log(`Сервер версии ${current} уже работает`);
     return;

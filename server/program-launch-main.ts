@@ -25,14 +25,14 @@ const USAGE = 'Использование: node server/program-launch-main.ts --
 
 let log = (_message: string): void => undefined;
 
-async function health(port: number): Promise<{ version: string | null; pid: number } | null> {
+async function health(port: number): Promise<{ version: string | null; pid: number; clients: number } | null> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
     const body: unknown = await response.json();
     if (!isRecord(body) || body.ok !== true || typeof body.clients !== 'number') return null;
     // a server of a version before /api/health told its pid
     const pid = typeof body.pid === 'number' ? body.pid : ((await listenerPid(port)) ?? 0);
-    return { version: typeof body.version === 'string' ? body.version : null, pid };
+    return { version: typeof body.version === 'string' ? body.version : null, pid, clients: body.clients };
   } catch {
     return null;
   }

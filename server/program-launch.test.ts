@@ -217,6 +217,44 @@ test('на порту Worklog без версии (клон) — не остан
   assert.deepEqual(server.state.starts, []);
 });
 
+test('на порту клон без окон — ждём, пока он завершится сам, и запускаем свой; клон не останавливаем', async t => {
+  const { home, bundled } = await setup(t);
+  const server = fakeServer(home);
+  let looks = 0;
+  const health = async (): Promise<{ version: string | null; pid: number; clients?: number } | null> => (++looks <= 3 ? { version: null, pid: SERVER_PID, clients: 0 } : server.health());
+
+  await launchProgram(deps(home, bundled, server, { health }));
+
+  assert.deepEqual(server.state.stops, []);
+  assert.deepEqual(server.state.starts, [BUNDLED]);
+});
+
+test('клон без окон не завершился за отведённое время - понятная ошибка, свой сервер не запускаем', async t => {
+  const { home, bundled } = await setup(t);
+  const server = fakeServer(home);
+  server.state.busy = true;
+
+  await assert.rejects(
+    launchProgram(deps(home, bundled, server, { health: async () => ({ version: null, pid: SERVER_PID, clients: 0 }) })),
+    new RegExp(`На порту ${PORT} работает другой Worklog`),
+  );
+  assert.deepEqual(server.state.stops, []);
+  assert.deepEqual(server.state.starts, []);
+});
+
+test('клон с открытым окном - отказ сразу, без ожидания', async t => {
+  const { home, bundled } = await setup(t);
+  const server = fakeServer(home);
+  server.state.busy = true;
+  let looks = 0;
+
+  await assert.rejects(
+    launchProgram(deps(home, bundled, server, { health: async () => (looks++, { version: null, pid: SERVER_PID, clients: 1 }) })),
+    new RegExp(`На порту ${PORT} работает другой Worklog`),
+  );
+  assert.equal(looks, 1);
+});
+
 test('идёт обновление — ждём, второй сервер не запускаем', async t => {
   const { home, bundled, paths } = await setup(t);
   await fullVersion(versionDir(paths, BUNDLED), BUNDLED);
