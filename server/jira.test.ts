@@ -65,18 +65,18 @@ test('searchUrl asks for status and Segment of the keys', () => {
   const url = new URL(searchUrl('https://jira.example.com', ['APP-1', 'WEB-2'], FIELD));
   assert.equal(url.origin + url.pathname, 'https://jira.example.com/rest/api/2/search');
   assert.equal(url.searchParams.get('jql'), 'key in (APP-1,WEB-2)');
-  assert.equal(url.searchParams.get('fields'), `status,${FIELD}`);
+  assert.equal(url.searchParams.get('fields'), `status,subtasks,${FIELD}`);
   assert.equal(url.searchParams.get('maxResults'), '2');
   assert.equal(url.searchParams.get('validateQuery'), 'warn');
 });
 
 test('searchUrl asks only status without a segment field', () => {
-  assert.equal(new URL(searchUrl('https://jira.example.com', ['APP-1'], undefined)).searchParams.get('fields'), 'status');
+  assert.equal(new URL(searchUrl('https://jira.example.com', ['APP-1'], undefined)).searchParams.get('fields'), 'status,subtasks');
 });
 
 test('parseSearch gives no segments without a segment field', () => {
   const body = { issues: [{ key: 'APP-1', fields: { status: { name: 'Open' }, [FIELD]: [{ value: 'EU' }] } }] };
-  assert.deepEqual(parseSearch(body, undefined), [{ key: 'APP-1', status: 'Open', segments: [] }]);
+  assert.deepEqual(parseSearch(body, undefined), [{ key: 'APP-1', status: 'Open', segments: [], subtasks: [] }]);
 });
 
 test('jiraConfig takes url and segment field from the profile', () => {
@@ -95,8 +95,8 @@ test('parseSearch reads status and Segment values', () => {
     ],
   };
   assert.deepEqual(parseSearch(body, FIELD), [
-    { key: 'APP-7301', status: 'In CodeReview', segments: ['EU', 'ZZ'] },
-    { key: 'WEB-1', status: 'Open', segments: [] },
+    { key: 'APP-7301', status: 'In CodeReview', segments: ['EU', 'ZZ'], subtasks: [] },
+    { key: 'WEB-1', status: 'Open', segments: [], subtasks: [] },
   ]);
   assert.throws(() => parseSearch('nope', FIELD), JiraError);
   assert.throws(() => parseSearch({ total: 0 }, FIELD), { message: 'непонятный ответ' });
@@ -134,7 +134,7 @@ test('createJiraClient takes the token from the keychain and sends the certifica
   const { request, calls } = answering(keys => ({ status: 200, body: searchBody(keys) }));
   const issues = await (await fetchOf(config, request)).search(['APP-1']);
 
-  assert.deepEqual(issues, [{ key: 'APP-1', status: 'Open', segments: ['EU'] }]);
+  assert.deepEqual(issues, [{ key: 'APP-1', status: 'Open', segments: ['EU'], subtasks: [] }]);
   assert.equal(calls[0].auth.token, TOKEN);
   assert.equal(calls[0].auth.passphrase, 'pass');
   assert.equal(calls[0].auth.pfx?.toString(), 'not a real certificate');
@@ -271,4 +271,26 @@ test('mergeRequests отбрасывает MR, чей заголовок наз�
     (await client.mergeRequests('APP-1')).map(mr => mr.url.split('/').at(-1)),
     ['12', '14'],
   );
+});
+
+test('parseSearch читает подзадачи: решённая - статус в категории done', () => {
+  const subtask = (key: unknown, status: unknown, category: string, type = 'Bug', summary: unknown = `Название ${String(key)}`) => ({
+    key,
+    fields: { summary, issuetype: { name: type }, status: status === undefined ? undefined : { name: status, statusCategory: { key: category } } },
+  });
+  const body = {
+    issues: [
+      {
+        key: 'APP-1',
+        fields: {
+          status: { name: 'Open' },
+          subtasks: [subtask('APP-2', 'In Progress', 'indeterminate'), subtask('APP-3', 'Closed', 'done', 'Build', null), subtask(undefined, 'Open', 'new'), subtask('APP-4', undefined, 'new'), 'мусор'],
+        },
+      },
+    ],
+  };
+  assert.deepEqual(parseSearch(body, undefined)[0].subtasks, [
+    { key: 'APP-2', summary: 'Название APP-2', type: 'Bug', status: 'In Progress', done: false },
+    { key: 'APP-3', summary: '', type: 'Build', status: 'Closed', done: true },
+  ]);
 });

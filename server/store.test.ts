@@ -672,6 +672,20 @@ test('applyJira changes segments without an event', async t => {
   assert.deepEqual(saved?.events, []);
 });
 
+test('applyJira: сменились только подзадачи - тикет обновлён без события', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  await store.createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });
+  await store.applyJira([{ key: 'APP-1', status: 'Open', segments: [] }], JIRA_AT);
+  const bug = { key: 'APP-2', summary: 'Кнопка', type: 'Bug', status: 'Open', done: false };
+
+  assert.equal(await store.applyJira([{ key: 'APP-1', status: 'Open', segments: [], subtasks: [bug] }], JIRA_LATER), 1);
+  assert.equal(await store.applyJira([{ key: 'APP-1', status: 'Open', segments: [], subtasks: [bug] }], JIRA_LATER), 0);
+
+  const saved = (await store.read()).directions[0];
+  assert.deepEqual(saved.tickets[0].jira, { status: 'Open', segments: [], at: JIRA_LATER, subtasks: [bug] });
+  assert.deepEqual(saved.events, []);
+});
+
 test('applyJira leaves files untouched when nothing changed', async t => {
   const dataDir = await tempDataDir(t);
   await new Store(dataDir, { profile: TEST_PROFILE }).createDirection({ title: 'SEO', ticketKeys: ['APP-1'] });

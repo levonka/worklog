@@ -1,0 +1,16 @@
+<div class="st__parent"><b class="wl-selectable">{{ ticket().key }}</b> · подзадачи</div>
+@for (subtask of shown(); track subtask.key) {
+  <div class="st__row" [class.st__row_done]="subtask.done">
+    @if (subtask.url) {
+      <a class="st__key wl-selectable" [href]="subtask.url" [title]="subtask.url" target="_blank" rel="noopener">{{ subtask.key }}</a>
+    } @else {
+      <span class="st__key wl-selectable">{{ subtask.key }}</span>
+    }
+    <span class="st__summary wl-selectable" [title]="subtask.summary">{{ subtask.summary }}</span>
+    <span class="st__type">{{ subtask.type }}</span>
+    <wl-jira-status class="st__status" [status]="subtask.status" />
+  </div>
+}
+@if (hasDone()) {
+  <button type="button" class="st__toggle" [attr.aria-expanded]="unfolded()" (click)="unfolded.set(!unfolded())">{{ toggleText() }}</button>
+}

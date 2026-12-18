@@ -146,6 +146,12 @@
       }
     </div>
 
+    @for (ticket of direction.tickets; track ticket.key) {
+      @if (ticket.jira?.subtasks?.length) {
+        <wl-subtasks class="dv__subtasks" [ticket]="ticket" />
+      }
+    }
+
     @if (branch(); as branch) {
       <wl-branch-line [branch]="branch" [directionId]="direction.id" [run]="run()" />
     }

@@ -20,6 +20,7 @@ import { DirectionNotes } from '../knowledge/direction-notes';
 import { DirectionLinks } from './direction-links';
 import { DirectionMenu } from './direction-menu';
 import { BranchLine } from './branch-line';
+import { Subtasks } from './subtasks';
 import { StageChecklist } from './stage-checklist';
 import { EnvLinks } from './env-links';
 import { EventFeed } from './event-feed';
@@ -30,7 +31,7 @@ import { MentionPicker } from '../colleagues/mention-picker';
 /** Projected content goes to the end of the header: the pane puts its own controls there */
 @Component({
   selector: 'wl-direction-view',
-  imports: [BranchLine, DirectionLinks, DirectionMenu, DirectionNotes, EnvLinks, EventFeed, Favicon, JiraStatus, MentionPicker, NgTemplateOutlet, StageChecklist, TodoList],
+  imports: [BranchLine, DirectionLinks, DirectionMenu, DirectionNotes, EnvLinks, EventFeed, Favicon, JiraStatus, MentionPicker, NgTemplateOutlet, StageChecklist, Subtasks, TodoList],
   templateUrl: './direction-view.html',
   styleUrl: './direction-view.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

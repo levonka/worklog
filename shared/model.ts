@@ -73,11 +73,23 @@ export const OTHER_PLATFORM = 'other';
 /** a project label from the profile, or OTHER_PLATFORM */
 export type TicketPlatform = string;
 
+/** a sub-task of a ticket as the Jira search gives it */
+export interface TicketSubtask {
+  key: string;
+  summary: string;
+  type: string;
+  status: string;
+  /** the status is in Jira's done category */
+  done: boolean;
+}
+
 export interface TicketJira {
   status: string;
   /** Segment values as Jira gives them */
   segments: string[];
-  /** when the status or segments last changed, ISO */
+  /** in Jira's order; files written before sub-tasks were read lack it */
+  subtasks?: TicketSubtask[];
+  /** when the status, segments or sub-tasks last changed, ISO */
   at: string;
 }
 

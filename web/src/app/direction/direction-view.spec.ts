@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { Direction, JiraHealth, Status, Todo, WorkEvent, WorklogState } from '@worklog/model';
+import type { Direction, JiraHealth, Status, TicketSubtask, Todo, WorkEvent, WorklogState } from '@worklog/model';
 import { ticketFromKey } from '@worklog/model';
 import { AgentSheet } from '../core/agent-sheet';
 import { BranchesStore } from '../core/branches-store';
@@ -224,6 +224,56 @@ describe('DirectionView', () => {
     await fixture.whenStable();
 
     expect(Array.from(host.querySelectorAll('.dl__text')).map(text)).toEqual(['feature/APP-7301_WEB-4410', 'MR !3015', 'SRS']);
+  });
+
+  describe('подзадачи', () => {
+    const subtask = (key: string, status: string, done: boolean): TicketSubtask => ({ key, summary: `Задача ${key}`, type: done ? 'Build' : 'Bug', status, done });
+    const withSubtasks = (subtasks: TicketSubtask[]): WorklogState =>
+      withSeo({ tickets: [{ ...ticketFromKey('APP-7301', TEST_PROFILE), jira: { status: 'Open', segments: [], at: AT, subtasks } }, ticketFromKey('WEB-4410', TEST_PROFILE)] });
+    const rows = (): string[] => Array.from(host.querySelectorAll('.st__row')).map(text);
+    const toggle = (): HTMLButtonElement | null => host.querySelector('.st__toggle');
+
+    it('открытые видны, решённые свёрнуты и раскрываются', async () => {
+      await loadState(withSubtasks([subtask('APP-1', 'In Progress', false), subtask('APP-2', 'Closed', true), subtask('APP-3', 'Open', false), subtask('APP-4', 'Done', true), subtask('APP-5', 'Closed', true)]));
+
+      expect(host.querySelectorAll('wl-subtasks').length).toBe(1);
+      expect(text(host.querySelector('.st__parent'))).toContain('APP-7301');
+      expect(rows()).toEqual(['APP-1Задача APP-1BugIn Progress', 'APP-3Задача APP-3BugOpen']);
+      const link = host.querySelector<HTMLAnchorElement>('.st__key');
+      expect(link?.href).toBe('https://jira.example.com/browse/APP-1');
+      expect(link?.target).toBe('_blank');
+      expect(text(toggle())).toBe('ещё 3 решённые ▸');
+
+      toggle()?.click();
+      await fixture.whenStable();
+      expect(rows().map(row => row.slice(0, 5))).toEqual(['APP-1', 'APP-3', 'APP-2', 'APP-4', 'APP-5']);
+      expect(text(toggle())).toBe('свернуть');
+    });
+
+    it('только решённые - одна строка с числом в нужном падеже', async () => {
+      await loadState(withSubtasks([subtask('APP-2', 'Closed', true)]));
+      expect(rows()).toEqual([]);
+      expect(text(toggle())).toBe('ещё 1 решённая ▸');
+
+      await loadState(withSubtasks([subtask('APP-2', 'Closed', true), subtask('APP-4', 'Done', true)]));
+      expect(text(toggle())).toBe('ещё 2 решённые ▸');
+
+      await loadState(withSubtasks(['APP-2', 'APP-3', 'APP-4', 'APP-5', 'APP-6'].map(key => subtask(key, 'Closed', true))));
+      expect(text(toggle())).toBe('ещё 5 решённых ▸');
+    });
+
+    it('подзадачи - под тикетами, над строкой ветки', async () => {
+      await loadState(withSubtasks([subtask('APP-1', 'Open', false)]));
+      const branch = host.querySelector('wl-branch-line');
+      const subtasks = host.querySelector('wl-subtasks');
+      expect(branch).not.toBeNull();
+      expect(subtasks && branch ? branch.compareDocumentPosition(subtasks) & Node.DOCUMENT_POSITION_PRECEDING : 0).toBeTruthy();
+    });
+
+    it('без подзадач блока нет', async () => {
+      await loadState(withSubtasks([]));
+      expect(host.querySelector('wl-subtasks')).toBeNull();
+    });
   });
 
   it('↻ refreshes Jira statuses and waits for the answer', async () => {

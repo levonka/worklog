@@ -3,7 +3,7 @@ import https from 'node:https';
 import tls from 'node:tls';
 import { isErrorCode } from './fs-utils.ts';
 import { isRecord, isString } from './guards.ts';
-import type { JiraMergeRequest, ProfileJira } from '../shared/model.ts';
+import type { JiraMergeRequest, ProfileJira, TicketSubtask } from '../shared/model.ts';
 import { mergeRequestNumber, mergeRequestOfTicket } from '../shared/model.ts';
 import type { Platform } from './platform.ts';
 import { SECRET_STORE_LABEL } from './platform.ts';
@@ -71,7 +71,7 @@ export class JiraError extends Error {
 }
 
 export function searchUrl(base: string, keys: readonly string[], segmentField: string | undefined): string {
-  const fields = segmentField === undefined ? 'status' : `status,${segmentField}`;
+  const fields = segmentField === undefined ? 'status,subtasks' : `status,subtasks,${segmentField}`;
   const query = new URLSearchParams({ jql: `key in (${keys.join(',')})`, fields, maxResults: String(keys.length), validateQuery: 'warn' });
   return `${base.replace(/\/+$/, '')}/rest/api/2/search?${query}`;
 }
@@ -84,8 +84,25 @@ export function parseSearch(body: unknown, segmentField: string | undefined): Ji
     if (!isRecord(status) || !isString(status.name)) return [];
     const options = segmentField === undefined ? undefined : issue.fields[segmentField];
     const segments = Array.isArray(options) ? options.flatMap((option: unknown) => (isRecord(option) && isString(option.value) ? [option.value] : [])) : [];
-    return [{ key: issue.key, status: status.name, segments }];
+    const subtasks = Array.isArray(issue.fields.subtasks) ? issue.fields.subtasks.flatMap(parseSubtask) : [];
+    return [{ key: issue.key, status: status.name, segments, subtasks }];
   });
+}
+
+function parseSubtask(subtask: unknown): TicketSubtask[] {
+  if (!isRecord(subtask) || !isString(subtask.key) || !isRecord(subtask.fields)) return [];
+  const { status, summary, issuetype } = subtask.fields;
+  if (!isRecord(status) || !isString(status.name)) return [];
+  const category = isRecord(status.statusCategory) ? status.statusCategory.key : undefined;
+  return [
+    {
+      key: subtask.key,
+      summary: isString(summary) ? summary : '',
+      type: isRecord(issuetype) && isString(issuetype.name) ? issuetype.name : '',
+      status: status.name,
+      done: category === 'done',
+    },
+  ];
 }
 
 export function remoteLinksUrl(base: string, key: string): string {

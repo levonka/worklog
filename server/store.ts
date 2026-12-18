@@ -4,6 +4,7 @@ import { randomInt } from 'node:crypto';
 import type {
   DirectionBranch,
   JiraMergeRequest,
+  TicketSubtask,
   Agreement,
   Call,
   CallFrame,
@@ -161,6 +162,8 @@ export interface JiraIssue {
   key: string;
   status: string;
   segments: string[];
+  /** none means none */
+  subtasks?: TicketSubtask[];
 }
 
 export interface NewDirectionInput {
@@ -515,7 +518,7 @@ export class Store {
           if (ticket.jira !== undefined && ticket.jira.status !== issue.status) {
             ticketEvents.push({ ...newEvent(`${ticket.key}: ${ticket.jira.status} → ${issue.status}`, 'jira', 'jira-status'), at });
           }
-          ticket.jira = { status: issue.status, segments: [...issue.segments], at };
+          ticket.jira = { status: issue.status, segments: [...issue.segments], at, ...(issue.subtasks === undefined || issue.subtasks.length === 0 ? {} : { subtasks: issue.subtasks.map(subtask => ({ ...subtask })) }) };
           changed++;
         }
         applyStage(s, direction, at, this.profile, ticketEvents);
@@ -1404,7 +1407,7 @@ function nowIso(): string {
 }
 
 function jiraChanged(known: TicketJira | undefined, issue: JiraIssue): boolean {
-  return known === undefined || known.status !== issue.status || known.segments.join(',') !== issue.segments.join(',');
+  return known === undefined || known.status !== issue.status || known.segments.join(',') !== issue.segments.join(',') || JSON.stringify(known.subtasks ?? []) !== JSON.stringify(issue.subtasks ?? []);
 }
 
 function newEvent(text: string, source: EventSource, kind: WorkEvent['kind']): WorkEvent {
@@ -1908,7 +1911,11 @@ function isTicket(v: unknown): v is Ticket {
 }
 
 function isTicketJira(v: unknown): v is TicketJira {
-  return isRecord(v) && isString(v.status) && isStringArray(v.segments) && isString(v.at);
+  return isRecord(v) && isString(v.status) && isStringArray(v.segments) && isString(v.at) && (v.subtasks === undefined || (Array.isArray(v.subtasks) && v.subtasks.every(isTicketSubtask)));
+}
+
+function isTicketSubtask(v: unknown): v is TicketSubtask {
+  return isRecord(v) && isString(v.key) && isString(v.summary) && isString(v.type) && isString(v.status) && typeof v.done === 'boolean';
 }
 
 function isLink(v: unknown): v is Link {

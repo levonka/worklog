@@ -95,6 +95,26 @@ export async function seedDemo(dataDir: string, profilePath: string): Promise<vo
   worklog('agreement', 'add', 'Ошибку 409 на оплате показываем как «повторите позже»', '--with', 'Олег Смирнов', '--dir', map, '--link', 'https://chat.example.com/m/409');
   // «Не получилось» on the «Интеграции» page
   const store = new Store(dataDir, { profile: TEST_PROFILE });
+  // Jira is off in the demo: the map's statuses and sub-tasks as a poll would write them
+  const subtask = (key: string, summary: string, type: string, status: string, done = false) => ({ key, summary, type, status, done });
+  await store.applyJira(
+    [
+      {
+        key: 'APP-101',
+        status: 'Open',
+        segments: ['EU', 'US'],
+        subtasks: [
+          subtask('APP-201', 'Карта не центрируется на адресе доставки', 'Bug', 'In Review'),
+          subtask('APP-202', 'Пустой список пунктов при смене города', 'Bug', 'Open'),
+          subtask('APP-203', 'Тестирование карты', 'Test', 'In QA'),
+          subtask('APP-204', 'Сборка на стенд EU', 'Build', 'Closed', true),
+          subtask('APP-205', 'Сборка на стенд US', 'Build', 'Closed', true),
+        ],
+      },
+      { key: 'WEB-102', status: 'Open', segments: ['EU', 'US'] },
+    ],
+    new Date().toISOString(),
+  );
   const { run } = await store.startRun({ template: 'integration', integration: 'transcribe-connect', include: [], extra: '', branch: 'dev' });
   await store.finishRun(run.id, new Date(), 'нет ffmpeg - поставьте: brew install ffmpeg');
   const transcriptDir = await mkdtemp(path.join(tmpdir(), 'worklog-demo-call-'));

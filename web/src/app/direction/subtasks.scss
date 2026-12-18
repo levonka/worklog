@@ -1,0 +1,76 @@
+:host {
+  --st-fill: color-mix(in srgb, var(--wl-text) 6%, transparent);
+
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.st__parent {
+  color: var(--wl-text-2);
+  margin-bottom: 2px;
+}
+
+.st__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.st__row:hover {
+  background: var(--st-fill);
+}
+
+.st__row_done {
+  color: var(--wl-text-2);
+}
+
+.st__key {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+
+.st__key:hover {
+  color: var(--wl-accent);
+}
+
+.st__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st__type {
+  flex-shrink: 0;
+  color: var(--wl-text-3);
+}
+
+.st__status {
+  flex-shrink: 0;
+}
+
+.st__toggle {
+  align-self: flex-start;
+  margin: 2px -6px 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wl-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.st__toggle:hover {
+  background: var(--st-fill);
+  color: var(--wl-text);
+}
