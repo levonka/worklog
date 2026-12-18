@@ -716,12 +716,14 @@ test('open-file runs the editor on the line and missing lists absent files', asy
   const base = await startApp(t, { code: { root, editor: { name: 'jetbrains', bin }, platform: 'mac' } });
 
   assert.equal((await call(base, 'POST', '/api/open-file', { path: 'libs/a.ts', line: 7 })).status, 204);
+  const expected = `--line\n7\n${path.join(root, 'libs', 'a.ts')}\n`;
   let args = '';
-  for (let i = 0; i < 150 && args === ''; i++) {
+  // the editor's printf may be caught half-written: wait for the whole file
+  for (let i = 0; i < 150 && args !== expected; i++) {
     await sleep(20);
     args = await readFile(log, 'utf8').catch(() => '');
   }
-  assert.equal(args, `--line\n7\n${path.join(root, 'libs', 'a.ts')}\n`);
+  assert.equal(args, expected);
   assert.equal((await call(base, 'POST', '/api/open-file', { path: 'libs/nope.ts' })).status, 404);
   assert.equal((await call(base, 'POST', '/api/open-file', { path: '../a.ts' })).status, 400);
 
