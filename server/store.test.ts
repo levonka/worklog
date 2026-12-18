@@ -764,6 +764,23 @@ test('applyMergeRequests: MR другого репозитория с тем ж�
   );
 });
 
+test('applyMergeRequests: MR дочерней ветки, пришедший из Jira, получает хвост ветки в названии', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
+  const child = 'https://git.example.com/team/app/-/merge_requests/3016';
+  await store.applyJiraLinks(new Map([['APP-7301', [{ url: child, title: 'APP-7301 Синонимы' }]]]), JIRA_AT);
+  await store.addLink(dir.id, { url: MR_3015, title: 'Мой MR', kind: 'mr' });
+
+  const found = new Map([[dir.id, [{ name: 'feature/APP-7301', mr: 3015 }, { name: 'feature/APP-7301_aliases', mr: 3016 }]]]);
+  assert.equal(await store.applyMergeRequests(found), 1);
+
+  const links = (await store.read()).directions[0].links;
+  assert.deepEqual(
+    links.map(link => [link.title, link.description]),
+    [['MR !3016 _aliases', 'APP-7301 Синонимы'], ['Мой MR', undefined]],
+  );
+});
+
 test('applyFoundBranches пишет найденную ветку без события', async t => {
   const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
   const dir = await store.createDirection({ title: 'SEO', ticketKeys: ['APP-7301'] });
@@ -1433,6 +1450,20 @@ test('mergeDirection: всё влитого переезжает в направ
   assert.equal(state.agreements[0]?.directionId, into.id);
   assert.deepEqual(state.calls[0]?.directionIds, [into.id, other.id]);
   assert.equal(state.runs[0]?.directionId, into.id);
+});
+
+test('mergeDirection: тот же MR с другим хвостом адреса не дублируется', async t => {
+  const store = new Store(await tempDataDir(t), { profile: TEST_PROFILE });
+  const into = await store.createDirection({ title: 'SEO' });
+  const from = await store.createDirection({ title: 'Тексты' });
+  await store.addLink(into.id, { url: MR_3015, title: 'MR !3015', kind: 'mr' });
+  await store.addLink(from.id, { url: `${MR_3015}/diffs`, title: 'MR !3015', kind: 'mr' });
+  await store.addLink(from.id, { url: 'https://example.com/page/', title: 'Страница' });
+  await store.addLink(into.id, { url: 'https://example.com/page', title: 'Страница' });
+
+  await store.mergeDirection(from.id, into.id);
+
+  assert.deepEqual((await store.read()).directions[0].links.map(link => link.url), [MR_3015, 'https://example.com/page']);
 });
 
 test('mergeDirection: своя ветка направления остаётся; с самим собой и с примером не объединяет', async t => {

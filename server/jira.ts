@@ -165,7 +165,9 @@ export async function createJiraClient(config: JiraConfig, readPassword: ReadPas
     },
     async mergeRequests(key: string) {
       const answer = await ask(remoteLinksUrl(config.url, key));
+      // no such ticket, or one closed to this login: nothing to take, not asked again
       if (answer.status === 404 && answer.user !== 'anonymous') return [];
+      if (answer.status === 403 && answer.user !== undefined && answer.user !== 'anonymous') return [];
       return parseRemoteLinks(parseAnswer(answer)).filter(mr => mergeRequestOfTicket(mr.title, key));
     },
   };

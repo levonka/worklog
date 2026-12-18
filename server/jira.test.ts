@@ -294,3 +294,11 @@ test('parseSearch читает подзадачи: решённая - стату
     { key: 'APP-3', summary: '', type: 'Build', status: 'Closed', done: true },
   ]);
 });
+
+test('mergeRequests: тикет закрыт для этого доступа (403 не гостю) - пусто, отметка ставится', async t => {
+  const config = await tempConfig(t);
+  const client = await fetchOf(config, answering(() => ({ status: 403, body: '', user: 'jdoe' })).request);
+  assert.deepEqual(await client.mergeRequests('APP-1'), []);
+  const guest = await fetchOf(config, answering(() => ({ status: 403, body: '', user: 'anonymous' })).request);
+  await assert.rejects(guest.mergeRequests('APP-1'), { message: 'истёк или неверный токен' });
+});

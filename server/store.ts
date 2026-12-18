@@ -555,7 +555,7 @@ export class Store {
     });
   }
 
-  /** direction id → its branches; each MR becomes a link once, the base branch named by the tickets */
+  /** direction id → its branches; each MR becomes a link once, the base branch named by the tickets; returns how many links were added or renamed */
   async applyMergeRequests(found: ReadonlyMap<string, readonly DirectionBranch[]>): Promise<number> {
     return this.mutate(s => {
       let added = 0;
@@ -566,8 +566,16 @@ export class Store {
           if (branch.name !== base && !isChildBranch(base, branch.name)) continue;
           const id = branch.mr;
           const url = id === null ? null : mergeRequestUrl(id, this.profile);
-          if (id === null || url === null || direction.links.some(link => sameMergeRequest(link.url, url))) continue;
-          direction.links.push({ title: mergeRequestTitle(id, base, branch.name), url, kind: 'mr' });
+          if (id === null || url === null) continue;
+          const title = mergeRequestTitle(id, base, branch.name);
+          const known = direction.links.find(link => sameMergeRequest(link.url, url));
+          // a child branch's MR taken from Jira first gets the branch's tail
+          if (known !== undefined && known.title === `MR !${id}` && known.title !== title) {
+            known.title = title;
+            added++;
+          }
+          if (known !== undefined) continue;
+          direction.links.push({ title, url, kind: 'mr' });
           added++;
         }
       }
@@ -675,8 +683,7 @@ export class Store {
       if (isExample(from) || isExample(into)) throw new ValidationError('Объединять с примером нельзя');
       const keys = new Set(into.tickets.map(ticket => ticket.key));
       into.tickets.push(...from.tickets.filter(ticket => !keys.has(ticket.key)));
-      const urls = new Set(into.links.map(link => link.url));
-      into.links.push(...from.links.filter(link => !urls.has(link.url)));
+      into.links.push(...from.links.filter(link => !into.links.some(other => sameMergeRequest(other.url, link.url))));
       into.events = [...into.events, ...from.events].sort((a, b) => a.at.localeCompare(b.at));
       into.events.push(newEvent(`Объединено с «${from.title}»`, 'system', 'note'));
       if (into.branch === undefined && from.branch !== undefined) into.branch = from.branch;
