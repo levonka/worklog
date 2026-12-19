@@ -11,6 +11,7 @@ import { ChatDirectsStore } from '../core/chat-directs';
 import { Favicon } from '../favicon/favicon';
 import { LinkDescription } from '../link-description/link-description';
 import { Tour } from '../onboarding/tour';
+import { Tooltip } from '../tooltip/tooltip';
 import { WhatsNewStore } from '../whats-new/whats-new-store';
 import { UpdateStore } from '../update/update-store';
 import { inBackground } from '../core/background';
@@ -52,11 +53,11 @@ function iconColor(title: string): string {
 
 @Component({
   selector: 'wl-sidebar',
-  imports: [ChromeTabs, Favicon, LinkDescription],
+  imports: [ChromeTabs, Favicon, LinkDescription, Tooltip],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-sidebar' },
+  host: { class: 'wl-sidebar', '[class.wl-sidebar_compact]': 'tabs.sidebarCompact()', '[style.width.px]': 'tabs.sidebarWidth()' },
 })
 export class Sidebar {
   private readonly worklog = inject(WorklogStore);
@@ -108,6 +109,17 @@ export class Sidebar {
 
   constructor() {
     afterRenderEffect(() => this.titleInput()?.nativeElement.focus());
+  }
+
+  /** a menu item is named by its tooltip only when the sidebar shows icons alone */
+  protected itemTip(item: NavItem): string {
+    if (!this.tabs.sidebarCompact()) return '';
+    return item.birthday === null ? item.title : `${item.title} — ${item.birthday}`;
+  }
+
+  protected linkTip(link: { title: string; url: string; description?: string }): string {
+    if (!this.tabs.sidebarCompact()) return link.description ?? link.url;
+    return link.description === undefined ? link.title : `${link.title} — ${link.description}`;
   }
 
   protected startTour(): void {

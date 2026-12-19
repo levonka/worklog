@@ -5,13 +5,14 @@ import { Tooltip, tooltipPlace } from './tooltip';
 @Component({
   imports: [Tooltip],
   template: `@if (shown()) {
-    <a class="anchor" href="https://example.com" [wlTooltip]="text()">x</a>
+    <a class="anchor" href="https://example.com" [wlTooltip]="text()" [wlTooltipSide]="side()">x</a>
   }`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class Host {
   readonly text = signal('Макет');
   readonly shown = signal(true);
+  readonly side = signal<'top' | 'right'>('top');
 }
 
 describe('Tooltip', () => {
@@ -28,6 +29,7 @@ describe('Tooltip', () => {
   const tips = (): string[] => Array.from(document.body.querySelectorAll('.wl-tooltip')).map(tip => tip.textContent ?? '');
 
   afterEach(() => {
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
     document.body.querySelectorAll('.wl-tooltip').forEach(tip => tip.remove());
   });
@@ -58,6 +60,18 @@ describe('Tooltip', () => {
     anchor.dispatchEvent(new MouseEvent('mouseenter'));
     anchor.dispatchEvent(new MouseEvent('mouseenter'));
     expect(tips()).toEqual(['Макет']);
+  });
+
+  it('puts the label to the right of the element when asked to', async () => {
+    await render();
+    host.side.set('right');
+    TestBed.tick();
+    vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 30, 24));
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(600);
+    anchor.dispatchEvent(new MouseEvent('mouseenter'));
+    const tip = document.body.querySelector<HTMLElement>('.wl-tooltip');
+    expect(parseFloat(tip?.style.left ?? '')).toBe(10 + 30 + 6);
   });
 
   it('shows nothing for an empty text', async () => {
@@ -92,5 +106,23 @@ describe('tooltipPlace', () => {
   it('keeps the label inside the window', () => {
     expect(tooltipPlace({ left: 0, top: 200, width: 20, height: 20 }, tip, view).left).toBe(4);
     expect(tooltipPlace({ left: 790, top: 200, width: 10, height: 20 }, tip, view).left).toBe(696);
+  });
+});
+
+describe('tooltipPlace to the right', () => {
+  const view = { width: 800, height: 600 };
+  const tip = { width: 100, height: 20 };
+
+  it('puts the label beside the element, centred on it vertically', () => {
+    expect(tooltipPlace({ left: 10, top: 200, width: 30, height: 24 }, tip, view, 'right')).toEqual({ left: 46, top: 202 });
+  });
+
+  it('keeps the label inside the window vertically', () => {
+    expect(tooltipPlace({ left: 10, top: 0, width: 30, height: 4 }, tip, view, 'right').top).toBe(4);
+    expect(tooltipPlace({ left: 10, top: 596, width: 30, height: 4 }, tip, view, 'right').top).toBe(576);
+  });
+
+  it('goes to the left when there is no room on the right', () => {
+    expect(tooltipPlace({ left: 750, top: 200, width: 30, height: 24 }, tip, view, 'right')).toEqual({ left: 644, top: 202 });
   });
 });

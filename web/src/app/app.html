@@ -1,5 +1,6 @@
 @if (!tabs.sidebarHidden()) {
   <wl-sidebar [attr.inert]="covered() ? '' : null" />
+  <wl-sidebar-edge [attr.inert]="covered() ? '' : null" />
 }
 
 <div class="rt__main" [class.rt__main_corner]="cornerShown()" [attr.inert]="covered() ? '' : null">

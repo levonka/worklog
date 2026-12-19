@@ -1,0 +1,35 @@
+// no width of its own: the grip straddles the border between the sidebar and the window
+:host {
+  position: relative;
+  z-index: 3;
+  width: 0;
+  flex-shrink: 0;
+}
+
+.se__grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.se__grip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.se__grip:hover::after,
+.se__grip:focus-visible::after,
+.se__grip_drag::after {
+  background: color-mix(in srgb, var(--wl-accent) 55%, transparent);
+}

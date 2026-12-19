@@ -2,6 +2,7 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 import { EMPTY_STATE } from '@worklog/model';
 import type { Status, WorklogState } from '@worklog/model';
 import type { Layout, TabId } from './tabs-layout';
+import { SIDEBAR_COMPACT, SIDEBAR_DEFAULT, sidebarWidthFor } from './sidebar-width';
 import { closeTab, DEFAULT_LAYOUT, directionIdOf, isTabId, openTab, reorderTabs, sanitize, setRatio, splitRight, unsplit } from './tabs-layout';
 import { WorklogStore } from './worklog-store';
 
@@ -20,6 +21,7 @@ export interface TabView {
 interface Saved {
   layout: Layout;
   sidebarHidden: boolean;
+  sidebarWidth: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -28,12 +30,16 @@ export class TabsStore {
   private readonly saved = load();
   private readonly currentLayout = signal(this.saved.layout);
   private readonly hidden = signal(this.saved.sidebarHidden);
+  private readonly width = signal(this.saved.sidebarWidth);
   private readonly lastFocused = signal<TabId | null>(null);
   private readonly closed: TabId[] = [];
   private savingPaused = false;
 
   readonly layout = this.currentLayout.asReadonly();
   readonly sidebarHidden = this.hidden.asReadonly();
+  readonly sidebarWidth = this.width.asReadonly();
+  /** the sidebar narrowed to icons */
+  readonly sidebarCompact = computed(() => this.width() === SIDEBAR_COMPACT);
   /** the tab of the pane used last, else the left one */
   readonly focusedTab = computed(() => {
     const { active, split } = this.layout();
@@ -129,6 +135,18 @@ export class TabsStore {
     this.save();
   }
 
+  /** a dragged edge's position: icons, or a width within the limits */
+  setSidebarWidth(raw: number): void {
+    const width = sidebarWidthFor(raw);
+    if (width === this.width()) return;
+    this.width.set(width);
+    this.save();
+  }
+
+  resetSidebarWidth(): void {
+    this.setSidebarWidth(SIDEBAR_DEFAULT);
+  }
+
   view(id: TabId): TabView {
     if (id === 'board') return { title: 'Доска', icon: '▦', status: null };
     if (id === 'todos') return { title: 'Дела', icon: '☑︎', status: null };
@@ -164,7 +182,7 @@ export class TabsStore {
   private save(): void {
     if (this.savingPaused) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.currentLayout(), sidebarHidden: this.hidden() }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.currentLayout(), sidebarHidden: this.hidden(), sidebarWidth: this.width() }));
     } catch {
       // storage unavailable: the layout lives only until the window closes
     }
@@ -179,7 +197,7 @@ function load(): Saved {
   } catch {
     // unreadable storage or broken JSON: start from the default
   }
-  return { layout: DEFAULT_LAYOUT, sidebarHidden: false };
+  return { layout: DEFAULT_LAYOUT, sidebarHidden: false, sidebarWidth: SIDEBAR_DEFAULT };
 }
 
 function parseSaved(value: unknown): Saved | null {
@@ -200,7 +218,8 @@ function parseSaved(value: unknown): Saved | null {
   if (active === null ? split !== null : active === split) return null;
   if (typeof ratio !== 'number' || setRatio(DEFAULT_LAYOUT, ratio).ratio !== ratio) return null;
   const sidebarHidden = 'sidebarHidden' in value && value.sidebarHidden === true;
-  return { layout: { tabs, active, split, ratio }, sidebarHidden };
+  const sidebarWidth = 'sidebarWidth' in value && typeof value.sidebarWidth === 'number' ? sidebarWidthFor(value.sidebarWidth) : SIDEBAR_DEFAULT;
+  return { layout: { tabs, active, split, ratio }, sidebarHidden, sidebarWidth };
 }
 
 function isOpenOrNull(value: unknown, tabs: readonly TabId[]): value is TabId | null {

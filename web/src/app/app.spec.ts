@@ -67,6 +67,18 @@ describe('App', () => {
     expect(strip()).toBeNull();
   });
 
+  it('puts the draggable edge beside the sidebar and takes both away together', async () => {
+    http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('wl-sidebar + wl-sidebar-edge')).not.toBeNull();
+
+    TestBed.inject(TabsStore).toggleSidebar();
+    await fixture.whenStable();
+    expect(host.querySelector('wl-sidebar')).toBeNull();
+    expect(host.querySelector('wl-sidebar-edge')).toBeNull();
+  });
+
   it('keeps the first steps out of the tour and leaves room in the corner while shown', async () => {
     const left = { ...EMPTY_STATE, directions: [], onboarding: { tourClosedAt: '2026-11-13T09:00:00.000Z' } };
     http.expectOne(STATE_REQUEST).flush(left);

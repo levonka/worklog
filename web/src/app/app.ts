@@ -22,6 +22,7 @@ import { Pane } from './pane/pane';
 import { AppBundleStrip } from './app-bundle/app-bundle-strip';
 import { MigrationStrip } from './migration/migration-strip';
 import { Sidebar } from './sidebar/sidebar';
+import { SidebarEdge } from './sidebar/sidebar-edge';
 import { TabBar } from './tab-bar/tab-bar';
 import { inBackground } from './core/background';
 
@@ -37,7 +38,7 @@ interface Problem {
 
 @Component({
   selector: 'wl-root',
-  imports: [AgentSheetView, AppBundleStrip, FirstSteps, MigrationStrip, Sidebar, TabBar, Pane, TourOverlay, WhatsNew],
+  imports: [AgentSheetView, AppBundleStrip, FirstSteps, MigrationStrip, Sidebar, SidebarEdge, TabBar, Pane, TourOverlay, WhatsNew],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

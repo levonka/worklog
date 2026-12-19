@@ -237,6 +237,16 @@ describe('Tour', () => {
     expect(tour.current()?.step.id).toBe('chrome-tabs');
   });
 
+  it('show of the tabs step widens the narrow sidebar, where its button is', async () => {
+    await load(worklog({ directions: [EXAMPLE] }));
+    tabs.setSidebarWidth(40);
+    expect(tabs.sidebarCompact()).toBe(true);
+
+    tour.show('chrome-tabs');
+
+    expect(tabs.sidebarCompact()).toBe(false);
+  });
+
   it('next past the last step closes the tour', async () => {
     const state = worklog({});
     await load(state);

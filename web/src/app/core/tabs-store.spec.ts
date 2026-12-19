@@ -52,6 +52,39 @@ describe('TabsStore', () => {
     expect(tabs.sidebarHidden()).toBe(true);
   });
 
+  it('restores the saved sidebar width and saves a new one', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tabs: ['todos'], active: 'todos', split: null, ratio: 0.5, sidebarWidth: 280 }));
+
+    const tabs = TestBed.inject(TabsStore);
+    expect(tabs.sidebarWidth()).toBe(280);
+    expect(tabs.sidebarCompact()).toBe(false);
+
+    tabs.setSidebarWidth(500);
+    expect(tabs.sidebarWidth()).toBe(320);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}').sidebarWidth).toBe(320);
+  });
+
+  it('a sidebar dragged to the left falls to icons and the edge brings it back', () => {
+    const tabs = TestBed.inject(TabsStore);
+    expect(tabs.sidebarWidth()).toBe(210);
+
+    tabs.setSidebarWidth(60);
+    expect(tabs.sidebarWidth()).toBe(52);
+    expect(tabs.sidebarCompact()).toBe(true);
+
+    tabs.setSidebarWidth(230);
+    expect(tabs.sidebarCompact()).toBe(false);
+
+    tabs.setSidebarWidth(10);
+    tabs.resetSidebarWidth();
+    expect(tabs.sidebarWidth()).toBe(210);
+  });
+
+  it('a saved width that makes no sense gives the usual one', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ tabs: ['todos'], active: 'todos', split: null, ratio: 0.5, sidebarWidth: 'wide' }));
+    expect(TestBed.inject(TabsStore).sidebarWidth()).toBe(210);
+  });
+
   it('closes the tab of the removed daily and keeps the rest of the saved layout', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ tabs: ['board', 'daily', 'todos'], active: 'daily', split: 'todos', ratio: 0.5 }));
 
@@ -96,17 +129,18 @@ describe('TabsStore', () => {
     const tabs = TestBed.inject(TabsStore);
 
     tabs.openTab('direction:a');
-    expect(saved()).toEqual({ tabs: ['board', 'todos', 'direction:a'], active: 'direction:a', split: 'todos', ratio: 0.62, sidebarHidden: false });
+    expect(saved()).toEqual({ tabs: ['board', 'todos', 'direction:a'], active: 'direction:a', split: 'todos', ratio: 0.62, sidebarHidden: false, sidebarWidth: 210 });
 
     tabs.splitRight('direction:a');
     tabs.setRatio(0.4);
     tabs.toggleSidebar();
-    expect(saved()).toEqual({ tabs: ['board', 'todos', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.4, sidebarHidden: true });
+    expect(saved()).toEqual({ tabs: ['board', 'todos', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.4, sidebarHidden: true, sidebarWidth: 210 });
 
+    tabs.setSidebarWidth(40);
     tabs.reorderTabs(2, 0);
     tabs.closeTab('board');
     tabs.unsplit();
-    expect(saved()).toEqual({ tabs: ['direction:a', 'todos'], active: 'todos', split: null, ratio: 0.4, sidebarHidden: true });
+    expect(saved()).toEqual({ tabs: ['direction:a', 'todos'], active: 'todos', split: null, ratio: 0.4, sidebarHidden: true, sidebarWidth: 52 });
   });
 
   it('replaceLayout puts a layout taken earlier back and saves it', () => {
@@ -118,7 +152,7 @@ describe('TabsStore', () => {
     tabs.replaceLayout(before);
 
     expect(tabs.layout()).toEqual(before);
-    expect(saved()).toEqual({ ...before, sidebarHidden: false });
+    expect(saved()).toEqual({ ...before, sidebarHidden: false, sidebarWidth: 210 });
   });
 
   it('replaceLayout drops tabs of directions deleted since the layout was taken', async () => {
@@ -140,7 +174,7 @@ describe('TabsStore', () => {
     await loadState({ directions: [direction('a')], todos: [], repeats: [], linkGroups: [], colleagues: [], calls: [], agreements: [], notes: [], runs: [] });
 
     expect(tabs.layout()).toEqual({ tabs: ['board', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.5 });
-    expect(saved()).toEqual({ tabs: ['board', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.5, sidebarHidden: false });
+    expect(saved()).toEqual({ tabs: ['board', 'direction:a'], active: 'board', split: 'direction:a', ratio: 0.5, sidebarHidden: false, sidebarWidth: 210 });
   });
 
   it('describes tabs by their content', async () => {

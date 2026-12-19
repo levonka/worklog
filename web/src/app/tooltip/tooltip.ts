@@ -14,8 +14,16 @@ interface Rect extends Size {
   top: number;
 }
 
-/** Above the element and centred on it, below when there is no room above, never past the window's edges */
-export function tooltipPlace(anchor: Rect, tip: Size, view: Size): { left: number; top: number } {
+export type TooltipSide = 'top' | 'right';
+
+/** Above the element and centred on it, below when there is no room above, never past the window's edges; `right`: beside it, to the left when there is no room */
+export function tooltipPlace(anchor: Rect, tip: Size, view: Size, side: TooltipSide = 'top'): { left: number; top: number } {
+  if (side === 'right') {
+    const beside = anchor.left + anchor.width + GAP;
+    const left = beside + tip.width + EDGE <= view.width ? beside : anchor.left - GAP - tip.width;
+    const middle = anchor.top + anchor.height / 2 - tip.height / 2;
+    return { left, top: Math.max(EDGE, Math.min(middle, view.height - tip.height - EDGE)) };
+  }
   const centred = anchor.left + anchor.width / 2 - tip.width / 2;
   const left = Math.max(EDGE, Math.min(centred, view.width - tip.width - EDGE));
   const above = anchor.top - GAP - tip.height;
@@ -37,6 +45,7 @@ export class Tooltip {
   private readonly document = inject(DOCUMENT);
 
   readonly wlTooltip = input.required<string>();
+  readonly wlTooltipSide = input<TooltipSide>('top');
 
   private tip: HTMLElement | null = null;
 
@@ -56,7 +65,7 @@ export class Tooltip {
     this.document.body.append(tip);
 
     const { clientWidth, clientHeight } = this.document.documentElement;
-    const place = tooltipPlace(this.host.nativeElement.getBoundingClientRect(), tip.getBoundingClientRect(), { width: clientWidth, height: clientHeight });
+    const place = tooltipPlace(this.host.nativeElement.getBoundingClientRect(), tip.getBoundingClientRect(), { width: clientWidth, height: clientHeight }, this.wlTooltipSide());
     tip.style.left = `${place.left}px`;
     tip.style.top = `${place.top}px`;
     this.tip = tip;

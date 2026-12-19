@@ -1,13 +1,13 @@
 <nav class="sb__nav">
   @for (item of nav(); track item.id) {
-    <button type="button" class="sb__item" [class.sb__item_open]="item.open" (click)="tabs.openTab(item.id)">
+    <button type="button" class="sb__item" [class.sb__item_open]="item.open" [wlTooltip]="itemTip(item)" wlTooltipSide="right" (click)="tabs.openTab(item.id)">
       <span class="sb__icon">{{ item.icon }}</span>
       <span class="sb__label">{{ item.title }}</span>
       @if (item.birthday; as birthday) {
-        <span class="sb__birthday" [title]="birthday" [attr.aria-label]="birthday">🎂</span>
+        <span class="sb__birthday" [wlTooltip]="birthday" wlTooltipSide="right" [attr.aria-label]="birthday">🎂</span>
       }
       @if (item.count > 0) {
-        <span class="sb__count" [attr.title]="item.countTitle">{{ item.count }}</span>
+        <span class="sb__count" [wlTooltip]="tabs.sidebarCompact() ? '' : (item.countTitle ?? '')" wlTooltipSide="right">{{ item.count }}</span>
       }
     </button>
   }
@@ -21,7 +21,8 @@
         type="button"
         class="sb__group-add"
         [class.sb__group-add_on]="addingTo() === group.id"
-        title="Добавить ссылку"
+        wlTooltip="Добавить ссылку"
+        wlTooltipSide="right"
         aria-label="Добавить ссылку"
         (click)="startAdding(group.id)"
       >＋</button>
@@ -29,7 +30,7 @@
 
     @for (link of group.links; track link.url) {
       <div class="sb__link">
-        <a class="sb__link-anchor" [href]="link.url" [title]="link.description ?? link.url" target="_blank" rel="noopener">
+        <a class="sb__link-anchor" [href]="link.url" [wlTooltip]="linkTip(link)" wlTooltipSide="right" target="_blank" rel="noopener">
           <wl-favicon [url]="link.url" aria-hidden="true">
             <span class="sb__fav" [style.background]="link.color">{{ link.letter }}</span>
           </wl-favicon>
@@ -39,12 +40,13 @@
           type="button"
           class="sb__info"
           [class.sb__info_on]="link.description !== undefined || infoKey() === link.key"
-          [title]="link.description !== undefined ? 'Описание' : 'Добавить описание'"
+          [wlTooltip]="link.description !== undefined ? 'Описание' : 'Добавить описание'"
+          wlTooltipSide="right"
           [attr.aria-label]="'Описание ' + link.title"
           [attr.aria-expanded]="infoKey() === link.key"
           (click)="toggleInfo(link.key, link.description === undefined)"
         >{{ link.description !== undefined ? 'ⓘ' : '✎' }}</button>
-        <button type="button" class="sb__remove" title="Удалить ссылку" [attr.aria-label]="'Удалить ' + link.title" (click)="remove(group.id, link.url)">✕</button>
+        <button type="button" class="sb__remove" wlTooltip="Удалить ссылку" wlTooltipSide="right" [attr.aria-label]="'Удалить ' + link.title" (click)="remove(group.id, link.url)">✕</button>
       </div>
       @if (infoKey() === link.key) {
         <div class="sb__desc">
@@ -87,12 +89,14 @@
 
 <!-- needed only now and then: out of the sections, at the very bottom -->
 <div class="sb__foot">
-  <wl-chrome-tabs />
-  @if (updates.enabled()) {
-    <button type="button" class="sb__foot-link" [disabled]="checkNote() !== null" (click)="checkUpdates()">{{ checkNote() ?? 'Проверить обновления' }}</button>
+  @if (!tabs.sidebarCompact()) {
+    <wl-chrome-tabs />
+    @if (updates.enabled()) {
+      <button type="button" class="sb__foot-link" [disabled]="checkNote() !== null" (click)="checkUpdates()">{{ checkNote() ?? 'Проверить обновления' }}</button>
+    }
+    <button type="button" class="sb__foot-link" wlTooltip="Jira, расшифровка созвонов, чат, сборки, второй агент" wlTooltipSide="right" (click)="tabs.openTab('integrations')">Интеграции</button>
+    <button type="button" class="sb__foot-link" wlTooltip="Шаблон ветки, терминал и редактор" wlTooltipSide="right" (click)="tabs.openTab('settings')">Настройки</button>
+    <button type="button" class="sb__foot-link" wlTooltip="Новинки последних обновлений" wlTooltipSide="right" (click)="whatsNew.open()">Что нового</button>
+    <button type="button" class="sb__foot-link" wlTooltip="Экскурсия по Worklog" wlTooltipSide="right" (click)="startTour()">Как пользоваться</button>
   }
-  <button type="button" class="sb__foot-link" title="Jira, расшифровка созвонов, чат, сборки, второй агент" (click)="tabs.openTab('integrations')">Интеграции</button>
-  <button type="button" class="sb__foot-link" title="Шаблон ветки, терминал и редактор" (click)="tabs.openTab('settings')">Настройки</button>
-  <button type="button" class="sb__foot-link" title="Новинки последних обновлений" (click)="whatsNew.open()">Что нового</button>
-  <button type="button" class="sb__foot-link" title="Экскурсия по Worklog" (click)="startTour()">Как пользоваться</button>
 </div>

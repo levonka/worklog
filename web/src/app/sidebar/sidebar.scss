@@ -167,10 +167,26 @@
 .sb__group-add_on,
 .sb__link:hover .sb__remove,
 .sb__link:hover .sb__info,
+.sb__link:focus-within .sb__remove,
+.sb__link:focus-within .sb__info,
 .sb__group-add:focus-visible,
 .sb__info:focus-visible,
 .sb__remove:focus-visible {
   opacity: 1;
+}
+
+// the buttons take room only while the row is pointed at or focused, so a name has the whole width until then
+.sb__info,
+.sb__remove {
+  display: none;
+}
+
+.sb__info_on,
+.sb__link:hover .sb__info,
+.sb__link:hover .sb__remove,
+.sb__link:focus-within .sb__info,
+.sb__link:focus-within .sb__remove {
+  display: flex;
 }
 
 .sb__group-add:hover,
@@ -248,4 +264,72 @@
   background: transparent;
   font-size: 11px;
   color: var(--wl-accent);
+}
+
+// narrowed to icons: the names stay in the markup for screen readers
+:host(.wl-sidebar_compact) {
+  padding: 10px 6px 14px;
+}
+
+:host(.wl-sidebar_compact) .sb__label,
+:host(.wl-sidebar_compact) .sb__group-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:host(.wl-sidebar_compact) .sb__item,
+:host(.wl-sidebar_compact) .sb__link {
+  position: relative;
+  justify-content: center;
+  gap: 0;
+  height: 28px;
+  padding: 0;
+}
+
+:host(.wl-sidebar_compact) .sb__link-anchor {
+  justify-content: center;
+  gap: 0;
+}
+
+:host(.wl-sidebar_compact) .sb__group-head {
+  height: 1px;
+  margin: 7px 8px 6px;
+  padding: 0;
+  background: var(--wl-sep);
+}
+
+:host(.wl-sidebar_compact) .sb__count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+  color: #fff;
+  background: var(--wl-accent);
+}
+
+:host(.wl-sidebar_compact) .sb__item_open::after {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  margin: -2.5px 0 0;
+}
+
+:host(.wl-sidebar_compact) .sb__birthday,
+:host(.wl-sidebar_compact) .sb__group-add,
+:host(.wl-sidebar_compact) .sb__info,
+:host(.wl-sidebar_compact) .sb__remove,
+:host(.wl-sidebar_compact) .sb__desc,
+:host(.wl-sidebar_compact) .sb__form {
+  display: none;
 }

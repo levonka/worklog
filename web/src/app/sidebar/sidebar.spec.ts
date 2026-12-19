@@ -46,6 +46,7 @@ describe('Sidebar', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    document.body.querySelectorAll('.wl-tooltip').forEach(tip => tip.remove());
     localStorage.clear();
     try {
       http.verify();
@@ -58,6 +59,13 @@ describe('Sidebar', () => {
     const element = host.querySelector(selector);
     if (!(element instanceof type)) throw new Error(`${selector} not found`);
     return element;
+  }
+
+  function tipOver(element: Element): string | null {
+    element.dispatchEvent(new MouseEvent('mouseenter'));
+    const tip = document.body.querySelector('.wl-tooltip')?.textContent ?? null;
+    element.dispatchEvent(new MouseEvent('mouseleave'));
+    return tip;
   }
 
   function settle(): Promise<void> {
@@ -84,6 +92,67 @@ describe('Sidebar', () => {
   function press(input: HTMLInputElement, key: string): void {
     input.dispatchEvent(new KeyboardEvent('keydown', { key }));
   }
+
+  it('нигде в боковой панели нет системных подсказок title', () => {
+    expect(host.querySelectorAll('[title]').length).toBe(0);
+  });
+
+  it('подсказки ссылки наши: адрес, а в узкой панели название', async () => {
+    const mail = query('.sb__link-anchor', HTMLAnchorElement);
+    expect(tipOver(mail)).toBe('https://mail.test');
+
+    TestBed.inject(TabsStore).setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(tipOver(query('.sb__link-anchor', HTMLAnchorElement))).toBe('Почта');
+  });
+
+  it('в узкой панели у ссылки с описанием подсказка — название и описание', async () => {
+    const described: WorklogState = { ...STATE, linkGroups: [{ id: 'g1', title: 'Корпоративное', links: [{ title: 'КЭДО', url: 'https://ks.test/', description: 'Кадровые документы' }] }] };
+    const loading = TestBed.inject(WorklogStore).refresh();
+    http.expectOne({ method: 'GET', url: '/api/state' }).flush(described);
+    await loading;
+    TestBed.inject(TabsStore).setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(tipOver(query('.sb__link-anchor', HTMLAnchorElement))).toBe('КЭДО — Кадровые документы');
+  });
+
+  it('пункты меню получают подсказку только в узкой панели', async () => {
+    const item = query('.sb__item', HTMLButtonElement);
+    expect(tipOver(item)).toBeNull();
+
+    TestBed.inject(TabsStore).setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(tipOver(query('.sb__item', HTMLButtonElement))).toBe('Дела');
+  });
+
+  it('ширина панели — из хранилища, а предельно узкая переходит в режим значков', async () => {
+    const tabs = TestBed.inject(TabsStore);
+    expect(host.style.width).toBe('210px');
+    expect(host.classList.contains('wl-sidebar_compact')).toBe(false);
+
+    tabs.setSidebarWidth(300);
+    await fixture.whenStable();
+    expect(host.style.width).toBe('300px');
+    expect(host.classList.contains('wl-sidebar_compact')).toBe(false);
+
+    tabs.setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(host.style.width).toBe('52px');
+    expect(host.classList.contains('wl-sidebar_compact')).toBe(true);
+  });
+
+  it('в узкой панели нижние ссылки убраны', async () => {
+    TestBed.inject(TabsStore).setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(host.querySelectorAll('.sb__foot button').length).toBe(0);
+  });
+
+  it('в узкой панели названия остаются в разметке для чтения с экрана', async () => {
+    TestBed.inject(TabsStore).setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(texts('.sb__link-anchor .sb__label')).toEqual(['Почта', 'почтовый ящик', 'Jenkins']);
+    expect(query('.sb__item', HTMLButtonElement).textContent).toContain('Дела');
+  });
 
   it('у «Дела» не считаются дела «в день», которые ещё впереди', async () => {
     const todo = (id: string, fields: Partial<Todo> = {}): Todo => ({ id, text: id, done: false, createdAt: '2026-11-01T09:00:00.000Z', ...fields });
@@ -265,7 +334,7 @@ describe('Sidebar', () => {
 
     const [kedo, glpi] = Array.from(host.querySelectorAll('.sb__info'));
     expect([kedo.textContent, glpi.textContent]).toEqual(['ⓘ', '✎']);
-    expect(query('.sb__link-anchor', HTMLAnchorElement).title).toBe('Кадровые документы: `отпуска`');
+    expect(tipOver(query('.sb__link-anchor', HTMLAnchorElement))).toBe('Кадровые документы: `отпуска`');
 
     (kedo as HTMLButtonElement).click();
     await fixture.whenStable();
@@ -386,7 +455,10 @@ describe('Sidebar: коллеги', () => {
     const host = await render([{ id: 'a3', name: 'Марина Соколова', areas: [], birthday: monthDay, createdAt: AT, updatedAt: AT }]);
     const mark = host.querySelector('.sb__birthday');
     expect(mark?.textContent).toBe('🎂');
-    expect(mark?.getAttribute('title')).toBe('День рождения: Марина Соколова — сегодня');
+    expect(mark?.hasAttribute('title')).toBe(false);
+    mark?.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.body.querySelector('.wl-tooltip')?.textContent).toBe('День рождения: Марина Соколова — сегодня');
+    mark?.dispatchEvent(new MouseEvent('mouseleave'));
   });
 
   it('у архивного 🎂 нет', async () => {
@@ -454,6 +526,9 @@ describe('Sidebar: переписки', () => {
     const item = Array.from(host.querySelectorAll<HTMLElement>('.sb__item')).find(el => el.textContent?.includes('Коллеги'));
     const count = item?.querySelector('.sb__count');
     expect(count?.textContent).toBe('1');
-    expect(count?.getAttribute('title')).toBe('С новыми сообщениями в чате');
+    expect(count?.hasAttribute('title')).toBe(false);
+    count?.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.body.querySelector('.wl-tooltip')?.textContent).toBe('С новыми сообщениями в чате');
+    count?.dispatchEvent(new MouseEvent('mouseleave'));
   });
 });

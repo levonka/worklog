@@ -126,7 +126,10 @@ export class Tour {
   private openScreen(step: TourStep, directionId: string | null): void {
     switch (step.screen) {
       case null:
-        if (step.target === 'sidebar-tabs' && this.tabs.sidebarHidden()) this.tabs.toggleSidebar();
+        if (step.target === 'sidebar-tabs') {
+          if (this.tabs.sidebarHidden()) this.tabs.toggleSidebar();
+          if (this.tabs.sidebarCompact()) this.tabs.resetSidebarWidth();
+        }
         return;
       case 'board':
         if (step.demo === 'todo-card') this.sideBySide('board', 'todos');
