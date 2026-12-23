@@ -13,6 +13,8 @@ import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { WhatsNewStore } from '../whats-new/whats-new-store';
 import { Palette } from './palette';
+import { FocusStore } from '../focus/focus-store';
+import { PaletteEntries } from './palette-entries';
 import { PaletteStore } from './palette-store';
 
 const AT = '2026-11-01T09:00:00.000Z';
@@ -57,7 +59,7 @@ describe('Palette', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     vi.setSystemTime(NOW);
     TestBed.configureTestingModule({ imports: [Palette], providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
@@ -161,6 +163,32 @@ describe('Palette', () => {
     expect(TestBed.inject(CallNav).selected()).toBe('k1');
     go('гирлянды');
     expect(layout()).toContain('direction:stock');
+  });
+
+  it('старое дело учебного примера ведёт в его направление: в «Истории» примера нет', async () => {
+    await load({
+      ...STATE,
+      directions: [...STATE.directions, direction('ex', 'Учебное', { example: true })],
+      todos: [todo('x', 'Попробовать галочку', { directionId: 'ex', done: true, doneAt: AT })],
+    });
+    vi.setSystemTime(new Date(2026, 11, 1));
+    type('галочку');
+    press('Enter');
+    expect(layout()).toContain('direction:ex');
+    expect(TestBed.inject(Reveal).target()).toBeNull();
+  });
+
+  it('идущий помидор не пересчитывает палитру каждую секунду', async () => {
+    const focus = { current: { todoId: 't1', phase: 'focus' as const, round: 1, endsAt: new Date(NOW.getTime() + 600_000).toISOString() }, today: 0, day: '2026-11-05', counts: {} };
+    await load({ ...STATE, focus });
+    const entries = TestBed.inject(PaletteEntries);
+    const store = TestBed.inject(FocusStore);
+    TestBed.tick();
+    const before = entries.all();
+    expect(entries.actions().at(0)?.title).toBe('Помидор: пауза');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(store.view()?.leftMs).toBe(595_000);
+    expect(entries.all()).toBe(before);
   });
 
   it('ссылка панели открывается щелчком по ссылке, как из панели', () => {

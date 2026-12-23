@@ -190,4 +190,15 @@ describe('TopBar', () => {
     expect(status).toBeDefined();
     expect(status?.closest('button')).toBeNull();
   });
+
+  it('Esc в меню справки возвращает фокус на её кнопку', () => {
+    button('Справка').focus();
+    press(button('Справка'));
+    TestBed.tick();
+    expect(document.activeElement?.classList.contains('cm__menu')).toBe(true);
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(menu()).toEqual([]);
+    expect(document.activeElement).toBe(button('Справка'));
+  });
 });

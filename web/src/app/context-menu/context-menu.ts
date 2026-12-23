@@ -23,7 +23,7 @@ export interface MenuItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'wl-context-menu',
-    '(document:keydown.escape)': 'closed.emit()',
+    '(document:keydown.escape)': 'escape()',
     '(document:pointerdown)': 'closeOutside($event)',
     '(document:wheel)': 'closeOutside($event)',
     '(window:resize)': 'closeUnlessEditing()',
@@ -41,6 +41,7 @@ export class ContextMenu {
   readonly closed = output<void>();
 
   private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
+  private readonly before = this.document.activeElement;
   protected readonly spot = signal({ left: 0, top: 0 });
 
   constructor() {
@@ -57,6 +58,14 @@ export class ContextMenu {
       // the field takes the focus by itself
       if (!this.editing()) box.focus({ preventScroll: true });
     });
+  }
+
+  // back to what opened the menu; the field of an editing bubble leaves by itself
+  protected escape(): void {
+    const { before } = this;
+    const inside = this.host.nativeElement.contains(this.document.activeElement);
+    this.closed.emit();
+    if (!this.editing() && inside && before instanceof HTMLElement) before.focus({ preventScroll: true });
   }
 
   protected closeOutside(event: Event): void {

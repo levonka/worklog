@@ -5,14 +5,13 @@ import { Tooltip, tooltipPlace } from './tooltip';
 @Component({
   imports: [Tooltip],
   template: `@if (shown()) {
-    <a class="anchor" href="https://example.com" [wlTooltip]="text()" [wlTooltipSide]="side()" [wlTooltipName]="name()">x</a>
+    <a class="anchor" href="https://example.com" [wlTooltip]="text()" [wlTooltipSide]="side()">x</a>
   }`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class Host {
   readonly text = signal('Макет');
   readonly shown = signal(true);
-  readonly name = signal('');
   readonly side = signal<'top' | 'right'>('top');
 }
 
@@ -73,24 +72,6 @@ describe('Tooltip', () => {
     anchor.dispatchEvent(new MouseEvent('mouseenter'));
     const tip = document.body.querySelector<HTMLElement>('.wl-tooltip');
     expect(parseFloat(tip?.style.left ?? '')).toBe(10 + 30 + 6);
-  });
-
-  it('обрезанное многоточием название ставит перед подсказкой, целое не повторяет', async () => {
-    await render();
-    host.name.set('Дизайн');
-    TestBed.tick();
-    const width = vi.spyOn(anchor, 'scrollWidth', 'get').mockReturnValue(0);
-    anchor.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(tips()).toEqual(['Макет']);
-
-    width.mockReturnValue(200);
-    anchor.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(tips()).toEqual(['Дизайн — Макет']);
-
-    host.text.set('');
-    TestBed.tick();
-    anchor.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(tips()).toEqual(['Дизайн']);
   });
 
   it('shows nothing for an empty text', async () => {

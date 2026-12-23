@@ -161,13 +161,23 @@ describe('CallsView', () => {
     expect(host.querySelector('.csv__row[aria-disabled="true"]')).not.toBeNull();
   });
 
-  it('карточку в правке сменили снаружи — строки снова выбираются', async () => {
+  it('посреди правки созвон открыли из другого места: набранное цело, новый откроется после правки', async () => {
     const host = await render([OLD, NOV]);
-    [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Править'))?.click();
+    const click = (text: string): void => {
+      [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(text))?.click();
+      TestBed.tick();
+    };
+    click('Править');
+    const title = host.querySelector<HTMLInputElement>('[aria-label="Название"]');
+    if (title === null) throw new Error('нет поля');
+    title.value = 'Набранное';
+    TestBed.inject(CallNav).open('old');
     TestBed.tick();
-    TestBed.inject(CallNav).select('old');
-    TestBed.tick();
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Название"]')?.value).toBe('Набранное');
+    expect(host.querySelector('.csv__next')?.textContent).toContain('Старая планёрка');
+    click('Отмена');
     expect(host.querySelector('.ccd__title')?.textContent).toBe('Старая планёрка');
+    expect(host.querySelector('.csv__next')).toBeNull();
     expect(host.querySelector('.csv__row[aria-disabled="true"]')).toBeNull();
   });
 

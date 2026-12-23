@@ -168,6 +168,13 @@
   padding: 14px 18px var(--wl-corner-room, 14px);
 }
 
+.csv__next {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wl-accent) 12%, transparent);
+}
+
 .csv__search-error {
   margin: 4px 8px 8px;
   font-size: 12px;

@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { computed, inject, Injectable } from '@angular/core';
 import type { Direction, Todo } from '@worklog/model';
-import { callSearchTexts, callTitle, ownDirections, STATUS_LABELS } from '@worklog/model';
+import { callSearchTexts, callTitle, isExample, ownDirections, STATUS_LABELS } from '@worklog/model';
 import { callWhen } from '../calls/call-when';
 import { inBackground } from '../core/background';
 import { CallNav } from '../core/call-nav';
@@ -29,6 +29,11 @@ export interface PaletteEntry extends PaletteItem {
   stays?: true;
 }
 
+interface FocusAct {
+  title: string;
+  act: 'pause' | 'resume' | 'skip-break';
+}
+
 const DONE = 'Готово';
 
 /** a call's key: the server's hits are matched by it */
@@ -50,6 +55,17 @@ export class PaletteEntries {
   private readonly updates = inject(UpdateStore);
   private readonly updateCheck = inject(UpdateCheck);
   private readonly document = inject(DOCUMENT);
+
+  /** the countdown ticks every second, what can be done with it does not */
+  private readonly focusAction = computed<FocusAct | null>(
+    () => {
+      const view = this.focus.view();
+      if (view === null || view.phase === 'idle') return null;
+      if (view.phase === 'break') return { title: 'Помидор: пропустить перерыв', act: 'skip-break' };
+      return view.paused ? { title: 'Помидор: продолжить', act: 'resume' } : { title: 'Помидор: пауза', act: 'pause' };
+    },
+    { equal: (a, b) => a?.act === b?.act },
+  );
 
   readonly actions = computed<PaletteEntry[]>(() => {
     const action = (key: string, icon: string, title: string, run: () => void, stays = false): PaletteEntry => ({
@@ -155,16 +171,15 @@ export class PaletteEntries {
     };
   }
 
-  private focusAction(): { title: string; act: 'pause' | 'resume' | 'skip-break' } | null {
-    const view = this.focus.view();
-    if (view === null || view.phase === 'idle') return null;
-    if (view.phase === 'break') return { title: 'Помидор: пропустить перерыв', act: 'skip-break' };
-    return view.paused ? { title: 'Помидор: продолжить', act: 'resume' } : { title: 'Помидор: пауза', act: 'pause' };
-  }
-
   // «Дела» keep what was done today; the older is only in the history
   private openTodo(todo: Todo): void {
     const listed = !todo.done || this.worklog.doneToday().includes(todo);
+    const direction = todo.directionId === undefined ? undefined : this.worklog.directionById(todo.directionId);
+    if (!listed && direction !== undefined && isExample(direction)) {
+      // the history leaves the onboarding example out
+      this.tabs.openTab(`direction:${direction.id}`);
+      return;
+    }
     this.reveal.show(listed ? 'todo' : 'history', listed ? todo.id : this.worklog.plain(todo.text));
     this.tabs.openTab(listed ? 'todos' : 'history');
   }

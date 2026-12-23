@@ -88,7 +88,18 @@ export class CallsView {
     const { calls } = this.store.state();
     const chosen = this.nav.selected();
     const shown = this.shown();
+    // the form keeps what is typed: a call opened from elsewhere waits for it
+    if (this.editing()) return calls.find(call => call.id === shown) ?? null;
     return calls.find(call => call.id === chosen) ?? calls.find(call => call.id === shown) ?? this.rows().at(0)?.call ?? null;
+  });
+
+  /** the call opened from elsewhere in the middle of an edit: shown after it */
+  protected readonly next = computed(() => {
+    const id = this.nav.selected();
+    if (!this.editing() || id === this.shown()) return null;
+    const { calls, colleagues } = this.store.state();
+    const call = calls.find(item => item.id === id);
+    return call === undefined ? null : callTitle(call, colleagues);
   });
 
   /** changes only with another call, not with a fresher copy of the same one */

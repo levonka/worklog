@@ -66,6 +66,9 @@
 
   @if (selected(); as call) {
     <div class="csv__card">
+      @if (next(); as title) {
+        <p class="csv__next" role="status">«{{ title }}» откроется, когда вы сохраните или отмените правку</p>
+      }
       @for (id of [call.id]; track id) {
         <wl-call-card [call]="call" (editingChange)="editing.set($event)" />
       }
