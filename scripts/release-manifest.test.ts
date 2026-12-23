@@ -415,3 +415,17 @@ test('windows-tests.yml: оболочка — тесты C# на обеих пл
     WORKLOG_TEST_SHIM: '${{ runner.temp }}/worklog-cli/worklog.exe',
   });
 });
+
+test('манифест: shell — выпуск, где программа менялась; новее самого выпуска — ошибка', () => {
+  const dir = workDir();
+  try {
+    const archive = join(dir, 'worklog-content-2026.12.14.tar.gz');
+    writeFileSync(archive, 'a');
+    const opts = { version: '2026.12.14', shellMin: '2026.12.01', base: BASE, files: { 'worklog-content-2026.12.14.tar.gz': archive } };
+    assert.equal(releaseManifest({ ...opts, shell: '2026.12.10' }).shell, '2026.12.10');
+    // no program would ever be new enough: the button would come back for ever
+    assert.throws(() => releaseManifest({ ...opts, shell: '2026.12.15' }), /worklogShell/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

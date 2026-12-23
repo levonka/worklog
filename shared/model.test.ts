@@ -1340,6 +1340,27 @@ test('новая оболочка нужна, только если она ст�
   assert.equal(releaseCheckOf(latest, '2026.12.21', '2026.12.01'), 'none');
 });
 
+test('оболочка: поле shell в манифесте необязательно, кривое — чужой манифест', () => {
+  assert.deepEqual(parseReleaseManifest({ ...GOOD_MANIFEST, shell: '2026.12.05' }), { ...GOOD_MANIFEST, shell: '2026.12.05' });
+  assert.equal(parseReleaseManifest({ ...GOOD_MANIFEST, shell: 'мусор' }), null);
+});
+
+test('содержимое свежее, а программа старше последней изменённой — менять программу', () => {
+  const latest = { ...GOOD_MANIFEST, version: '2026.12.20', shell: '2026.12.18' };
+  assert.equal(releaseCheckOf(latest, '2026.12.20', '2026.12.17'), 'shell');
+  assert.equal(releaseCheckOf(latest, '2026.12.20', '2026.12.18'), 'none');
+  assert.equal(releaseCheckOf(latest, '2026.12.20', null), 'none');
+  assert.equal(releaseCheckOf(latest, '2026.12.19', '2026.12.17'), 'available');
+  assert.equal(releaseCheckOf({ ...latest, shellMin: '2026.12.18' }, '2026.12.19', '2026.12.17'), 'new-shell');
+});
+
+test('ход обновления: программа готова к замене; неудача с программой — свой текст', () => {
+  const now = new Date('2026-12-23T12:00:00.000Z');
+  const ready = { phase: 'ready', startedAt: '2026-12-20T12:00:00.000Z', shell: true };
+  assert.deepEqual(parseUpdateRun(ready, now), ready);
+  assert.equal(updateFailureText({ phase: 'failed', startedAt: ready.startedAt, shell: true, error: 'нет прав' }), 'Не удалось заменить программу Worklog: нет прав. Осталась прежняя программа, данные на месте.');
+});
+
 test('версии: часть не число — ноль, результат всегда число', () => {
   assert.equal(compareVersions('мусор', '0'), 0);
   assert.ok(!Number.isNaN(compareVersions('2026.12.x', '2026.12.10')));

@@ -1618,8 +1618,8 @@ export function placeDirection(directions: Direction[], id: string, status: Stat
   return directions.map(d => renumbered.get(d.id) ?? d);
 }
 
-export const UPDATE_CHECKS = ['none', 'available', 'local-changes', 'new-shell'] as const;
-/** what the window learns about a newer Worklog on GitHub */
+export const UPDATE_CHECKS = ['none', 'available', 'local-changes', 'shell', 'new-shell'] as const;
+/** what the window learns about a newer Worklog on GitHub; shell: only the program around the content is old; new-shell: the content needs a newer program first */
 export type UpdateCheck = (typeof UPDATE_CHECKS)[number];
 /** the result of a check asked for by the user: also when GitHub could not be reached */
 export type UpdateCheckResult = UpdateCheck | 'unreachable';
@@ -1631,7 +1631,8 @@ export interface UpdateFacts {
   dirty: boolean;
 }
 
-export const UPDATE_PHASES = ['running', 'done', 'failed'] as const;
+/** ready: the new program is downloaded and waits for the window to close */
+export const UPDATE_PHASES = ['running', 'ready', 'done', 'failed'] as const;
 export type UpdatePhase = (typeof UPDATE_PHASES)[number];
 
 /** Worklog.app in ~/Applications: ours — built from this clone; other — another clone's or a foreign app, or the program itself */
@@ -1646,6 +1647,8 @@ export interface UpdateRun {
   error?: string;
   /** the new version had written data, and the data came back from the snapshot */
   dataRestored?: true;
+  /** it got to the program itself: the content, if there was a newer one, is already in place */
+  shell?: true;
   /** the process doing the update: while it lives the update runs, however long */
   pid?: number;
 }
@@ -1655,7 +1658,7 @@ export interface UpdateStatus {
   /** the code the server runs: a short commit hash in a clone, the content version in the program; null when unknown */
   version: string | null;
   run: UpdateRun | null;
-  /** the page of the release to install the program from again; only while the check is new-shell */
+  /** the page of the release to install the program from again; only while the check is shell or new-shell */
   page: string | null;
 }
 
@@ -1681,6 +1684,8 @@ export interface ReleaseFile {
 export interface ReleaseManifest {
   version: string;
   shellMin: string;
+  /** the last release the shell changed in: an older one is replaced by the button */
+  shell?: string;
   content: ReleaseFile;
   shells: Partial<Record<ReleaseShell, ReleaseFile>>;
   page: string;
@@ -1711,16 +1716,18 @@ export function parseReleaseManifest(raw: unknown): ReleaseManifest | null {
   if (typeof version !== 'string' || !VERSION_PATTERN.test(version)) return null;
   if (typeof shellMin !== 'string' || !VERSION_PATTERN.test(shellMin)) return null;
   if (!isReleaseUrl(page)) return null;
+  const shell = 'shell' in raw ? raw.shell : undefined;
+  if (shell !== undefined && (typeof shell !== 'string' || !VERSION_PATTERN.test(shell))) return null;
   const content = parseReleaseFile(raw.content);
   if (content === null || typeof raw.shells !== 'object' || raw.shells === null) return null;
   const shells: Partial<Record<ReleaseShell, ReleaseFile>> = {};
   for (const [name, entry] of Object.entries(raw.shells)) {
-    const shell = RELEASE_SHELLS.find(item => item === name);
+    const kind = RELEASE_SHELLS.find(item => item === name);
     const file = parseReleaseFile(entry);
-    if (shell === undefined || file === null) return null;
-    shells[shell] = file;
+    if (kind === undefined || file === null) return null;
+    shells[kind] = file;
   }
-  return { version, shellMin, content, shells, page };
+  return { version, shellMin, ...(shell === undefined ? {} : { shell }), content, shells, page };
 }
 
 function versionPart(part: string): number {
@@ -1739,10 +1746,11 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** a newer content runs on the current shell, or the shell itself has to be installed again; a malformed content version offers nothing, a malformed shell version counts as unknown */
+/** a newer content runs on the current shell, or needs a newer one first; with the content up to date the shell alone may be old; a malformed content version offers nothing, a malformed shell version counts as unknown */
 export function releaseCheckOf(latest: ReleaseManifest, content: string, shell: string | null): UpdateCheck {
-  if (!VERSION_PATTERN.test(content) || compareVersions(latest.version, content) <= 0) return 'none';
+  if (!VERSION_PATTERN.test(content)) return 'none';
   const known = shell !== null && VERSION_PATTERN.test(shell);
+  if (compareVersions(latest.version, content) <= 0) return known && latest.shell !== undefined && compareVersions(shell, latest.shell) < 0 ? 'shell' : 'none';
   return !known || compareVersions(shell, latest.shellMin) >= 0 ? 'available' : 'new-shell';
 }
 
@@ -1756,10 +1764,12 @@ export function parseUpdateRun(raw: unknown, now: Date, alive: (pid: number) => 
   if ('finishedAt' in raw && typeof raw.finishedAt === 'string') run.finishedAt = raw.finishedAt;
   if ('error' in raw && typeof raw.error === 'string') run.error = raw.error;
   if ('dataRestored' in raw && raw.dataRestored === true) run.dataRestored = true;
+  if ('shell' in raw && raw.shell === true) run.shell = true;
   if ('pid' in raw && typeof raw.pid === 'number' && Number.isInteger(raw.pid)) run.pid = raw.pid;
   if (phase !== 'running') return run;
+  const shell = run.shell === true ? { shell: true as const } : {};
   const over = run.pid === undefined ? now.getTime() - Date.parse(startedAt) > UPDATE_STALE_MS : !alive(run.pid);
-  return over ? { phase: 'failed', startedAt, error: 'обновление прервалось' } : run;
+  return over ? { phase: 'failed', startedAt, error: 'обновление прервалось', ...shell } : run;
 }
 
 /** the program's new version would not stop during the rollback: it still runs, the previous one starts after a restart */
@@ -1769,6 +1779,7 @@ export function updateFailureText(run: UpdateRun): string {
   if (run.error === UPDATE_STUCK) {
     return `Не удалось обновить Worklog: ${UPDATE_STUCK} и всё ещё работает. Перезапустите Worklog — запустится прежняя версия; снимок данных перед обновлением сохранён.`;
   }
+  if (run.shell === true) return `Не удалось заменить программу Worklog: ${run.error ?? 'причина неизвестна'}. Осталась прежняя программа, данные на месте.`;
   const left = run.dataRestored === true ? 'данные возвращены из снимка перед обновлением' : 'данные не тронуты';
   return `Не удалось обновить Worklog: ${run.error ?? 'причина неизвестна'}. Осталась прежняя версия, ${left}.`;
 }
