@@ -23,6 +23,7 @@ async function rig(t: TestContext, profile: Profile | null = TEST_PROFILE): Prom
   const env: IntegrationsEnv = {
     profile,
     envFile: path.join(dir, 'env'),
+    profilePath: path.join(dir, 'profile.json'),
     jiraOn: false,
     jiraFiles: { p12Path: path.join(dir, 'jira.p12'), caPath: path.join(dir, 'jira-ca.crt'), keychainService: 'test-p12', tokenService: 'test-token' },
     transcribe: { whisperBin: undefined, model: undefined, lang: 'auto', ffmpegBin: 'ffmpeg', tmpDir: dir },
@@ -340,4 +341,15 @@ test('applyIntegrationSetting: шаблон ветки пишется, неко�
   await assert.rejects(applyIntegrationSetting(env, 'branch-template', 'x'), /кончается на \{keys\}/);
   await applyIntegrationSetting(env, 'branch-template', '');
   assert.doesNotMatch(await envText(env), /^WORKLOG_BRANCH_TEMPLATE=.+$/m);
+});
+
+test('readIntegrations: профиль не загружен, загружен, не читается', async t => {
+  const { env } = await rig(t);
+  assert.deepEqual((await readIntegrations(env)).profile, { state: 'none', detail: 'не загружен' });
+  await writeFile(env.profilePath, JSON.stringify(TEST_PROFILE));
+  assert.deepEqual((await readIntegrations(env)).profile, { state: 'on', detail: 'Jira, проектов: 2' });
+  await writeFile(env.profilePath, '{');
+  const broken = (await readIntegrations(env)).profile;
+  assert.equal(broken.state, 'error');
+  assert.match(broken.detail, /не JSON/);
 });

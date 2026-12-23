@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Profile, Ticket } from './model.ts';
-import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, parseProfile, profileQuickLinks, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText, withPersonalBranch, isBranchTemplate, isBranchSeparator, branchFromTemplate } from './model.ts';
+import { buildHosts, buildJobs, buildStateOf, detectLinkKind, envPlatforms, envSegments, envUrl, jiraTone, mergeRequestNumber, mergeRequestUrl, newProfileLinks, parseProfile, profileQuickLinks, profileSummary, profileUploadText, ProfileError, storybookLinks, ticketFromKey, ticketKeyExamples, standsCopyText, withPersonalBranch, isBranchTemplate, isBranchSeparator, branchFromTemplate } from './model.ts';
 import { TEST_PROFILE } from './test-profile.ts';
 
 function profileWith(patch: Record<string, unknown>): Record<string, unknown> {
@@ -236,4 +236,33 @@ test('isBranchTemplate и isBranchSeparator не пропускают то, чт
 test('branchFromTemplate: префикс шаблона и ключи через разделитель', () => {
   assert.equal(branchFromTemplate('{keys}', '_', ['APP-1', 'WEB-2']), 'APP-1_WEB-2');
   assert.equal(branchFromTemplate('feature/{keys}', '-', ['APP-1']), 'feature/APP-1');
+});
+
+const MAIL = { title: 'Почта', url: 'https://mail.example.com' };
+const WIKI = { title: 'Вики', url: 'https://wiki.example.com' };
+
+test('newProfileLinks: без прежнего профиля — все ссылки, с прежним — только с новым адресом', () => {
+  const previous: Profile = { ...TEST_PROFILE, links: [{ title: 'Каждый день', links: [MAIL] }, { title: 'Доки', links: [] }] };
+  const profile: Profile = { ...TEST_PROFILE, links: [{ title: 'Каждый день', links: [{ ...MAIL, title: 'Почта команды' }] }, { title: 'Доки', links: [WIKI] }] };
+  assert.deepEqual(newProfileLinks(profile, null, undefined), { groups: profile.links, skipped: [] });
+  assert.deepEqual(newProfileLinks(profile, previous, undefined), { groups: [{ title: 'Доки', links: [WIKI] }], skipped: [] });
+});
+
+test('newProfileLinks: ссылка с логином GitLab из прежнего профиля не приходит и не считается пропущенной', () => {
+  assert.deepEqual(newProfileLinks(TEST_PROFILE, null, undefined), { groups: [], skipped: ['Мои MR'] });
+  assert.deepEqual(newProfileLinks(TEST_PROFILE, TEST_PROFILE, undefined), { groups: [], skipped: [] });
+  assert.deepEqual(newProfileLinks(TEST_PROFILE, TEST_PROFILE, 'jdoe'), { groups: [], skipped: [] });
+});
+
+test('profileSummary называет только то, что в профиле есть', () => {
+  assert.equal(profileSummary(TEST_PROFILE), 'Jira, проектов: 2');
+  assert.equal(profileSummary({ version: 1, projects: TEST_PROFILE.projects, segments: [] }), 'проектов: 2');
+  assert.equal(profileSummary({ version: 1, projects: [], segments: [] }), '');
+});
+
+test('profileUploadText: итог загрузки по ссылкам', () => {
+  assert.equal(profileUploadText({ added: 7, present: 3, skipped: [] }), 'Добавлено ссылок: 7, уже были: 3');
+  assert.equal(profileUploadText({ added: 7, present: 0, skipped: [] }), 'Добавлено ссылок: 7');
+  assert.equal(profileUploadText({ added: 0, present: 0, skipped: [] }), 'Новых ссылок нет');
+  assert.equal(profileUploadText({ added: 1, present: 0, skipped: ['Мои MR'] }), 'Добавлено ссылок: 1. Пропущены без логина GitLab: Мои MR');
 });

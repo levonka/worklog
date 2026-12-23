@@ -1161,6 +1161,29 @@ export function profileQuickLinks(profile: Profile | null, gitlabUser: string | 
   return { groups: groups.filter(group => group.links.length > 0), skipped };
 }
 
+/** what an uploaded profile did to the sidebar links; `skipped` need a GitLab login */
+export interface ProfileUpload {
+  added: number;
+  present: number;
+  skipped: string[];
+}
+
+/** the links the previous profile did not have: the ones the user deleted since do not come back */
+export function newProfileLinks(profile: Profile, previous: Profile | null, gitlabUser: string | undefined): { groups: ProfileLinkGroup[]; skipped: string[] } {
+  const known = new Set((previous?.links ?? []).flatMap(group => group.links.map(link => link.url)));
+  const links = (profile.links ?? []).map(group => ({ ...group, links: group.links.filter(link => !known.has(link.url)) }));
+  return profileQuickLinks({ ...profile, links }, gitlabUser);
+}
+
+export function profileSummary(profile: Profile): string {
+  return [...(profile.jira === undefined ? [] : ['Jira']), ...(profile.projects.length === 0 ? [] : [`проектов: ${profile.projects.length}`])].join(', ');
+}
+
+export function profileUploadText({ added, present, skipped }: ProfileUpload): string {
+  const links = added === 0 && present === 0 ? 'Новых ссылок нет' : `Добавлено ссылок: ${added}${present === 0 ? '' : `, уже были: ${present}`}`;
+  return skipped.length === 0 ? links : `${links}. Пропущены без логина GitLab: ${skipped.join(', ')}`;
+}
+
 // --- stands, builds and Jira ---
 
 export const ENV_ROWS = ['stand', 'build'] as const;
@@ -2810,6 +2833,8 @@ export interface IntegrationLine {
 }
 
 export interface IntegrationsView {
+  /** the company profile on disk: not loaded, loaded with what it holds, or unreadable */
+  profile: IntegrationLine;
   /** null: no Jira in the profile */
   jira: (IntegrationLine & { steps: JiraSteps; tokenPageUrl: string }) | null;
   transcribe: IntegrationLine;

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Agent, AgentModelView, AgentRequest, AgentRun, Agreement, AppBundleState, BotSettings, BotView, BranchPlace, BranchesState, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, MigrationView, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
+import type { Agent, AgentModelView, AgentRequest, AgentRun, Agreement, AppBundleState, BotSettings, BotView, BranchPlace, BranchesState, BuildCell, Call, CallTopic, ChatDirects, ChecklistStage, Colleague, Direction, FocusAction, FocusData, IntegrationSetting, IntegrationsView, JiraHealth, Link, LinkKind, MigrationView, Note, NoteFile, NoteUrl, Onboarding, OnboardingPatch, Profile, ProfileUpload, QuickLink, QuickLinkGroup, RepeatDay, SecretKind, Status, Terminal, Ticket, Todo, UpdateCheckResult, UpdateRun, UpdateStatus, WorkEvent, WorklogState } from '@worklog/model';
 import type { Observable } from 'rxjs';
 
 export interface NewDirection {
@@ -293,6 +293,11 @@ export class ApiClient {
   /** the server writes the setting and restarts */
   setIntegration(setting: IntegrationSetting, value: string): Observable<{ restarting: true }> {
     return this.http.put<{ restarting: true }>(`/api/integrations/${setting}`, { value });
+  }
+
+  /** the text of a profile file; the server checks and saves it and restarts */
+  uploadProfile(text: string): Observable<ProfileUpload> {
+    return this.http.put<ProfileUpload>('/api/profile', { text });
   }
 
   saveJiraCert(p12: string): Observable<IntegrationsView['jira']> {

@@ -27,6 +27,8 @@ async function integrationsEnv(): Promise<IntegrationsEnv> {
   const readSecret = (service: string): Promise<string | null> => secrets.read(service);
   return {
     profile,
+    profilePath: config.PROFILE_PATH,
+    gitlabUser: config.GITLAB_USER,
     envFile: config.ENV_FILE,
     jiraOn: config.JIRA_ON,
     jiraFiles: config.JIRA_FILES,

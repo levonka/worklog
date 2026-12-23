@@ -1,7 +1,7 @@
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Agent, AgentModel, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, JenkinsLine, JiraSteps, PersonalBranch, Profile, ProfileJira, Terminal } from '../shared/model.ts';
-import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, TERMINAL_OPEN_LABELS, TERMINALS_BY_PLATFORM } from '../shared/model.ts';
+import { AGENT_LABELS, AGENTS, buildHosts, EDITORS, INTEGRATION_TASK_PHRASES, jiraIntegrationState, jiraStepsDone, jiraTokenPageUrl, profileSummary, TERMINAL_OPEN_LABELS, TERMINALS_BY_PLATFORM } from '../shared/model.ts';
 import type { AgentSetup } from './agents.ts';
 import { installedAgents } from './agents.ts';
 import { agentModelViews } from './agent-models.ts';
@@ -18,6 +18,7 @@ import type { TranscribeConfig } from './transcribe.ts';
 import { secretProblem } from './integration-secrets.ts';
 import type { Platform } from './platform.ts';
 import { platformFrom, SECRET_STORE_LABEL } from './platform.ts';
+import { loadProfile } from './profile.ts';
 import { findProgram } from './win-command.ts';
 import type { SecretWrite } from './secrets.ts';
 import { secretWriteError } from './secrets.ts';
@@ -28,6 +29,9 @@ import { jenkinsLogin, jenkinsService, jenkinsTokenPage } from './jenkins.ts';
 
 export interface IntegrationsEnv {
   profile: Profile | null;
+  profilePath: string;
+  /** fills the profile's links; a link that needs it is skipped without it */
+  gitlabUser?: string;
   envFile: string;
   jiraOn: boolean;
   jiraFiles: JiraFiles;
@@ -283,7 +287,8 @@ export async function saveJenkins(env: IntegrationsEnv, host: string, user: stri
 
 export async function readIntegrations(env: IntegrationsEnv): Promise<IntegrationsView> {
   const jira = env.profile?.jira;
-  const [jiraView, transcribe, secondAgent, terminals, editors, talk, chat, jenkins] = await Promise.all([
+  const [profile, jiraView, transcribe, secondAgent, terminals, editors, talk, chat, jenkins] = await Promise.all([
+    profileLine(env),
     jira === undefined ? Promise.resolve(null) : jiraLine(jira, env),
     transcribeCheck(env.transcribe, env.probes).then(lineOf),
     secondAgentLine(env),
@@ -294,6 +299,7 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     jenkinsLines(env),
   ]);
   return {
+    profile,
     jira: jiraView,
     transcribe,
     secondAgent,
@@ -306,6 +312,12 @@ export async function readIntegrations(env: IntegrationsEnv): Promise<Integratio
     branch: branchLine(env),
     models: await agentModelViews(installedAgents(env.agents.bins), env.models, env.home),
   };
+}
+
+async function profileLine(env: IntegrationsEnv): Promise<IntegrationLine> {
+  const { profile, error } = await loadProfile(env.profilePath);
+  if (error !== null) return { state: 'error', detail: error };
+  return profile === null ? { state: 'none', detail: 'не загружен' } : { state: 'on', detail: profileSummary(profile) };
 }
 
 function branchLine(env: IntegrationsEnv): IntegrationsView['branch'] {

@@ -2,12 +2,14 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { IntegrationsView as View, IntegrationTask } from '@worklog/model';
+import { TabsStore } from '../core/tabs-store';
 import { IntegrationsStore } from './integrations-store';
 import { IntegrationsView } from './integrations-view';
 
 const JIRA: NonNullable<View['jira']> = { state: 'none', detail: 'не подключена', steps: { cert: 'todo', password: 'todo', token: 'todo' }, tokenPageUrl: 'https://jira.example.com/secure/ViewProfile.jspa' };
 
 const VIEW: View = {
+  profile: { state: 'on', detail: 'Jira, проектов: 2' },
   jira: JIRA,
   transcribe: { state: 'none', detail: 'расшифровка не подключена' },
   secondAgent: { agent: 'codex', state: 'none', detail: 'Codex найден: /opt/codex' },
@@ -177,6 +179,22 @@ describe('IntegrationsView', () => {
     render({ ...VIEW, secondAgent: { agent: 'codex', state: 'on', detail: '/opt/codex' } });
     button('Отключить')?.click();
     expect(store.set).toHaveBeenCalledWith('second-agent', 'off');
+  });
+
+  it('без профиля сказано, откуда возьмётся Jira, и кнопка ведёт в «Настройки»', () => {
+    for (const state of ['none', 'error'] as const) {
+      render({ ...VIEW, jira: null, profile: { state, detail: '' } });
+      expect(host.textContent).toContain('Jira появится после загрузки профиля компании');
+      const openTab = vi.spyOn(TestBed.inject(TabsStore), 'openTab').mockImplementation(() => undefined);
+      button('Открыть настройки')?.click();
+      expect(openTab).toHaveBeenCalledExactlyOnceWith('settings');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('в профиле просто нет Jira — подсказки о профиле нет', () => {
+    render({ ...VIEW, jira: null });
+    expect(host.textContent).not.toContain('Jira появится');
   });
 
   it('a broken integration shows how to fix it as well', () => {

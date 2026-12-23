@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import type { IntegrationLine, IntegrationState, IntegrationTask, JenkinsLine } from '@worklog/model';
 import { AGENT_LABELS, RESET_RUN_TITLE } from '@worklog/model';
 import { inBackground } from '../core/background';
+import { TabsStore } from '../core/tabs-store';
 import { AgentAction } from './agent-action';
 import { ChatConnect } from './chat-connect';
 import { ChatBot } from './chat-bot';
@@ -23,6 +24,7 @@ export const STATE_LABELS: Record<IntegrationState, string> = { on: 'Подкл�
 })
 export class IntegrationsView {
   protected readonly store = inject(IntegrationsStore);
+  protected readonly tabs = inject(TabsStore);
   protected readonly stateLabels = STATE_LABELS;
   protected readonly agentLabels = AGENT_LABELS;
   protected readonly resetTitle = RESET_RUN_TITLE;

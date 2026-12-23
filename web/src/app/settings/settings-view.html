@@ -12,6 +12,21 @@
   @if (store.restarting()) {
     <p class="sv__restarting" role="status">Worklog перезапускается с новыми настройками…</p>
   } @else if (store.view(); as view) {
+    <section class="sv__group" aria-label="Профиль компании">
+      <div class="sv__row">
+        <div class="sv__main">
+          <h2 class="sv__name">Профиль компании</h2>
+          <p class="sv__sub">Jira, проекты, ветки, стенды и ссылки — одним файлом</p>
+        </div>
+        <input #profileFile class="sv__file" type="file" accept=".json,application/json" aria-label="Файл профиля" (change)="pickProfile(profileFile)" />
+        <button type="button" class="sv__button" [disabled]="sendingProfile()" (click)="profileFile.click()">{{ view.profile.state === 'on' ? 'Заменить…' : 'Выбрать файл…' }}</button>
+      </div>
+      <p class="sv__hint" [class.sv__hint_bad]="view.profile.state === 'error'">{{ profileState(view.profile) }}</p>
+      @if (store.profileUpload(); as result) {
+        <p class="sv__hint" role="status">{{ uploadText(result) }}</p>
+      }
+    </section>
+
     @if (view.branch; as branch) {
       <section class="sv__group" aria-label="Ветки">
         <div class="sv__head">

@@ -2,10 +2,12 @@ import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
 import { isRecord } from './guards.ts';
 import type { IntegrationSetting, SecretKind } from '../shared/model.ts';
-import { INTEGRATION_SETTINGS, SECRET_KINDS } from '../shared/model.ts';
+import { INTEGRATION_SETTINGS, ProfileError, SECRET_KINDS } from '../shared/model.ts';
 import type { IntegrationsEnv } from './integrations.ts';
 import { applyIntegrationSetting, readIntegrations, saveChat, saveJenkins, saveTalk } from './integrations.ts';
 import { saveP12, secretProblem } from './integration-secrets.ts';
+import type { ProfileUploadOptions } from './profile-upload.ts';
+import { saveUploadedProfile } from './profile-upload.ts';
 import type { SecretWrite } from './secrets.ts';
 import { secretWriteError } from './secrets.ts';
 import { ValidationError } from './store.ts';
@@ -51,7 +53,7 @@ function kindOf(name: string): SecretKind {
 }
 
 /** outside the undo history: settings and secrets are not the user's data */
-export function createIntegrationRoutes(options: IntegrationRoutesOptions | undefined, busy: () => Promise<string | null>): Route[] {
+export function createIntegrationRoutes(options: IntegrationRoutesOptions | undefined, busy: () => Promise<string | null>, importLinks: ProfileUploadOptions['importLinks']): Route[] {
   const ready = (): { opts: IntegrationRoutesOptions; env: IntegrationsEnv } => {
     if (options === undefined) throw new HttpError(UNAVAILABLE, 'Интеграции недоступны');
     return { opts: options, env: options.env() };
@@ -73,6 +75,23 @@ export function createIntegrationRoutes(options: IntegrationRoutesOptions | unde
   };
   return [
     { method: 'GET', pattern: /^\/api\/integrations$/, handler: async () => ({ status: OK, body: await readIntegrations(ready().env) }) },
+    {
+      method: 'PUT',
+      pattern: /^\/api\/profile$/,
+      handler: async ctx => {
+        const { opts, env } = ready();
+        const text = stringField(await body(ctx), 'text');
+        await notBusy();
+        try {
+          const saved = await saveUploadedProfile(text, { profilePath: env.profilePath, envFile: env.envFile, gitlabUser: env.gitlabUser, importLinks });
+          opts.restart();
+          return { status: ACCEPTED, body: saved };
+        } catch (error) {
+          if (error instanceof ProfileError) throw new HttpError(BAD_REQUEST, error.message);
+          throw error;
+        }
+      },
+    },
     {
       method: 'POST',
       pattern: /^\/api\/integrations\/restart$/,

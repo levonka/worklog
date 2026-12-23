@@ -165,6 +165,15 @@
   cursor: pointer;
 }
 
+.sv__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sv__file {
+  display: none;
+}
+
 .sv__select_short {
   min-width: 0;
 }

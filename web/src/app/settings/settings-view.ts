@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
-import type { AgentModelView, Editor, IntegrationSetting, IntegrationsView, Platform, Terminal } from '@worklog/model';
-import { AGENT_APP_LABELS, agentModelProblem, BRANCH_KEYS, branchFromTemplate, isBranchSeparator, isBranchTemplate, TERMINALS_BY_PLATFORM, ticketKeyExamples } from '@worklog/model';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import type { AgentModelView, Editor, IntegrationLine, IntegrationSetting, IntegrationsView, Platform, Terminal } from '@worklog/model';
+import { AGENT_APP_LABELS, agentModelProblem, BRANCH_KEYS, branchFromTemplate, isBranchSeparator, isBranchTemplate, TERMINALS_BY_PLATFORM, profileUploadText, ticketKeyExamples } from '@worklog/model';
 import { claudeModelChoices, codexModelPlaceholder, effortChoices } from '../core/agent-models';
 import type { ModelChoice } from '../core/agent-models';
 import { inBackground } from '../core/background';
@@ -45,8 +45,30 @@ export class SettingsView {
     return branchFromTemplate(template, separator, ticketKeyExamples(this.profiles.profile()));
   });
 
+  protected readonly sendingProfile = signal(false);
+  protected readonly uploadText = profileUploadText;
+
   constructor() {
     inBackground(this.store.load());
+  }
+
+  protected profileState(profile: IntegrationLine): string {
+    if (profile.state === 'error') return profile.detail;
+    if (profile.state !== 'on') return 'Не загружен';
+    return profile.detail === '' ? 'Загружен' : `Загружен · ${profile.detail}`;
+  }
+
+  /** the field is emptied: the same file, corrected, must be a change again */
+  protected async pickProfile(field: HTMLInputElement): Promise<void> {
+    const file = field.files?.[0];
+    if (file === undefined || this.sendingProfile()) return;
+    this.sendingProfile.set(true);
+    try {
+      await this.store.uploadProfile(file);
+    } finally {
+      field.value = '';
+      this.sendingProfile.set(false);
+    }
   }
 
   protected profileTemplate(branch: BranchView): string {

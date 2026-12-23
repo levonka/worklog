@@ -13,6 +13,7 @@ import { secretStore } from './secrets.ts';
 
 const IDLE_MS = 60_000;
 const SECRET = 's3cr3t-value';
+const NO_LINKS = async () => ({ added: 0, present: 0 });
 
 interface Rig {
   base: string;
@@ -33,6 +34,7 @@ async function rig(t: TestContext, { jiraOn = false, failWrite = false } = {}): 
     env: () => ({
       profile: TEST_PROFILE,
       envFile: path.join(dir, 'env'),
+      profilePath: path.join(dir, 'profile.json'),
       jiraOn: live.jiraOn,
       jiraFiles: { p12Path: path.join(dir, 'config', 'jira.p12'), caPath: path.join(dir, 'jira-ca.crt'), keychainService: 'test-p12', tokenService: 'test-token' },
       transcribe: { whisperBin: undefined, model: undefined, lang: 'auto', ffmpegBin: 'ffmpeg', tmpDir: dir },
@@ -159,7 +161,7 @@ test('with Jira on, a new secret or certificate restarts the server', async t =>
 
 test('while Worklog updates a setting is refused without a write or a restart', async t => {
   const { options, restarts } = await rig(t);
-  const routes = createIntegrationRoutes(options, async () => 'Идёт обновление Worklog');
+  const routes = createIntegrationRoutes(options, async () => 'Идёт обновление Worklog', NO_LINKS);
   const match = matchRoute(routes, 'PUT', '/api/integrations/editor');
   assert.ok(match !== null);
   await assert.rejects(match.route.handler({ params: match.params, query: new URLSearchParams(), readBody: async () => ({ value: 'none' }) }), (error: unknown) => {
@@ -181,7 +183,7 @@ test('with Jira on, the answer is ready before the restart: the old server must 
 
 test('with Jira on and an update running, a secret is refused before it is written', async t => {
   const { options, written, restarts } = await rig(t, { jiraOn: true });
-  const routes = createIntegrationRoutes(options, async () => 'Идёт обновление Worklog');
+  const routes = createIntegrationRoutes(options, async () => 'Идёт обновление Worklog', NO_LINKS);
   for (const [route, body] of [['/api/integrations/jira/secret', { kind: 'token', value: SECRET }], ['/api/integrations/jira/cert', { p12: 'Y2VydA==' }]] as const) {
     const match = matchRoute(routes, 'PUT', route);
     assert.ok(match !== null);
@@ -204,7 +206,7 @@ test('POST /api/integrations/restart restarts unless busy', async t => {
   const answer = await fetch(`${base}/api/integrations/restart`, { method: 'POST' });
   assert.equal(answer.status, 202);
   assert.equal(restarts.count, 1);
-  const match = matchRoute(createIntegrationRoutes(options, async () => 'Идёт обновление Worklog'), 'POST', '/api/integrations/restart');
+  const match = matchRoute(createIntegrationRoutes(options, async () => 'Идёт обновление Worklog', NO_LINKS), 'POST', '/api/integrations/restart');
   assert.ok(match !== null);
   await assert.rejects(match.route.handler({ params: [], query: new URLSearchParams(), readBody: async () => undefined }), /Идёт обновление/);
   assert.equal(restarts.count, 1);
@@ -279,4 +281,34 @@ test('шаблон ветки из окна пишется в env и перез�
   assert.match(await readFile(options.env().envFile, 'utf8'), /^WORKLOG_BRANCH_TEMPLATE=\{keys\}$/m);
   assert.equal((await put(base, '/api/integrations/branch-template', { value: 'x' })).status, 400);
   assert.equal(restarts.count, 1);
+});
+
+test('профиль из окна сохраняется, его ссылки попадают в сайдбар, сервер перезапускается один раз', async t => {
+  const { base, options, restarts } = await rig(t);
+  const text = JSON.stringify({ ...TEST_PROFILE, links: [...(TEST_PROFILE.links ?? []), { title: 'Доки', links: [{ title: 'Вики', url: 'https://wiki.example.com' }] }] });
+  const answer = await put(base, '/api/profile', { text });
+  assert.equal(answer.status, 202);
+  assert.deepEqual(await answer.json(), { added: 1, present: 0, skipped: ['Мои MR'] });
+  assert.equal(restarts.count, 1);
+  assert.equal(await readFile(options.env().profilePath, 'utf8'), text);
+  assert.match(await (await fetch(`${base}/api/state`)).text(), /https:\/\/wiki\.example\.com/);
+});
+
+test('негодный профиль: 400 с причиной, без записи и перезапуска', async t => {
+  const { base, options, restarts } = await rig(t);
+  const answer = await put(base, '/api/profile', { text: '{"version":1,"projects":[],"segments":5}' });
+  assert.equal(answer.status, 400);
+  assert.match(String(await errorOf(answer)), /^Профиль из файла: segments/);
+  assert.equal((await put(base, '/api/profile', {})).status, 400);
+  assert.equal(restarts.count, 0);
+  await assert.rejects(readFile(options.env().profilePath), /ENOENT/);
+});
+
+test('пока идёт обновление Worklog, профиль не принимается', async t => {
+  const { options, restarts } = await rig(t);
+  const match = matchRoute(createIntegrationRoutes(options, async () => 'Идёт обновление Worklog', NO_LINKS), 'PUT', '/api/profile');
+  assert.ok(match !== null);
+  await assert.rejects(match.route.handler({ params: [], query: new URLSearchParams(), readBody: async () => ({ text: JSON.stringify(TEST_PROFILE) }) }), /Идёт обновление/);
+  assert.equal(restarts.count, 0);
+  await assert.rejects(readFile(options.env().profilePath), /ENOENT/);
 });

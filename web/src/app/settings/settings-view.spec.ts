@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
-import type { IntegrationsView as View } from '@worklog/model';
+import type { IntegrationsView as View, ProfileUpload } from '@worklog/model';
 import { TEST_PROFILE } from '@worklog/test-profile';
 import { IntegrationsStore } from '../integrations/integrations-store';
 import { ProfileStore } from '../core/profile-store';
@@ -10,6 +10,7 @@ import { SettingsView } from './settings-view';
 const BRANCH: NonNullable<View['branch']> = { template: null, separator: null, profile: { prefix: 'feature/', separator: '_' } };
 
 const VIEW: View = {
+  profile: { state: 'on', detail: 'Jira, проектов: 2' },
   jira: null,
   transcribe: { state: 'none', detail: '' },
   secondAgent: null,
@@ -31,6 +32,8 @@ function fakeIntegrations(view: View | null) {
     failure: signal<string | null>(null),
     load: vi.fn(async () => undefined),
     set: vi.fn(async (): Promise<boolean> => true),
+    profileUpload: signal<ProfileUpload | null>(null),
+    uploadProfile: vi.fn(async (_file: File): Promise<boolean> => true),
   };
 }
 
@@ -125,12 +128,12 @@ describe('SettingsView', () => {
 
   it('показывает ветки и терминал с редактором', () => {
     render(VIEW);
-    expect(groups()).toEqual(['Ветки', 'Терминал и редактор']);
+    expect(groups()).toEqual(['Профиль компании', 'Ветки', 'Терминал и редактор']);
   });
 
   it('без ветки в профиле блока «Ветки» нет', () => {
     render({ ...VIEW, branch: null });
-    expect(groups()).toEqual(['Терминал и редактор']);
+    expect(groups()).toEqual(['Профиль компании', 'Терминал и редактор']);
   });
 
   it('пример ветки меняется при наборе', () => {
@@ -214,5 +217,69 @@ describe('SettingsView', () => {
     render({ ...VIEW, editor: { value: 'cursor', installed: ['vscode'] } });
     const editor = host.querySelector<HTMLSelectElement>('select[aria-label="Редактор"]');
     expect(Array.from(editor?.options ?? []).map(option => option.textContent)).toEqual(['Cursor — не найден', 'VS Code', 'Нет']);
+  });
+
+  function profileSection(): string {
+    return host.querySelector('[aria-label="Профиль компании"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  }
+
+  function profileButton(): HTMLButtonElement {
+    const found = host.querySelector<HTMLButtonElement>('[aria-label="Профиль компании"] button');
+    if (found === null) throw new Error('нет кнопки профиля');
+    return found;
+  }
+
+  function pick(file: File): HTMLInputElement {
+    const field = input('Файл профиля');
+    Object.defineProperty(field, 'files', { value: [file], configurable: true });
+    field.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    return field;
+  }
+
+  it('профиль: не загружен, загружен, не читается', () => {
+    render({ ...VIEW, profile: { state: 'none', detail: 'не загружен' } });
+    expect(profileSection()).toContain('Не загружен');
+    expect(profileButton().textContent?.trim()).toBe('Выбрать файл…');
+    store.view.set(VIEW);
+    fixture.detectChanges();
+    expect(profileSection()).toContain('Загружен · Jira, проектов: 2');
+    expect(profileButton().textContent?.trim()).toBe('Заменить…');
+    store.view.set({ ...VIEW, profile: { state: 'on', detail: '' } });
+    fixture.detectChanges();
+    expect(profileSection()).not.toContain('·');
+    store.view.set({ ...VIEW, profile: { state: 'error', detail: 'Профиль: не JSON' } });
+    fixture.detectChanges();
+    expect(profileSection()).toContain('Профиль: не JSON');
+    expect(profileButton().textContent?.trim()).toBe('Выбрать файл…');
+  });
+
+  it('профиль: кнопка открывает выбор файла, итог загрузки виден в разделе', () => {
+    render(VIEW);
+    const open = vi.spyOn(input('Файл профиля'), 'click').mockImplementation(() => undefined);
+    profileButton().click();
+    expect(open).toHaveBeenCalledOnce();
+    store.profileUpload.set({ added: 7, present: 3, skipped: [] });
+    fixture.detectChanges();
+    expect(profileSection()).toContain('Добавлено ссылок: 7, уже были: 3');
+  });
+
+  it('профиль: пока файл уходит, кнопка недоступна; после отказа тот же файл можно выбрать снова', async () => {
+    render(VIEW);
+    let answer = (_ok: boolean): void => undefined;
+    store.uploadProfile.mockImplementationOnce(() => new Promise<boolean>(resolve => (answer = resolve)));
+    const file = new File(['{'], 'profile.json');
+    const field = input('Файл профиля');
+    const cleared = vi.spyOn(field, 'value', 'set');
+    pick(file);
+    expect(store.uploadProfile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(profileButton().disabled).toBe(true);
+    answer(false);
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(profileButton().disabled).toBe(false);
+    expect(cleared).toHaveBeenLastCalledWith('');
+    pick(file);
+    expect(store.uploadProfile).toHaveBeenCalledTimes(2);
   });
 });

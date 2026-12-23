@@ -19,6 +19,11 @@
       <section class="iv__group" aria-label="Jira">
         <wl-jira-connect [jira]="jira" [platform]="view.platform" />
       </section>
+    } @else if (view.profile.state !== 'on') {
+      <div class="iv__profile">
+        <span class="iv__hint">Jira появится после загрузки профиля компании</span>
+        <button type="button" class="iv__button" (click)="tabs.openTab('settings')">Открыть настройки</button>
+      </div>
     }
 
     <section class="iv__group" aria-label="Расшифровка созвонов">

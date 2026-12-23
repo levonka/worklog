@@ -299,7 +299,8 @@ test('doctor reports the profile: missing, without a source, broken', async t =>
   const { machine, config, probes } = await rig(t, null);
   assert.equal(byId(await runDoctor(machine, config, probes), 'profile').status, 'warn');
   await writeFile(config.profilePath, JSON.stringify(NO_JIRA));
-  assert.match(byId(await runDoctor(machine, { ...config, profileSource: undefined }, probes), 'profile').detail, /источник не записан/);
+  const uploaded = byId(await runDoctor(machine, { ...config, profileSource: undefined }, probes), 'profile');
+  assert.deepEqual([uploaded.status, uploaded.detail], ['ok', 'версия 1, источник не записан: новый профиль — файлом в «Настройках» окна']);
   await writeFile(config.profilePath, '{');
   assert.equal(byId(await runDoctor(machine, config, probes), 'profile').status, 'fail');
 });

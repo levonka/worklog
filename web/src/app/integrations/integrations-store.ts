@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import type { IntegrationSetting, IntegrationsView, IntegrationTask, SecretKind } from '@worklog/model';
+import type { IntegrationSetting, IntegrationsView, IntegrationTask, ProfileUpload, SecretKind } from '@worklog/model';
 import { baseBranch, integrationFailures } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
@@ -28,6 +28,7 @@ export class IntegrationsStore {
   private readonly busy = signal(false);
   private readonly waitingRestart = signal(false);
   private readonly error = signal<string | null>(null);
+  private readonly uploaded = signal<ProfileUpload | null>(null);
   /** pressed, the run not in the data yet: a second press must not start a second agent */
   private readonly starting = signal<ReadonlySet<IntegrationTask>>(new Set());
   private watched = false;
@@ -37,6 +38,8 @@ export class IntegrationsStore {
   /** after a setting was sent, until the restarted server answers */
   readonly restarting = this.waitingRestart.asReadonly();
   readonly failure = this.error.asReadonly();
+  /** what the last uploaded profile did to the sidebar links; outlives the restart, not a reload of the window */
+  readonly profileUpload = this.uploaded.asReadonly();
   /** setup runs the agent has not finished yet */
   readonly running = computed<ReadonlySet<IntegrationTask>>(
     () => new Set([...this.starting(), ...this.worklog.activeRuns().flatMap(run => (run.integration === undefined ? [] : [run.integration]))]),
@@ -87,6 +90,20 @@ export class IntegrationsStore {
       return true;
     } catch (error) {
       this.error.set(messageOf(error, 'Не удалось поменять настройку'));
+      return false;
+    }
+  }
+
+  /** true once the server saved the profile and restarts */
+  async uploadProfile(file: File): Promise<boolean> {
+    this.error.set(null);
+    this.uploaded.set(null);
+    try {
+      this.uploaded.set(await firstValueFrom(this.api.uploadProfile(await file.text())));
+      this.waitingRestart.set(true);
+      return true;
+    } catch (error) {
+      this.error.set(messageOf(error, 'Не удалось загрузить профиль'));
       return false;
     }
   }

@@ -13,6 +13,7 @@ import {
   DATA_DIR,
   EDITOR,
   ENV_FILE,
+  GITLAB_USER,
   integrationSettings,
   IDLE_MS,
   CLOSE_MS,
@@ -208,6 +209,8 @@ try {
       env: () => ({
         ...integrationSettings(),
         profile,
+        profilePath: PROFILE_PATH,
+        gitlabUser: GITLAB_USER,
         envFile: ENV_FILE,
         jiraFiles: JIRA_FILES,
         jenkins,

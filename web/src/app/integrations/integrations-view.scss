@@ -194,3 +194,10 @@
   color: var(--wl-text-2);
   font-size: 12px;
 }
+
+.iv__profile {
+  max-width: 640px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

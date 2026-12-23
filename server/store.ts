@@ -1249,13 +1249,15 @@ export class Store {
 
   async importQuickLinks(groups: readonly ProfileLinkGroup[]): Promise<{ added: number; present: number }> {
     return this.mutate(s => {
-      const known = new Set(s.linkGroups.flatMap(group => group.links.map(link => link.url)));
+      // an address copied from the browser ends with a slash
+      const plain = (url: string): string => url.replace(/\/+$/, '');
+      const known = new Set(s.linkGroups.flatMap(group => group.links.map(link => plain(link.url))));
       let added = 0;
       let present = 0;
       for (const source of groups) {
         for (const link of source.links) {
           const url = withScheme(link.url.trim());
-          if (known.has(url)) {
+          if (known.has(plain(url))) {
             present++;
             continue;
           }
@@ -1267,7 +1269,7 @@ export class Store {
           const quickLink: QuickLink = { title: link.title, url };
           if (link.description !== undefined) quickLink.description = link.description;
           group.links.push(quickLink);
-          known.add(url);
+          known.add(plain(url));
           added++;
         }
       }

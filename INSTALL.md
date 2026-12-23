@@ -83,6 +83,8 @@ In a clone the window runs the steps below by itself from its «Обновить
 
 `~/.local/bin/worklog profile update`, then restart the server if it runs (step 5 above; in the program `~/.local/bin/worklog integration restart`). Sidebar links are left alone; when the colleague asks for the missing ones, `quicklink import` adds only links whose address they do not have yet.
 
+A profile that came as a file needs no agent: the colleague picks it in the window, «Настройки» → «Профиль компании». The server checks it, adds the new sidebar links and restarts itself. That clears the recorded link (`doctor`: «источник не записан», which is `ok`), so `profile update` has nothing to fetch and the next version is loaded as a file too; `profile fetch <profile link>` brings the link back.
+
 ## Integrations
 
 What is not part of the install. The window's «Интеграции» page shows each one, switches the settings itself and, for what needs programs installed, starts you with one of the phrases below; the colleague may also say the phrase in any session. `~/.local/bin/worklog integration list` shows the same state as the page.

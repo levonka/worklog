@@ -12,6 +12,7 @@ const STARTED = '2026-12-02T09:00:00.000Z';
 const JIRA: NonNullable<IntegrationsView['jira']> = { state: 'none', detail: 'не подключена', steps: { cert: 'todo', password: 'todo', token: 'todo' }, tokenPageUrl: 'https://jira.example.com/secure/ViewProfile.jspa' };
 
 const VIEW: IntegrationsView = {
+  profile: { state: 'on', detail: 'Jira, проектов: 2' },
   jira: JIRA,
   transcribe: { state: 'none', detail: 'расшифровка не подключена' },
   secondAgent: { agent: 'codex', state: 'none', detail: 'Codex найден: /opt/codex' },
@@ -119,6 +120,28 @@ describe('IntegrationsStore', () => {
     request.flush(chat);
     expect(await saved).toBe(true);
     expect(store.view()?.chat).toEqual(chat);
+  });
+
+  it('профиль: текст файла уходит на сервер, итог переживает перезапуск, отказ его сбрасывает', async () => {
+    await load();
+    const uploading = store.uploadProfile(new File(['{"version":1}'], 'profile.json'));
+    await settle();
+    const request = http.expectOne({ method: 'PUT', url: '/api/profile' });
+    expect(request.request.body).toEqual({ text: '{"version":1}' });
+    request.flush({ added: 7, present: 3, skipped: [] }, { status: 202, statusText: 'Accepted' });
+    expect(await uploading).toBe(true);
+    expect(store.restarting()).toBe(true);
+    await load();
+    expect(store.restarting()).toBe(false);
+    expect(store.profileUpload()).toEqual({ added: 7, present: 3, skipped: [] });
+
+    const refused = store.uploadProfile(new File(['{'], 'other.json'));
+    await settle();
+    http.expectOne({ method: 'PUT', url: '/api/profile' }).flush({ error: 'Профиль из файла: не JSON' }, { status: 400, statusText: 'Bad Request' });
+    expect(await refused).toBe(false);
+    expect(store.failure()).toBe('Профиль из файла: не JSON');
+    expect(store.restarting()).toBe(false);
+    expect(store.profileUpload()).toBeNull();
   });
 
   it('sends the certificate in base64', async () => {

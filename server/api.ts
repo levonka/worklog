@@ -330,7 +330,7 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
   return [
     ...routes.map(item => route(item.method, item.pattern, ctx => history.track(() => item.handler(ctx)))),
     ...createUpdateRoutes(update),
-    ...createIntegrationRoutes(integrations, async () => ((await updateRunning(update)) ? 'Идёт обновление Worklog' : null)),
+    ...createIntegrationRoutes(integrations, async () => ((await updateRunning(update)) ? 'Идёт обновление Worklog' : null), groups => store.importQuickLinks(groups)),
     ...createChatAppRoutes(chatApp),
     // outside history: a build started is not the user's data to undo
     ...createBuildRoutes(builds),

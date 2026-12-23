@@ -852,7 +852,7 @@ async function profileFetch(args: string[], _store: Store, env: Env): Promise<st
 async function profileUpdate(args: string[], _store: Store, env: Env): Promise<string> {
   const { positionals } = parseArgs({ args, allowPositionals: true, strict: true });
   positionalsOf(positionals, 'profile update');
-  if (env.profileSource === undefined) throw new Error('Источник профиля не записан: worklog profile fetch <ссылка или полный путь>');
+  if (env.profileSource === undefined) throw new Error('Источник профиля не записан: worklog profile fetch <ссылка или полный путь> или файлом в «Настройках» окна');
   return saveProfile(env.profileSource, env, undefined);
 }
 

@@ -107,6 +107,7 @@ const JIRA_FIXES: Record<JiraErrorKind, string> = {
   other: 'повтори позже; не проходит — посмотри server.log в папке logs',
 };
 export const INTEGRATIONS_PAGE = 'страница «Интеграции» в окне Worklog';
+const PROFILE_IN_WINDOW = 'или файлом в «Настройках» окна';
 const AUTOMATION_NOTE = 'при первом запуске агента macOS спросит, можно ли управлять терминалом («Автоматизация») — нажать «Разрешить»';
 
 function check(id: CheckId, status: CheckStatus, detail: string, fix?: string): Check {
@@ -365,9 +366,9 @@ async function codeRootCheck(config: DoctorConfig, probes: DoctorProbes, hasGit:
 }
 
 function profileCheck(config: DoctorConfig, profile: Profile | null, error: string | null): Check {
-  if (error !== null) return check('profile', 'fail', error, 'worklog profile update или worklog profile fetch <ссылка>');
-  if (profile === null) return check('profile', 'warn', `нет профиля ${config.profilePath}: Worklog работает без Jira, веток и стендов`, 'worklog profile fetch <ссылка на профиль компании>');
-  if (config.profileSource === undefined) return check('profile', 'warn', `версия ${profile.version}, источник не записан — «обнови профиль» не сработает`, 'worklog profile fetch <ссылка на профиль компании>');
+  if (error !== null) return check('profile', 'fail', error, `worklog profile update, worklog profile fetch <ссылка> ${PROFILE_IN_WINDOW}`);
+  if (profile === null) return check('profile', 'warn', `нет профиля ${config.profilePath}: Worklog работает без Jira, веток и стендов`, `worklog profile fetch <ссылка на профиль компании> ${PROFILE_IN_WINDOW}`);
+  if (config.profileSource === undefined) return check('profile', 'ok', `версия ${profile.version}, источник не записан: новый профиль — файлом в «Настройках» окна`);
   return check('profile', 'ok', `версия ${profile.version}, источник ${config.profileSource}`);
 }
 
