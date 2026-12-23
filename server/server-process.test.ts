@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { healthy, listenerPid, liveNode } from './server-process.ts';
+import { healthy, listenerPid, liveNode, stopOwnServer, windowConnected } from './server-process.ts';
 import { runtimeNode } from './program-links.ts';
 import type { Platform } from './platform.ts';
 
@@ -22,9 +22,9 @@ test('listenerPid finds whoever listens on the port and nobody on a free one', a
 });
 
 /** a Worklog stand-in: /api/health names `version` (none: an older server that does not say), / answers 200 */
-async function fakeServer(t: TestContext, version?: string): Promise<number> {
+async function fakeServer(t: TestContext, version?: string, counts: object = {}): Promise<number> {
   const server = http.createServer((req, res) => {
-    if (req.url === '/api/health') res.end(JSON.stringify({ ok: true, clients: 0, ...(version === undefined ? {} : { version }) }));
+    if (req.url === '/api/health') res.end(JSON.stringify({ ok: true, clients: 0, ...counts, ...(version === undefined ? {} : { version }) }));
     else res.end('<!doctype html>');
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -102,4 +102,15 @@ test('liveNode на Windows: execPath удалён — копия node.exe из 
   await writeFile(mac, '');
   assert.equal(liveNode(path.join(home, 'gone'), home, 'win', () => {}), runtimeNode(home, '2026.12.10', 'win'));
   assert.equal(liveNode(path.join(home, 'gone'), home, 'mac', () => {}), mac);
+});
+
+test('окно программы открыто — только когда подключилось оно, а не вкладка браузера', async t => {
+  assert.equal(await windowConnected(await fakeServer(t, '2026.12.25', { clients: 1, windows: 0 }), 0), false);
+  assert.equal(await windowConnected(await fakeServer(t, '2026.12.25', { clients: 1, windows: 1 }), 0), true);
+});
+
+test('порт заняла другая программа — она не останавливается', async t => {
+  // the version is what the program's own server tells; the stand-in lives in this very process, so a signal would end the test
+  const port = await fakeServer(t);
+  await assert.rejects(stopOwnServer(port, 999_999), /другая программа/);
 });

@@ -33,6 +33,8 @@ export interface LiveHubOptions {
 export interface LiveHub {
   handle(req: IncomingMessage, res: ServerResponse): void;
   clientCount(): number;
+  /** of them the windows of the Worklog program, not browser tabs */
+  windowCount(): number;
   /** Any request: with no windows open, the idle countdown starts over */
   touch(): void;
   /** Tells the windows to reload, for what changes outside the data files */
@@ -45,6 +47,7 @@ const watchRecursive: WatchFn = (dir, onChange) => fsWatch(dir, { recursive: tru
 export function createLiveHub(opts: LiveHubOptions): LiveHub {
   const watch = opts.watch ?? watchRecursive;
   const clients = new Set<ServerResponse>();
+  const windows = new Set<ServerResponse>();
   let closed = false;
   let idleTimer: NodeJS.Timeout | undefined;
   let hadWindow = false;
@@ -118,18 +121,21 @@ export function createLiveHub(opts: LiveHubOptions): LiveHub {
   startIdleTimer();
 
   return {
-    handle(_req, res) {
+    handle(req, res) {
       res.writeHead(OK, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       res.flushHeaders();
       clients.add(res);
+      if (req.headers['user-agent']?.includes('WorklogApp') === true) windows.add(res);
       hadWindow = true;
       stopIdleTimer();
       res.on('close', () => {
         clients.delete(res);
+        windows.delete(res);
         if (!closed && clients.size === 0) startIdleTimer();
       });
     },
     clientCount: () => clients.size,
+    windowCount: () => windows.size,
     touch() {
       if (!closed && clients.size === 0) startIdleTimer();
     },
@@ -146,6 +152,7 @@ export function createLiveHub(opts: LiveHubOptions): LiveHub {
       stopIdleTimer();
       for (const res of clients) res.end();
       clients.clear();
+      windows.clear();
     },
   };
 }

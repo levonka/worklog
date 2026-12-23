@@ -136,7 +136,8 @@ export async function deployBundled(paths: ProgramPaths, bundled: string): Promi
 async function updateRunning(paths: ProgramPaths, now: Date): Promise<boolean> {
   try {
     const raw: unknown = JSON.parse(await readFile(path.join(paths.logs, UPDATE_RUN_NAME), 'utf8'));
-    return parseUpdateRun(raw, now, processAlive)?.phase === 'running';
+    const run = parseUpdateRun(raw, now, processAlive);
+    return run?.phase === 'running' && run.downloading !== true;
   } catch {
     return false;
   }

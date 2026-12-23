@@ -406,13 +406,21 @@ const POWERSHELL_TIMEOUT_MS = 30_000;
 
 const systemPowerShell: PowerShellRun = (bin, args, env) =>
   new Promise((resolve, reject) => {
-    const child = spawnCommand('win', bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'], timeout: POWERSHELL_TIMEOUT_MS });
+    const child = spawnCommand('win', bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    // not the option of spawn: its timer outlives a failed start and holds the process for the whole time
+    const timer = setTimeout(() => child.kill(), POWERSHELL_TIMEOUT_MS);
     let stdout = '';
     let stderr = '';
     child.stdout?.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
     child.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-    child.on('error', reject);
-    child.on('close', code => resolve({ code, stdout, stderr }));
+    child.on('error', error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('close', code => {
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    });
   });
 
 /** the folder into the user's PATH, passed to PowerShell only in its environment; 'present': it was there */

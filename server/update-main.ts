@@ -14,7 +14,7 @@ import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
 import { installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
-import { healthy as healthyOn, listenerPid, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn, windowConnected } from './server-process.ts';
+import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopOwnServer, stopServer as stopServerOn, windowConnected } from './server-process.ts';
 import { withLaunchLock } from './program-launch.ts';
 import { prepareShell, runUpdateWithShell, swapShell } from './shell-swap.ts';
 import type { ShellDeps } from './shell-swap.ts';
@@ -91,7 +91,7 @@ const shellDeps = (): ShellDeps => ({
   ...shellSystem({ platform: PLATFORM, env: process.env, shellVersion: SHELL_VERSION, openBin: OPEN_BIN, osascriptBin: OSASCRIPT_BIN, powershellBin: POWERSHELL_BIN, logsDir: LOGS_DIR, log }),
   // the server of the new program is not the one that started this process
   locked: fn => withLaunchLock(PROGRAM_HOME, fn),
-  stopServer: async () => stopServerOn(PORT, (await listenerPid(PORT)) ?? serverPid),
+  stopServer: () => stopOwnServer(PORT, serverPid),
   windowUp: timeoutMs => windowConnected(PORT, timeoutMs),
   writeRun,
   now: () => new Date(),
@@ -107,7 +107,10 @@ async function updateProgram(): Promise<void> {
       content: () => readCurrent(program),
       shell: SHELL_VERSION,
       updateContent: updateContent,
-      prepare: manifest => prepareShell(deps, manifest),
+      prepare: async manifest => {
+        await writeRun({ phase: 'running', startedAt, pid: process.pid, downloading: true });
+        await prepareShell(deps, manifest);
+      },
       writeRun,
       now: deps.now,
       log,

@@ -722,3 +722,16 @@ test('запускальщик текущей версии упал и встр�
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, `сломанный запускальщик\nПорт ${address.port} занят другой программой\n`);
 });
+
+test('новая программа ещё скачивается — запуск не ждёт', async t => {
+  const { home, bundled, paths } = await setup(t);
+  await mkdir(paths.logs, { recursive: true });
+  await writeFile(path.join(paths.logs, 'update.json'), JSON.stringify({ phase: 'running', startedAt: new Date().toISOString(), pid: process.pid, downloading: true }));
+  const server = fakeServer(home);
+  const messages: string[] = [];
+
+  await launchProgram(deps(home, bundled, server, { log: message => void messages.push(message) }));
+
+  assert.deepEqual(server.state.starts, [BUNDLED]);
+  assert.ok(!messages.some(message => message.includes('Идёт обновление')));
+});

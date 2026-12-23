@@ -167,7 +167,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     );
     focusTimer.unref();
   };
-  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, migration: opts.migration === undefined ? undefined : { ...opts.migration, dataDir: opts.dataDir }, builds: opts.builds, bot: botRoutes(opts.bot, bot), contentVersion: opts.contentVersion });
+  const routes = createApiRoutes(store, history, live.clientCount, { code: opts.code, agent: opts.agent, jira, chat, branches, update, onFocus: scheduleFocus, integrations: opts.integrations, recordings: opts.recordings, chatApp: opts.chatApp, appBundle: opts.appBundle, migration: opts.migration === undefined ? undefined : { ...opts.migration, dataDir: opts.dataDir }, builds: opts.builds, bot: botRoutes(opts.bot, bot), contentVersion: opts.contentVersion, windowCount: live.windowCount });
   const favicons = createFavicons({ profileDir: opts.chromeProfileDir ?? null, snapshotMs: FAVICON_SNAPSHOT_MS });
   let port = 0;
   const server = createServer((req, res) => {

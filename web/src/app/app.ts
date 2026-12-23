@@ -29,6 +29,7 @@ import { TabBar } from './tab-bar/tab-bar';
 import { TopBar } from './top-bar/top-bar';
 import { inBackground } from './core/background';
 
+const REPLACING = 'Ставлю новую программу: окно закроется и откроется снова…';
 const RESTARTING = 'Worklog перезапускается с новыми настройками…';
 
 interface Problem {
@@ -45,7 +46,7 @@ interface Problem {
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-root', '(document:keydown)': 'hotkeys.handle($event)', '(document:click)': 'chatApp.handleClick($event)', '(window:focus)': 'onWindowFocus()' },
+  host: { class: 'wl-root', '(document:keydown)': 'onKeydown($event)', '(document:click)': 'chatApp.handleClick($event)', '(window:focus)': 'onWindowFocus()' },
 })
 export class App implements OnInit {
   protected readonly store = inject(WorklogStore);
@@ -54,7 +55,7 @@ export class App implements OnInit {
   private readonly updates = inject(UpdateStore);
   private readonly integrations = inject(IntegrationsStore);
   protected readonly tabs = inject(TabsStore);
-  protected readonly hotkeys = inject(Hotkeys);
+  private readonly hotkeys = inject(Hotkeys);
   protected readonly chatApp = inject(ChatApp);
   private readonly branches = inject(BranchesStore);
   protected readonly agentSheet = inject(AgentSheet);
@@ -64,12 +65,13 @@ export class App implements OnInit {
 
   /** the window under the tour's dim takes no keyboard focus either */
   protected readonly touring = computed(() => this.tour.current() !== null);
-  /** the tour, «Что нового» or the palette over the window: what is under them takes no keys or clicks */
-  protected readonly covered = computed(() => this.touring() || this.whatsNew.shown() !== null || this.palette.open());
+  /** the tour, «Что нового» or the palette over the window, or the window about to close: what is under takes no keys or clicks */
+  protected readonly covered = computed(() => this.touring() || this.whatsNew.shown() !== null || this.palette.open() || this.updates.closing());
   /** the screens leave room at the bottom so the first steps button never hides their last line */
   protected readonly cornerShown = computed(() => !this.touring() && firstStepsShown(this.store.state()));
 
   protected readonly problem = computed<Problem | null>(() => {
+    if (this.updates.closing()) return { text: REPLACING, dismiss: null, quiet: true };
     // a restart for a new setting is no lost connection
     if (!this.live.connected()) return this.integrations.restarting() ? { text: RESTARTING, dismiss: null, quiet: true } : { text: NO_CONNECTION, dismiss: null };
     const loadError = this.store.loadError();
@@ -97,6 +99,10 @@ export class App implements OnInit {
     inBackground(this.store.refresh());
     inBackground(this.updates.load());
     this.live.start();
+  }
+
+  protected onKeydown(event: Event): void {
+    if (!this.updates.closing()) this.hotkeys.handle(event);
   }
 
   // an app installed or removed while the window stays open

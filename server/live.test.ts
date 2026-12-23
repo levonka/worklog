@@ -190,11 +190,11 @@ test('onIdle does not fire while a client is connected, fires after it disconnec
 
   await sleep(IDLE_MS * 2);
   assert.equal(idleCalls, before);
-  assert.deepEqual(await health(app.url), { ok: true, clients: 1, version: null, pid: process.pid });
+  assert.deepEqual(await health(app.url), { ok: true, clients: 1, windows: 0, version: null, pid: process.pid });
 
   live.disconnect();
   assert.ok(await waitFor(() => idleCalls === before + 1, IDLE_MS * 5), 'onIdle did not fire after the client left');
-  assert.deepEqual(await health(app.url), { ok: true, clients: 0, version: null, pid: process.pid });
+  assert.deepEqual(await health(app.url), { ok: true, clients: 0, windows: 0, version: null, pid: process.pid });
 });
 
 test('any request restarts the idle countdown', async t => {
@@ -330,7 +330,7 @@ test('second server on busy port exits with code 1', async t => {
 
   assert.equal(result.code, 1);
   assert.equal(result.stderr, `Worklog уже запущен на порту ${port}\n`);
-  assert.deepEqual(await health(app.url), { ok: true, clients: 0, version: null, pid: process.pid });
+  assert.deepEqual(await health(app.url), { ok: true, clients: 0, windows: 0, version: null, pid: process.pid });
 });
 
 test('main prints its url and exits with code 0 when idle', async t => {
@@ -367,4 +367,17 @@ test('main does not poll Jira that is put off', async t => {
 
   assert.ok(isRecord(polled) && /нет сертификата/.test(String(polled.message)), JSON.stringify(polled));
   assert.deepEqual(off, { state: 'off', message: 'Jira не настроена', checkedAt: null, polling: false });
+});
+
+test('окно программы считается отдельно от вкладки браузера', async t => {
+  const { app } = await startApp(t);
+  const open = async (agent: string): Promise<void> => {
+    const abort = new AbortController();
+    t.after(() => abort.abort());
+    await fetch(`${app.url}/api/live`, { headers: { 'user-agent': agent }, signal: abort.signal });
+  };
+  await open('Mozilla/5.0 Chrome/140');
+  assert.deepEqual(await health(app.url), { ok: true, clients: 1, windows: 0, version: null, pid: process.pid });
+  await open('Mozilla/5.0 AppleWebKit/605.1.15 WorklogApp');
+  assert.deepEqual(await health(app.url), { ok: true, clients: 2, windows: 1, version: null, pid: process.pid });
 });

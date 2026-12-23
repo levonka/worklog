@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const SOURCES = ['launcher', 'launcher-win/Core', 'launcher-win/Worklog', 'launcher-win/WorklogCli', 'launcher-win/WorklogSecrets', 'launcher-win/Directory.Build.props', 'launcher-win/installer.iss', 'launcher-win/icon.ico', 'scripts/build-launcher.sh'] as const;
+export const SOURCES = ['launcher', 'launcher-win/Core', 'launcher-win/Worklog', 'launcher-win/WorklogCli', 'launcher-win/WorklogSecrets', 'launcher-win/Directory.Build.props', 'launcher-win/installer.iss', 'launcher-win/icon.ico', 'scripts/build-launcher.sh', 'scripts/build-program-mac.ts', 'scripts/build-program-win.ts', 'scripts/fetch-node.ts'] as const;
 const BUILT = new Set(['bin', 'obj', '.DS_Store']);
 
 function filesOf(root: string, item: string): string[] {

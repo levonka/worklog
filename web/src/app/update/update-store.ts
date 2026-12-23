@@ -41,6 +41,7 @@ export class UpdateStore {
   /** the check and the run the refusal was answered with; undefined until the status after it comes */
   private refusedWith: string | undefined;
   private readonly waiting = signal(false);
+  private readonly restarting = signal(false);
   /** the run this window has already agreed to close for */
   private agreedTo: string | null = null;
   /** the server version this window was loaded from */
@@ -63,6 +64,12 @@ export class UpdateStore {
   readonly reloadWaiting = this.waiting.asReadonly();
   /** the new program is ready and takes the old one's place once this window closes */
   readonly restartWaiting = computed(() => !this.running() && this.current()?.run?.phase === 'ready');
+  /** this window is about to be closed for the new program: whatever is typed now would be lost */
+  readonly closing = computed(() => {
+    const run = this.current()?.run;
+    const replacing = this.restarting() || (run?.phase === 'running' && run.shell === true);
+    return replacing && inWorklogApp(this.document.defaultView);
+  });
   /** the server looks for new versions: not in the demo, the tests or outside git */
   readonly enabled = computed(() => (this.current()?.version ?? null) !== null);
 
@@ -110,17 +117,20 @@ export class UpdateStore {
   async restart(): Promise<void> {
     if (!this.restartWaiting()) return;
     this.refusal.set(null);
+    this.restarting.set(true);
     this.startingAt.set(new Date().toISOString());
     try {
       const { run } = await firstValueFrom(this.api.replaceProgram());
       this.current.update(status => (status === null ? null : { ...status, run }));
       this.schedulePoll();
     } catch (error) {
+      this.restarting.set(false);
       this.refusal.set(messageOf(error, 'Не удалось перезапустить Worklog'));
       this.refusedWith = undefined;
       this.startingAt.set(null);
       await this.load();
     } finally {
+      this.restarting.set(false);
       this.startingAt.set(null);
     }
   }

@@ -204,6 +204,25 @@ describe('App', () => {
     expect(TestBed.inject(TabsStore).layout().tabs).toEqual(['todos']);
   });
 
+  it('окно закрывается ради новой программы — в нём уже ничего не набрать, и видно почему', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 WorklogApp');
+    try {
+      http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
+      http.match({ method: 'PATCH', url: '/api/onboarding' });
+      const loading = TestBed.inject(UpdateStore).load();
+      http.expectOne(UPDATE_REQUEST).flush({ check: 'shell', version: 'aaa111', run: { phase: 'running', startedAt: new Date().toISOString(), shell: true }, page: null });
+      await loading;
+      await fixture.whenStable();
+      expect(strip()?.textContent).toContain('Ставлю новую программу');
+      for (const part of ['wl-sidebar', 'wl-top-bar', '.rt__main']) expect(fixture.nativeElement.querySelector(part)?.hasAttribute('inert')).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true }));
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('wl-palette')).toBeNull();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
   it('starts the tour once the state has loaded', async () => {
     http.expectOne(STATE_REQUEST).flush({ ...EMPTY_STATE, directions: [] });
     await new Promise(resolve => setTimeout(resolve));

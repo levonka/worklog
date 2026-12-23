@@ -88,10 +88,14 @@ describe('UpdateStore', () => {
       await vi.advanceTimersByTimeAsync(UPDATE_POLL_MS);
       http.expectOne(GET).flush(status('bbb222', READY));
       await settle();
+      // from here on nothing more can be typed
+      expect(updates.closing()).toBe(true);
       http.expectOne(SHELL).flush({ run: { ...RUNNING, shell: true } }, { status: 202, statusText: 'Accepted' });
       await settle();
       expect(updates.running()).toBe(true);
+      expect(updates.closing()).toBe(true);
       await load(status('bbb222', READY));
+      expect(updates.closing()).toBe(false);
       http.expectNone(SHELL);
     });
 
@@ -110,6 +114,7 @@ describe('UpdateStore', () => {
       await restarting;
       expect(updates.restartWaiting()).toBe(false);
       expect(updates.failure()).toBe('Новая программа ещё не готова');
+      expect(updates.closing()).toBe(false);
     });
 
     it('вкладка обычного браузера сама программу не закрывает', async () => {

@@ -48,6 +48,8 @@ export interface RecordingOpener {
 }
 
 export interface ApiOptions {
+  /** the open windows of the program among the clients */
+  windowCount?: () => number;
   /** opens a call's video in the system player; none, the button answers 503 */
   recordings?: RecordingOpener;
   code?: CodeConfig;
@@ -75,9 +77,9 @@ export interface ApiOptions {
   contentVersion?: string | null;
 }
 
-export function createApiRoutes(store: Store, history: History, clientCount: () => number, { code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, migration, builds, bot, contentVersion }: ApiOptions = {}): Route[] {
+export function createApiRoutes(store: Store, history: History, clientCount: () => number, { code, agent, jira, chat, branches, update, onFocus, integrations, recordings, chatApp, appBundle, migration, builds, bot, contentVersion, windowCount = () => 0 }: ApiOptions = {}): Route[] {
   const routes = [
-    route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount(), version: contentVersion ?? null, pid: process.pid } })),
+    route('GET', /^\/api\/health$/, async () => ({ status: OK, body: { ok: true, clients: clientCount(), windows: windowCount(), version: contentVersion ?? null, pid: process.pid } })),
     route('GET', /^\/api\/state$/, async () => ({ status: OK, body: windowState(await store.read()) })),
     route('GET', /^\/api\/calls\/([^/]+)$/, async ctx => {
       const call = (await store.read()).calls.find(c => c.id === ctx.params[0]);

@@ -1649,6 +1649,8 @@ export interface UpdateRun {
   dataRestored?: true;
   /** it got to the program itself: the content, if there was a newer one, is already in place */
   shell?: true;
+  /** running, but only the new program is being downloaded: nothing in use changes, and Worklog may be opened */
+  downloading?: true;
   /** the process doing the update: while it lives the update runs, however long */
   pid?: number;
 }
@@ -1765,6 +1767,7 @@ export function parseUpdateRun(raw: unknown, now: Date, alive: (pid: number) => 
   if ('error' in raw && typeof raw.error === 'string') run.error = raw.error;
   if ('dataRestored' in raw && raw.dataRestored === true) run.dataRestored = true;
   if ('shell' in raw && raw.shell === true) run.shell = true;
+  if ('downloading' in raw && raw.downloading === true) run.downloading = true;
   if ('pid' in raw && typeof raw.pid === 'number' && Number.isInteger(raw.pid)) run.pid = raw.pid;
   if (phase !== 'running') return run;
   const shell = run.shell === true ? { shell: true as const } : {};
