@@ -46,6 +46,8 @@ export class Tooltip {
 
   readonly wlTooltip = input.required<string>();
   readonly wlTooltipSide = input<TooltipSide>('top');
+  /** the element's own text: put before the tooltip while an ellipsis cuts it */
+  readonly wlTooltipName = input('');
 
   private tip: HTMLElement | null = null;
 
@@ -55,7 +57,9 @@ export class Tooltip {
 
   protected show(): void {
     this.hide();
-    const text = this.wlTooltip();
+    const { scrollWidth, clientWidth: shownWidth } = this.host.nativeElement;
+    const name = scrollWidth > shownWidth ? this.wlTooltipName() : '';
+    const text = [name, this.wlTooltip()].filter(part => part !== '').join(' — ');
     if (text === '') return;
 
     const tip = this.document.createElement('div');

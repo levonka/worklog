@@ -1,4 +1,4 @@
-<button type="button" class="ct__button" data-tour="sidebar-tabs" [attr.aria-expanded]="open()" (click)="toggle()">Разобрать вкладки Chrome</button>
+<button type="button" class="ct__button" data-tour="sidebar-tabs" wlTooltip="" wlTooltipName="Разобрать вкладки Chrome" wlTooltipSide="right" [attr.aria-expanded]="open()" (click)="toggle()">Разобрать вкладки Chrome</button>
 
 @if (open()) {
   <div class="ct__pop" role="dialog" aria-label="Разобрать вкладки Chrome" [style.left.px]="spot().left" [style.bottom.px]="spot().bottom">

@@ -8,13 +8,14 @@ import { messageOf } from '../core/error-message';
 import { ProfileStore } from '../core/profile-store';
 import { WorklogStore } from '../core/worklog-store';
 import { Prompt } from '../onboarding/prompt';
+import { Tooltip } from '../tooltip/tooltip';
 
 const GAP_PX = 8;
 
 /** «Разобрать вкладки Chrome»: a bubble with what the agent will do, the phrase and the launch */
 @Component({
   selector: 'wl-chrome-tabs',
-  imports: [Prompt],
+  imports: [Prompt, Tooltip],
   templateUrl: './chrome-tabs.html',
   styleUrl: './chrome-tabs.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
