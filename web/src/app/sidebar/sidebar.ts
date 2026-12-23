@@ -15,6 +15,8 @@ import { Tooltip } from '../tooltip/tooltip';
 import { WhatsNewStore } from '../whats-new/whats-new-store';
 import { UpdateStore } from '../update/update-store';
 import { inBackground } from '../core/background';
+import { LinkMenu } from './link-menu';
+import type { Point } from './link-menu';
 
 export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706', '#db2777', '#64748b', '#0ea5e9'] as const;
 
@@ -53,7 +55,7 @@ function iconColor(title: string): string {
 
 @Component({
   selector: 'wl-sidebar',
-  imports: [ChromeTabs, Favicon, LinkDescription, Tooltip],
+  imports: [ChromeTabs, Favicon, LinkDescription, LinkMenu, Tooltip],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +75,8 @@ export class Sidebar {
   /** the link whose description is unfolded under it, as `groupId url` */
   protected readonly infoKey = signal<string | null>(null);
   protected readonly editingInfo = signal(false);
+  private readonly menu = signal<{ key: string; at: Point } | null>(null);
+  protected readonly menuEditing = signal(false);
   // a second Enter while the link is being saved would add it twice
   private readonly saving = signal(false);
   /** «Проверяю…», then the result for a moment; null: the line offers the check */
@@ -106,6 +110,17 @@ export class Sidebar {
       links: group.links.map(link => ({ ...link, key: `${group.id} ${link.url}`, letter: iconLetter(link.title), color: iconColor(link.title) })),
     })),
   );
+
+  /** the link under the open menu; gone with the link itself */
+  protected readonly menuLink = computed(() => {
+    const menu = this.menu();
+    if (menu === null) return null;
+    for (const group of this.groups()) {
+      const link = group.links.find(item => item.key === menu.key);
+      if (link !== undefined) return { ...link, groupId: group.id, at: menu.at };
+    }
+    return null;
+  });
 
   constructor() {
     afterRenderEffect(() => this.titleInput()?.nativeElement.focus());
@@ -161,6 +176,28 @@ export class Sidebar {
     const closing = this.infoKey() === key;
     this.infoKey.set(closing ? null : key);
     this.editingInfo.set(!closing && empty);
+  }
+
+  protected openMenu(event: MouseEvent, key: string): void {
+    event.preventDefault();
+    this.menuEditing.set(false);
+    this.menu.set({ key, at: { x: event.clientX, y: event.clientY } });
+  }
+
+  protected closeMenu(): void {
+    this.menu.set(null);
+    this.menuEditing.set(false);
+  }
+
+  /** under the link when there is room for text, in the menu's place in the icons-only sidebar */
+  protected editFromMenu(key: string): void {
+    if (this.tabs.sidebarCompact()) {
+      this.menuEditing.set(true);
+      return;
+    }
+    this.closeMenu();
+    this.infoKey.set(key);
+    this.editingInfo.set(true);
   }
 
   protected closeEditing(empty: boolean): void {

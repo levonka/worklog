@@ -1,0 +1,49 @@
+// fixed, so the sidebar's scroll does not cut the menu off
+.lm__menu,
+.lm__edit {
+  position: fixed;
+  // over the panels, under the tour
+  z-index: 950;
+  border-radius: 10px;
+  background: light-dark(rgba(255, 255, 255, 0.86), rgba(44, 44, 48, 0.86));
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.14)),
+    0 10px 32px rgba(0, 0, 0, 0.2);
+}
+
+.lm__menu {
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  outline: none;
+}
+
+.lm__edit {
+  width: 280px;
+  padding: 10px;
+}
+
+.lm__item {
+  height: 24px;
+  flex-shrink: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  outline: none;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--wl-text);
+  background: transparent;
+}
+
+.lm__item_danger {
+  color: var(--wl-danger);
+}
+
+.lm__item:hover,
+.lm__item:focus-visible {
+  background: var(--wl-accent);
+  color: #fff;
+}

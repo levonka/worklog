@@ -1,0 +1,23 @@
+@if (editing()) {
+  <div #box class="lm__edit" role="dialog" aria-label="Описание ссылки" [style.left.px]="spot().left" [style.top.px]="spot().top">
+    <wl-link-description [text]="description()" [editing]="true" (save)="save.emit($event)" (cancel)="closed.emit()" />
+  </div>
+} @else {
+  <div
+    #box
+    class="lm__menu"
+    role="menu"
+    tabindex="-1"
+    aria-label="Действия со ссылкой"
+    [style.left.px]="spot().left"
+    [style.top.px]="spot().top"
+    (contextmenu)="$event.preventDefault()"
+    (keydown.arrowdown)="step($event, 1)"
+    (keydown.arrowup)="step($event, -1)"
+    (keydown.tab)="closed.emit()"
+  >
+    <button type="button" class="lm__item" role="menuitem" (click)="edit.emit()">{{ description() === undefined ? 'Добавить описание' : 'Изменить описание' }}</button>
+    <button type="button" class="lm__item" role="menuitem" (click)="copy()">{{ copyFailed() ? 'Не скопировалось' : 'Скопировать адрес' }}</button>
+    <button type="button" class="lm__item lm__item_danger" role="menuitem" (click)="remove.emit()">Удалить ссылку</button>
+  </div>
+}

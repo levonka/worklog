@@ -30,23 +30,35 @@
 
     @for (link of group.links; track link.url) {
       <div class="sb__link">
-        <a class="sb__link-anchor" [href]="link.url" [wlTooltip]="linkTip(link)" wlTooltipSide="right" target="_blank" rel="noopener">
+        <a
+          class="sb__link-anchor"
+          [href]="link.url"
+          [wlTooltip]="menuLink() === null ? linkTip(link) : ''"
+          wlTooltipSide="right"
+          target="_blank"
+          rel="noopener"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="menuLink()?.key === link.key"
+          (contextmenu)="openMenu($event, link.key)"
+        >
           <wl-favicon [url]="link.url" aria-hidden="true">
             <span class="sb__fav" [style.background]="link.color">{{ link.letter }}</span>
           </wl-favicon>
           <span class="sb__label">{{ link.title }}</span>
         </a>
-        <button
-          type="button"
-          class="sb__info"
-          [class.sb__info_on]="link.description !== undefined || infoKey() === link.key"
-          [wlTooltip]="link.description !== undefined ? 'Описание' : 'Добавить описание'"
-          wlTooltipSide="right"
-          [attr.aria-label]="'Описание ' + link.title"
-          [attr.aria-expanded]="infoKey() === link.key"
-          (click)="toggleInfo(link.key, link.description === undefined)"
-        >{{ link.description !== undefined ? 'ⓘ' : '✎' }}</button>
-        <button type="button" class="sb__remove" wlTooltip="Удалить ссылку" wlTooltipSide="right" [attr.aria-label]="'Удалить ' + link.title" (click)="remove(group.id, link.url)">✕</button>
+        @if (!tabs.sidebarCompact()) {
+          <button
+            type="button"
+            class="sb__info"
+            [class.sb__info_on]="link.description !== undefined || infoKey() === link.key"
+            [wlTooltip]="link.description !== undefined ? 'Описание' : 'Добавить описание'"
+            wlTooltipSide="right"
+            [attr.aria-label]="'Описание ' + link.title"
+            [attr.aria-expanded]="infoKey() === link.key"
+            (click)="toggleInfo(link.key, link.description === undefined)"
+          >{{ link.description !== undefined ? 'ⓘ' : '✎' }}</button>
+          <button type="button" class="sb__remove" wlTooltip="Удалить ссылку" wlTooltipSide="right" [attr.aria-label]="'Удалить ' + link.title" (click)="remove(group.id, link.url)">✕</button>
+        }
       </div>
       @if (infoKey() === link.key) {
         <div class="sb__desc">
@@ -85,6 +97,19 @@
       </div>
     }
   </section>
+}
+
+@if (menuLink(); as link) {
+  <wl-link-menu
+    [at]="link.at"
+    [url]="link.url"
+    [description]="link.description"
+    [editing]="menuEditing()"
+    (edit)="editFromMenu(link.key)"
+    (save)="closeMenu(); saveDescription(link.groupId, link.url, $event)"
+    (remove)="closeMenu(); remove(link.groupId, link.url)"
+    (closed)="closeMenu()"
+  />
 }
 
 <!-- needed only now and then: out of the sections, at the very bottom -->
