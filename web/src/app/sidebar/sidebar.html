@@ -111,18 +111,3 @@
     (closed)="closeMenu()"
   />
 }
-
-<!-- needed only now and then: out of the sections, at the very bottom -->
-<div class="sb__foot">
-  @if (!tabs.sidebarCompact()) {
-    <wl-chrome-tabs />
-    @if (updates.enabled()) {
-      @let checkLabel = checkNote() ?? 'Проверить обновления';
-      <button type="button" class="sb__foot-link" wlTooltip="" [wlTooltipName]="checkLabel" wlTooltipSide="right" [disabled]="checkNote() !== null" (click)="checkUpdates()">{{ checkLabel }}</button>
-    }
-    <button type="button" class="sb__foot-link" wlTooltip="Jira, расшифровка созвонов, чат, сборки, второй агент" wlTooltipName="Интеграции" wlTooltipSide="right" (click)="tabs.openTab('integrations')">Интеграции</button>
-    <button type="button" class="sb__foot-link" wlTooltip="Профиль компании, шаблон ветки, терминал и редактор" wlTooltipName="Настройки" wlTooltipSide="right" (click)="tabs.openTab('settings')">Настройки</button>
-    <button type="button" class="sb__foot-link" wlTooltip="Новинки последних обновлений" wlTooltipName="Что нового" wlTooltipSide="right" (click)="whatsNew.open()">Что нового</button>
-    <button type="button" class="sb__foot-link" wlTooltip="Экскурсия по Worklog" wlTooltipName="Как пользоваться" wlTooltipSide="right" (click)="startTour()">Как пользоваться</button>
-  }
-</div>

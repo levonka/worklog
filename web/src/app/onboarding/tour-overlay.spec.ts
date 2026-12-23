@@ -94,12 +94,12 @@ describe('TourOverlay', () => {
 
   /** marks every step's target on the page except the ones named; each has a box, as on screen */
   function targets(...missing: TourStepId[]): void {
-    const marks = ['board-columns', 'board-add', 'sidebar-tabs', 'todo-input', 'tab-bar'];
+    const marks = ['board-columns', 'board-add', 'chrome-tabs', 'todo-input', 'tab-bar'];
     page.innerHTML =
       marks.map(mark => `<div data-tour="${mark}"></div>`).join('') +
       '<div data-direction-id="ex"></div>' +
       '<div data-direction-view="ex"><div data-tour="direction-links"></div><input data-tour="event-input" /><button data-tour="agent-button"></button><button data-tour="direction-menu"></button></div>';
-    const of: Partial<Record<TourStepId, string>> = { board: 'board-columns', add: 'board-add', 'chrome-tabs': 'sidebar-tabs', todos: 'todo-input', tabs: 'tab-bar' };
+    const of: Partial<Record<TourStepId, string>> = { board: 'board-columns', add: 'board-add', todos: 'todo-input', tabs: 'tab-bar' };
     for (const id of missing) page.querySelector(`[data-tour="${of[id] ?? id}"]`)?.remove();
     page.querySelectorAll<HTMLElement>('[data-tour], [data-direction-id]').forEach((element, index) => sized(element, new DOMRect(20, 20 + index * 40, 160, 32)));
   }
@@ -153,10 +153,10 @@ describe('TourOverlay', () => {
     expect(texts('.pr__text')).toEqual(['добавь в worklog дело: завести задачу на бэк, просил аналитик', 'добавь в worklog повторяющееся дело: дейлик каждый будний день в 11:30']);
   });
 
-  it('points the tabs step at the sidebar button and gives the tabs phrase', async () => {
+  it('points the tabs step at the board’s button and gives the tabs phrase', async () => {
     targets();
-    const button = page.querySelector('[data-tour="sidebar-tabs"]');
-    if (button === null) throw new Error('no sidebar-tabs mark');
+    const button = page.querySelector('[data-tour="chrome-tabs"]');
+    if (button === null) throw new Error('no chrome-tabs mark');
     const measured = vi.spyOn(button, 'getBoundingClientRect');
     tour.show('chrome-tabs');
     await fixture.whenStable();

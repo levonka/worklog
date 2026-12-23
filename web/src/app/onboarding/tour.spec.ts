@@ -226,25 +226,18 @@ describe('Tour', () => {
     http.expectNone(ONBOARDING_REQUEST);
   });
 
-  it('show of the tabs step brings back the hidden sidebar, where its button is', async () => {
+  it('шаг про вкладки Chrome открывает «Доску», где его кнопка, и не трогает панель', async () => {
     await load(worklog({ directions: [EXAMPLE] }));
-    tabs.toggleSidebar();
-    expect(tabs.sidebarHidden()).toBe(true);
-
-    tour.show('chrome-tabs');
-
-    expect(tabs.sidebarHidden()).toBe(false);
-    expect(tour.current()?.step.id).toBe('chrome-tabs');
-  });
-
-  it('show of the tabs step widens the narrow sidebar, where its button is', async () => {
-    await load(worklog({ directions: [EXAMPLE] }));
+    tabs.openTab('history');
     tabs.setSidebarWidth(40);
-    expect(tabs.sidebarCompact()).toBe(true);
+    tabs.toggleSidebar();
 
     tour.show('chrome-tabs');
 
-    expect(tabs.sidebarCompact()).toBe(false);
+    expect(tour.current()?.step.id).toBe('chrome-tabs');
+    expect(tabs.layout().active).toBe('board');
+    expect(tabs.sidebarHidden()).toBe(true);
+    expect(tabs.sidebarCompact()).toBe(true);
   });
 
   it('next past the last step closes the tour', async () => {

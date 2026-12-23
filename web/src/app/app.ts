@@ -24,6 +24,7 @@ import { MigrationStrip } from './migration/migration-strip';
 import { Sidebar } from './sidebar/sidebar';
 import { SidebarEdge } from './sidebar/sidebar-edge';
 import { TabBar } from './tab-bar/tab-bar';
+import { TopBar } from './top-bar/top-bar';
 import { inBackground } from './core/background';
 
 const RESTARTING = 'Worklog перезапускается с новыми настройками…';
@@ -38,7 +39,7 @@ interface Problem {
 
 @Component({
   selector: 'wl-root',
-  imports: [AgentSheetView, AppBundleStrip, FirstSteps, MigrationStrip, Sidebar, SidebarEdge, TabBar, Pane, TourOverlay, WhatsNew],
+  imports: [AgentSheetView, AppBundleStrip, FirstSteps, MigrationStrip, Sidebar, SidebarEdge, TabBar, Pane, TopBar, TourOverlay, WhatsNew],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

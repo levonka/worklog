@@ -7,9 +7,6 @@ import { canSplitRight, directionIdOf, isPinned, otherTabs, pinnedCount } from '
 import type { TabId } from '../core/tabs-layout';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
-import { BackgroundPill } from '../background/background-pill';
-import { FocusPill } from '../focus/focus-pill';
-import { UpdateButton } from '../update/update-button';
 import { hiddenSides, pageStep, wheelShift } from './tab-scroll';
 
 interface Zone {
@@ -27,7 +24,7 @@ const TAB_GAP = 2;
 
 @Component({
   selector: 'wl-tab-bar',
-  imports: [CdkDropList, CdkDrag, ContextMenu, BackgroundPill, FocusPill, UpdateButton],
+  imports: [CdkDropList, CdkDrag, ContextMenu],
   templateUrl: './tab-bar.html',
   styleUrl: './tab-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

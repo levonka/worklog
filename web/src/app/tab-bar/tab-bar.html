@@ -1,17 +1,3 @@
-<button
-  type="button"
-  class="tb__toggle"
-  [title]="tabs.sidebarHidden() ? 'Показать боковую панель' : 'Скрыть боковую панель'"
-  [attr.aria-label]="tabs.sidebarHidden() ? 'Показать боковую панель' : 'Скрыть боковую панель'"
-  [attr.aria-pressed]="!tabs.sidebarHidden()"
-  (click)="tabs.toggleSidebar()"
->
-  <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-    <rect x="0.75" y="0.75" width="16.5" height="12.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" />
-    <path d="M6.25 1v12" stroke="currentColor" stroke-width="1.5" />
-  </svg>
-</button>
-
 <!-- the arrows are for the mouse: the keyboard steps through the tabs themselves -->
 <div #strip class="tb__strip" data-tour="tab-bar" role="tablist" (wheel)="wheel($event)">
   @for (group of groups(); track group.pinned) {
@@ -74,10 +60,6 @@
     </button>
   }
 </div>
-
-<wl-background-pill />
-<wl-focus-pill />
-<wl-update-button />
 
 @if (menu(); as menu) {
   <wl-context-menu [at]="menu.at" label="Действия с вкладкой" [items]="menuItems()" (closed)="this.menu.set(null)" />

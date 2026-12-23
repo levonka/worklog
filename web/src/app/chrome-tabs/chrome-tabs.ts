@@ -1,5 +1,4 @@
-import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal } from '@angular/core';
 import { baseBranch, onboardingPrompts, TERMINAL_OPEN_LABELS } from '@worklog/model';
 import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
@@ -11,6 +10,8 @@ import { Prompt } from '../onboarding/prompt';
 import { Tooltip } from '../tooltip/tooltip';
 
 const GAP_PX = 8;
+/** as in the styles */
+const WIDTH_PX = 340;
 
 /** «Разобрать вкладки Chrome»: a bubble with what the agent will do, the phrase and the launch */
 @Component({
@@ -31,14 +32,13 @@ export class ChromeTabs {
   private readonly worklog = inject(WorklogStore);
   private readonly profiles = inject(ProfileStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly document = inject(DOCUMENT);
 
   protected readonly open = signal(false);
   private readonly launcher = signal<AgentLauncher | null>(null);
   protected readonly sending = signal(false);
   protected readonly failure = signal<string | null>(null);
-  /** fixed, so the sidebar's scroll does not cut the bubble off */
-  protected readonly spot = signal({ left: 0, bottom: 0 });
+  /** fixed, so a narrow pane does not cut the bubble off */
+  protected readonly spot = signal({ right: 0, top: 0 });
 
   protected readonly phrase = computed(() => onboardingPrompts(this.profiles.profile(), this.worklog.state().directions).tabs);
   protected readonly canLaunch = computed(() => (this.launcher()?.agents.length ?? 0) > 0);
@@ -46,15 +46,6 @@ export class ChromeTabs {
     const launcher = this.launcher();
     return launcher === null ? '' : `Откроется ${TERMINAL_OPEN_LABELS[launcher.terminal]}`;
   });
-
-  constructor() {
-    // scroll does not bubble: the sidebar's scroll is caught on its way down
-    const onScroll = (event: Event): void => {
-      if (event.target instanceof Node && event.target.contains(this.host.nativeElement)) this.place();
-    };
-    this.document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    inject(DestroyRef).onDestroy(() => this.document.removeEventListener('scroll', onScroll, { capture: true }));
-  }
 
   protected toggle(): void {
     if (this.open()) {
@@ -82,7 +73,8 @@ export class ChromeTabs {
   protected place(): void {
     if (!this.open()) return;
     const box = this.host.nativeElement.getBoundingClientRect();
-    this.spot.set({ left: box.right + GAP_PX, bottom: window.innerHeight - box.bottom });
+    const right = Math.min(window.innerWidth - box.right, window.innerWidth - GAP_PX - WIDTH_PX);
+    this.spot.set({ right: Math.max(GAP_PX, right), top: box.bottom + GAP_PX });
   }
 
   protected launch(): void {

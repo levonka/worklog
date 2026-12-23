@@ -1,33 +1,59 @@
 :host {
-  display: block;
-  align-self: stretch;
+  // in a narrow pane it gives its room up first, before the board's title
+  flex: 0 1000 118px;
+  min-width: 28px;
 }
 
-// the look of the sidebar's bottom links, which this component does not know
+// the bubble stays outside: a container would hold its fixed position
+.ct__box {
+  display: flex;
+  justify-content: flex-end;
+  container-type: inline-size;
+}
+
+.ct__icon {
+  display: none;
+}
+
+@container (max-width: 117px) {
+  .ct__icon {
+    display: block;
+  }
+
+  .ct__name {
+    display: none;
+  }
+
+  .ct__box .ct__button {
+    padding: 0 6px;
+  }
+}
+
+// the look of the board's «Готово», beside which it stands
 .ct__button {
-  display: block;
-  max-width: 100%;
+  height: 26px;
+  display: flex;
+  align-items: center;
   padding: 0 8px;
   border: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
-  font-size: 11.5px;
-  color: var(--wl-text-3);
+  color: var(--wl-accent);
   background: transparent;
 }
 
 .ct__button:hover,
 .ct__button[aria-expanded='true'] {
-  color: var(--wl-text-2);
-  text-decoration: underline;
+  background: color-mix(in srgb, var(--wl-text) 7%, transparent);
 }
 
 .ct__pop {
   position: fixed;
   // over the panels, under the tour
   z-index: 950;
-  width: min(340px, calc(100vw - 240px));
+  width: min(340px, calc(100vw - 16px));
   display: flex;
   flex-direction: column;
   gap: 10px;

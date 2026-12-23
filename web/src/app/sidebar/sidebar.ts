@@ -1,19 +1,14 @@
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { ACTIVE_STATUSES, BIRTHDAY_WHEN, birthdayMark, withScheme } from '@worklog/model';
-import type { UpdateCheckResult } from '@worklog/model';
 import type { TabId } from '../core/tabs-layout';
-import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
 import { Clock } from '../core/clock';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
 import { ChatDirectsStore } from '../core/chat-directs';
 import { Favicon } from '../favicon/favicon';
 import { LinkDescription } from '../link-description/link-description';
-import { Tour } from '../onboarding/tour';
 import { Tooltip } from '../tooltip/tooltip';
-import { WhatsNewStore } from '../whats-new/whats-new-store';
-import { UpdateStore } from '../update/update-store';
 import { inBackground } from '../core/background';
 import { LinkMenu } from './link-menu';
 import type { Point } from '../context-menu/context-menu';
@@ -22,14 +17,6 @@ export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706
 
 const NAV_TABS = ['todos', 'board', 'history', 'done', 'knowledge', 'colleagues', 'calls'] as const;
 type NavTab = (typeof NAV_TABS)[number];
-const CHECK_RESULTS: Record<UpdateCheckResult, string> = {
-  none: 'Новой версии нет',
-  unreachable: 'Не удалось проверить',
-  available: 'Есть новая версия',
-  'local-changes': 'Есть новая версия',
-  'new-shell': 'Нужно установить новую версию',
-};
-const CHECK_RESULT_MS = 2_000;
 
 interface NavItem {
   id: TabId;
@@ -55,7 +42,7 @@ function iconColor(title: string): string {
 
 @Component({
   selector: 'wl-sidebar',
-  imports: [ChromeTabs, Favicon, LinkDescription, LinkMenu, Tooltip],
+  imports: [Favicon, LinkDescription, LinkMenu, Tooltip],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,9 +51,6 @@ function iconColor(title: string): string {
 export class Sidebar {
   private readonly worklog = inject(WorklogStore);
   protected readonly tabs = inject(TabsStore);
-  private readonly tour = inject(Tour);
-  protected readonly whatsNew = inject(WhatsNewStore);
-  protected readonly updates = inject(UpdateStore);
   private readonly clock = inject(Clock);
   private readonly chatDirects = inject(ChatDirectsStore);
 
@@ -79,8 +63,6 @@ export class Sidebar {
   protected readonly menuEditing = signal(false);
   // a second Enter while the link is being saved would add it twice
   private readonly saving = signal(false);
-  /** «Проверяю…», then the result for a moment; null: the line offers the check */
-  protected readonly checkNote = signal<string | null>(null);
 
   protected readonly nav = computed<NavItem[]>(() => {
     const open = this.tabs.layout().tabs;
@@ -135,21 +117,6 @@ export class Sidebar {
   protected linkTip(link: { title: string; url: string; description?: string }): string {
     if (!this.tabs.sidebarCompact()) return link.description ?? link.url;
     return link.description === undefined ? link.title : `${link.title} — ${link.description}`;
-  }
-
-  protected startTour(): void {
-    this.tour.start();
-  }
-
-  protected checkUpdates(): void {
-    if (this.checkNote() !== null) return;
-    this.checkNote.set('Проверяю…');
-    inBackground(
-      this.updates.checkNow().then(result => {
-        this.checkNote.set(CHECK_RESULTS[result]);
-        setTimeout(() => this.checkNote.set(null), CHECK_RESULT_MS);
-      }),
-    );
   }
 
   protected startAdding(groupId: string): void {

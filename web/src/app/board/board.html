@@ -2,6 +2,7 @@
   <h1 class="bd__title">Доска <span class="bd__sub">· {{ activeLabel() }}</span></h1>
   <span class="bd__spacer"></span>
 
+  <wl-chrome-tabs />
   <button type="button" class="bd__done-toggle" title="Завершённые — на экране «Сделано»" (click)="openDone()">Готово ({{ done().length }})</button>
 
   <div class="bd__anchor">

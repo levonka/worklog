@@ -79,6 +79,19 @@ describe('App', () => {
     expect(host.querySelector('wl-sidebar-edge')).toBeNull();
   });
 
+  it('верхняя полоса на месте при скрытой панели и в режиме значков', async () => {
+    http.expectOne(STATE_REQUEST).flush(EMPTY_STATE);
+    const host: HTMLElement = fixture.nativeElement;
+    const tabs = TestBed.inject(TabsStore);
+    const labels = (): (string | null)[] => ['Интеграции', 'Справка', 'Настройки'].filter(label => host.querySelector(`wl-top-bar button[aria-label="${label}"]`) !== null);
+    tabs.setSidebarWidth(40);
+    await fixture.whenStable();
+    expect(labels()).toEqual(['Интеграции', 'Справка', 'Настройки']);
+    tabs.toggleSidebar();
+    await fixture.whenStable();
+    expect(labels()).toEqual(['Интеграции', 'Справка', 'Настройки']);
+  });
+
   it('keeps the first steps out of the tour and leaves room in the corner while shown', async () => {
     const left = { ...EMPTY_STATE, directions: [], onboarding: { tourClosedAt: '2026-11-13T09:00:00.000Z' } };
     http.expectOne(STATE_REQUEST).flush(left);
@@ -207,6 +220,7 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('wl-whats-new')).toBeNull();
     // keyboard focus stays in the bubble: the window under the dim takes no Tab or Space
     expect(fixture.nativeElement.querySelector('wl-sidebar')?.hasAttribute('inert')).toBe(true);
+    expect(fixture.nativeElement.querySelector('wl-top-bar')?.hasAttribute('inert')).toBe(true);
     expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(true);
   });
 
@@ -219,6 +233,7 @@ describe('App', () => {
     // someone who closed the tour before is shown what is new, and the window under it takes no keys
     expect(fixture.nativeElement.querySelector('wl-whats-new .wn__heading')?.textContent).toBe('Что нового');
     expect(fixture.nativeElement.querySelector('wl-sidebar')?.hasAttribute('inert')).toBe(true);
+    expect(fixture.nativeElement.querySelector('wl-top-bar')?.hasAttribute('inert')).toBe(true);
     expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(true);
   });
 

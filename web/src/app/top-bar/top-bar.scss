@@ -1,0 +1,53 @@
+:host {
+  --tp-hover: color-mix(in srgb, var(--wl-text) 7%, transparent);
+
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  background: var(--wl-sidebar);
+  border-bottom: 1px solid var(--wl-sep);
+}
+
+.tp__spacer {
+  flex: 1;
+}
+
+.tp__btn {
+  width: 30px;
+  height: 26px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--wl-text-2);
+}
+
+.tp__btn:hover {
+  background: var(--tp-hover);
+  color: var(--wl-text);
+}
+
+.tp__btn_on,
+.tp__btn_on:hover {
+  background: color-mix(in srgb, var(--wl-accent) 14%, transparent);
+  color: var(--wl-accent);
+}
+
+.tp__btn:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--wl-accent);
+}
+
+.tp__note {
+  flex-shrink: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--wl-text-2);
+}

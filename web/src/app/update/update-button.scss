@@ -1,11 +1,10 @@
-// the button itself sits in the tab bar's row: no box and no gap while there is nothing to show
+// the button itself sits in the top bar's row: no box and no gap while there is nothing to show
 :host {
   display: contents;
 }
 
 .ub__btn {
   align-self: center;
-  margin-left: auto;
   height: 24px;
   flex-shrink: 0;
   padding: 0 10px;

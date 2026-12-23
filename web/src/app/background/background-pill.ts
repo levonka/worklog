@@ -16,7 +16,7 @@ interface BackgroundRow {
   stale: boolean;
 }
 
-/** What runs on its own — todos marked «на фоне» and running agents — at the tab bar, with its bubble */
+/** What runs on its own — todos marked «на фоне» and running agents — at the top bar, with its bubble */
 @Component({
   selector: 'wl-background-pill',
   templateUrl: './background-pill.html',

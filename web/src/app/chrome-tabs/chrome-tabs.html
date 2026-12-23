@@ -1,7 +1,14 @@
-<button type="button" class="ct__button" data-tour="sidebar-tabs" wlTooltip="" wlTooltipName="Разобрать вкладки Chrome" wlTooltipSide="right" [attr.aria-expanded]="open()" (click)="toggle()">Разобрать вкладки Chrome</button>
+<div class="ct__box">
+  <button type="button" class="ct__button" data-tour="chrome-tabs" wlTooltip="Агент разложит открытые вкладки Chrome по направлениям" aria-label="Вкладки Chrome" [attr.aria-expanded]="open()" (click)="toggle()">
+    <svg class="ct__icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+      <path d="M1.5 13V4.5a1 1 0 0 1 1-1H6l1.5 2.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1ZM8 3.5h3l1.2 2.3" />
+    </svg>
+    <span class="ct__name">Вкладки Chrome</span>
+  </button>
+</div>
 
 @if (open()) {
-  <div class="ct__pop" role="dialog" aria-label="Разобрать вкладки Chrome" [style.left.px]="spot().left" [style.bottom.px]="spot().bottom">
+  <div class="ct__pop" role="dialog" aria-label="Разобрать вкладки Chrome" [style.right.px]="spot().right" [style.top.px]="spot().top">
     <p class="ct__text">Агент прочитает открытые вкладки, предложит, какие ссылки в какие направления сложить, и запишет только после вашего «да».</p>
     <wl-prompt [text]="phrase()" />
     @if (canLaunch()) {

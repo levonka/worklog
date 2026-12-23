@@ -1,7 +1,14 @@
 :host {
   height: 100%;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
+}
+
+.rt__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 
 .rt__main {

@@ -7,9 +7,6 @@ import type { Todo, WorklogState } from '@worklog/model';
 import { TabsStore } from '../core/tabs-store';
 import { ChatDirectsStore } from '../core/chat-directs';
 import { WorklogStore } from '../core/worklog-store';
-import { Tour } from '../onboarding/tour';
-import { WhatsNewStore } from '../whats-new/whats-new-store';
-import { UpdateStore } from '../update/update-store';
 import { ICON_COLORS, Sidebar } from './sidebar';
 
 const STATE: WorklogState = {
@@ -45,7 +42,6 @@ describe('Sidebar', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     document.body.querySelectorAll('.wl-tooltip').forEach(tip => tip.remove());
     localStorage.clear();
     try {
@@ -74,12 +70,6 @@ describe('Sidebar', () => {
 
   function texts(selector: string): string[] {
     return Array.from(host.querySelectorAll(selector)).map(node => node.textContent?.trim() ?? '');
-  }
-
-  // under fake timers: the answers settle, then the view follows
-  async function render(): Promise<void> {
-    await vi.advanceTimersByTimeAsync(0);
-    fixture.detectChanges();
   }
 
   // every write is followed by a state refresh
@@ -139,12 +129,6 @@ describe('Sidebar', () => {
     await fixture.whenStable();
     expect(host.style.width).toBe('52px');
     expect(host.classList.contains('wl-sidebar_compact')).toBe(true);
-  });
-
-  it('в узкой панели нижние ссылки убраны', async () => {
-    TestBed.inject(TabsStore).setSidebarWidth(40);
-    await fixture.whenStable();
-    expect(host.querySelectorAll('.sb__foot button').length).toBe(0);
   });
 
   it('в узкой панели названия остаются в разметке для чтения с экрана', async () => {
@@ -462,86 +446,6 @@ describe('Sidebar', () => {
     expect(request.request.body).toEqual({ url: 'https://mail.test', description: 'Рабочая почта' });
     request.flush({});
     await answerRefresh();
-  });
-
-  it('Как пользоваться sits at the very bottom, under the link groups, not among the sections', () => {
-    expect(host.querySelector('.sb__nav .sb__foot-link')).toBeNull();
-    expect(host.lastElementChild?.lastElementChild?.textContent?.trim()).toBe('Как пользоваться');
-  });
-
-  it('the bottom holds Разобрать вкладки Chrome, then Как пользоваться', () => {
-    expect(texts('.sb__foot button')).toEqual(['Разобрать вкладки Chrome', 'Интеграции', 'Настройки', 'Что нового', 'Как пользоваться']);
-  });
-
-  it('Интеграции opens its tab', () => {
-    const open = vi.spyOn(TestBed.inject(TabsStore), 'openTab');
-    Array.from(host.querySelectorAll<HTMLButtonElement>('.sb__foot-link'))
-      .find(button => button.textContent?.trim() === 'Интеграции')
-      ?.click();
-    expect(open).toHaveBeenCalledWith('integrations');
-  });
-
-  it('Настройки opens its tab', () => {
-    const open = vi.spyOn(TestBed.inject(TabsStore), 'openTab');
-    Array.from(host.querySelectorAll<HTMLButtonElement>('.sb__foot-link'))
-      .find(button => button.textContent?.trim() === 'Настройки')
-      ?.click();
-    expect(open).toHaveBeenCalledWith('settings');
-  });
-
-  it('Что нового opens the window with the releases', () => {
-    const open = vi.spyOn(TestBed.inject(WhatsNewStore), 'open').mockImplementation(() => undefined);
-    Array.from(host.querySelectorAll<HTMLButtonElement>('.sb__foot-link'))
-      .find(button => button.textContent?.trim() === 'Что нового')
-      ?.click();
-    expect(open).toHaveBeenCalled();
-  });
-
-  it('Проверить обновления checks now and tells the result for two seconds', async () => {
-    expect(texts('.sb__foot-link')).toEqual(['Интеграции', 'Настройки', 'Что нового', 'Как пользоваться']);
-    vi.useFakeTimers();
-    const updates = TestBed.inject(UpdateStore);
-    const loading = updates.load();
-    http.expectOne({ method: 'GET', url: '/api/update' }).flush({ check: 'none', version: 'aaa111', run: null });
-    await loading;
-    await render();
-    const check = query('.sb__foot-link', HTMLButtonElement);
-    expect(check.textContent?.trim()).toBe('Проверить обновления');
-
-    const answers = [
-      ['none', 'none', 'Новой версии нет'],
-      ['unreachable', 'none', 'Не удалось проверить'],
-      ['available', 'available', 'Есть новая версия'],
-    ] as const;
-    for (const [result, found, text] of answers) {
-      check.click();
-      await render();
-      expect(check.textContent?.trim()).toBe('Проверяю…');
-      expect(check.disabled).toBe(true);
-      http.expectOne({ method: 'POST', url: '/api/update/check' }).flush({ result, status: { check: found, version: 'aaa111', run: null } });
-      await render();
-      expect(check.textContent?.trim()).toBe(text);
-
-      await vi.advanceTimersByTimeAsync(2_000);
-      await render();
-      expect(check.textContent?.trim()).toBe('Проверить обновления');
-      expect(check.disabled).toBe(false);
-    }
-    expect(updates.status()?.check).toBe('available');
-  });
-
-  it('Как пользоваться only starts the tour and leaves hidden first steps hidden', async () => {
-    const start = vi.spyOn(TestBed.inject(Tour), 'start').mockImplementation(() => undefined);
-    const help = query('.sb__foot-link:last-child', HTMLButtonElement);
-    expect(help.textContent?.trim()).toContain('Как пользоваться');
-    const loading = TestBed.inject(WorklogStore).refresh();
-    http.expectOne({ method: 'GET', url: '/api/state' }).flush({ ...STATE, onboarding: { stepsHidden: true } });
-    await loading;
-
-    help.click();
-
-    expect(start).toHaveBeenCalledTimes(1);
-    http.expectNone({ method: 'PATCH', url: '/api/onboarding' });
   });
 });
 

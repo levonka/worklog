@@ -1,0 +1,38 @@
+<button type="button" class="tp__btn" [wlTooltip]="toggleLabel()" [attr.aria-label]="toggleLabel()" [attr.aria-pressed]="!tabs.sidebarHidden()" (click)="tabs.toggleSidebar()">
+  <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+    <rect x="0.75" y="0.75" width="16.5" height="12.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <path d="M6.25 1v12" stroke="currentColor" stroke-width="1.5" />
+  </svg>
+</button>
+
+<span class="tp__spacer"></span>
+
+<wl-background-pill />
+<wl-focus-pill />
+<wl-update-button />
+@if (checkNote(); as note) {
+  <span class="tp__note" role="status">{{ note }}</span>
+}
+
+<button type="button" class="tp__btn" [class.tp__btn_on]="shown('integrations')" wlTooltip="Интеграции: Jira, созвоны, чат, сборки, второй агент" aria-label="Интеграции" (click)="tabs.openTab('integrations')">
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5.5 1.5v3M10.5 1.5v3M3.5 4.5h9V7a4.5 4.5 0 0 1-9 0ZM8 11.5v3" />
+  </svg>
+</button>
+<button #helpButton type="button" class="tp__btn" [class.tp__btn_on]="help() !== null" wlTooltip="Справка" aria-label="Справка" aria-haspopup="menu" [attr.aria-expanded]="help() !== null" (pointerdown)="pressHelp()" (click)="toggleHelp(helpButton)">
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="8" cy="8" r="6.75" />
+    <path d="M6 6.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.3M8 11.6v.1" />
+  </svg>
+</button>
+<button type="button" class="tp__btn" [class.tp__btn_on]="shown('settings')" wlTooltip="Настройки: профиль компании, ветки, терминал и редактор" aria-label="Настройки" (click)="tabs.openTab('settings')">
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="8" cy="8" r="2.1" />
+    <path d="M8 1.2v2M8 12.8v2M1.2 8h2M12.8 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4" />
+    <circle cx="8" cy="8" r="4.8" />
+  </svg>
+</button>
+
+@if (help(); as at) {
+  <wl-context-menu [at]="at" label="Справка" [items]="helpItems()" (closed)="help.set(null)" />
+}

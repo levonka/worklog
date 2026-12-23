@@ -11,26 +11,6 @@
   border-bottom: 1px solid var(--wl-sep);
 }
 
-.tb__toggle {
-  align-self: center;
-  width: 30px;
-  height: 26px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--wl-text-2);
-}
-
-.tb__toggle:hover {
-  background: var(--tb-hover);
-  color: var(--wl-text);
-}
-
 .tb__strip {
   position: relative;
   flex: 1;

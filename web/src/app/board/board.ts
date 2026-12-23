@@ -4,6 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { Direction, Status, Todo } from '@worklog/model';
 import { BOARD_STATUSES, dropIntent, STATUS_LABELS } from '@worklog/model';
+import { ChromeTabs } from '../chrome-tabs/chrome-tabs';
 import { DragCancel } from '../core/drag-cancel';
 import { attributeAt, DropHint } from '../core/drop-hint';
 import { plural } from '../core/plural';
@@ -25,7 +26,7 @@ interface Column {
 /** Projected content goes to the end of the toolbar: the pane puts its own controls there */
 @Component({
   selector: 'wl-board',
-  imports: [CdkDropListGroup, CdkDropList, CdkDrag, DirectionCard, NewDirectionForm],
+  imports: [CdkDropListGroup, CdkDropList, CdkDrag, ChromeTabs, DirectionCard, NewDirectionForm],
   templateUrl: './board.html',
   styleUrl: './board.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -123,20 +123,17 @@ describe('ChromeTabs', () => {
     expect(query('.ct__button', HTMLButtonElement).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('keeps the bubble at the button while the sidebar scrolls', async () => {
-    const sidebar = document.createElement('nav');
-    document.body.append(sidebar);
-    sidebar.append(host);
-    const box = vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 300, 200, 30));
+  it('облачко под кнопкой, по её правому краю, и не уходит за левый край окна', async () => {
+    const box = vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(window.innerWidth - 200, 50, 100, 26));
     await open();
-    expect(query('.ct__pop', HTMLDivElement).style.bottom).toBe(`${window.innerHeight - 330}px`);
+    const bubble = query('.ct__pop', HTMLDivElement);
+    expect(bubble.style.top).toBe('84px');
+    expect(bubble.style.right).toBe('100px');
 
-    box.mockReturnValue(new DOMRect(0, 200, 200, 30));
-    sidebar.dispatchEvent(new Event('scroll'));
+    box.mockReturnValue(new DOMRect(20, 50, 100, 26));
+    window.dispatchEvent(new Event('resize'));
     await render();
-
-    expect(query('.ct__pop', HTMLDivElement).style.bottom).toBe(`${window.innerHeight - 230}px`);
-    sidebar.remove();
+    expect(bubble.style.right).toBe(`${window.innerWidth - 8 - 340}px`);
   });
 
   it('shows why the launch failed', async () => {

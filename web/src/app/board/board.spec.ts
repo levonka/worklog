@@ -174,6 +174,15 @@ describe('Board', () => {
     expect(text(host.querySelector('.bd__title'))).toBe('Доска · 5 активных');
   });
 
+  it('«Вкладки Chrome» в шапке открывают облачко', async () => {
+    const button = host.querySelector<HTMLButtonElement>('.bd__bar .ct__button');
+    expect(button?.textContent?.trim()).toBe('Вкладки Chrome');
+    button?.click();
+    await fixture.whenStable();
+    expect(host.querySelector('.ct__pop')).not.toBeNull();
+    http.expectOne({ method: 'GET', url: '/api/agent/launcher' }).flush({ error: 'нет' }, { status: 503, statusText: 'Unavailable' });
+  });
+
   it('Готово (1) opens done tab', async () => {
     const toggle = query('.bd__done-toggle', HTMLButtonElement);
     expect(text(toggle)).toBe('Готово (1)');
