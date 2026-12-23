@@ -65,11 +65,15 @@ func permissionName(_ status: UNAuthorizationStatus) -> String {
   }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate, NSWindowDelegate {
   var window: NSWindow!
   var webView: WKWebView?
   var appURL: URL?
   var titleObservation: NSKeyValueObservation?
+  // the page's top bar stands in the title's place; false: the ordinary title
+  var titleHidden = false
+  // the page being loaded has said it has a top bar
+  var barAnnounced = false
   // the clone opens links in Chrome; the program as its launcher says
   var linksInChrome = !isProgram
   let notifications = UNUserNotificationCenter.current()
@@ -79,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     notifications.delegate = self
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.title = windowTitle
+    window.delegate = self
     if !window.setFrameUsingName("WorklogWindow") { window.center() }
     window.setFrameAutosaveName("WorklogWindow")
     window.makeKeyAndOrderFront(nil)
@@ -206,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     let script = notificationScript.replacingOccurrences(of: "PERMISSION", with: permission)
     config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     config.userContentController.add(self, name: "notify")
+    config.userContentController.add(self, name: "titleBar")
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "notifyPermission")
     let webView = WKWebView(frame: .zero, configuration: config)
     webView.isInspectable = true
@@ -257,7 +263,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
   }
 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard message.name == "notify", let body = message.body as? [String: Any] else { return }
+    guard let body = message.body as? [String: Any] else { return }
+    if message.name == "titleBar" {
+      guard message.frameInfo.isMainFrame, let page = message.frameInfo.request.url, sameOrigin(page) else { return }
+      return titleBar(body["kind"] as? String)
+    }
+    guard message.name == "notify" else { return }
     let content = UNMutableNotificationContent()
     content.title = body["title"] as? String ?? ""
     content.body = body["body"] as? String ?? ""
@@ -290,6 +301,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
       completionHandler()
     }
   }
+
+  // web/src/app/core/window-shell.ts sends these; a page without the bar sends none and keeps the ordinary title
+  func titleBar(_ kind: String?) {
+    switch kind {
+    case "bar":
+      barAnnounced = true
+      hideTitle(true)
+    case "drag":
+      // the message is late: by now the button may be up, and the window would stick to the pointer
+      guard titleHidden, NSEvent.pressedMouseButtons & 1 == 1,
+            let press = NSEvent.mouseEvent(with: .leftMouseDown, location: window.mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+      window.performDrag(with: press)
+    case "zoom":
+      guard titleHidden else { return }
+      switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+      case "Minimize": window.performMiniaturize(nil)
+      case "None": break
+      default: window.performZoom(nil)
+      }
+    default: break
+    }
+  }
+
+  func hideTitle(_ hidden: Bool) {
+    if hidden != titleHidden {
+      titleHidden = hidden
+      // the style change alone would take the title's height off the window, on every start
+      let frame = window.frame
+      let fullScreen = window.styleMask.contains(.fullScreen)
+      if hidden { window.styleMask.insert(.fullSizeContentView) } else { window.styleMask.remove(.fullSizeContentView) }
+      window.titlebarAppearsTransparent = hidden
+      window.titleVisibility = hidden ? .hidden : .visible
+      window.titlebarSeparatorStyle = hidden ? .none : .automatic
+      placeWindowButtons(fullScreen: fullScreen)
+      if !fullScreen { window.setFrame(frame, display: true) }
+    }
+    tellWindowButtons(fullScreen: window.styleMask.contains(.fullScreen))
+  }
+
+  // an empty compact toolbar makes the title 40 px tall, as the page's bar, and centres the window's buttons in it;
+  // on the full screen it would lie over the page
+  func placeWindowButtons(fullScreen: Bool) {
+    if titleHidden, !fullScreen {
+      window.toolbar = NSToolbar()
+      window.toolbarStyle = .unifiedCompact
+    } else {
+      window.toolbar = nil
+    }
+  }
+
+  func tellWindowButtons(fullScreen: Bool) {
+    var width: CGFloat = 0
+    if titleHidden, !fullScreen, let last = window.standardWindowButton(.zoomButton) {
+      window.layoutIfNeeded()
+      width = last.convert(last.bounds, to: nil).maxX.rounded(.up)
+    }
+    webView?.evaluateJavaScript("document.documentElement.style.setProperty('--wl-window-buttons', '\(Int(width))px')")
+  }
+
+  func windowWillEnterFullScreen(_ notification: Notification) {
+    placeWindowButtons(fullScreen: true)
+    tellWindowButtons(fullScreen: true)
+  }
+
+  func windowDidExitFullScreen(_ notification: Notification) {
+    placeWindowButtons(fullScreen: false)
+    tellWindowButtons(fullScreen: false)
+  }
+
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+    placeWindowButtons(fullScreen: false)
+    tellWindowButtons(fullScreen: false)
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { barAnnounced = false }
+
+  // the bar speaks before the page has loaded: silence means a page without it
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    if !barAnnounced { hideTitle(false) }
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    if !barAnnounced { hideTitle(false) }
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { hideTitle(false) }
 
   @objc func reload(_ sender: Any?) { webView?.reload() }
 

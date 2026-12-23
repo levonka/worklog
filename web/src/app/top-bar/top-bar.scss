@@ -6,13 +6,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px 0 8px;
+  // the mac window's own buttons stand in the bar: the shell sets their width
+  padding: 0 10px 0 calc(8px + var(--wl-window-buttons, 0px));
   background: var(--wl-sidebar);
   border-bottom: 1px solid var(--wl-sep);
 }
 
 .tp__spacer {
   flex: 1;
+  align-self: stretch;
 }
 
 .tp__btn {
