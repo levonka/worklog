@@ -1,8 +1,9 @@
 import { execFile, spawn } from 'node:child_process';
-import { access, rename } from 'node:fs/promises';
+import { access, readFile, realpath, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { errorMessage, processAlive } from './fs-utils.ts';
+import { isRecord } from './guards.ts';
 import type { Platform } from './platform.ts';
 import type { ShellDeps } from './shell-swap.ts';
 
@@ -21,7 +22,7 @@ const POLL_MS = 200;
 
 /** no questions, no restart of Windows; the desktop icon stays as the first install left it */
 export function installerArgs(logFile: string): string[] {
-  return ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', `/LOG=${logFile}`];
+  return ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/FORCECLOSEAPPLICATIONS', `/LOG=${logFile}`];
 }
 
 /** the user's processes as `ps -xo pid=,comm=` prints them: comm is the full path of the binary */
@@ -33,7 +34,15 @@ export function parseProcesses(output: string): { pid: number; bin: string }[] {
 }
 
 async function processes(): Promise<{ pid: number; bin: string }[]> {
-  return parseProcesses((await run('/bin/ps', ['-xo', 'pid=,comm='], { timeout: TOOL_TIMEOUT_MS, windowsHide: true })).stdout);
+  // a server started from a window has no language set, and ps then spells out every non-English letter as a code
+  return parseProcesses((await run('/bin/ps', ['-xo', 'pid=,comm='], { env: { ...process.env, LC_ALL: 'en_US.UTF-8' }, timeout: TOOL_TIMEOUT_MS, windowsHide: true })).stdout);
+}
+
+/** the window of the program; `all` — whatever runs from it, except this process */
+async function macPids(app: string, all: boolean): Promise<number[]> {
+  const places = new Set([app, await realpath(app).catch(() => app)].map(place => place.normalize()));
+  const ours = (bin: string): boolean => [...places].some(place => (all ? bin.startsWith(`${place}/Contents/`) : bin === `${place}${MAC_BINARY}`));
+  return (await processes()).filter(item => item.pid !== process.pid && ours(item.bin.normalize())).map(item => item.pid);
 }
 
 async function plistValue(app: string, key: string): Promise<string | null> {
@@ -64,7 +73,10 @@ async function gone(pids: number[]): Promise<boolean> {
 const QUIT = (pid: number): string => `ObjC.import('AppKit'); const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${pid}); if (!app.isNil()) app.terminate;`;
 
 // by path: worklog.exe of the command line has the same process name; the path comes in the environment, so nothing in it is code
-const WIN_CLOSE = `$all = @(Get-Process -Name Worklog -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:WORKLOG_CLOSE_APP }); foreach ($one in $all) { if ($env:WORKLOG_CLOSE_FORCE -eq '1') { $one.Kill() } else { [void]$one.CloseMainWindow() } }; foreach ($one in $all) { if (-not $one.WaitForExit(${CLOSE_WAIT_MS})) { exit 1 } }; exit 0`;
+const WIN_WINDOWS = `$ErrorActionPreference = 'Stop'; function Find-Open { @(Get-Process -Name Worklog -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:WORKLOG_CLOSE_APP }) }`;
+const WIN_CLOSE = `${WIN_WINDOWS}; $all = Find-Open; foreach ($one in $all) { [void]$one.CloseMainWindow() }; foreach ($one in $all) { [void]$one.WaitForExit(${CLOSE_WAIT_MS}) }; if (@(Find-Open).Count -gt 0) { exit 1 }; exit 0`;
+// all that runs from the folder of the program: the launcher's node.exe has no window, and the installer cannot replace a running file
+const WIN_END = `$ErrorActionPreference = 'Stop'; function Find-Open { @(Get-Process | Where-Object { $_.Id -ne $env:WORKLOG_CLOSE_KEEP -and $_.Path -and $_.Path.StartsWith($env:WORKLOG_CLOSE_DIR, [StringComparison]::OrdinalIgnoreCase) }) }; foreach ($one in Find-Open) { try { $one.Kill(); [void]$one.WaitForExit(${CLOSE_WAIT_MS}) } catch { } }; if (@(Find-Open).Count -gt 0) { exit 1 }; exit 0`;
 
 export interface ShellSystemOptions {
   platform: Platform;
@@ -78,8 +90,17 @@ export interface ShellSystemOptions {
 }
 
 /** the real program on this computer: finding, closing, replacing and opening it */
-export function shellSystem(opts: ShellSystemOptions): Pick<ShellDeps, 'app' | 'extract' | 'verify' | 'restore' | 'closeWindow' | 'install' | 'open'> {
+export function shellSystem(opts: ShellSystemOptions): Pick<ShellDeps, 'app' | 'installed' | 'intact' | 'extract' | 'verify' | 'restore' | 'closeWindow' | 'install' | 'open'> {
   const { platform, env, log } = opts;
+
+  const installedWin = (app: string): Promise<string | null> =>
+    readFile(path.join(path.dirname(app), 'content', 'package.json'), 'utf8').then(
+      text => {
+        const pkg: unknown = JSON.parse(text);
+        return isRecord(pkg) && typeof pkg.version === 'string' ? pkg.version : null;
+      },
+      () => null,
+    );
 
   const macApp = async (): Promise<string | null> => {
     // a server started by an update from a version that did not tell: the open window of the same version
@@ -92,17 +113,23 @@ export function shellSystem(opts: ShellSystemOptions): Pick<ShellDeps, 'app' | '
   };
 
   const closeMac = async (app: string, force: boolean): Promise<boolean> => {
-    const pids = (await processes()).filter(item => item.bin === `${app}${MAC_BINARY}`).map(item => item.pid);
+    const pids = await macPids(app, force);
     for (const pid of pids) {
-      if (force) process.kill(pid, 'SIGKILL');
+      if (force) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // it has ended by itself
+        }
+      }
       else await run(opts.osascriptBin, ['-l', 'JavaScript', '-e', QUIT(pid)], { timeout: TOOL_TIMEOUT_MS, windowsHide: true });
     }
     return gone(pids);
   };
 
   const closeWin = (app: string, force: boolean): Promise<boolean> =>
-    run(opts.powershellBin, ['-NoProfile', '-NonInteractive', '-Command', WIN_CLOSE], {
-      env: { ...env, WORKLOG_CLOSE_APP: app, WORKLOG_CLOSE_FORCE: force ? '1' : '0' },
+    run(opts.powershellBin, ['-NoProfile', '-NonInteractive', '-Command', force ? WIN_END : WIN_CLOSE], {
+      env: { ...env, WORKLOG_CLOSE_APP: app, WORKLOG_CLOSE_DIR: `${path.dirname(app)}${path.sep}`, WORKLOG_CLOSE_KEEP: String(process.pid) },
       timeout: TOOL_TIMEOUT_MS,
       windowsHide: true,
     }).then(
@@ -135,6 +162,12 @@ export function shellSystem(opts: ShellSystemOptions): Pick<ShellDeps, 'app' | '
         () => null,
       );
     },
+    installed: app => (platform === 'win' ? installedWin(app) : plistValue(app, 'WorklogShellVersion')),
+    intact: app =>
+      Promise.all([path.join('content', 'package.json'), path.join('node', 'node.exe')].map(file => access(path.join(path.dirname(app), file)))).then(
+        () => true,
+        () => false,
+      ),
     extract: async (archive, dir) => void (await run('/usr/bin/ditto', ['-x', '-k', archive, dir], { timeout: EXTRACT_TIMEOUT_MS, windowsHide: true })),
     verify: verifyMacProgram,
     restore: rename,

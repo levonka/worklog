@@ -1,7 +1,7 @@
 import { access, constants, mkdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { ReleaseManifest, ReleaseShell, UpdateRun } from '../shared/model.ts';
-import { compareVersions, RELEASE_SHELLS, releaseCheckOf, updateFailureText, VERSION_PATTERN } from '../shared/model.ts';
+import { compareVersions, RELEASE_SHELLS, releaseCheckOf, SHELL_NOT_SHOWN, updateFailureText, VERSION_PATTERN } from '../shared/model.ts';
 import type { ProgramPaths } from './content-dir.ts';
 import { readCurrent, writeCurrent } from './content-dir.ts';
 import { restoreSnapshot, takeSnapshot } from './data-snapshot.ts';
@@ -11,6 +11,8 @@ import type { Platform } from './platform.ts';
 import { noSpace, NO_SPACE } from './update-program.ts';
 
 const WINDOW_WAIT_MS = 60_000;
+// the first start after an install goes through the antivirus, and there is no way back to hurry to
+const WIN_WINDOW_WAIT_MS = 180_000;
 const READY_NAME = 'shell.json';
 const APP_NAME = 'Worklog.app';
 /** beside the program: a rename within one folder never copies and never leaves half a program */
@@ -19,6 +21,7 @@ const DOWNLOADS: Record<ReleaseShell, string> = { 'mac-arm64': 'Worklog-mac-arm6
 
 const BROKEN = 'загруженная программа повреждена';
 const NOT_FOUND = 'загруженная программа не найдена, обновите Worklog ещё раз';
+const MOVED = 'программу Worklog перенесли, обновите её ещё раз';
 const NOT_OPENED = 'новая программа не открылась';
 
 /** what the replacement does to the system, so tests can stand in for it */
@@ -29,6 +32,12 @@ export interface ShellDeps {
   dataDir: string;
   /** Worklog.app or Worklog.exe of this program; null when it is not found */
   app(): Promise<string | null>;
+  /** the version of the program standing there; null when it does not say */
+  installed(app: string): Promise<string | null>;
+  /** the Windows program has all it needs to start */
+  intact(app: string): Promise<boolean>;
+  /** no launch deploys or starts a server meanwhile; throws when a launch holds on for too long */
+  locked<T>(fn: () => Promise<T>): Promise<T>;
   download(url: string, file: string): Promise<void>;
   sha256(file: string): Promise<string>;
   /** the zip of the Mac program into the folder */
@@ -37,7 +46,7 @@ export interface ShellDeps {
   verify(app: string, version: string): Promise<void>;
   /** the old program back in its place */
   restore(from: string, to: string): Promise<void>;
-  /** asks the program's window to close and waits; `force` ends it. True when it is gone or was not open */
+  /** asks the program's window to close and waits; `force` ends all that runs from the program, its launcher too. True when it is gone or was not open */
   closeWindow(app: string, force: boolean): Promise<boolean>;
   stopServer(): Promise<void>;
   /** the Windows installer, silently; throws when it failed */
@@ -163,6 +172,19 @@ export async function swapShell(deps: ShellDeps, startedAt: string): Promise<Upd
     );
   const reopen = (): Promise<void> => deps.open(app).catch(quietly('Программа не открылась'));
 
+  // it may have waited for days: by now the user could have put a newer program there or moved this one
+  if ((await deps.app().catch(() => null))?.normalize() !== app.normalize()) {
+    await clean();
+    if (installer !== null) await rm(installer, { force: true }).catch(quietly('Установщик не удалён'));
+    return finish(MOVED);
+  }
+  const standing = await deps.installed(app).catch(() => null);
+  if (standing !== null && VERSION_PATTERN.test(standing) && compareVersions(standing, version) >= 0) {
+    await clean();
+    if (installer !== null) await rm(installer, { force: true }).catch(quietly('Установщик не удалён'));
+    return finish();
+  }
+
   try {
     if (installer === null) await deps.verify(path.join(stage, APP_NAME), version);
     else if ((await deps.sha256(installer)) !== ready.sha256) throw new Error('сумма не сошлась');
@@ -183,6 +205,8 @@ export async function swapShell(deps: ShellDeps, startedAt: string): Promise<Upd
   try {
     // it remembers the old program's version, and nothing writes data once it is down
     await deps.stopServer();
+    // opened again meanwhile: its launcher waits for this update and holds the files of the program
+    if (!(await deps.closeWindow(app, true))) deps.log('Что-то ещё работает из папки программы');
     reason = 'нет снимка данных';
     before = await readCurrent(paths);
     // a newer content inside the program may convert the data
@@ -201,14 +225,16 @@ export async function swapShell(deps: ShellDeps, startedAt: string): Promise<Upd
     if (moved && !(await putBack())) return finish(`${reason}, прежняя лежит в ${old}`);
     await clean();
     const run = await finish(reason);
-    await reopen();
+    // the installer clears the old files first: a program left without them only says it is damaged
+    if (installer !== null && !(await deps.intact(app))) await deps.open(installer).catch(quietly('Установщик не открылся'));
+    else await reopen();
     return run;
   }
 
   // before it opens: a launch waits while an update runs, and this one waits for the window
   const done = await finish();
   const opened = await deps.open(app).then(
-    () => deps.windowUp(WINDOW_WAIT_MS),
+    () => deps.windowUp(installer === null ? WINDOW_WAIT_MS : WIN_WINDOW_WAIT_MS),
     error => {
       quietly(NOT_OPENED)(error);
       return false;
@@ -221,17 +247,25 @@ export async function swapShell(deps: ShellDeps, startedAt: string): Promise<Upd
   }
   if (installer !== null) {
     await clean();
-    return finish(`${NOT_OPENED}, установщик: ${installer}`);
+    return finish(SHELL_NOT_SHOWN);
   }
 
   await deps.closeWindow(app, true).catch(quietly('Новая программа не закрылась'));
-  await deps.stopServer().catch(quietly('Сервер не остановлен'));
-  await rename(app, path.join(stage, APP_NAME)).catch(quietly('Новая программа не убрана'));
-  const back = await putBack();
-  if (snapshot !== null && before !== null && (await readCurrent(paths).catch(() => null)) !== before) {
-    await writeCurrent(paths, before).catch(quietly('app/current не возвращён'));
-    await restoreSnapshot(snapshot, deps.dataDir).catch(quietly('Данные не возвращены'));
-  }
+  const undo = async (): Promise<boolean> => {
+    await deps.stopServer().catch(quietly('Сервер не остановлен'));
+    await rename(app, path.join(stage, APP_NAME)).catch(quietly('Новая программа не убрана'));
+    const returned = await putBack();
+    if (snapshot !== null && before !== null && (await readCurrent(paths).catch(() => null)) !== before) {
+      await writeCurrent(paths, before).catch(quietly('app/current не возвращён'));
+      await restoreSnapshot(snapshot, deps.dataDir).catch(quietly('Данные не возвращены'));
+    }
+    return returned;
+  };
+  // undo keeps its own failures, so a refusal here is the lock's
+  const back = await deps.locked(undo).catch(error => {
+    quietly('Запуск не дождался')(error);
+    return undo();
+  });
   // without the way back the old program stays in the folder beside
   if (back) await clean();
   const failed = await finish(back ? NOT_OPENED : `${NOT_OPENED}, прежняя лежит в ${old}`);

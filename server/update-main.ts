@@ -15,6 +15,7 @@ import { programPaths } from './install-mode.ts';
 import { installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
 import { healthy as healthyOn, listenerPid, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn, windowConnected } from './server-process.ts';
+import { withLaunchLock } from './program-launch.ts';
 import { prepareShell, runUpdateWithShell, swapShell } from './shell-swap.ts';
 import type { ShellDeps } from './shell-swap.ts';
 import { shellSystem } from './shell-system.ts';
@@ -89,6 +90,7 @@ const shellDeps = (): ShellDeps => ({
   sha256: sha256File,
   ...shellSystem({ platform: PLATFORM, env: process.env, shellVersion: SHELL_VERSION, openBin: OPEN_BIN, osascriptBin: OSASCRIPT_BIN, powershellBin: POWERSHELL_BIN, logsDir: LOGS_DIR, log }),
   // the server of the new program is not the one that started this process
+  locked: fn => withLaunchLock(PROGRAM_HOME, fn),
   stopServer: async () => stopServerOn(PORT, (await listenerPid(PORT)) ?? serverPid),
   windowUp: timeoutMs => windowConnected(PORT, timeoutMs),
   writeRun,

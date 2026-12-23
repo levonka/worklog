@@ -1775,10 +1775,14 @@ export function parseUpdateRun(raw: unknown, now: Date, alive: (pid: number) => 
 /** the program's new version would not stop during the rollback: it still runs, the previous one starts after a restart */
 export const UPDATE_STUCK = 'новая версия не останавливается';
 
+/** the installer has done its work, the window did not come in time */
+export const SHELL_NOT_SHOWN = 'окно новой программы не открылось вовремя';
+
 export function updateFailureText(run: UpdateRun): string {
   if (run.error === UPDATE_STUCK) {
     return `Не удалось обновить Worklog: ${UPDATE_STUCK} и всё ещё работает. Перезапустите Worklog — запустится прежняя версия; снимок данных перед обновлением сохранён.`;
   }
+  if (run.error === SHELL_NOT_SHOWN) return 'Новая программа Worklog установлена, но её окно долго не открывалось. Если Worklog не открыт, откройте его сами; данные на месте.';
   if (run.shell === true) return `Не удалось заменить программу Worklog: ${run.error ?? 'причина неизвестна'}. Осталась прежняя программа, данные на месте.`;
   const left = run.dataRestored === true ? 'данные возвращены из снимка перед обновлением' : 'данные не тронуты';
   return `Не удалось обновить Worklog: ${run.error ?? 'причина неизвестна'}. Осталась прежняя версия, ${left}.`;
