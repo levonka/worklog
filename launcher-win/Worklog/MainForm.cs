@@ -26,6 +26,8 @@ internal sealed class MainForm : Form
     private const int WmSysCommand = 0x0112;
     private const int AboutCommand = 0x1000;
     private const int ExitCommand = 0x1010;
+    private const int DwmUseImmersiveDarkMode = 20;
+    private const int DwmCaptionColor = 35;
     private const uint MfString = 0x0000;
     private const uint MfSeparator = 0x0800;
 
@@ -325,7 +327,22 @@ internal sealed class MainForm : Form
     {
         if (!LinkTargets.SameOrigin(appUrl, e.Source)) return;
         var message = NotifyMessage.Parse(e.WebMessageAsJson);
-        if (message != null) notifications.Show(message);
+        if (message != null)
+        {
+            notifications.Show(message);
+            return;
+        }
+        var titleBar = TitleBarMessage.Parse(e.WebMessageAsJson);
+        if (titleBar != null) PaintTitleBar(titleBar);
+    }
+
+    // Windows 11 only: Windows 10 refuses the colour and keeps its ordinary title, so the results are not checked
+    private void PaintTitleBar(TitleBarMessage message)
+    {
+        var dark = message.Dark ? 1 : 0;
+        DwmSetWindowAttribute(Handle, DwmUseImmersiveDarkMode, ref dark, sizeof(int));
+        var color = message.ColorRef;
+        DwmSetWindowAttribute(Handle, DwmCaptionColor, ref color, sizeof(int));
     }
 
     // out of the WebView2 event: a shell call or a question must not block its handler
@@ -432,6 +449,9 @@ internal sealed class MainForm : Form
         {
         }
     }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetSystemMenu(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool revert);

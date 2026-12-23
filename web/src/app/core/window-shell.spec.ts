@@ -49,3 +49,49 @@ describe('window-shell', () => {
     expect(post).not.toHaveBeenCalled();
   });
 });
+
+describe('window-shell: Windows', () => {
+  const post = vi.fn();
+  let dark: boolean;
+  let themeChanged: () => void;
+
+  beforeEach(() => {
+    post.mockReset();
+    dark = false;
+    themeChanged = () => undefined;
+    vi.stubGlobal('chrome', { webview: { postMessage: post } });
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return dark;
+      },
+      addEventListener: (_type: string, listener: () => void) => (themeChanged = listener),
+    }));
+    document.documentElement.style.setProperty('--wl-sidebar', ' #ececf0');
+  });
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty('--wl-sidebar');
+    vi.unstubAllGlobals();
+  });
+
+  it('цвет полосы уходит оболочке, когда страница загрузилась со стилями, и снова при смене темы', () => {
+    announceTopBar(window);
+    window.dispatchEvent(new Event('load'));
+    expect(post).toHaveBeenLastCalledWith({ type: 'titleBar', color: '#ececf0', dark: 'false' });
+
+    dark = true;
+    document.documentElement.style.setProperty('--wl-sidebar', '#2a2a2e');
+    themeChanged();
+    expect(post).toHaveBeenLastCalledWith({ type: 'titleBar', color: '#2a2a2e', dark: 'true' });
+  });
+
+  it('в обычном Chrome ничего не отправляется', () => {
+    vi.stubGlobal('chrome', {});
+    expect(() => {
+      announceTopBar(window);
+      window.dispatchEvent(new Event('load'));
+      themeChanged();
+    }).not.toThrow();
+    expect(post).not.toHaveBeenCalled();
+  });
+});

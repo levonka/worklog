@@ -19,6 +19,7 @@
     <Compile Include="..\Core\LinkTarget.cs" Link="Core\LinkTarget.cs" />
     <Compile Include="..\Core\NotifyMessage.cs" Link="Core\NotifyMessage.cs" />
     <Compile Include="..\Core\ScreenFit.cs" Link="Core\ScreenFit.cs" />
+    <Compile Include="..\Core\TitleBarMessage.cs" Link="Core\TitleBarMessage.cs" />
     <Compile Include="..\Core\WindowPlacement.cs" Link="Core\WindowPlacement.cs" />
   </ItemGroup>
   <ItemGroup>
