@@ -15,7 +15,7 @@ const RING_RADIUS = 28;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const POMODOROS = { one: 'помидор', few: 'помидора', many: 'помидоров' } as const;
 
-/** The current todo and its timer at the right end of the tab bar, with its bubble */
+/** The current todo and its timer at the right end of the top bar, with its bubble */
 @Component({
   selector: 'wl-focus-pill',
   imports: [MentionText],

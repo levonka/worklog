@@ -3,7 +3,7 @@ import { UpdateStore } from './update-store';
 
 const TICK_MS = 1_000;
 
-/** The state of a newer Worklog in the tab bar: nothing while there is none */
+/** The state of a newer Worklog in the top bar: nothing while there is none */
 @Component({
   selector: 'wl-update-button',
   templateUrl: './update-button.html',
