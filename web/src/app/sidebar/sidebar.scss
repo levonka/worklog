@@ -1,6 +1,8 @@
 :host {
   --sb-hover: color-mix(in srgb, var(--wl-text) 7%, transparent);
 
+  // holds the hidden names of the icons-only mode: without it they stretch the page past the window
+  position: relative;
   width: 210px;
   flex-shrink: 0;
   display: flex;
