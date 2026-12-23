@@ -48,12 +48,12 @@ const PROFILE_OLD = 3;
 const NEEDS_PROFILE = 'нужен новый профиль компании';
 const BROKEN = 'архив новой версии повреждён';
 const NOT_DOWNLOADED = 'не удалось скачать новую версию';
-const NO_SPACE = 'не хватает места на диске';
+export const NO_SPACE = 'не хватает места на диске';
 
 class StepFailed extends Error {}
 
 /** ENOSPC of node, or the system tar saying the same in its output */
-function noSpace(error: unknown): boolean {
+export function noSpace(error: unknown): boolean {
   const stderr = typeof error === 'object' && error !== null && 'stderr' in error && typeof error.stderr === 'string' ? error.stderr : '';
   return isErrorCode(error, 'ENOSPC') || /No space left on device/i.test(`${errorMessage(error)} ${stderr}`);
 }

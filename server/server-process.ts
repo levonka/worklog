@@ -109,6 +109,19 @@ export function healthy(port: number, timeoutMs: number, version?: string): Prom
   }, timeoutMs);
 }
 
+/** a window is open on the server; the launch of a program answers for the server itself, this for the window it opened */
+export function windowConnected(port: number, timeoutMs: number): Promise<boolean> {
+  return waitFor(async () => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(VERSION_WAIT_MS) });
+      const body: unknown = await response.json();
+      return typeof body === 'object' && body !== null && 'clients' in body && typeof body.clients === 'number' && body.clients > 0;
+    } catch {
+      return false;
+    }
+  }, timeoutMs);
+}
+
 /** pid of whoever listens on the port (lsof, on Windows netstat); null when nobody. The system's own platform: it looks at real processes */
 export async function listenerPid(port: number): Promise<number | null> {
   return (await portOwner(platformOf(process.platform), port))?.pid ?? null;

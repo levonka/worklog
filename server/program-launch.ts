@@ -10,6 +10,7 @@ import { LINKS_BROWSERS } from './env-file.ts';
 import { errorMessage, lockOwner, processAlive, renameWithRetry, withLockDir } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import { linksBrowserOf, programPaths } from './install-mode.ts';
+import { SHELL_APP_ENV } from './shell-system.ts';
 
 /** what the shell gets on its stdout: the window address and where links open */
 export interface LaunchResult {
@@ -64,7 +65,7 @@ const SERVER_LOG_NAME = 'server.log';
 const OWNER_WRITE = 0o200;
 
 /** the environment of the program's server; its tools may be scripts that need node, and the shell starts with a bare PATH */
-export function programServerEnv(env: NodeJS.ProcessEnv, opts: { home: string; shellVersion: string; nodePath: string }): NodeJS.ProcessEnv {
+export function programServerEnv(env: NodeJS.ProcessEnv, opts: { home: string; shellVersion: string; nodePath: string; shellApp?: string | null }): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {
     ...env,
     WORKLOG_INSTALL_MODE: 'program',
@@ -72,6 +73,9 @@ export function programServerEnv(env: NodeJS.ProcessEnv, opts: { home: string; s
     WORKLOG_SHELL_VERSION: opts.shellVersion,
     PATH: `${path.dirname(opts.nodePath)}${path.delimiter}${env.PATH ?? ''}`,
   };
+  // where the update finds the program to replace; never what an older launch left
+  if (opts.shellApp) result[SHELL_APP_ENV] = opts.shellApp;
+  else delete result[SHELL_APP_ENV];
   // the shell's folder is for the launcher only
   delete result[SHELL_BIN_ENV];
   return result;

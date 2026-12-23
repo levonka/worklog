@@ -124,11 +124,11 @@ async function updateOptions(): Promise<NonNullable<AppOptions['update']>> {
 const NODE_HOME = INSTALL_MODE === 'program' ? PROGRAM_HOME : null;
 
 /** server/update-main.ts, detached: it outlives this server, stops it and starts the new version */
-function launchUpdate(startedAt: string): void {
+function launchUpdate(startedAt: string, step?: 'shell'): void {
   mkdirSync(LOGS_DIR, { recursive: true });
   const out = openSync(path.join(LOGS_DIR, 'update.log'), 'a');
   try {
-    const args = [path.join(ROOT_DIR, 'server', 'update-main.ts'), '--pid', String(process.pid), '--started-at', startedAt];
+    const args = [path.join(ROOT_DIR, 'server', 'update-main.ts'), '--pid', String(process.pid), '--started-at', startedAt, ...(step === undefined ? [] : [`--${step}`])];
     const child = spawn(liveNode(process.execPath, NODE_HOME, PLATFORM), args, { cwd: ROOT_DIR, env: process.env, detached: true, windowsHide: true, stdio: ['ignore', out, out] });
     // a node binary removed by an upgrade fails the spawn: the live server must not crash on it
     child.on('error', error => console.error('Обновление не запустилось:', error.message));

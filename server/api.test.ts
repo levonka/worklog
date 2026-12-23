@@ -1034,7 +1034,7 @@ test('GET /api/update shows the check, the version and the last run', async t =>
   assert.deepEqual((await updateStatus(app.base)).run, run);
 });
 
-test('программа: статус new-shell несёт страницу выпуска, а кнопка обновления отказывает', async t => {
+test('программа: статус new-shell несёт страницу выпуска, кнопка обновления работает', async t => {
   const manifest = {
     version: '2026.12.20',
     shellMin: '2026.12.10',
@@ -1054,8 +1054,34 @@ test('программа: статус new-shell несёт страницу в�
   });
   await waitForCheck(base, 'new-shell');
   assert.deepEqual(await updateStatus(base), { check: 'new-shell', version: '2026.12.01', run: null, page: 'https://example.com/r/latest' });
-  assert.equal((await call(base, 'POST', '/api/update')).status, 409);
-  assert.equal(launches, 0);
+  assert.equal((await call(base, 'POST', '/api/update')).status, 202);
+  assert.equal(launches, 1);
+});
+
+test('программа: старая оболочка — кнопка запускает обновление, замена ждёт согласия окна', async t => {
+  const dir = await tempDir(t, 'worklog-api-shell-');
+  const runFile = path.join(dir, 'logs', 'update.json');
+  const launches: (string | undefined)[] = [];
+  const base = await startAppWith(t, dir, {
+    release: {
+      latest: async () => ({ version: '2026.12.20', shellMin: '2026.12.01', shell: '2026.12.20', content: { url: 'https://example.com/r/c.tgz', sha256: 'b'.repeat(64) }, shells: {}, page: 'https://example.com/r/latest' }),
+      content: '2026.12.20',
+      shell: '2026.12.05',
+    },
+    intervalMs: 60_000,
+    version: '2026.12.20',
+    runFile,
+    launch: (_startedAt, step) => void launches.push(step),
+  });
+  await waitForCheck(base, 'shell');
+  assert.equal((await updateStatus(base)).page, 'https://example.com/r/latest');
+  assert.equal((await call(base, 'POST', '/api/update/shell')).status, 409);
+  assert.equal((await call(base, 'POST', '/api/update')).status, 202);
+  await writeFile(runFile, JSON.stringify({ phase: 'ready', startedAt: '2026-12-23T12:00:00.000Z', shell: true }));
+  assert.equal((await call(base, 'POST', '/api/update/shell')).status, 202);
+  // a second window agrees too: the program is already being replaced
+  assert.equal((await call(base, 'POST', '/api/update/shell')).status, 409);
+  assert.deepEqual(launches, [undefined, 'shell']);
 });
 
 test('программа: найдена новая версия — кнопка запускает обновление', async t => {

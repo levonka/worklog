@@ -492,6 +492,8 @@ test('окружение сервера программы: папка его No
   assert.equal(env.WORKLOG_HOME, '/h');
   assert.equal(env.WORKLOG_SHELL_VERSION, BUNDLED);
   assert.equal(env.OTHER, 'x');
+  assert.equal('WORKLOG_SHELL_APP' in env, false);
+  assert.equal(programServerEnv({ WORKLOG_SHELL_APP: '/old.app' }, { home: '/h', shellVersion: BUNDLED, nodePath: '/n', shellApp: '/Applications/Worklog.app' }).WORKLOG_SHELL_APP, '/Applications/Worklog.app');
   // the shell's folder is the launcher's business, not the server's
   assert.equal('WORKLOG_SHELL_BIN' in env, false);
 });

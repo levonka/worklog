@@ -17,6 +17,7 @@ import { platformFrom } from './platform.ts';
 import type { LaunchDeps } from './program-launch.ts';
 import { deployAfterUpdate, HANDOFF_TIMEOUT_MS, handOff, handOffEnv, launchProgram, programServerEnv, SHELL_BIN_ENV, withLaunchLock } from './program-launch.ts';
 import { ensureRuntime, installProgramLinks, linkTargets } from './program-links.ts';
+import { shellAppOf } from './shell-swap.ts';
 import { listenerPid, startServer, stopServer } from './server-process.ts';
 
 const DEFAULT_PORT = 4317;
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
     start: async versionRoot => {
       const nodePath = await node();
       // the server takes the rest of its settings from the env file itself
-      const pid = await startServer(versionRoot, paths.logs, programServerEnv(process.env, { home, shellVersion, nodePath }), log, nodePath);
+      const pid = await startServer(versionRoot, paths.logs, programServerEnv(process.env, { home, shellVersion, nodePath, shellApp: shellAppOf(platform, bundled) }), log, nodePath);
       return { exited: () => !processAlive(pid) };
     },
     stop: pid => stopServer(port, pid),

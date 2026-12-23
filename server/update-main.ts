@@ -1,4 +1,5 @@
-// node server/update-main.ts --pid <server pid> --started-at <ISO> — started by the server, detached, on «Обновить Worklog».
+// node server/update-main.ts --pid <server pid> --started-at <ISO> [--shell] — started by the server, detached, on «Обновить Worklog».
+// --shell: only puts the program prepared by the last run in place of the old one; the window has agreed to close.
 // Only static imports: everything is loaded before `git pull`, so the files it rewrites do not change this run.
 // The installed program runs it from app/<current version>, which the update leaves in place.
 import { execFile } from 'node:child_process';
@@ -6,14 +7,17 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import type { UpdateRun } from '../shared/model.ts';
-import { DATA_DIR, INSTALL_MODE, LOGS_DIR, PLATFORM, PORT, PROFILE_PATH, PROGRAM_HOME, RELEASES_URL, ROOT_DIR, setting, SHELL_VERSION, UPDATE_RUN_FILE } from './config.ts';
+import type { ReleaseManifest, UpdateRun } from '../shared/model.ts';
+import { DATA_DIR, INSTALL_MODE, LOGS_DIR, OPEN_BIN, OSASCRIPT_BIN, PLATFORM, PORT, POWERSHELL_BIN, PROFILE_PATH, PROGRAM_HOME, RELEASES_URL, ROOT_DIR, setting, SHELL_VERSION, UPDATE_RUN_FILE } from './config.ts';
 import { readCurrent, versionDir } from './content-dir.ts';
 import { writeJsonAtomic } from './fs-utils.ts';
 import { programPaths } from './install-mode.ts';
 import { installProgramLinksLocked, linkTargets, runtimeNode } from './program-links.ts';
 import { fetchLatest, httpText, releaseKeyOf } from './release-check.ts';
-import { healthy as healthyOn, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn } from './server-process.ts';
+import { healthy as healthyOn, listenerPid, portFree as portIsFree, startServer as startServerIn, stopServer as stopServerOn, windowConnected } from './server-process.ts';
+import { prepareShell, runUpdateWithShell, swapShell } from './shell-swap.ts';
+import type { ShellDeps } from './shell-swap.ts';
+import { shellSystem } from './shell-system.ts';
 import { gitIn, updateEnv } from './update-check.ts';
 import { downloadFile, extractTar, runProgramUpdate, sha256File } from './update-program.ts';
 import { runUpdate } from './update-run.ts';
@@ -24,7 +28,7 @@ const OUTPUT_LIMIT = 64 * 1024 * 1024;
 const NPM_TIMEOUT_MS = 10 * 60_000;
 const CLI_TIMEOUT_MS = 2 * 60_000;
 
-const { values } = parseArgs({ options: { pid: { type: 'string' }, 'started-at': { type: 'string' } }, strict: true });
+const { values } = parseArgs({ options: { pid: { type: 'string' }, 'started-at': { type: 'string' }, shell: { type: 'boolean', default: false } }, strict: true });
 let serverPid = Number(values.pid);
 const startedAt = values['started-at'] ?? new Date().toISOString();
 const nodeDir = path.dirname(process.execPath);
@@ -76,15 +80,48 @@ async function startVersion(version: string): Promise<void> {
   serverPid = await startServerIn(versionDir(program, version), LOGS_DIR, programEnv, log);
 }
 
+const shellDeps = (): ShellDeps => ({
+  platform: PLATFORM,
+  arch: process.arch,
+  paths: program,
+  dataDir: DATA_DIR,
+  download: (url, file) => downloadFile(url, file),
+  sha256: sha256File,
+  ...shellSystem({ platform: PLATFORM, env: process.env, shellVersion: SHELL_VERSION, openBin: OPEN_BIN, osascriptBin: OSASCRIPT_BIN, powershellBin: POWERSHELL_BIN, logsDir: LOGS_DIR, log }),
+  // the server of the new program is not the one that started this process
+  stopServer: async () => stopServerOn(PORT, (await listenerPid(PORT)) ?? serverPid),
+  windowUp: timeoutMs => windowConnected(PORT, timeoutMs),
+  writeRun,
+  now: () => new Date(),
+  log,
+});
+
 async function updateProgram(): Promise<void> {
   const key = releaseKeyOf(RELEASES_URL, setting('WORKLOG_RELEASE_PUBLIC_KEY'));
-  await runProgramUpdate(
+  const deps = shellDeps();
+  await runUpdateWithShell(
+    {
+      latest: () => fetchLatest(httpText, RELEASES_URL, key),
+      content: () => readCurrent(program),
+      shell: SHELL_VERSION,
+      updateContent: updateContent,
+      prepare: manifest => prepareShell(deps, manifest),
+      writeRun,
+      now: deps.now,
+      log,
+    },
+    startedAt,
+  );
+}
+
+function updateContent(latest: () => Promise<ReleaseManifest>, writeResult: (run: UpdateRun) => Promise<void>): Promise<UpdateRun> {
+  return runProgramUpdate(
     {
       paths: program,
       dataDir: DATA_DIR,
       profilePath: PROFILE_PATH,
       shell: SHELL_VERSION,
-      latest: () => fetchLatest(httpText, RELEASES_URL, key),
+      latest,
       download: (url, file) => downloadFile(url, file),
       sha256: sha256File,
       extract: extractTar,
@@ -95,7 +132,7 @@ async function updateProgram(): Promise<void> {
       healthy,
       // a launch deploying meanwhile writes the same command and links: one after the other, a wait past the lock's time only goes to the log
       afterSwitch: async version => installProgramLinksLocked({ platform: PLATFORM, home: PROGRAM_HOME, version, nodePath: commandNode(), shellBin: null, targets: linkTargets(linksEnv(), homedir()), log }),
-      writeRun,
+      writeRun: writeResult,
       now: () => new Date(),
       log,
     },
@@ -136,10 +173,11 @@ async function startAfterCrash(): Promise<void> {
 }
 
 // first of all: while this process lives the window shows the update as running, however long it takes
-await writeRun({ phase: 'running', startedAt, pid: process.pid });
+await writeRun({ phase: 'running', startedAt, pid: process.pid, ...(values.shell ? { shell: true } : {}) });
 
 try {
-  await (INSTALL_MODE === 'program' ? updateProgram() : updateClone());
+  if (values.shell) await swapShell(shellDeps(), startedAt);
+  else await (INSTALL_MODE === 'program' ? updateProgram() : updateClone());
 } catch (error) {
   // the update keeps its own failures; this is whatever slipped past it
   log(`Обновление прервано: ${error instanceof Error ? error.message : String(error)}`);

@@ -104,7 +104,7 @@ export interface AppOptions {
     version: string | null;
     runFile: string;
     /** starts server/update-main.ts; throws when it could not */
-    launch: (startedAt: string) => void;
+    launch: (startedAt: string, step?: 'shell') => void;
     alive?: (pid: number) => boolean;
     now?: () => Date;
   };
