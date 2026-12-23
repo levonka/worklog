@@ -251,6 +251,8 @@ test('polls on the timer once started, stops on close', async t => {
   assert.ok(calls >= 2, `polled ${calls} times`);
 
   jira.close();
+  // a poll begun just before may still finish
+  await sleep(60);
   const stopped = calls;
   await sleep(80);
   assert.equal(calls, stopped);

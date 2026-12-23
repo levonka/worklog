@@ -131,7 +131,7 @@ async function connectWindow(box: Sandbox): Promise<void> {
   response.on('error', () => {});
   response.resume();
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 1, version: null });
+  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 1, windows: 0, version: null });
 }
 
 function runStart(env: NodeJS.ProcessEnv, script = START_SCRIPT): Promise<{ code: number | null; stderr: string }> {
@@ -338,7 +338,7 @@ test('serve.sh starts the server and prints the address', async t => {
 
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout, `http://localhost:${box.port}\n`);
-  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 0, version: null });
+  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 0, windows: 0, version: null });
 });
 
 test('serve.sh fails with the node message when node is not found', async t => {
@@ -408,7 +408,7 @@ test('serve.sh ждёт, пока программа без окон завер�
 
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.stdout, `http://localhost:${box.port}\n`);
-  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 0, version: null });
+  assert.deepEqual(await healthOf(box.port), { ok: true, clients: 0, windows: 0, version: null });
 });
 
 test('serve.sh: программа без окон не завершилась за 2 паузы закрытия - та же понятная строка', async t => {
