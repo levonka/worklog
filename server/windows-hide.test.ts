@@ -12,6 +12,8 @@ const VISIBLE = [
   ['server/agent-launch.ts', 'run(config.openBin'],
   ['server/agent-launch.ts', 'spawn(bin, args, options)'],
   ['server/agent-launch.ts', 'run(config.osascriptBin'],
+  ['server/shell-system.ts', 'run(opts.openBin'],
+  ['server/shell-system.ts', 'spawn(app, []'],
   ['server/win-command.ts', 'spawn(command.file, command.args, command.options)'],
 ] as const;
 

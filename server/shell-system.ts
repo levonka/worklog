@@ -33,11 +33,11 @@ export function parseProcesses(output: string): { pid: number; bin: string }[] {
 }
 
 async function processes(): Promise<{ pid: number; bin: string }[]> {
-  return parseProcesses((await run('/bin/ps', ['-xo', 'pid=,comm='], { timeout: TOOL_TIMEOUT_MS })).stdout);
+  return parseProcesses((await run('/bin/ps', ['-xo', 'pid=,comm='], { timeout: TOOL_TIMEOUT_MS, windowsHide: true })).stdout);
 }
 
 async function plistValue(app: string, key: string): Promise<string | null> {
-  return run('/usr/bin/plutil', ['-extract', key, 'raw', path.join(app, 'Contents', 'Info.plist')], { timeout: TOOL_TIMEOUT_MS }).then(
+  return run('/usr/bin/plutil', ['-extract', key, 'raw', path.join(app, 'Contents', 'Info.plist')], { timeout: TOOL_TIMEOUT_MS, windowsHide: true }).then(
     ({ stdout }) => stdout.trim(),
     () => null,
   );
@@ -45,7 +45,7 @@ async function plistValue(app: string, key: string): Promise<string | null> {
 
 /** Worklog.app is whole, is the program and is of that version */
 export async function verifyMacProgram(app: string, version: string): Promise<void> {
-  await run('/usr/bin/codesign', ['--verify', '--strict', app], { timeout: TOOL_TIMEOUT_MS });
+  await run('/usr/bin/codesign', ['--verify', '--strict', app], { timeout: TOOL_TIMEOUT_MS, windowsHide: true });
   const [id, found] = await Promise.all([plistValue(app, 'CFBundleIdentifier'), plistValue(app, 'WorklogShellVersion')]);
   if (id !== PROGRAM_BUNDLE_ID) throw new Error(`чужая программа ${id ?? 'без идентификатора'}`);
   if (found !== version) throw new Error(`версия ${found ?? 'без номера'} вместо ${version}`);
@@ -95,7 +95,7 @@ export function shellSystem(opts: ShellSystemOptions): Pick<ShellDeps, 'app' | '
     const pids = (await processes()).filter(item => item.bin === `${app}${MAC_BINARY}`).map(item => item.pid);
     for (const pid of pids) {
       if (force) process.kill(pid, 'SIGKILL');
-      else await run(opts.osascriptBin, ['-l', 'JavaScript', '-e', QUIT(pid)], { timeout: TOOL_TIMEOUT_MS });
+      else await run(opts.osascriptBin, ['-l', 'JavaScript', '-e', QUIT(pid)], { timeout: TOOL_TIMEOUT_MS, windowsHide: true });
     }
     return gone(pids);
   };
@@ -135,7 +135,7 @@ export function shellSystem(opts: ShellSystemOptions): Pick<ShellDeps, 'app' | '
         () => null,
       );
     },
-    extract: async (archive, dir) => void (await run('/usr/bin/ditto', ['-x', '-k', archive, dir], { timeout: EXTRACT_TIMEOUT_MS })),
+    extract: async (archive, dir) => void (await run('/usr/bin/ditto', ['-x', '-k', archive, dir], { timeout: EXTRACT_TIMEOUT_MS, windowsHide: true })),
     verify: verifyMacProgram,
     restore: rename,
     closeWindow: (app, force) => (platform === 'win' ? closeWin(app, force) : closeMac(app, force)),
