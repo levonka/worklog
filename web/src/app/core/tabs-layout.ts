@@ -9,6 +9,8 @@ export interface Layout {
   active: TabId | null;
   split: TabId | null;
   ratio: number;
+  /** how many of the first tabs are pinned; absent: none */
+  pinned?: number;
 }
 
 export const DEFAULT_LAYOUT: Layout = { tabs: ['board', 'todos'], active: 'board', split: 'todos', ratio: 0.62 };
@@ -34,6 +36,7 @@ export function closeTab(l: Layout, id: TabId): Layout {
   const index = l.tabs.indexOf(id);
   if (index < 0) return l;
   const tabs = l.tabs.filter(tab => tab !== id);
+  if (isPinned(l, id)) l = withPinned(l, pinnedCount(l) - 1);
   const split = l.split === id ? null : l.split;
   const active = l.active === id ? neighbourOf(tabs, index, split) : l.active;
   // as in Split View, the right pane never stays alone: its tab takes the whole window
@@ -55,9 +58,47 @@ export function unsplit(l: Layout): Layout {
 }
 
 export function reorderTabs(l: Layout, from: number, to: number): Layout {
-  const target = Math.max(0, Math.min(to, l.tabs.length - 1));
+  // a tab stays among the pinned ones or among the rest
+  const pinned = pinnedCount(l);
+  const [first, last] = from < pinned ? [0, pinned - 1] : [pinned, l.tabs.length - 1];
+  const target = Math.max(first, Math.min(to, last));
   if (from < 0 || from >= l.tabs.length || from === target) return l;
   return { ...l, tabs: moveInList(l.tabs, from, target) };
+}
+
+export function pinnedCount(l: Layout): number {
+  return l.pinned ?? 0;
+}
+
+export function isPinned(l: Layout, id: TabId): boolean {
+  const index = l.tabs.indexOf(id);
+  return index >= 0 && index < pinnedCount(l);
+}
+
+export function pinTab(l: Layout, id: TabId): Layout {
+  const index = l.tabs.indexOf(id);
+  const pinned = pinnedCount(l);
+  if (index < pinned) return l;
+  return withPinned({ ...l, tabs: moveInList(l.tabs, index, pinned) }, pinned + 1);
+}
+
+export function unpinTab(l: Layout, id: TabId): Layout {
+  if (!isPinned(l, id)) return l;
+  const last = pinnedCount(l) - 1;
+  return withPinned({ ...l, tabs: moveInList(l.tabs, l.tabs.indexOf(id), last) }, last);
+}
+
+/** the tabs «Закрыть другие» closes: neither the tab itself nor the pinned ones */
+export function otherTabs(l: Layout, id: TabId): TabId[] {
+  return l.tabs.slice(pinnedCount(l)).filter(tab => tab !== id);
+}
+
+export function canSplitRight(l: Layout, id: TabId): boolean {
+  return l.tabs.length > 1 && l.split !== id;
+}
+
+function withPinned(l: Layout, pinned: number): Layout {
+  return { ...l, pinned: pinned > 0 ? pinned : undefined };
 }
 
 export function setRatio(l: Layout, r: number): Layout {

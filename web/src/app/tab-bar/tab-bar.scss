@@ -53,6 +53,24 @@
   scrollbar-width: none;
 }
 
+// always in sight, left of the scrolled ones
+.tb__tabs_pinned {
+  flex: none;
+  position: relative;
+  margin-right: 5px;
+  padding-right: 5px;
+}
+
+.tb__tabs_pinned::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 9px;
+  width: 1px;
+  height: 14px;
+  background: var(--wl-sep);
+}
+
 // not while dragging: the drag scrolls the bar by small steps of its own
 @media (prefers-reduced-motion: no-preference) {
   .tb__tabs:not(.cdk-drop-list-dragging) {
@@ -108,6 +126,15 @@
 .tb__tab_section {
   flex-shrink: 0;
   min-width: 64px;
+}
+
+.tb__tab_pinned {
+  flex-shrink: 0;
+  min-width: 36px;
+  max-width: 88px;
+  justify-content: center;
+  padding: 0 8px;
+  gap: 6px;
 }
 
 .tb__tab:hover {

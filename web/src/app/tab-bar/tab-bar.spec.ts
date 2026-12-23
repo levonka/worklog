@@ -89,13 +89,13 @@ describe('TabBar', () => {
     });
 
     it('колесо листает полосу, а когда всё поместилось — не перехватывается', () => {
-      const wheel = new WheelEvent('wheel', { deltaY: 50, cancelable: true });
+      const wheel = new WheelEvent('wheel', { deltaY: 50, bubbles: true, cancelable: true });
       list.dispatchEvent(wheel);
       expect(list.scrollLeft).toBe(50);
       expect(wheel.defaultPrevented).toBe(true);
 
       Object.defineProperty(list, 'scrollWidth', { value: 400, configurable: true });
-      const idle = new WheelEvent('wheel', { deltaY: 50, cancelable: true });
+      const idle = new WheelEvent('wheel', { deltaY: 50, bubbles: true, cancelable: true });
       list.dispatchEvent(idle);
       expect(idle.defaultPrevented).toBe(false);
     });
@@ -109,6 +109,49 @@ describe('TabBar', () => {
       tabs.closeTab('board');
       await fixture.whenStable();
       expect(shown).toEqual(['История']);
+    });
+  });
+
+  describe('меню и закрепление', () => {
+    function openMenu(title: string): void {
+      const tab = Array.from(host.querySelectorAll('.tb__tab')).find(element => element.getAttribute('title') === title);
+      tab?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 10 }));
+    }
+
+    function menuLabels(): string[] {
+      return Array.from(host.querySelectorAll('.cm__item')).map(item => item.textContent?.trim() ?? '');
+    }
+
+    async function pick(title: string, label: string): Promise<void> {
+      openMenu(title);
+      await fixture.whenStable();
+      Array.from(host.querySelectorAll<HTMLButtonElement>('.cm__item')).find(item => item.textContent?.trim() === label)?.click();
+      await fixture.whenStable();
+    }
+
+    it('закреплённая вкладка уходит в свой список слева, без названия раздела и крестика, и открепляется', async () => {
+      await pick('Дела', 'Закрепить вкладку');
+      expect(host.querySelector('.cm__menu')).toBeNull();
+      const pinned = host.querySelector('.tb__tabs_pinned');
+      expect(pinned?.querySelectorAll('.tb__tab').length).toBe(1);
+      expect(pinned?.querySelector('.tb__tab')?.getAttribute('aria-label')).toBe('Дела');
+      expect(pinned?.querySelector('.tb__title, .tb__close')).toBeNull();
+      expect(tabTitles()).toEqual(['Доска']);
+
+      await pick('Дела', 'Открепить вкладку');
+      expect(host.querySelector('.tb__tabs_pinned')).toBeNull();
+      expect(tabTitles()).toEqual(['Дела', 'Доска']);
+    });
+
+    it('в меню только возможные действия', async () => {
+      openMenu('Доска');
+      await fixture.whenStable();
+      expect(menuLabels()).toEqual(['Закрепить вкладку', 'Открыть справа', 'Закрыть', 'Закрыть другие']);
+
+      await pick('Доска', 'Закрыть другие');
+      openMenu('Доска');
+      await fixture.whenStable();
+      expect(menuLabels()).toEqual(['Закрепить вкладку', 'Закрыть']);
     });
   });
 });

@@ -16,7 +16,7 @@ import { WhatsNewStore } from '../whats-new/whats-new-store';
 import { UpdateStore } from '../update/update-store';
 import { inBackground } from '../core/background';
 import { LinkMenu } from './link-menu';
-import type { Point } from './link-menu';
+import type { Point } from '../context-menu/context-menu';
 
 export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706', '#db2777', '#64748b', '#0ea5e9'] as const;
 

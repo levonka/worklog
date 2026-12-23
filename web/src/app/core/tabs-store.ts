@@ -3,7 +3,7 @@ import { EMPTY_STATE } from '@worklog/model';
 import type { Status, WorklogState } from '@worklog/model';
 import type { Layout, TabId } from './tabs-layout';
 import { SIDEBAR_COMPACT, SIDEBAR_DEFAULT, sidebarWidthFor } from './sidebar-width';
-import { closeTab, DEFAULT_LAYOUT, directionIdOf, isTabId, openTab, reorderTabs, sanitize, setRatio, splitRight, unsplit } from './tabs-layout';
+import { closeTab, DEFAULT_LAYOUT, directionIdOf, isPinned, isTabId, openTab, otherTabs, pinTab, reorderTabs, sanitize, setRatio, splitRight, unpinTab, unsplit } from './tabs-layout';
 import { WorklogStore } from './worklog-store';
 
 const STORAGE_KEY = 'worklog.layout.v1';
@@ -32,7 +32,7 @@ export class TabsStore {
   private readonly hidden = signal(this.saved.sidebarHidden);
   private readonly width = signal(this.saved.sidebarWidth);
   private readonly lastFocused = signal<TabId | null>(null);
-  private readonly closed: TabId[] = [];
+  private readonly closed: { id: TabId; pinned: boolean }[] = [];
   private savingPaused = false;
 
   readonly layout = this.currentLayout.asReadonly();
@@ -76,11 +76,25 @@ export class TabsStore {
 
   closeTab(id: TabId): void {
     if (!this.layout().tabs.includes(id)) return;
-    const earlier = this.closed.indexOf(id);
+    const earlier = this.closed.findIndex(tab => tab.id === id);
     if (earlier >= 0) this.closed.splice(earlier, 1);
-    this.closed.push(id);
+    this.closed.push({ id, pinned: isPinned(this.layout(), id) });
     if (this.closed.length > MAX_CLOSED) this.closed.shift();
     this.apply(layout => closeTab(layout, id));
+  }
+
+  /** all but this one and the pinned ones */
+  closeOthers(id: TabId): void {
+    this.openTab(id);
+    for (const other of otherTabs(this.layout(), id)) this.closeTab(other);
+  }
+
+  pinTab(id: TabId): void {
+    this.apply(layout => pinTab(layout, id));
+  }
+
+  unpinTab(id: TabId): void {
+    this.apply(layout => unpinTab(layout, id));
   }
 
   closeFocused(): void {
@@ -89,11 +103,13 @@ export class TabsStore {
   }
 
   reopenClosed(): void {
-    for (let id = this.closed.pop(); id !== undefined; id = this.closed.pop()) {
+    for (let tab = this.closed.pop(); tab !== undefined; tab = this.closed.pop()) {
+      const { id, pinned } = tab;
       if (this.layout().tabs.includes(id)) continue;
       const directionId = directionIdOf(id);
       if (directionId !== null && this.worklog.directionById(directionId) === undefined) continue;
       this.openTab(id);
+      if (pinned) this.pinTab(id);
       return;
     }
   }
@@ -219,7 +235,12 @@ function parseSaved(value: unknown): Saved | null {
   if (typeof ratio !== 'number' || setRatio(DEFAULT_LAYOUT, ratio).ratio !== ratio) return null;
   const sidebarHidden = 'sidebarHidden' in value && value.sidebarHidden === true;
   const sidebarWidth = 'sidebarWidth' in value && typeof value.sidebarWidth === 'number' ? sidebarWidthFor(value.sidebarWidth) : SIDEBAR_DEFAULT;
-  return { layout: { tabs, active, split, ratio }, sidebarHidden, sidebarWidth };
+  const pinned = 'pinned' in value && isCountWithin(value.pinned, tabs.length) ? value.pinned : undefined;
+  return { layout: { tabs, active, split, ratio, pinned }, sidebarHidden, sidebarWidth };
+}
+
+function isCountWithin(value: unknown, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= max;
 }
 
 function isOpenOrNull(value: unknown, tabs: readonly TabId[]): value is TabId | null {

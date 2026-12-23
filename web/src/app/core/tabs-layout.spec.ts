@@ -1,5 +1,5 @@
 import type { Layout } from './tabs-layout';
-import { closeTab, DEFAULT_LAYOUT, isTabId, openTab, reorderTabs, sanitize, setRatio, splitRight, unsplit } from './tabs-layout';
+import { closeTab, DEFAULT_LAYOUT, isTabId, openTab, pinTab, reorderTabs, sanitize, setRatio, splitRight, unpinTab, unsplit } from './tabs-layout';
 
 const FOUR_TABS: Layout = { tabs: ['board', 'todos', 'direction:a', 'direction:b'], active: 'direction:a', split: 'todos', ratio: 0.5 };
 
@@ -132,5 +132,36 @@ describe('tabs layout', () => {
     expect(isTabId('settings')).toBe(true);
     expect(isTabId('history')).toBe(true);
     expect(isTabId('dailies')).toBe(false);
+  });
+
+  describe('закреплённые вкладки', () => {
+    const pinned = pinTab(pinTab(FOUR_TABS, 'direction:b'), 'todos');
+
+    it('закреплённые стоят первыми в порядке закрепления, повторное закрепление ничего не меняет', () => {
+      expect(pinned).toEqual({ ...FOUR_TABS, tabs: ['direction:b', 'todos', 'board', 'direction:a'], pinned: 2 });
+      expect(pinTab(pinned, 'todos')).toBe(pinned);
+      expect(pinTab(pinned, 'history')).toBe(pinned);
+    });
+
+    it('откреплённая становится первой среди обычных', () => {
+      const one = unpinTab(pinned, 'direction:b');
+      expect(one).toEqual({ ...FOUR_TABS, tabs: ['todos', 'direction:b', 'board', 'direction:a'], pinned: 1 });
+      expect(unpinTab(one, 'todos').pinned).toBeUndefined();
+      expect(unpinTab(one, 'board')).toBe(one);
+    });
+
+    it('закрытие закреплённой уменьшает их число, обычной — нет', () => {
+      expect(closeTab(pinned, 'todos')).toEqual({ ...FOUR_TABS, tabs: ['direction:b', 'board', 'direction:a'], split: null, pinned: 1 });
+      expect(closeTab(pinned, 'board').pinned).toBe(2);
+    });
+
+    it('перестановка не выводит вкладку из её группы', () => {
+      expect(reorderTabs(pinned, 0, 3).tabs).toEqual(['todos', 'direction:b', 'board', 'direction:a']);
+      expect(reorderTabs(pinned, 3, 0).tabs).toEqual(['direction:b', 'todos', 'direction:a', 'board']);
+    });
+
+    it('удалённое направление уходит и из закреплённых', () => {
+      expect(sanitize(pinned, new Set(['a']))).toEqual({ ...FOUR_TABS, tabs: ['todos', 'board', 'direction:a'], pinned: 1 });
+    });
   });
 });

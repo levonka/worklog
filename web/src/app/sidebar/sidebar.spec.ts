@@ -359,7 +359,7 @@ describe('Sidebar', () => {
   }
 
   function menuItem(text: string): HTMLButtonElement {
-    const item = Array.from(host.querySelectorAll('.lm__item')).find(node => node.textContent?.trim() === text);
+    const item = Array.from(host.querySelectorAll('.cm__item')).find(node => node.textContent?.trim() === text);
     if (!(item instanceof HTMLButtonElement)) throw new Error(`${text} not found`);
     return item;
   }
@@ -374,26 +374,26 @@ describe('Sidebar', () => {
   it('правая кнопка на ссылке открывает своё меню, Esc и клик мимо закрывают', async () => {
     expect(rightClick('.sb__link-anchor').defaultPrevented).toBe(true);
     await fixture.whenStable();
-    expect(texts('.lm__item')).toEqual(['Добавить описание', 'Скопировать адрес', 'Удалить ссылку']);
+    expect(texts('.cm__item')).toEqual(['Добавить описание', 'Скопировать адрес', 'Удалить ссылку']);
     expect(query('.sb__link-anchor', HTMLAnchorElement).getAttribute('aria-expanded')).toBe('true');
 
     expect(tipOver(query('.sb__link-anchor', HTMLAnchorElement))).toBeNull();
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await fixture.whenStable();
-    expect(host.querySelector('.lm__menu')).toBeNull();
+    expect(host.querySelector('.cm__menu')).toBeNull();
 
     rightClick('.sb__link-anchor');
     await fixture.whenStable();
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     await fixture.whenStable();
-    expect(host.querySelector('.lm__menu')).toBeNull();
+    expect(host.querySelector('.cm__menu')).toBeNull();
   });
 
   it('стрелки ходят по пунктам меню ссылки по кругу', async () => {
     rightClick('.sb__link-anchor');
     await fixture.whenStable();
-    const menu = query('.lm__menu', HTMLElement);
+    const menu = query('.cm__menu', HTMLElement);
     const step = (key: string): string | undefined => {
       menu.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
       return document.activeElement?.textContent?.trim();
@@ -406,7 +406,7 @@ describe('Sidebar', () => {
     await fixture.whenStable();
     menuItem('Удалить ссылку').click();
     await fixture.whenStable();
-    expect(host.querySelector('.lm__menu')).toBeNull();
+    expect(host.querySelector('.cm__menu')).toBeNull();
 
     const request = http.expectOne(req => req.method === 'DELETE' && req.url === '/api/link-groups/g2/links');
     expect(request.request.params.get('url')).toBe('https://ci.test');
@@ -427,7 +427,7 @@ describe('Sidebar', () => {
       await settle();
       await fixture.whenStable();
       expect(writeText.mock.calls).toEqual([['https://mail.test'], ['https://mail.test']]);
-      expect(host.querySelector('.lm__menu')).toBeNull();
+      expect(host.querySelector('.cm__menu')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -438,7 +438,7 @@ describe('Sidebar', () => {
     await fixture.whenStable();
     menuItem('Добавить описание').click();
     await fixture.whenStable();
-    expect(host.querySelector('.lm__menu')).toBeNull();
+    expect(host.querySelector('.cm__menu')).toBeNull();
     expect(host.querySelector('.sb__desc textarea')).not.toBeNull();
   });
 
@@ -450,14 +450,14 @@ describe('Sidebar', () => {
     menuItem('Добавить описание').click();
     await fixture.whenStable();
     expect(host.querySelector('.sb__desc')).toBeNull();
-    const field = query('.lm__edit textarea', HTMLTextAreaElement);
+    const field = query('.cm__edit textarea', HTMLTextAreaElement);
     // the click beside must reach the field as a blur, which saves
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     await fixture.whenStable();
     field.value = 'Рабочая почта';
     field.dispatchEvent(new Event('blur'));
     await fixture.whenStable();
-    expect(host.querySelector('.lm__edit')).toBeNull();
+    expect(host.querySelector('.cm__edit')).toBeNull();
     const request = http.expectOne({ method: 'PATCH', url: '/api/link-groups/g1/links' });
     expect(request.request.body).toEqual({ url: 'https://mail.test', description: 'Рабочая почта' });
     request.flush({});

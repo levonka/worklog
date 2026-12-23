@@ -270,4 +270,36 @@ describe('TabsStore', () => {
     expect(tabs.layout()).toMatchObject({ active: 'direction:a', split: 'todos' });
     expect(tabs.focusedTab()).toBe('direction:a');
   });
+
+  it('закреплённые вкладки переживают перезапуск', () => {
+    const layout = { tabs: ['todos', 'board'], active: 'board', split: null, ratio: 0.5 };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...layout, pinned: 1 }));
+    expect(TestBed.inject(TabsStore).layout()).toEqual({ ...layout, pinned: 1 });
+  });
+
+  it.each([3, -1, 0.5, '1'])('число закреплённых %s отбрасывается, раскладка остаётся', pinned => {
+    const layout = { tabs: ['todos', 'board'], active: 'board', split: null, ratio: 0.5 };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...layout, pinned }));
+    expect(TestBed.inject(TabsStore).layout()).toEqual(layout);
+  });
+
+  it('возвращённая закреплённая вкладка снова закреплена', () => {
+    const tabs = TestBed.inject(TabsStore);
+    tabs.pinTab('todos');
+    tabs.closeTab('todos');
+    expect(tabs.layout()).toMatchObject({ tabs: ['board'] });
+    tabs.reopenClosed();
+    expect(tabs.layout()).toMatchObject({ tabs: ['todos', 'board'], pinned: 1 });
+  });
+
+  it('«Закрыть другие» открывает эту вкладку, оставляет закреплённые, закрытые можно вернуть', () => {
+    const tabs = TestBed.inject(TabsStore);
+    tabs.openTab('history');
+    tabs.openTab('calls');
+    tabs.pinTab('calls');
+    tabs.closeOthers('history');
+    expect(tabs.layout()).toMatchObject({ tabs: ['calls', 'history'], active: 'history', split: null, pinned: 1 });
+    tabs.reopenClosed();
+    expect(tabs.layout().tabs).toEqual(['calls', 'history', 'todos']);
+  });
 });

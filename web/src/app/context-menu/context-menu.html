@@ -1,0 +1,23 @@
+@if (editing()) {
+  <div #box class="cm__edit" role="dialog" [attr.aria-label]="label()" [style.left.px]="spot().left" [style.top.px]="spot().top">
+    <ng-content />
+  </div>
+} @else {
+  <div
+    #box
+    class="cm__menu"
+    role="menu"
+    tabindex="-1"
+    [attr.aria-label]="label()"
+    [style.left.px]="spot().left"
+    [style.top.px]="spot().top"
+    (contextmenu)="$event.preventDefault()"
+    (keydown.arrowdown)="step($event, 1)"
+    (keydown.arrowup)="step($event, -1)"
+    (keydown.tab)="closed.emit()"
+  >
+    @for (item of items(); track $index) {
+      <button type="button" class="cm__item" [class.cm__item_danger]="item.danger" role="menuitem" (click)="item.run()">{{ item.label }}</button>
+    }
+  </div>
+}
