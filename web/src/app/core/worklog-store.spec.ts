@@ -363,7 +363,7 @@ describe('WorklogStore', () => {
 
   interface ActionCase {
     name: string;
-    run: (store: WorklogStore) => Promise<void>;
+    run: (store: WorklogStore) => Promise<unknown>;
     method: string;
     url: string;
     body: unknown;
@@ -400,7 +400,7 @@ describe('WorklogStore', () => {
     expect(request.request.body).toStrictEqual(body);
     for (const [key, value] of Object.entries(query ?? {})) expect(request.request.params.get(key)).toBe(value);
     expect(http.match(STATE_REQUEST)).toEqual([]);
-    request.flush(null);
+    request.flush({ id: 'new' });
     await answerRefresh(worklog({}));
     await acting;
   });

@@ -71,6 +71,11 @@
   align-self: stretch;
 }
 
+// about as wide as what stands on the right, so the search is near the window's middle
+.tp__spacer_left {
+  flex: 1 5000 110px;
+}
+
 .tp__btn {
   width: 30px;
   height: 26px;
