@@ -85,6 +85,18 @@ describe('BackgroundPill', () => {
     ]);
   });
 
+  it('в узком окне облачко сдвигается вправо и не уходит за левый край', async () => {
+    const box = vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(500, 7, 100, 26));
+    await openBubble();
+    const bubble = host.querySelector<HTMLElement>('.bp__pop');
+    expect(bubble?.style.right).toBe('0px');
+
+    box.mockReturnValue(new DOMRect(130, 7, 100, 26));
+    window.dispatchEvent(new Event('resize'));
+    await fixture.whenStable();
+    expect(bubble?.style.right).toBe('-98px');
+  });
+
   it('✕ takes the mark off a todo and closes the bubble', async () => {
     await openBubble();
     host.querySelector<HTMLButtonElement>('[aria-label="Снять «на фоне»: Ревью МР"]')?.click();

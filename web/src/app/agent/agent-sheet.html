@@ -1,4 +1,4 @@
-<dialog #dialog class="as__dialog" aria-labelledby="as-title" (cancel)="cancel($event)" (keydown)="launchByKey($event)">
+<dialog #dialog class="as__dialog" data-window-drag aria-labelledby="as-title" (cancel)="cancel($event)" (keydown)="launchByKey($event)">
   <h2 id="as-title" class="as__title"><span class="as__spark">✦</span> Поручение агенту · <span class="as__subject">{{ subject() }}</span></h2>
 
   <div class="as__templates" role="group" aria-label="Шаблон">

@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
   var titleHidden = false
   // the page being loaded has said it has a top bar
   var barAnnounced = false
+  var lastCrash = Date.distantPast
   // the clone opens links in Chrome; the program as its launcher says
   var linksInChrome = !isProgram
   let notifications = UNUserNotificationCenter.current()
@@ -386,7 +387,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     if !barAnnounced { hideTitle(false) }
   }
 
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { hideTitle(false) }
+  // one reload at a time: a page that crashes again right away stays blank until ⌘R, under the ordinary title
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    hideTitle(false)
+    guard Date().timeIntervalSince(lastCrash) > 10 else { return }
+    lastCrash = Date()
+    webView.reload()
+  }
 
   @objc func reload(_ sender: Any?) { webView?.reload() }
 

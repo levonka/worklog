@@ -210,6 +210,8 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.querySelector('.tu__title')?.textContent).toBe('Это Worklog');
+    // the dim lies over the top bar: the mac window is still dragged by it
+    expect(fixture.nativeElement.querySelector('.tu__layer[data-window-drag] .tu__dim[data-window-drag]')).not.toBeNull();
     // a new install learns from the tour: «Что нового» marks its releases seen without a window
     const seen = http.expectOne({ method: 'PATCH', url: '/api/onboarding' });
     expect(seen.request.body).toStrictEqual({ whatsNewSeen: RELEASES[0].id });
@@ -232,6 +234,7 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('.tu__bubble')).toBeNull();
     // someone who closed the tour before is shown what is new, and the window under it takes no keys
     expect(fixture.nativeElement.querySelector('wl-whats-new .wn__heading')?.textContent).toBe('Что нового');
+    expect(fixture.nativeElement.querySelector('.wn__backdrop[data-window-drag]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('wl-sidebar')?.hasAttribute('inert')).toBe(true);
     expect(fixture.nativeElement.querySelector('wl-top-bar')?.hasAttribute('inert')).toBe(true);
     expect(fixture.nativeElement.querySelector('.rt__main')?.hasAttribute('inert')).toBe(true);

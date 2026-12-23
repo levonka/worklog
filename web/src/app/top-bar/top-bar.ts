@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { UpdateCheckResult } from '@worklog/model';
 import { BackgroundPill } from '../background/background-pill';
@@ -7,7 +6,6 @@ import type { MenuItem, Point } from '../context-menu/context-menu';
 import { inBackground } from '../core/background';
 import type { TabId } from '../core/tabs-layout';
 import { TabsStore } from '../core/tabs-store';
-import { pressTopBar } from '../core/window-shell';
 import { FocusPill } from '../focus/focus-pill';
 import { Tour } from '../onboarding/tour';
 import { Tooltip } from '../tooltip/tooltip';
@@ -32,12 +30,11 @@ const MENU_GAP = 4;
   templateUrl: './top-bar.html',
   styleUrl: './top-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-top-bar', '(mousedown)': 'press($event)' },
+  host: { class: 'wl-top-bar', 'data-window-drag': '' },
 })
 export class TopBar {
   protected readonly tabs = inject(TabsStore);
   private readonly tour = inject(Tour);
-  private readonly document = inject(DOCUMENT);
   private readonly whatsNew = inject(WhatsNewStore);
   private readonly updates = inject(UpdateStore);
 
@@ -66,10 +63,6 @@ export class TopBar {
   protected shown(id: TabId): boolean {
     const { active, split } = this.tabs.layout();
     return id === active || id === split;
-  }
-
-  protected press(event: MouseEvent): void {
-    if (this.document.defaultView !== null) pressTopBar(this.document.defaultView, event);
   }
 
   protected pressHelp(): void {

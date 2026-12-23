@@ -3,7 +3,7 @@
 
   @if (open()) {
     <div class="bp__backdrop" (click)="open.set(false)"></div>
-    <div class="bp__pop" role="dialog" aria-label="Идёт на фоне">
+    <div class="bp__pop" [style.right.px]="shift()" role="dialog" aria-label="Идёт на фоне">
       <div class="bp__label">Идёт на фоне</div>
       @for (row of rows(); track row.kind + row.id) {
         <div class="bp__row" [class.wl-stale]="row.stale" [title]="row.stale ? staleTitle : ''">

@@ -8,6 +8,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, ElementR
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'wl-frame-viewer',
+    'data-window-drag': '',
     role: 'dialog',
     'aria-modal': 'true',
     '[attr.aria-label]': 'label()',

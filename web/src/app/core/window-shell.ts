@@ -1,3 +1,6 @@
+/** as in top-bar.scss */
+const BAR_HEIGHT = 40;
+
 /** What the mac shell (launcher/Worklog.swift) takes: the page has a bar for the title's place, drag the window, the title's double click */
 type TitleBarMessage = { kind: 'bar' | 'drag' | 'zoom' };
 
@@ -22,6 +25,7 @@ function toMac(window: Window, kind: TitleBarMessage['kind']): void {
 /** The shell hides its title only after this; before the app starts, so it comes before the end of the page's load */
 export function announceTopBar(window: Window): void {
   toMac(window, 'bar');
+  window.addEventListener('mousedown', event => pressTitle(window, event));
   colorWindowsTitle(window);
 }
 
@@ -38,10 +42,12 @@ function colorWindowsTitle(window: Window): void {
   darkTheme.addEventListener('change', send);
 }
 
-/** On the bar itself or its empty stretch only: the pills' bubbles and their full-window backdrops lie inside the bar too */
-export function pressTopBar(window: Window, event: MouseEvent): void {
-  const { target, currentTarget, button, detail } = event;
-  if (button !== 0 || !(target instanceof Element)) return;
-  if (target !== currentTarget && !target.hasAttribute('data-window-drag')) return;
+/**
+ * On an empty stretch only, marked `data-window-drag` on the element itself: the bar and what lies over it on the whole window (the tour, «Что нового», the agent sheet, a call's frame).
+ * The pills' bubbles and their backdrops inside the bar carry no mark.
+ */
+function pressTitle(window: Window, event: MouseEvent): void {
+  const { target, button, detail, clientY } = event;
+  if (button !== 0 || clientY >= BAR_HEIGHT || !(target instanceof Element) || !target.hasAttribute('data-window-drag')) return;
   toMac(window, detail === 2 ? 'zoom' : 'drag');
 }

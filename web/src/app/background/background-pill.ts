@@ -1,10 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked } from '@angular/core';
 import { compareText } from '@worklog/model';
 import { Clock } from '../core/clock';
 import { inBackground } from '../core/background';
 import { WorklogStore } from '../core/worklog-store';
 import { BotStore } from '../bot/bot-store';
 import { isStaleRun, sinceLabel, STALE_RUN_TITLE } from '../agent/run-since';
+
+/** as in the styles */
+const WIDTH_PX = 320;
+const EDGE_PX = 8;
 
 interface BackgroundRow {
   kind: 'todo' | 'run' | 'bot';
@@ -22,14 +26,17 @@ interface BackgroundRow {
   templateUrl: './background-pill.html',
   styleUrl: './background-pill.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-background-pill', '(keydown.escape)': 'open.set(false)' },
+  host: { class: 'wl-background-pill', '(keydown.escape)': 'open.set(false)', '(window:resize)': 'place()' },
 })
 export class BackgroundPill {
   private readonly store = inject(WorklogStore);
   private readonly clock = inject(Clock);
   private readonly bot = inject(BotStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly open = signal(false);
+  /** the bubble's right edge from the pill's: below 0 in a narrow window, where it would pass the left edge */
+  protected readonly shift = signal(0);
   protected readonly rows = computed<BackgroundRow[]>(() => {
     const today = this.clock.today();
     const todos = this.store.backgroundTodos().map(todo => ({
@@ -63,7 +70,12 @@ export class BackgroundPill {
     });
   }
 
+  protected place(): void {
+    this.shift.set(Math.min(0, this.host.nativeElement.getBoundingClientRect().right - WIDTH_PX - EDGE_PX));
+  }
+
   protected toggle(): void {
+    this.place();
     this.open.update(open => !open);
   }
 

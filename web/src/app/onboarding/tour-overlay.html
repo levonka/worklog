@@ -1,9 +1,9 @@
 @if (view(); as view) {
-  <div class="tu__layer">
+  <div class="tu__layer" data-window-drag>
     @if (ring(); as ring) {
       <div class="tu__ring" [style.left.px]="ring.left" [style.top.px]="ring.top" [style.width.px]="ring.width" [style.height.px]="ring.height"></div>
     } @else {
-      <div class="tu__dim"></div>
+      <div class="tu__dim" data-window-drag></div>
     }
 
     @if (view.step.demo; as demo) {

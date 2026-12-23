@@ -1,32 +1,38 @@
-import { announceTopBar, pressTopBar } from './window-shell';
+import { announceTopBar } from './window-shell';
 
 describe('window-shell', () => {
   const post = vi.fn();
-  let bar: HTMLElement;
+  let page: HTMLElement;
+  let listening: AbortController;
 
   beforeEach(() => {
     post.mockReset();
     vi.stubGlobal('webkit', { messageHandlers: { titleBar: { postMessage: post } } });
-    bar = document.createElement('div');
-    bar.innerHTML = '<span data-window-drag></span><button><svg></svg></button><a href="#">a</a><wl-pill><div class="backdrop"></div><div role="dialog"></div></wl-pill>';
-    bar.addEventListener('mousedown', event => pressTopBar(window, event));
-    document.body.append(bar);
+    page = document.createElement('div');
+    page.innerHTML = '<div id="bar" data-window-drag><button><svg></svg></button><a href="#">a</a><div class="backdrop"></div><div role="dialog"></div></div><div id="dim" data-window-drag></div>';
+    document.body.append(page);
+    // the real window outlives a test: its listeners go with it
+    listening = new AbortController();
+    const add = window.addEventListener.bind(window);
+    vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: EventListenerOrEventListenerObject) => add(type, listener, { signal: listening.signal }));
   });
 
   afterEach(() => {
-    bar.remove();
+    listening.abort();
+    page.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  function press(target: Element, init: MouseEventInit = {}): void {
-    target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail: 1, ...init }));
+  function press(selector: string, init: MouseEventInit = {}): void {
+    page.querySelector(selector)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, detail: 1, clientY: 20, ...init }));
   }
 
   it('без оболочки ничего не отправляется и не падает', () => {
     for (const webkit of [undefined, {}, { messageHandlers: {} }]) {
       vi.stubGlobal('webkit', webkit);
       expect(() => announceTopBar(window)).not.toThrow();
-      expect(() => press(bar)).not.toThrow();
+      expect(() => press('#bar')).not.toThrow();
     }
     expect(post).not.toHaveBeenCalled();
   });
@@ -36,16 +42,21 @@ describe('window-shell', () => {
     expect(post.mock.calls).toEqual([[{ kind: 'bar' }]]);
   });
 
-  it('нажатие на пустое место тащит окно, двойное — действие заголовка', () => {
-    press(bar);
-    press(bar.querySelector('[data-window-drag]') ?? bar);
-    press(bar, { detail: 2 });
+  it('пустое место полосы и затемнение над ней тащат окно, двойное нажатие — действие заголовка', () => {
+    announceTopBar(window);
+    post.mockReset();
+    press('#bar');
+    press('#dim');
+    press('#bar', { detail: 2 });
     expect(post.mock.calls).toEqual([[{ kind: 'drag' }], [{ kind: 'drag' }], [{ kind: 'zoom' }]]);
   });
 
-  it('кнопки, ссылки, облачка, фон под облачком и правая кнопка мыши окно не двигают', () => {
-    for (const element of Array.from(bar.querySelectorAll('button, svg, a, .backdrop, [role=dialog]'))) press(element);
-    press(bar, { button: 2 });
+  it('кнопки, ссылки, облачка, фон под облачком, правая кнопка и место ниже полосы окно не двигают', () => {
+    announceTopBar(window);
+    post.mockReset();
+    for (const selector of ['button', 'svg', 'a', '.backdrop', '[role=dialog]']) press(`#bar ${selector}`);
+    press('#bar', { button: 2 });
+    press('#dim', { clientY: 40 });
     expect(post).not.toHaveBeenCalled();
   });
 });

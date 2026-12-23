@@ -151,14 +151,9 @@ describe('TopBar', () => {
     }
   });
 
-  it('за пустое место полосы окно перетаскивается, за кнопку — нет', () => {
-    const post = vi.fn();
-    vi.stubGlobal('webkit', { messageHandlers: { titleBar: { postMessage: post } } });
-    const down = (element: Element | null): boolean | undefined => element?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 1 }));
-    down(button('Настройки'));
-    expect(post).not.toHaveBeenCalled();
-    down(host.querySelector('.tp__spacer'));
-    expect(post).toHaveBeenCalledWith({ kind: 'drag' });
-    vi.unstubAllGlobals();
+  it('за полосу и её пустой промежуток окно перетаскивается', () => {
+    expect(host.hasAttribute('data-window-drag')).toBe(true);
+    expect(host.querySelector('.tp__spacer')?.hasAttribute('data-window-drag')).toBe(true);
+    expect(host.querySelector('button[data-window-drag]')).toBeNull();
   });
 });
