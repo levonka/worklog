@@ -177,6 +177,11 @@ export class WorklogStore {
     return firstValueFrom(this.api.searchTranscripts(query));
   }
 
+  /** the palette's search: calls with a word only their transcript has */
+  searchCallWords(query: string): Promise<{ id: string; snippet: string }[]> {
+    return firstValueFrom(this.api.searchCallWords(query));
+  }
+
   setCallRead(id: string, read: boolean): Promise<void> {
     return this.send(this.api.setCallRead(id, read));
   }

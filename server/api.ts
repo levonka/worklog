@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import type { Agent, BranchesState, Call, CallTopic, IntegrationTask, JiraHealth, WorklogState } from '../shared/model.ts';
-import { transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, RUN_RESET_FAILURE, STATUSES } from '../shared/model.ts';
+import { callWordsSnippet, transcriptSnippet, AGENT_CONTEXT_PARTS, AGENT_TEMPLATES, AGENTS, CHECKLIST_STAGES, INTEGRATION_TASKS, FOCUS_ACTIONS, LINK_KINDS, REPEAT_DAYS, RUN_RESET_FAILURE, STATUSES } from '../shared/model.ts';
 import type { AgentConfig } from './agent-launch.ts';
 import { installedAgents } from './agents.ts';
 import { agentModelViews } from './agent-models.ts';
@@ -86,8 +86,11 @@ export function createApiRoutes(store: Store, history: History, clientCount: () 
     }),
     route('GET', /^\/api\/call-search$/, async ctx => {
       const query = ctx.query.get('q') ?? '';
-      const hits = (await store.read()).calls.flatMap(call => {
-        const snippet = transcriptSnippet(call.transcript, query);
+      // words=1: the palette's rules, the words apart and also in the call's other fields
+      const byWords = ctx.query.get('words') === '1';
+      const { calls, colleagues } = await store.read();
+      const hits = calls.flatMap(call => {
+        const snippet = byWords ? callWordsSnippet(call, query, colleagues) : transcriptSnippet(call.transcript, query);
         return snippet === null ? [] : [{ id: call.id, snippet }];
       });
       return { status: OK, body: hits };

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import type { Call, CallPromise, Colleague } from './model.ts';
 import {
   callMatches,
+  callWordsSnippet,
+  foldText,
+  queryWords,
   callSeries,
   callTitle,
   promisesOf,
@@ -232,3 +235,25 @@ describe('созвоны', () => {
   });
 });
 
+
+describe('поиск палитры по созвонам', () => {
+  const talk = call({ title: 'Планёрка', participantIds: ['a1'], summary: 'Обсудили склад', transcript: '[00:00:01] Олег: гирлянды висят\n[00:00:09] Марина: а ёлки ещё нет' });
+
+  test('слова: без регистра, «ё» равна «е», длина текста прежняя', () => {
+    assert.deepEqual(queryWords('  Ёлки  и Склад '), ['елки', 'и', 'склад']);
+    assert.equal(foldText('ЁЛКИ').length, 4);
+  });
+
+  test('одно слово в названии, другое в расшифровке — кусок вокруг него', () => {
+    assert.match(callWordsSnippet(talk, 'планерка елки', [OLEG]) ?? '', /ёлки ещё нет/);
+  });
+
+  test('все слова есть в самом созвоне — куска нет: созвон находит окно', () => {
+    assert.equal(callWordsSnippet(talk, 'планёрка склад', [OLEG]), null);
+  });
+
+  test('одного слова нет нигде или запрос пуст — не найден', () => {
+    assert.equal(callWordsSnippet(talk, 'ёлки самовар', [OLEG]), null);
+    assert.equal(callWordsSnippet(talk, ' ', [OLEG]), null);
+  });
+});

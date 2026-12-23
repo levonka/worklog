@@ -2641,9 +2641,17 @@ export function callSeriesKey(title: string | undefined): string | null {
   return key === '' ? null : key;
 }
 
-export function callMatches(call: Call, query: string, colleagues: readonly Colleague[]): boolean {
-  const needle = query.trim().toLocaleLowerCase('ru');
-  if (needle === '') return true;
+/** for searching: case and «ё» do not matter; the length stays, so a found place fits the text itself */
+export function foldText(text: string): string {
+  return text.toLocaleLowerCase('ru').replaceAll('ё', 'е');
+}
+
+export function queryWords(query: string): string[] {
+  return foldText(query).split(/\s+/).filter(word => word !== '');
+}
+
+/** the texts of a call apart from its transcript, mentions as names */
+export function callSearchTexts(call: Call, colleagues: readonly Colleague[]): string[] {
   const nameOf = (id: string): string => colleagues.find(c => c.id === id)?.name ?? '';
   const names = [...call.participantIds.map(nameOf), ...call.promises.map(p => (p.colleagueId === undefined ? (p.guest ?? '') : nameOf(p.colleagueId)))];
   const texts = [
@@ -2658,10 +2666,17 @@ export function callMatches(call: Call, query: string, colleagues: readonly Coll
     ...call.open,
     ...call.next,
     ...call.frames.map(f => f.caption),
-    ...transcriptLines(call.transcript).map(line => (line.speaker === undefined ? line.text : `${line.speaker}: ${line.text}`)),
   ];
-  return texts.some(text => renderMentions(text, colleagues, 'plain').toLocaleLowerCase('ru').includes(needle));
+  return texts.map(text => renderMentions(text, colleagues, 'plain'));
 }
+
+export function callMatches(call: Call, query: string, colleagues: readonly Colleague[]): boolean {
+  const needle = query.trim().toLocaleLowerCase('ru');
+  if (needle === '') return true;
+  const said = transcriptLines(call.transcript).map(line => renderMentions(line.speaker === undefined ? line.text : `${line.speaker}: ${line.text}`, colleagues, 'plain'));
+  return [...callSearchTexts(call, colleagues), ...said].some(text => text.toLocaleLowerCase('ru').includes(needle));
+}
+
 export function callTitle(call: Pick<Call, 'title' | 'participantIds' | 'guests'>, colleagues: readonly Pick<Colleague, 'id' | 'name'>[]): string {
   if (call.title !== undefined && call.title.trim() !== '') return call.title;
   const people = [...call.participantIds.map(id => colleagues.find(c => c.id === id)?.name ?? ''), ...call.guests].filter(name => name !== '');
@@ -2776,10 +2791,27 @@ export function transcriptSnippet(transcript: string, query: string): string | n
     .join(' ');
   const at = plain.toLocaleLowerCase('ru').indexOf(needle);
   if (at === -1) return null;
+  return textSnippet(plain, at, needle.length);
+}
+
+/** the text around a found place, cut to about 80 characters */
+export function textSnippet(plain: string, at: number, length: number): string {
   const start = Math.max(0, at - SNIPPET_AROUND);
-  const end = Math.min(plain.length, at + needle.length + SNIPPET_AROUND);
+  const end = Math.min(plain.length, at + length + SNIPPET_AROUND);
   const text = plain.slice(start, end).replace(/\s+/g, ' ').trim();
   return `${start > 0 ? '…' : ''}${text}${end < plain.length ? '…' : ''}`;
+}
+
+/** a call the window cannot find itself: every word is in the call or its transcript, and one only in the transcript — the place of the first such word; null otherwise */
+export function callWordsSnippet(call: Call, query: string, colleagues: readonly Colleague[]): string | null {
+  const texts = callSearchTexts(call, colleagues).map(foldText);
+  const plain = transcriptLines(call.transcript)
+    .map(line => line.text)
+    .join(' ');
+  const said = foldText(plain);
+  const missing = queryWords(query).filter(word => !texts.some(text => text.includes(word)));
+  if (missing.length === 0 || missing.some(word => !said.includes(word))) return null;
+  return textSnippet(plain, said.indexOf(missing[0]), missing[0].length);
 }
 // end of calls
 

@@ -246,6 +246,10 @@ export class ApiClient {
     return this.http.get<{ id: string; snippet: string }[]>('/api/call-search', { params: { q: query } });
   }
 
+  searchCallWords(query: string): Observable<{ id: string; snippet: string }[]> {
+    return this.http.get<{ id: string; snippet: string }[]>('/api/call-search', { params: { q: query, words: '1' } });
+  }
+
   setCallRead(id: string, read: boolean): Observable<Call> {
     return this.http.post<Call>(`/api/calls/${encodeURIComponent(id)}/read`, { read });
   }

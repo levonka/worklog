@@ -1434,6 +1434,14 @@ test('поиск по расшифровкам: id и фрагмент вокр�
   assert.deepEqual(await json(await call(base, 'GET', '/api/call-search?q=')), []);
 });
 
+test('поиск палитры: слова порознь, часть в названии, часть в расшифровке', async t => {
+  const { base, store, id } = await withCall(t);
+  await store.updateCall(id, { title: 'Планёрка', transcript: '[00:00:01] говорили про ёлки' });
+  const search = async (query: string): Promise<{ id: string; snippet: string }[]> => json(await call(base, 'GET', `/api/call-search?${query}`));
+  assert.deepEqual(await search('q=елки планерка&words=1'), [{ id, snippet: 'говорили про ёлки' }]);
+  assert.deepEqual(await search('q=елки планерка'), []);
+});
+
 
 test('a todo «в день» is set on create and switched through PATCH', async t => {
   const base = await startApp(t);
