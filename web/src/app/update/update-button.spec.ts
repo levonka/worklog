@@ -7,6 +7,7 @@ import { UpdateButton } from './update-button';
 import { UpdateStore } from './update-store';
 
 const GET = { method: 'GET', url: '/api/update' };
+const PAGE = 'https://example.com/r/tag/v2026.12.20';
 const NOW = new Date('2026-11-13T09:00:00.000Z');
 
 function status(check: UpdateCheck, version = 'aaa111', run: UpdateRun | null = null): UpdateStatus {
@@ -93,20 +94,35 @@ describe('UpdateButton', () => {
     expect(button?.title).toBe('В папке Worklog есть свои правки — обновите её через git');
   });
 
-  it('new-shell: a link to the release page instead of the update button', async () => {
-    await load({ ...status('new-shell'), page: 'https://example.com/r/tag/v2026.12.20' });
-    const link = host.querySelector('a.ub__btn');
-    expect(link?.textContent?.trim()).toBe('Скачать новый Worklog');
-    expect(link?.getAttribute('href')).toBe('https://example.com/r/tag/v2026.12.20');
-    expect(link?.getAttribute('target')).toBe('_blank');
-    expect(link?.getAttribute('rel')).toBe('noopener');
-    expect(link?.getAttribute('title')).toBe('Для этой версии нужна новая программа Worklog — скачайте и установите её поверх');
-    expect(host.querySelector('button')).toBeNull();
+  it('старая программа вокруг содержимого — та же кнопка обновления', async () => {
+    for (const check of ['shell', 'new-shell'] as const) {
+      await load({ ...status(check), page: PAGE });
+      expect(host.querySelector('button.ub__btn')?.textContent?.trim()).toBe('Обновить Worklog');
+    }
   });
 
-  it('new-shell without a release page shows nothing', async () => {
-    await load(status('new-shell'));
-    expect(host.querySelector('.ub__btn')).toBeNull();
+  it('программу заменить не удалось — ссылка на выпуск, пока причину не закрыли', async () => {
+    const run: UpdateRun = { phase: 'failed', startedAt: '2026-11-13T08:59:18.000Z', shell: true, error: 'нет прав заменить программу' };
+    await load({ ...status('shell', 'aaa111', run), page: PAGE });
+    const link = host.querySelector('a.ub__btn');
+    expect(link?.textContent?.trim()).toBe('Скачать новый Worklog');
+    expect(link?.getAttribute('href')).toBe(PAGE);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener');
+    expect(host.querySelector('button')).toBeNull();
+
+    await load({ ...status('shell'), page: PAGE });
+    expect(host.querySelector('a.ub__btn')).toBeNull();
+  });
+
+  it('программа готова, а в окне набирают текст — «Перезапустить»', async () => {
+    await load(status('none', 'aaa111', { phase: 'ready', startedAt: '2026-11-13T08:59:18.000Z', shell: true }));
+    expect(shown()?.textContent?.trim()).toBe('Перезапустить');
+    shown()?.click();
+    await render();
+    http.expectOne({ method: 'POST', url: '/api/update/shell' }).flush({ run: { phase: 'running', startedAt: '2026-11-13T08:59:18.000Z', shell: true } }, { status: 202, statusText: 'Accepted' });
+    await render();
+    expect(shown()?.textContent?.trim()).toBe('Обновляю… 0:42');
   });
 
   it('offers Перезагрузить while the reload waits', async () => {

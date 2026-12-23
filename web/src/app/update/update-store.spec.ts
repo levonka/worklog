@@ -75,6 +75,50 @@ describe('UpdateStore', () => {
     http.expectNone(GET);
   });
 
+  describe('новая программа готова', () => {
+    const READY: UpdateRun = { phase: 'ready', startedAt: STARTED, shell: true };
+    const SHELL = { method: 'POST', url: '/api/update/shell' };
+    const inApp = (): void => void vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 WorklogApp');
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('в окне ничего не набирают — оно само соглашается закрыться, один раз', async () => {
+      inApp();
+      await load(status('aaa111', RUNNING));
+      await vi.advanceTimersByTimeAsync(UPDATE_POLL_MS);
+      http.expectOne(GET).flush(status('bbb222', READY));
+      await settle();
+      http.expectOne(SHELL).flush({ run: { ...RUNNING, shell: true } }, { status: 202, statusText: 'Accepted' });
+      await settle();
+      expect(updates.running()).toBe(true);
+      await load(status('bbb222', READY));
+      http.expectNone(SHELL);
+    });
+
+    it('набирают текст — ждёт кнопки', async () => {
+      inApp();
+      const field = document.createElement('input');
+      document.body.append(field);
+      field.focus();
+      await load(status('aaa111', READY));
+      http.expectNone(SHELL);
+      expect(updates.restartWaiting()).toBe(true);
+      const restarting = updates.restart();
+      http.expectOne(SHELL).flush({ error: 'Новая программа ещё не готова' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      http.expectOne(GET).flush(status('aaa111', { phase: 'failed', startedAt: STARTED, shell: true, error: 'нет прав' }));
+      await restarting;
+      expect(updates.restartWaiting()).toBe(false);
+      expect(updates.failure()).toBe('Новая программа ещё не готова');
+    });
+
+    it('вкладка обычного браузера сама программу не закрывает', async () => {
+      await load(status('aaa111', READY));
+      http.expectNone(SHELL);
+      expect(updates.restartWaiting()).toBe(true);
+    });
+  });
+
   it('a window opened in the middle of an update follows it by itself', async () => {
     await load(status('aaa111', RUNNING));
     expect(updates.running()).toBe(true);

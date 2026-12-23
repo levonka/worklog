@@ -8,7 +8,8 @@ const RESULTS: Record<UpdateCheckResult, string> = {
   unreachable: 'Не удалось проверить',
   available: 'Есть новая версия',
   'local-changes': 'Есть новая версия',
-  'new-shell': 'Нужно установить новую версию',
+  shell: 'Есть новая версия',
+  'new-shell': 'Есть новая версия',
 };
 const RESULT_MS = 2_000;
 

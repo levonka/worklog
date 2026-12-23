@@ -357,6 +357,11 @@ export class ApiClient {
     return this.http.post<{ run: UpdateRun }>('/api/update', null);
   }
 
+  /** the window agrees to close: the prepared program takes the old one's place */
+  replaceProgram(): Observable<{ run: UpdateRun }> {
+    return this.http.post<{ run: UpdateRun }>('/api/update/shell', null);
+  }
+
   dismissUpdateRun(): Observable<void> {
     return this.http.delete<void>('/api/update/run');
   }

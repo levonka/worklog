@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../core/api';
 import { inBackground } from '../core/background';
 import { messageOf } from '../core/error-message';
+import { inWorklogApp } from '../core/worklog-app';
 import { saveScroll } from './scroll-keep';
 
 export const UPDATE_POLL_MS = 2_000;
@@ -40,6 +41,8 @@ export class UpdateStore {
   /** the check and the run the refusal was answered with; undefined until the status after it comes */
   private refusedWith: string | undefined;
   private readonly waiting = signal(false);
+  /** the run this window has already agreed to close for */
+  private agreedTo: string | null = null;
   /** the server version this window was loaded from */
   private version: string | null = null;
   private poll: ReturnType<typeof setTimeout> | undefined;
@@ -58,6 +61,8 @@ export class UpdateStore {
     return this.refusal() ?? (run?.phase === 'failed' ? updateFailureText(run) : null);
   });
   readonly reloadWaiting = this.waiting.asReadonly();
+  /** the new program is ready and takes the old one's place once this window closes */
+  readonly restartWaiting = computed(() => !this.running() && this.current()?.run?.phase === 'ready');
   /** the server looks for new versions: not in the demo, the tests or outside git */
   readonly enabled = computed(() => (this.current()?.version ?? null) !== null);
 
@@ -99,6 +104,25 @@ export class UpdateStore {
     }
     // after a refusal too: no new version or own edits found just now take the button away
     await this.load();
+  }
+
+  /** lets the program close this window and open the new one; never rejects: a refusal goes to the error strip */
+  async restart(): Promise<void> {
+    if (!this.restartWaiting()) return;
+    this.refusal.set(null);
+    this.startingAt.set(new Date().toISOString());
+    try {
+      const { run } = await firstValueFrom(this.api.replaceProgram());
+      this.current.update(status => (status === null ? null : { ...status, run }));
+      this.schedulePoll();
+    } catch (error) {
+      this.refusal.set(messageOf(error, 'Не удалось перезапустить Worklog'));
+      this.refusedWith = undefined;
+      this.startingAt.set(null);
+      await this.load();
+    } finally {
+      this.startingAt.set(null);
+    }
   }
 
   /** asks GitHub now; never rejects: without an answer it could not check */
@@ -143,6 +167,13 @@ export class UpdateStore {
       if (this.refusedWith === undefined) this.refusedWith = key;
       else if (key !== this.refusedWith) this.refusal.set(null);
     }
+    if (status.run?.phase === 'ready') {
+      // once per run: after a refusal the button is left to the user
+      if (this.agreedTo === status.run.startedAt || !inWorklogApp(this.document.defaultView) || !this.canReload()) return;
+      this.agreedTo = status.run.startedAt;
+      inBackground(this.restart());
+      return;
+    }
     if (status.version === null) return;
     if (this.version === null) {
       this.version = status.version;
@@ -155,9 +186,13 @@ export class UpdateStore {
       return;
     }
     if (this.waiting()) return;
-    for (const field of this.typed) if (!field.isConnected) this.typed.delete(field);
-    if (canReloadNow(this.document, this.typed)) this.reload();
+    if (this.canReload()) this.reload();
     else this.waiting.set(true);
+  }
+
+  private canReload(): boolean {
+    for (const field of this.typed) if (!field.isConnected) this.typed.delete(field);
+    return canReloadNow(this.document, this.typed);
   }
 
   private schedulePoll(): void {

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { Tooltip } from '../tooltip/tooltip';
 import { UpdateStore } from './update-store';
 
 const TICK_MS = 1_000;
@@ -6,6 +7,7 @@ const TICK_MS = 1_000;
 /** The state of a newer Worklog in the top bar: nothing while there is none */
 @Component({
   selector: 'wl-update-button',
+  imports: [Tooltip],
   templateUrl: './update-button.html',
   styleUrl: './update-button.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,9 +21,13 @@ export class UpdateButton {
   protected readonly state = computed(() => {
     if (this.updates.reloadWaiting()) return 'reload';
     if (this.updates.running()) return 'running';
-    const check = this.updates.status()?.check;
-    if (check === 'new-shell') return this.page() === null ? null : check;
-    return check === 'available' || check === 'local-changes' ? check : null;
+    if (this.updates.restartWaiting()) return 'restart';
+    const status = this.updates.status();
+    const check = status?.check;
+    if (check === 'local-changes') return check;
+    // the button could not replace the program: by hand, until the reason is dismissed
+    if ((check === 'shell' || check === 'new-shell') && status?.run?.phase === 'failed' && status.run.shell === true && this.page() !== null) return 'download';
+    return check === undefined || check === 'none' ? null : 'available';
   });
 
   protected readonly page = computed(() => this.updates.status()?.page ?? null);
