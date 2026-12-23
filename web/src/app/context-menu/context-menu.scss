@@ -1,3 +1,8 @@
+// no box of its own: in a flex row it would take a gap and push the buttons beside it
+:host {
+  display: contents;
+}
+
 // fixed, so the scroll around does not cut the menu off
 .cm__menu,
 .cm__edit {

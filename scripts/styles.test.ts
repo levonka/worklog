@@ -23,3 +23,8 @@ test('заметка коллеги растёт по тексту, а не пр
   assert.match(note, /field-sizing:\s*content/);
   assert.doesNotMatch(note, /max-height/);
 });
+
+test('открытое меню не занимает места там, где стоит: соседние кнопки не сдвигаются', async () => {
+  const host = (await rules('../web/src/app/context-menu/context-menu.scss')).filter(r => r.selectors.includes(':host')).map(r => r.body).join('\n');
+  assert.match(host, /display:\s*contents/);
+});
