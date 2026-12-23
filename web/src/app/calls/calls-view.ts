@@ -5,7 +5,8 @@ import { callMatches, callTitle, compareText, isCallUnread } from '@worklog/mode
 import { CallNav } from '../core/call-nav';
 import { scrollToChosenOnce } from '../core/scroll-to-chosen';
 import { WorklogStore } from '../core/worklog-store';
-import { CallCard, callWhen } from './call-card';
+import { CallCard } from './call-card';
+import { callWhen } from './call-when';
 
 const FILTERS = ['all', 'unread', 'promises'] as const;
 type Filter = (typeof FILTERS)[number];

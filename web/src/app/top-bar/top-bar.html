@@ -7,10 +7,21 @@
 
 <span class="tp__spacer" data-window-drag></span>
 
+<button type="button" class="tp__find" aria-label="Найти или сделать" aria-haspopup="dialog" (click)="palette.toggle()">
+  <svg class="tp__find-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+    <circle cx="6" cy="6" r="4.25" />
+    <path d="m9.2 9.2 3.3 3.3" />
+  </svg>
+  <span class="tp__find-text" role="status">{{ palette.note() ?? 'Найти или сделать…' }}</span>
+  <kbd class="tp__find-keys">{{ paletteKeys }}</kbd>
+</button>
+
+<span class="tp__spacer" data-window-drag></span>
+
 <wl-background-pill />
 <wl-focus-pill />
 <wl-update-button />
-@if (checkNote(); as note) {
+@if (check.note(); as note) {
   <span class="tp__note" role="status">{{ note }}</span>
 }
 

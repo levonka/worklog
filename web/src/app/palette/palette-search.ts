@@ -33,17 +33,17 @@ export interface PaletteItem {
 /** 0 — the title starts with the query, 1 — the words start words of the title, 2 — they are in the title, 3 — some are only in the other texts */
 export type Rank = 0 | 1 | 2 | 3;
 
-export interface Found {
-  item: PaletteItem;
+export interface Found<T extends PaletteItem = PaletteItem> {
+  item: T;
   rank: Rank;
   /** the place outside the title that matched */
   snippet: string | null;
 }
 
-export interface PaletteResult {
+export interface PaletteResult<T extends PaletteItem = PaletteItem> {
   /** the best match by title, out of its group; null when nothing matched by title */
-  top: Found | null;
-  groups: { group: PaletteGroup; rows: Found[] }[];
+  top: Found<T> | null;
+  groups: { group: PaletteGroup; rows: Found<T>[] }[];
 }
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -55,7 +55,7 @@ function startsWord(text: string, word: string): boolean {
   return false;
 }
 
-function match(item: PaletteItem, phrase: string, words: readonly string[]): Found | null {
+function match<T extends PaletteItem>(item: T, phrase: string, words: readonly string[]): Found<T> | null {
   const title = foldText(item.title);
   const elsewhere = words.filter(word => !title.includes(word));
   if (elsewhere.length === 0) {
@@ -73,7 +73,7 @@ function better(a: Found, b: Found): number {
 }
 
 /** one event of a direction, the newest, and none when the direction itself is found */
-function withoutRepeats(events: Found[], directions: readonly Found[]): Found[] {
+function withoutRepeats<T extends PaletteItem>(events: readonly Found<T>[], directions: readonly Found<T>[]): Found<T>[] {
   const seen = new Set(directions.map(found => found.item.owner));
   return [...events]
     .sort((a, b) => compareText(b.item.at, a.item.at))
@@ -85,11 +85,11 @@ function withoutRepeats(events: Found[], directions: readonly Found[]): Found[] 
 }
 
 /** `callHits`: calls the server found by their transcripts, by item key, with the place */
-export function findItems(items: readonly PaletteItem[], query: string, callHits: ReadonlyMap<string, string>): PaletteResult {
+export function findItems<T extends PaletteItem>(items: readonly T[], query: string, callHits: ReadonlyMap<string, string>): PaletteResult<T> {
   const words = queryWords(query);
   if (words.length === 0) return { top: null, groups: [] };
   const phrase = foldText(query).trim();
-  const byGroup = new Map<PaletteGroup, Found[]>(PALETTE_GROUPS.map(group => [group, []]));
+  const byGroup = new Map<PaletteGroup, Found<T>[]>(PALETTE_GROUPS.map(group => [group, []]));
   for (const item of items) {
     const snippet = callHits.get(item.key);
     const found = match(item, phrase, words) ?? (snippet === undefined ? null : { item, rank: 3 as const, snippet });

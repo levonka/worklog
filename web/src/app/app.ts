@@ -18,6 +18,8 @@ import { UpdateStore } from './update/update-store';
 import { TourOverlay } from './onboarding/tour-overlay';
 import { WhatsNew } from './whats-new/whats-new';
 import { WhatsNewStore } from './whats-new/whats-new-store';
+import { Palette } from './palette/palette';
+import { PaletteStore } from './palette/palette-store';
 import { Pane } from './pane/pane';
 import { AppBundleStrip } from './app-bundle/app-bundle-strip';
 import { MigrationStrip } from './migration/migration-strip';
@@ -39,7 +41,7 @@ interface Problem {
 
 @Component({
   selector: 'wl-root',
-  imports: [AgentSheetView, AppBundleStrip, FirstSteps, MigrationStrip, Sidebar, SidebarEdge, TabBar, Pane, TopBar, TourOverlay, WhatsNew],
+  imports: [AgentSheetView, AppBundleStrip, FirstSteps, MigrationStrip, Sidebar, SidebarEdge, TabBar, Palette, Pane, TopBar, TourOverlay, WhatsNew],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,12 +59,13 @@ export class App implements OnInit {
   private readonly branches = inject(BranchesStore);
   protected readonly agentSheet = inject(AgentSheet);
   protected readonly whatsNew = inject(WhatsNewStore);
+  protected readonly palette = inject(PaletteStore);
   private readonly tour = inject(Tour);
 
   /** the window under the tour's dim takes no keyboard focus either */
   protected readonly touring = computed(() => this.tour.current() !== null);
-  /** the tour or «Что нового» over the window: what is under them takes no keys or clicks */
-  protected readonly covered = computed(() => this.touring() || this.whatsNew.shown() !== null);
+  /** the tour, «Что нового» or the palette over the window: what is under them takes no keys or clicks */
+  protected readonly covered = computed(() => this.touring() || this.whatsNew.shown() !== null || this.palette.open());
   /** the screens leave room at the bottom so the first steps button never hides their last line */
   protected readonly cornerShown = computed(() => !this.touring() && firstStepsShown(this.store.state()));
 

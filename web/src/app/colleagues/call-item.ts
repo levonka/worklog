@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import type { Call } from '@worklog/model';
 import { callTitle, isCallUnread } from '@worklog/model';
 import { WorklogStore } from '../core/worklog-store';
-import { CallCard, callWhen } from '../calls/call-card';
+import { CallCard } from '../calls/call-card';
+import { callWhen } from '../calls/call-when';
 import { MentionText } from './mention-text';
 
 /** A call in a feed or a history: one line folded, the full card opened */

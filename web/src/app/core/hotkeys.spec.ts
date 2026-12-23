@@ -3,6 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { Hotkey } from './hotkeys';
 import { Hotkeys, hotkeyOf } from './hotkeys';
+import { PaletteStore } from '../palette/palette-store';
 import { TabsStore } from './tabs-store';
 import { WorklogStore } from './worklog-store';
 
@@ -12,6 +13,8 @@ function key(code: string, mods: KeyboardEventInit = {}): KeyboardEvent {
 
 describe('hotkeyOf', () => {
   const cases: { name: string; event: KeyboardEvent; hotkey: Hotkey | null }[] = [
+    { name: '⌘K', event: key('KeyK', { metaKey: true }), hotkey: { kind: 'palette' } },
+    { name: '⌃K на маке', event: key('KeyK', { ctrlKey: true }), hotkey: null },
     { name: '⌘W', event: key('KeyW', { metaKey: true }), hotkey: { kind: 'close-tab' } },
     { name: '⌘⇧T', event: key('KeyT', { metaKey: true, shiftKey: true }), hotkey: { kind: 'reopen-tab' } },
     { name: '⌘Z', event: key('KeyZ', { metaKey: true }), hotkey: { kind: 'undo' } },
@@ -40,6 +43,13 @@ describe('hotkeyOf', () => {
 
   it('goes by the key position, so the Russian layout works too', () => {
     expect(hotkeyOf(new KeyboardEvent('keydown', { code: 'KeyW', key: 'ц', metaKey: true }))).toEqual({ kind: 'close-tab' });
+  });
+});
+
+describe('hotkeyOf на Windows', () => {
+  it('Ctrl+K — палитра, ⊞K — нет', () => {
+    expect(hotkeyOf(key('KeyK', { ctrlKey: true }), true)).toEqual({ kind: 'palette' });
+    expect(hotkeyOf(key('KeyK', { metaKey: true }), true)).toBeNull();
   });
 });
 
@@ -134,5 +144,28 @@ describe('Hotkeys', () => {
     press(handled);
 
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('⌘K открывает и закрывает палитру из поля ввода, в русской раскладке тоже', () => {
+    const palette = TestBed.inject(PaletteStore);
+    const field = document.createElement('input');
+    document.body.append(field);
+    expect(press(key('KeyK', { metaKey: true, key: 'л' }), field).defaultPrevented).toBe(true);
+    expect(palette.open()).toBe(true);
+    press(key('KeyK', { metaKey: true }), field);
+    expect(palette.open()).toBe(false);
+  });
+
+  it('под палитрой сочетания вкладок и отмены ждут, отмена ввода остаётся полю', () => {
+    TestBed.inject(PaletteStore).toggle();
+    const close = vi.spyOn(tabs, 'closeFocused');
+    const undo = vi.spyOn(worklog, 'undo');
+    const field = document.createElement('input');
+    document.body.append(field);
+    expect(press(key('KeyW', { metaKey: true }), field).defaultPrevented).toBe(true);
+    expect(press(key('KeyZ', { metaKey: true }), field).defaultPrevented).toBe(false);
+    expect(press(key('KeyZ', { metaKey: true })).defaultPrevented).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+    expect(undo).not.toHaveBeenCalled();
   });
 });

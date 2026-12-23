@@ -59,6 +59,10 @@
   <wl-agent-sheet [target]="target" />
 }
 
+@if (palette.open()) {
+  <wl-palette />
+}
+
 <wl-tour />
 
 @if (whatsNew.shown(); as releases) {

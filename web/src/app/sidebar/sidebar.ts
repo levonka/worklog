@@ -11,12 +11,11 @@ import { LinkDescription } from '../link-description/link-description';
 import { Tooltip } from '../tooltip/tooltip';
 import { inBackground } from '../core/background';
 import { LinkMenu } from './link-menu';
+import { NAV_TABS } from './nav-tabs';
+import type { NavTab } from './nav-tabs';
 import type { Point } from '../context-menu/context-menu';
 
 export const ICON_COLORS = ['#3b82f6', '#7c3aed', '#e24329', '#0f766e', '#d97706', '#db2777', '#64748b', '#0ea5e9'] as const;
-
-const NAV_TABS = ['todos', 'board', 'history', 'done', 'knowledge', 'colleagues', 'calls'] as const;
-type NavTab = (typeof NAV_TABS)[number];
 
 interface NavItem {
   id: TabId;

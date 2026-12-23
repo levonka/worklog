@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TabsStore } from '../core/tabs-store';
+import { PaletteStore } from '../palette/palette-store';
 import { Tour } from '../onboarding/tour';
 import { UpdateStore } from '../update/update-store';
 import { WhatsNewStore } from '../whats-new/whats-new-store';
@@ -155,5 +156,19 @@ describe('TopBar', () => {
     expect(host.hasAttribute('data-window-drag')).toBe(true);
     expect(host.querySelector('.tp__spacer')?.hasAttribute('data-window-drag')).toBe(true);
     expect(host.querySelector('button[data-window-drag]')).toBeNull();
+  });
+
+  it('кнопка поиска открывает палитру и на две секунды показывает итог', () => {
+    vi.useFakeTimers();
+    const palette = TestBed.inject(PaletteStore);
+    press(button('Найти или сделать'));
+    expect(palette.open()).toBe(true);
+    palette.close();
+    palette.say('Дело добавлено');
+    fixture.detectChanges();
+    expect(button('Найти или сделать').textContent).toContain('Дело добавлено');
+    vi.advanceTimersByTime(2_000);
+    fixture.detectChanges();
+    expect(button('Найти или сделать').textContent).toContain('Найти или сделать…');
   });
 });

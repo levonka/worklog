@@ -234,8 +234,11 @@ export class WorklogStore {
     }
   }
 
-  createDirection(body: { title: string; tickets?: string[] }): Promise<void> {
-    return this.send(this.api.createDirection(body));
+  /** gives the new direction's id */
+  async createDirection(body: { title: string; tickets?: string[] }): Promise<string> {
+    let id = '';
+    await this.send(this.api.createDirection(body), undefined, direction => (id = direction.id));
+    return id;
   }
 
   renameDirection(id: string, title: string): Promise<void> {

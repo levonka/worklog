@@ -1,0 +1,164 @@
+:host {
+  position: fixed;
+  inset: 0;
+  // over the app and its bubbles, under the tour
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: min(14vh, 120px) 20px 20px;
+}
+
+.pl__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 20, 24, 0.22);
+}
+
+.pl__box {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--wl-bg);
+  box-shadow:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.16)),
+    0 24px 70px rgba(0, 0, 0, 0.35);
+  animation: pl-in 120ms ease-out;
+}
+
+.pl__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--wl-sep);
+}
+
+.pl__glass {
+  flex-shrink: 0;
+  color: var(--wl-text-3);
+}
+
+.pl__field {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 16px;
+}
+
+.pl__error {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--wl-danger);
+}
+
+.pl__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.pl__group {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wl-text-2);
+}
+
+.pl__row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  scroll-margin: 28px 0 6px;
+}
+
+.pl__row_on {
+  background: color-mix(in srgb, var(--wl-accent) 15%, transparent);
+}
+
+.pl__icon {
+  width: 18px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  color: var(--wl-text-2);
+}
+
+.pl__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.pl__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pl__title,
+.pl__snippet {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl__snippet {
+  font-size: 12px;
+  color: var(--wl-text-2);
+}
+
+.pl__row_finished .pl__title {
+  color: var(--wl-text-2);
+}
+
+.pl__meta {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--wl-text-2);
+}
+
+.pl__foot {
+  flex-shrink: 0;
+  display: flex;
+  gap: 16px;
+  padding: 7px 16px;
+  border-top: 1px solid var(--wl-sep);
+  font-size: 11px;
+  color: var(--wl-text-2);
+}
+
+.pl__status {
+  margin-left: auto;
+}
+
+@keyframes pl-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl__box {
+    animation: none;
+  }
+}

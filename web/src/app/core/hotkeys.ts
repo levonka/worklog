@@ -1,9 +1,12 @@
 import { inject, Injectable } from '@angular/core';
+import { PaletteStore } from '../palette/palette-store';
+import { isWindows } from './platform';
 import { TabsStore } from './tabs-store';
 import { WorklogStore } from './worklog-store';
 import { inBackground } from './background';
 
 export type Hotkey =
+  | { kind: 'palette' }
   | { kind: 'close-tab' }
   | { kind: 'reopen-tab' }
   | { kind: 'undo' }
@@ -17,9 +20,11 @@ const LAST_DIGIT = 9;
 const NON_TEXT_INPUTS = ['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'];
 
 // by event.code, the key's position: event.key is 'ц' for ⌘W in the Russian layout
-export function hotkeyOf(event: KeyboardEvent): Hotkey | null {
+export function hotkeyOf(event: KeyboardEvent, windows = false): Hotkey | null {
   const { code, metaKey, ctrlKey, altKey, shiftKey } = event;
   if (altKey) return null;
+  // Ctrl+K on a Mac cuts to the end of the line in a text field
+  if (code === 'KeyK' && !shiftKey) return (windows ? ctrlKey && !metaKey : metaKey && !ctrlKey) ? { kind: 'palette' } : null;
   if (ctrlKey && !metaKey) return code === 'Tab' ? { kind: 'step-tab', delta: shiftKey ? -1 : 1 } : null;
   if (!metaKey || ctrlKey) return null;
   if (code === 'KeyZ') return { kind: shiftKey ? 'redo' : 'undo' };
@@ -46,15 +51,20 @@ function isTextField(target: EventTarget | null): boolean {
 export class Hotkeys {
   private readonly tabs = inject(TabsStore);
   private readonly worklog = inject(WorklogStore);
+  private readonly palette = inject(PaletteStore);
 
   handle(event: Event): void {
     if (!(event instanceof KeyboardEvent) || event.defaultPrevented) return;
-    const hotkey = hotkeyOf(event);
+    const hotkey = hotkeyOf(event, isWindows());
     if (hotkey === null) return;
     // a text field keeps its own undo of typing
     if ((hotkey.kind === 'undo' || hotkey.kind === 'redo') && isTextField(event.target)) return;
     event.preventDefault();
+    // the window under the palette waits
+    if (this.palette.open() && hotkey.kind !== 'palette') return;
     switch (hotkey.kind) {
+      case 'palette':
+        return this.palette.toggle();
       case 'close-tab':
         return this.tabs.closeFocused();
       case 'reopen-tab':

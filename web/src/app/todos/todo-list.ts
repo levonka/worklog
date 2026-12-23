@@ -2,7 +2,7 @@ import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import type { CdkDragDrop, CdkDragMove } from '@angular/cdk/drag-drop';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import type { Todo, TodoInputKind, TodoInputPart } from '@worklog/model';
+import type { Todo, TodoInputKind } from '@worklog/model';
 import { parseTodoInput } from '@worklog/model';
 import type { NewTodo } from '../core/api';
 import { Clock } from '../core/clock';
@@ -10,7 +10,8 @@ import { DragCancel } from '../core/drag-cancel';
 import { attributeAt, DropHint } from '../core/drop-hint';
 import { revealRows } from '../core/reveal';
 import { WorklogStore } from '../core/worklog-store';
-import { dueOf, hostOf, TodoRow } from './todo-row';
+import { newTodoOf, todoPartLabel } from './new-todo';
+import { TodoRow } from './todo-row';
 import { inBackground } from '../core/background';
 import { clearUntilFailed } from '../core/clear-until-failed';
 import { MentionPicker } from '../colleagues/mention-picker';
@@ -51,7 +52,7 @@ export class TodoList {
   protected readonly draft = signal('');
   protected readonly skipped = signal<TodoInputKind[]>([]);
   protected readonly parsed = computed(() => parseTodoInput(this.draft(), this.clock.today(), this.skipped()));
-  protected readonly chips = computed(() => this.parsed().parts.map(part => ({ kind: part.kind, label: this.chipLabel(part) })));
+  protected readonly chips = computed(() => this.parsed().parts.map(part => ({ kind: part.kind, label: todoPartLabel(part, this.clock.today()) })));
 
   constructor() {
     revealRows('todo', id => this.unfold(id), () => this.directionId() === undefined);
@@ -66,12 +67,10 @@ export class TodoList {
 
   protected add(field: HTMLInputElement): void {
     if (field.value.trim() === '') return;
-    const { text: typed, fields } = parseTodoInput(field.value, this.clock.today(), this.skipped());
-    const text = this.store.withMentions(typed);
-    const requestedBy = fields.requestedBy === undefined ? undefined : this.store.withMentions(fields.requestedBy);
-    if (text === null || requestedBy === null) return;
+    const todo = newTodoOf(parseTodoInput(field.value, this.clock.today(), this.skipped()), this.store);
+    if (todo === null) return;
     const directionId = this.directionId();
-    const body: NewTodo = { text, ...fields, ...(requestedBy === undefined ? {} : { requestedBy }), ...(directionId === undefined ? {} : { directionId }) };
+    const body: NewTodo = { ...todo, ...(directionId === undefined ? {} : { directionId }) };
     const request = this.store.addTodo(body);
     clearUntilFailed([field], request);
     this.draft.set('');
@@ -88,19 +87,6 @@ export class TodoList {
 
   protected skip(kind: TodoInputKind): void {
     this.skipped.update(kinds => [...kinds, kind]);
-  }
-
-  private chipLabel(part: TodoInputPart): string {
-    switch (part.kind) {
-      case 'due':
-        return `срок: ${part.onDay ? '' : 'до '}${dueOf(part.value, this.clock.today()).label}`;
-      case 'time':
-        return part.value;
-      case 'requestedBy':
-        return `от ${part.value}`;
-      case 'url':
-        return `↗ ${hostOf(part.value)}`;
-    }
   }
 
   protected todoMoved(todo: Todo, event: Pick<CdkDragMove, 'pointerPosition'>): void {
