@@ -31,23 +31,67 @@
   color: var(--wl-text);
 }
 
+.tb__strip {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
 .tb__tabs {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  // scrolls when even icon-only tabs do not fit; the extra pixel keeps the active tab over the bar's border
+  // the extra pixel keeps the active tab over the bar's border
   overflow-x: auto;
+  // the chosen tab stops short of the arrows
+  scroll-padding-inline: 36px;
   margin-bottom: -1px;
   padding-bottom: 1px;
   scrollbar-width: none;
 }
 
+// not while dragging: the drag scrolls the bar by small steps of its own
+@media (prefers-reduced-motion: no-preference) {
+  .tb__tabs:not(.cdk-drop-list-dragging) {
+    scroll-behavior: smooth;
+  }
+}
+
+.tb__arrow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 0;
+  color: var(--wl-text-2);
+}
+
+.tb__arrow:hover {
+  color: var(--wl-text);
+}
+
+.tb__arrow_left {
+  left: 0;
+  background: linear-gradient(to right, var(--wl-sidebar) 55%, transparent);
+}
+
+.tb__arrow_right {
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to left, var(--wl-sidebar) 55%, transparent);
+}
+
 .tb__tab {
   position: relative;
   flex: 0 1 auto;
-  min-width: 64px;
+  min-width: 120px;
   max-width: 200px;
   height: 30px;
   display: flex;
@@ -59,6 +103,11 @@
   color: var(--wl-text-2);
   white-space: nowrap;
   outline: none;
+}
+
+.tb__tab_section {
+  flex-shrink: 0;
+  min-width: 64px;
 }
 
 .tb__tab:hover {
@@ -122,20 +171,6 @@
   font-size: 9px;
   line-height: 1;
   color: var(--wl-text-3);
-}
-
-// too narrow for titles: icons only, the title stays in the tooltip, ✕ only on the shown tab
-.tb__tabs_compact .tb__tab {
-  flex-shrink: 0;
-  min-width: 36px;
-  justify-content: center;
-  padding: 0 8px;
-  gap: 4px;
-}
-
-.tb__tabs_compact .tb__title,
-.tb__tabs_compact .tb__tab:not(.tb__tab_on) .tb__close {
-  display: none;
 }
 
 .tb__close:hover {

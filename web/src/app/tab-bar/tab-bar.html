@@ -12,42 +12,58 @@
   </svg>
 </button>
 
-<div
-  #tabList
-  class="tb__tabs"
-  [class.tb__tabs_compact]="compact()"
-  data-tour="tab-bar"
-  role="tablist"
-  cdkDropList
-  cdkDropListOrientation="horizontal"
-  (cdkDropListDropped)="dropped($event)"
->
-  @for (tab of items(); track tab.id) {
-    <div
-      class="tb__tab"
-      [class.tb__tab_on]="tab.shown"
-      role="tab"
-      tabindex="0"
-      [attr.aria-selected]="tab.shown"
-      [title]="tab.title"
-      cdkDrag
-      [cdkDragData]="tab.id"
-      (cdkDragStarted)="dragStarted(tab.id)"
-      (cdkDragMoved)="dragMoved($event)"
-      (click)="tabs.openTab(tab.id)"
-      (keydown.enter)="activate($event, tab.id)"
-      (keydown.delete)="closeByKey($event, tab.id)"
-      (keydown.backspace)="closeByKey($event, tab.id)"
-    >
-      @if (tab.dot; as dot) {
-        <span class="tb__dot" [style.background]="dot"></span>
-      } @else {
-        <span class="tb__icon" aria-hidden="true">{{ tab.icon }}</span>
-      }
-      <span class="tb__title">{{ tab.title }}</span>
-      <!-- for the mouse: the keyboard closes a tab with Delete or Backspace -->
-      <button type="button" class="tb__close" tabindex="-1" aria-hidden="true" title="Закрыть вкладку" (click)="close($event, tab.id)">✕</button>
-    </div>
+<!-- the arrows are for the mouse: the keyboard steps through the tabs themselves -->
+<div class="tb__strip">
+  <div
+    #tabList
+    class="tb__tabs"
+    data-tour="tab-bar"
+    role="tablist"
+    cdkDropList
+    cdkDropListOrientation="horizontal"
+    (cdkDropListDropped)="dropped($event)"
+    (scroll)="measure()"
+    (wheel)="wheel($event)"
+  >
+    @for (tab of items(); track tab.id) {
+      <div
+        class="tb__tab"
+        [class.tb__tab_on]="tab.shown"
+        [class.tb__tab_section]="tab.section"
+        [attr.data-chosen]="tab.id === tabs.focusedTab() ? '' : null"
+        role="tab"
+        tabindex="0"
+        [attr.aria-selected]="tab.shown"
+        [title]="tab.title"
+        cdkDrag
+        [cdkDragData]="tab.id"
+        (cdkDragStarted)="dragStarted(tab.id)"
+        (cdkDragMoved)="dragMoved($event)"
+        (click)="tabs.openTab(tab.id)"
+        (keydown.enter)="activate($event, tab.id)"
+        (keydown.delete)="closeByKey($event, tab.id)"
+        (keydown.backspace)="closeByKey($event, tab.id)"
+      >
+        @if (tab.dot; as dot) {
+          <span class="tb__dot" [style.background]="dot"></span>
+        } @else {
+          <span class="tb__icon" aria-hidden="true">{{ tab.icon }}</span>
+        }
+        <span class="tb__title">{{ tab.title }}</span>
+        <!-- for the mouse: the keyboard closes a tab with Delete or Backspace -->
+        <button type="button" class="tb__close" tabindex="-1" aria-hidden="true" title="Закрыть вкладку" (click)="close($event, tab.id)">✕</button>
+      </div>
+    }
+  </div>
+  @if (hiddenLeft()) {
+    <button type="button" class="tb__arrow tb__arrow_left" tabindex="-1" aria-hidden="true" (click)="page(-1)">
+      <svg width="7" height="12" viewBox="0 0 7 12"><path d="M6 1 1 6l5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </button>
+  }
+  @if (hiddenRight()) {
+    <button type="button" class="tb__arrow tb__arrow_right" tabindex="-1" aria-hidden="true" (click)="page(1)">
+      <svg width="7" height="12" viewBox="0 0 7 12"><path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </button>
   }
 </div>
 

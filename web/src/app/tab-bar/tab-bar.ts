@@ -1,13 +1,14 @@
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import type { CdkDragDrop, CdkDragMove } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, afterRenderEffect, computed, inject, input, signal, viewChild } from '@angular/core';
+import { directionIdOf } from '../core/tabs-layout';
 import type { TabId } from '../core/tabs-layout';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
 import { BackgroundPill } from '../background/background-pill';
 import { FocusPill } from '../focus/focus-pill';
 import { UpdateButton } from '../update/update-button';
-import { tabsCompact } from './tab-width';
+import { hiddenSides, pageStep, wheelShift } from './tab-scroll';
 
 interface Point {
   x: number;
@@ -39,7 +40,8 @@ export class TabBar {
 
   private readonly tabList = viewChild.required<ElementRef<HTMLElement>>('tabList');
   private readonly listWidth = signal(0);
-  protected readonly compact = computed(() => tabsCompact(this.listWidth(), this.items().length));
+  protected readonly hiddenLeft = signal(false);
+  protected readonly hiddenRight = signal(false);
 
   /** The panes area: dropping a tab on its right third opens the tab in the right pane */
   readonly contentArea = input.required<HTMLElement>();
@@ -48,17 +50,56 @@ export class TabBar {
     const layout = this.tabs.layout();
     return layout.tabs.map(id => {
       const view = this.tabs.view(id);
-      return { id, ...view, dot: view.status === null ? null : statusDot(view.status), shown: id === layout.active || id === layout.split };
+      return { id, ...view, dot: view.status === null ? null : statusDot(view.status), section: directionIdOf(id) === null, shown: id === layout.active || id === layout.split };
     });
   });
 
+  // the title too: after a reload it comes later than the layout and widens the tab
+  private readonly chosen = computed(
+    () => {
+      const id = this.tabs.focusedTab();
+      return id === null ? null : { id, title: this.tabs.view(id).title };
+    },
+    { equal: (a, b) => a?.id === b?.id && a?.title === b?.title },
+  );
+
   constructor() {
+    afterRenderEffect(() => {
+      this.items();
+      this.listWidth();
+      this.measure();
+    });
+    // apart from the measuring: closing another tab must not move a bar scrolled by hand
+    afterRenderEffect(() => {
+      this.listWidth();
+      if (this.chosen() === null) return;
+      this.tabList().nativeElement.querySelector('[data-chosen]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    });
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(([entry]) => this.listWidth.set(entry.contentRect.width));
       observer.observe(this.tabList().nativeElement);
       this.destroyRef.onDestroy(() => observer.disconnect());
     });
+  }
+
+  protected measure(): void {
+    const sides = hiddenSides(this.tabList().nativeElement);
+    this.hiddenLeft.set(sides.left);
+    this.hiddenRight.set(sides.right);
+  }
+
+  protected page(direction: 1 | -1): void {
+    const list = this.tabList().nativeElement;
+    list.scrollBy({ left: direction * pageStep(list.clientWidth) });
+  }
+
+  protected wheel(event: WheelEvent): void {
+    const list = this.tabList().nativeElement;
+    const shift = wheelShift(event, list.clientWidth);
+    if (shift === 0 || list.scrollWidth <= list.clientWidth) return;
+    event.preventDefault();
+    list.scrollBy({ left: shift, behavior: 'instant' });
   }
 
   // set only while a tab that can move to the right pane is being dragged
