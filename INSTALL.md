@@ -67,7 +67,7 @@ You are an AI coding agent (Claude Code or Codex) installing Worklog for a colle
 
 ## Update Worklog («обнови worklog»)
 
-In the program (`where` says `program`) the update is the window's own: ask the colleague to press «Проверить обновления» in the help menu (the «?» icon at the top right; in older versions at the bottom of the sidebar), then «Обновить Worklog» beside it. When the release needs a newer program, the button says «Скачать новый Worklog»: on the Mac the new `Worklog.app` replaces the old one, on Windows the new installer runs over the old program. The run is in `logs/update.json` and `logs/update.log` of `home`.
+In the program (`where` says `program`) the update is the window's own: ask the colleague to press «Проверить обновления» in the help menu (the «?» icon at the top right; in older versions at the bottom of the sidebar), then «Обновить Worklog» beside it. A release with a newer program replaces it too: the window closes and opens again, or shows «Перезапустить» while something is being typed. Only when that failed does the button say «Скачать новый Worklog», with the reason in the error strip: on the Mac the new `Worklog.app` replaces the old one by hand, on Windows the new installer runs over the old program (`logs/install.log` of `home` is its log). The run is in `logs/update.json` and `logs/update.log` of `home`.
 
 In a clone the window runs the steps below by itself from its «Обновить Worklog» button (`server/update-main.ts`, the run in `logs/update.json`, its output in `logs/update.log`); the phrase works as below either way.
 

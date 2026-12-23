@@ -239,6 +239,11 @@ test('release.yml: установщик Windows — после build на window
   assert.match(program, /shell: bash\n/);
   assert.match(program, /env:\n\s+VERSION: \$\{\{ needs\.build\.outputs\.version \}\}\n/);
   assert.doesNotMatch(program, /run:[^\n]*\$\{\{/);
+  // the published program, updated by the new installer the way the button does it, before anything is handed on
+  const update = steps.find(step => step.includes('scripts/check-win-update.ts')) ?? '';
+  assert.match(update, /run: node scripts\/check-win-update\.ts release\/Worklog-setup-win-x64\.exe "\$VERSION"/);
+  inOrder(job, ['npm run program:win', 'check-win-update.ts', 'actions/upload-artifact']);
+  assert.ok(runtimeImports(new URL('./check-win-update.ts', import.meta.url)).size > 1);
   const upload = steps.find(step => step.includes('actions/upload-artifact')) ?? '';
   assert.match(upload, /name: release-files-win\n/);
   assert.match(upload, new RegExp(`path: release/${WIN_INSTALLER.replaceAll('.', '\\.')}\n`));

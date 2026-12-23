@@ -96,6 +96,12 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: npm run program:win -- "$VERSION"
+      - name: The published program updates to this one
+        shell: bash
+        timeout-minutes: 10
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: node scripts/check-win-update.ts release/Worklog-setup-win-x64.exe "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files-win
