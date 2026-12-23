@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild
 import type { ElementRef } from '@angular/core';
 import { noteMatches } from '@worklog/model';
 import { CodeFiles } from '../core/code-files';
+import { revealRows } from '../core/reveal';
 import { WorklogStore } from '../core/worklog-store';
 import { NoteCard } from './note-card';
 import { NoteEditor } from './note-editor';
@@ -27,6 +28,10 @@ export class KnowledgeView {
   constructor() {
     // files may have gone since the last check: the code changes outside Worklog
     void this.codeFiles.check();
+    revealRows('note', () => {
+      this.query.set('');
+      this.searchInput().nativeElement.value = '';
+    });
   }
 
   protected focusSearch(event: Event): void {

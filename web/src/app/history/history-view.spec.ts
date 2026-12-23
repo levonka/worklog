@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { Direction, WorkEvent, WorklogState } from '@worklog/model';
 import { ticketFromKey } from '@worklog/model';
+import { Reveal } from '../core/reveal';
 import { WorklogStore } from '../core/worklog-store';
 import { HistoryView } from './history-view';
 import { TEST_PROFILE } from '@worklog/test-profile';
@@ -81,5 +82,12 @@ describe('HistoryView', () => {
 
   it('history has no done block', () => {
     expect(host.querySelector('.hv__done-toggle')).toBeNull();
+  });
+
+  it('запрос из палитры: поле заполнено, лента сужена', async () => {
+    TestBed.inject(Reveal).show('history', 'Событие 7');
+    await fixture.whenStable();
+    expect(host.querySelector<HTMLInputElement>('.hv__search')?.value).toBe('Событие 7');
+    expect(texts('.hv__entry-text')).toEqual(['Событие 7']);
   });
 });

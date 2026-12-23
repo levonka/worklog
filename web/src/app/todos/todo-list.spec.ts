@@ -11,6 +11,7 @@ import { AgentSheet } from '../core/agent-sheet';
 import { DragCancel } from '../core/drag-cancel';
 import { DropHint } from '../core/drop-hint';
 import { TabsStore } from '../core/tabs-store';
+import { Reveal } from '../core/reveal';
 import { WorklogStore } from '../core/worklog-store';
 import { FocusSignal } from '../focus/focus-signal';
 import { canReloadNow } from '../update/update-store';
@@ -1236,5 +1237,53 @@ describe('TodoList', () => {
     query('button[aria-label="Снять отметку агента"]', HTMLButtonElement, row(SEO_ADMIN)).click();
     http.expectOne({ method: 'POST', url: '/api/agent/runs/r1/finish' }).flush({});
     await answerRefresh();
+  });
+
+  describe('показать дело из палитры', () => {
+    const scrolled = vi.fn();
+
+    beforeEach(() => {
+      scrolled.mockReset();
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
+
+    async function show(state: WorklogState, id: string): Promise<void> {
+      const loading = TestBed.inject(WorklogStore).refresh();
+      http.expectOne({ method: 'GET', url: '/api/state' }).flush(state);
+      await loading;
+      TestBed.inject(Reveal).show('todo', id);
+      await fixture.whenStable();
+    }
+
+    it('открытое дело на виду и подсвечено, просьба выполнена один раз', async () => {
+      await show(STATE, 't3');
+      expect(row(TRANSLATE).classList.contains('wl-found')).toBe(true);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(Reveal).target()).toBeNull();
+    });
+
+    it('дело из свёрнутого «Позже» раскрывает его', async () => {
+      await show(withTodo('t3', { due: '2026-12-20', onDay: true }), 't3');
+      expect(row(TRANSLATE).classList.contains('wl-found')).toBe(true);
+    });
+
+    it('сделанное сегодня раскрывает «Сделано сегодня»', async () => {
+      query('.tl__done-toggle', HTMLButtonElement).click();
+      await fixture.whenStable();
+      expect(doneTexts()).toEqual([]);
+      await show(STATE, 'd1');
+      expect(row(DEVOPS_DONE).classList.contains('wl-found')).toBe(true);
+    });
+
+    it('список внутри направления чужую просьбу не забирает', async () => {
+      fixture.componentRef.setInput('directionId', 'seo');
+      await show(STATE, 't1');
+      expect(TestBed.inject(Reveal).target()).toEqual({ kind: 'todo', value: 't1' });
+      expect(row(SEO_TASK).classList.contains('wl-found')).toBe(false);
+    });
   });
 });

@@ -186,3 +186,26 @@ body:has(.cdk-drag-preview) * {
 .wl-picker__row_on .wl-picker__note {
   color: rgba(255, 255, 255, 0.8);
 }
+
+// the row the palette led to
+.wl-found {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wl-accent) 16%, transparent);
+  animation: wl-found 1.6s ease-out;
+}
+
+@keyframes wl-found {
+  60% {
+    background: color-mix(in srgb, var(--wl-accent) 16%, transparent);
+  }
+
+  100% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-found {
+    animation: none;
+  }
+}

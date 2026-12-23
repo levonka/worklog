@@ -79,6 +79,7 @@ export function hostOf(url: string): string {
     class: 'wl-todo-row',
     '[class.wl-todo-row_done]': 'todo().done',
     '[class.wl-todo-row_target]': 'dropTitle() !== null',
+    '[attr.data-reveal]': 'todo().id',
     '[attr.data-todo-id]': 'todo().done ? null : todo().id',
     '[class.wl-todo-row_menu]': 'menu() !== null',
     '[class.wl-todo-row_current]': 'isCurrent()',

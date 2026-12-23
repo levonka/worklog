@@ -8,6 +8,7 @@ import type { NewTodo } from '../core/api';
 import { Clock } from '../core/clock';
 import { DragCancel } from '../core/drag-cancel';
 import { attributeAt, DropHint } from '../core/drop-hint';
+import { revealRows } from '../core/reveal';
 import { WorklogStore } from '../core/worklog-store';
 import { dueOf, hostOf, TodoRow } from './todo-row';
 import { inBackground } from '../core/background';
@@ -51,6 +52,17 @@ export class TodoList {
   protected readonly skipped = signal<TodoInputKind[]>([]);
   protected readonly parsed = computed(() => parseTodoInput(this.draft(), this.clock.today(), this.skipped()));
   protected readonly chips = computed(() => this.parsed().parts.map(part => ({ kind: part.kind, label: this.chipLabel(part) })));
+
+  constructor() {
+    revealRows('todo', id => this.unfold(id), () => this.directionId() === undefined);
+  }
+
+  private unfold(id: string): void {
+    const holds = (todos: Todo[]): boolean => todos.some(todo => todo.id === id);
+    if (holds(this.later())) this.laterExpanded.set(true);
+    if (holds(this.doneToday())) this.doneExpanded.set(true);
+    if (holds(this.doneRoutine())) this.routineExpanded.set(true);
+  }
 
   protected add(field: HTMLInputElement): void {
     if (field.value.trim() === '') return;

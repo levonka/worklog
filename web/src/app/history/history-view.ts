@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
+import { Reveal } from '../core/reveal';
 import { statusDot } from '../core/status-dot';
 import { TabsStore } from '../core/tabs-store';
 import { WorklogStore } from '../core/worklog-store';
@@ -31,9 +32,22 @@ export class HistoryView {
   protected readonly limit = signal(PAGE_DAYS);
 
   private readonly all = computed(() => buildHistory(this.worklog.state()));
-  private readonly days = computed(() => filterHistory(this.all(), this.query()));
+  private readonly days = computed(() => filterHistory(this.all(), this.query(), this.worklog.state().colleagues));
   protected readonly shown = computed(() => this.days().slice(0, this.limit()));
   protected readonly hasMore = computed(() => this.days().length > this.limit());
+
+  constructor() {
+    const reveal = inject(Reveal);
+    effect(() => {
+      const target = reveal.target();
+      if (target?.kind !== 'history') return;
+      untracked(() => {
+        this.searchInput().nativeElement.value = target.value;
+        this.search(target.value);
+        reveal.done();
+      });
+    });
+  }
 
   protected dayTitle(date: string): string {
     const [year, month, day] = date.split('-').map(Number);

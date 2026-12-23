@@ -6,6 +6,7 @@ import type { Direction, Note, WorklogState } from '@worklog/model';
 import { ticketFromKey } from '@worklog/model';
 import { CodeFiles } from '../core/code-files';
 import { TabsStore } from '../core/tabs-store';
+import { Reveal } from '../core/reveal';
 import { WorklogStore } from '../core/worklog-store';
 import { KnowledgeView } from './knowledge-view';
 import { shortFileLabel } from './note-card';
@@ -222,5 +223,18 @@ describe('KnowledgeView', () => {
     await answerRefresh({ ...STATE, notes: [created, ...STATE.notes] });
 
     expect(host.querySelector('.nc__checklist')?.textContent?.trim()).toBe('☑ перед «Тестирование»');
+  });
+
+  it('заметка из палитры: прежний поиск сброшен, карточка подсвечена', async () => {
+    await answerMissing();
+    const search = query('.kv__search', HTMLInputElement);
+    search.value = 'origin';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(titles()).toEqual(['Общий origin']);
+    TestBed.inject(Reveal).show('note', 'old');
+    await fixture.whenStable();
+    expect(search.value).toBe('');
+    expect(host.querySelector('.wl-found .nc__title')?.textContent?.trim()).toBe('Карта: дока API');
   });
 });

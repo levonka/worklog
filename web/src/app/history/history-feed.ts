@@ -1,5 +1,5 @@
-import type { Direction, EventKind, EventSource, WorklogState } from '@worklog/model';
-import { compareText, localDate, ownDirections, todoLabel } from '@worklog/model';
+import type { Colleague, Direction, EventKind, EventSource, WorklogState } from '@worklog/model';
+import { compareText, localDate, ownDirections, renderMentions, todoLabel } from '@worklog/model';
 
 export interface HistoryEntry {
   kind: 'event' | 'todo';
@@ -57,12 +57,13 @@ function directionTexts(direction: Direction | null): string[] {
   return direction === null ? [] : [direction.title, ...direction.tickets.map(t => t.key)];
 }
 
-export function filterHistory(days: HistoryDay[], query: string): HistoryDay[] {
+/** a mention is found by its raw text and by the name the screen shows */
+export function filterHistory(days: HistoryDay[], query: string, colleagues: readonly Colleague[] = []): HistoryDay[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return days;
   const result: HistoryDay[] = [];
   for (const day of days) {
-    const entries = day.entries.filter(e => matches([e.text, ...directionTexts(e.direction)], needle));
+    const entries = day.entries.filter(e => matches([e.text, renderMentions(e.text, colleagues, 'plain'), ...directionTexts(e.direction)], needle));
     if (entries.length > 0) result.push({ date: day.date, entries });
   }
   return result;

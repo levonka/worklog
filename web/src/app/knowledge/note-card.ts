@@ -34,7 +34,7 @@ function hostOf(url: string): string {
   templateUrl: './note-card.html',
   styleUrl: './note-card.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'wl-note-card' },
+  host: { class: 'wl-note-card', '[attr.data-reveal]': 'note().id' },
 })
 export class NoteCard {
   private readonly store = inject(WorklogStore);

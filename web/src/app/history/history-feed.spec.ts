@@ -86,4 +86,11 @@ describe('history feed', () => {
     const days = buildHistory(state());
     expect(filterHistory(days, '  ')).toBe(days);
   });
+
+  it('текст с упоминанием находится по имени, как его видно на экране', () => {
+    const colleagues = [{ id: 'c1', name: 'Олег Смирнов', areas: [], createdAt: at(1, 9), updatedAt: at(1, 9) }];
+    const withMention = { ...state(), colleagues, todos: [todo('t2', { text: 'Ответить @[Олег Смирнов](c1) про склад', done: true, doneAt: at(4, 16) })] };
+    const found = filterHistory(buildHistory(withMention), 'ответить олег смирнов про', colleagues);
+    expect(found.flatMap(day => day.entries).map(entry => entry.kind)).toEqual(['todo']);
+  });
 });
