@@ -1,6 +1,6 @@
 # Обновление оболочки по кнопке, план
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** «Обновить Worklog» меняет и содержимое, и программу вокруг него.
 
@@ -30,34 +30,34 @@
 **Files:** `shared/model.ts`, `scripts/release-manifest.ts`, `scripts/shell-sum.ts` (новый), `package.json`, их тесты.
 **Produces:** `ReleaseManifest.shell?: string`; `UpdateCheck` с `'shell'`; `releaseCheckOf(latest, content, shell)`; `releaseManifest({ …, shell })`; `shellSum(rootDir): string`.
 
-- [ ] Тесты: манифест без `shell` разбирается, с кривым - нет; содержимое то же и оболочка старше `shell` → `'shell'`; оболочка неизвестна → `'none'`; `shell` новее выпуска → ошибка сборки манифеста; `shellSum` сходится с `worklogShellSum`.
-- [ ] Код до зелёного, коммит.
+- [x] Тесты: манифест без `shell` разбирается, с кривым - нет; содержимое то же и оболочка старше `shell` → `'shell'`; оболочка неизвестна → `'none'`; `shell` новее выпуска → ошибка сборки манифеста; `shellSum` сходится с `worklogShellSum`.
+- [x] Код до зелёного, коммит.
 
 ### Task 2: Замена программы
 
 **Files:** `server/shell-swap.ts`, `server/shell-swap.test.ts` (новые).
 **Produces:** `releaseShellOf(platform, arch)`, `shellAppOf(platform, bundled)`, `prepareShell(deps, manifest)`, `swapShell(deps, startedAt)`; действия над системой - в `ShellDeps`.
 
-- [ ] Тесты: сумма не сошлась; нет прав; программа из `AppTranslocation`; чужая подпись, id или версия; окно не закрылось - старая на месте, сервер не остановлен; удача - новая на месте, старой нет; новая не поднялась - старая на месте и открыта; пришло новое содержимое и откат - `current` и данные прежние; итог записан до открытия; Windows - ошибка установщика, открыта прежняя.
-- [ ] Код до зелёного, коммит.
+- [x] Тесты: сумма не сошлась; нет прав; программа из `AppTranslocation`; чужая подпись, id или версия; окно не закрылось - старая на месте, сервер не остановлен; удача - новая на месте, старой нет; новая не поднялась - старая на месте и открыта; пришло новое содержимое и откат - `current` и данные прежние; итог записан до открытия; Windows - ошибка установщика, открыта прежняя.
+- [x] Код до зелёного, коммит.
 
 ### Task 3: Сервер и запуск
 
 **Files:** `server/update-main.ts`, `server/update-program.ts`, `server/update-routes.ts`, `server/main.ts`, `server/program-launch.ts`, `server/program-launch-main.ts`, `server/app.ts`, их тесты.
 **Produces:** `WORKLOG_SHELL_APP` в окружении сервера; `POST /api/update/shell`; `UpdateRun` с фазой `'ready'` и пометкой `shell?: true`; `page` в статусе при `'shell'` и `'new-shell'`.
 
-- [ ] Тесты: кнопка принимает `'shell'` и `'new-shell'`; `/api/update/shell` без `ready` → 409; `ready` переживает разбор; тексты неудачи.
-- [ ] Код до зелёного, коммит.
+- [x] Тесты: кнопка принимает `'shell'` и `'new-shell'`; `/api/update/shell` без `ready` → 409; `ready` переживает разбор; тексты неудачи.
+- [x] Код до зелёного, коммит.
 
 ### Task 4: Окно
 
 **Files:** `web/src/app/update/*`, `web/src/app/core/api.ts`, их спеки.
 
-- [ ] Тесты: `ready` в программе и ничего не набрано → `POST /api/update/shell`; набирают → «Перезапустить»; в обычном браузере само не перезапускает; `'shell'` → «Обновить Worklog»; после неудачи с оболочкой → «Скачать новый Worklog»; причина в полосе закрывается.
-- [ ] Код до зелёного, коммит.
+- [x] Тесты: `ready` в программе и ничего не набрано → `POST /api/update/shell`; набирают → «Перезапустить»; в обычном браузере само не перезапускает; `'shell'` → «Обновить Worklog»; после неудачи с оболочкой → «Скачать новый Worklog»; причина в полосе закрывается.
+- [x] Код до зелёного, коммит.
 
 ### Task 5: Проверка вживую, CI, документы
 
-- [ ] Мак: отдельная копия программы, свой порт и папка, выпуск с локального сервера: удача и откат.
-- [ ] `release.yml`, `build-win`: поставить прошлый выпуск, закрыть окно и обновить тем же кодом, сверить версию.
-- [ ] CLAUDE.md, README, INSTALL, «Что нового». Полный прогон. Независимое ревью, один проход исправлений.
+- [x] Мак: отдельная копия программы, свой порт и папка, выпуск с локального сервера: удача и откат.
+- [x] `release.yml`, `build-win`: поставить прошлый выпуск, закрыть окно и обновить тем же кодом, сверить версию.
+- [x] CLAUDE.md, README, INSTALL, «Что нового». Полный прогон. Независимое ревью, один проход исправлений.
