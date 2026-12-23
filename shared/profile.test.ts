@@ -266,3 +266,9 @@ test('profileUploadText: итог загрузки по ссылкам', () => {
   assert.equal(profileUploadText({ added: 0, present: 0, skipped: [] }), 'Новых ссылок нет');
   assert.equal(profileUploadText({ added: 1, present: 0, skipped: ['Мои MR'] }), 'Добавлено ссылок: 1. Пропущены без логина GitLab: Мои MR');
 });
+
+test('newProfileLinks: косая черта в конце адреса не делает ссылку новой', () => {
+  const previous: Profile = { ...TEST_PROFILE, links: [{ title: 'Доки', links: [WIKI] }] };
+  const profile: Profile = { ...TEST_PROFILE, links: [{ title: 'Доки', links: [{ ...WIKI, url: `${WIKI.url}/` }] }] };
+  assert.deepEqual(newProfileLinks(profile, previous, undefined), { groups: [], skipped: [] });
+});

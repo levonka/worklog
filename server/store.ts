@@ -42,6 +42,7 @@ import type {
 } from '../shared/model.ts';
 import {
   EMPTY_FOCUS,
+  linkAddress,
   MAX_CALL_FRAMES,
   mergePromises,
   FOCUS_PHASES,
@@ -1249,15 +1250,13 @@ export class Store {
 
   async importQuickLinks(groups: readonly ProfileLinkGroup[]): Promise<{ added: number; present: number }> {
     return this.mutate(s => {
-      // an address copied from the browser ends with a slash
-      const plain = (url: string): string => url.replace(/\/+$/, '');
-      const known = new Set(s.linkGroups.flatMap(group => group.links.map(link => plain(link.url))));
+      const known = new Set(s.linkGroups.flatMap(group => group.links.map(link => linkAddress(link.url))));
       let added = 0;
       let present = 0;
       for (const source of groups) {
         for (const link of source.links) {
           const url = withScheme(link.url.trim());
-          if (known.has(plain(url))) {
+          if (known.has(linkAddress(url))) {
             present++;
             continue;
           }
@@ -1269,7 +1268,7 @@ export class Store {
           const quickLink: QuickLink = { title: link.title, url };
           if (link.description !== undefined) quickLink.description = link.description;
           group.links.push(quickLink);
-          known.add(plain(url));
+          known.add(linkAddress(url));
           added++;
         }
       }

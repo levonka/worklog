@@ -10,6 +10,8 @@ import { ProfileStore } from '../core/profile-store';
 import { WorklogStore } from '../core/worklog-store';
 
 const CHUNK = 0x8000;
+/** a profile takes a few kilobytes; the server refuses a body over 1 MB */
+const MAX_PROFILE_BYTES = 128 * 1024;
 
 function base64(bytes: Uint8Array): string {
   let text = '';
@@ -98,6 +100,10 @@ export class IntegrationsStore {
   async uploadProfile(file: File): Promise<boolean> {
     this.error.set(null);
     this.uploaded.set(null);
+    if (file.size > MAX_PROFILE_BYTES) {
+      this.error.set('Это не профиль компании: файл слишком большой');
+      return false;
+    }
     try {
       this.uploaded.set(await firstValueFrom(this.api.uploadProfile(await file.text())));
       this.waitingRestart.set(true);

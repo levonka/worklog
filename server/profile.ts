@@ -40,3 +40,13 @@ export function profileFromText(text: string, where: string): Profile {
     throw error;
   }
 }
+
+/** null: the text is not a profile at all */
+export function profileVersionOf(text: string): number | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    return typeof raw === 'object' && raw !== null && 'version' in raw && typeof raw.version === 'number' ? raw.version : null;
+  } catch {
+    return null;
+  }
+}

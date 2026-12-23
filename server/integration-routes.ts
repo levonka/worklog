@@ -1,5 +1,6 @@
 import { HttpError } from './http.ts';
 import type { Route, RouteContext, RouteResult } from './http.ts';
+import { errorMessage } from './fs-utils.ts';
 import { isRecord } from './guards.ts';
 import type { IntegrationSetting, SecretKind } from '../shared/model.ts';
 import { INTEGRATION_SETTINGS, ProfileError, SECRET_KINDS } from '../shared/model.ts';
@@ -88,7 +89,7 @@ export function createIntegrationRoutes(options: IntegrationRoutesOptions | unde
           return { status: ACCEPTED, body: saved };
         } catch (error) {
           if (error instanceof ProfileError) throw new HttpError(BAD_REQUEST, error.message);
-          throw error;
+          throw new HttpError(FAILED, `Профиль не сохранён: ${errorMessage(error)}. Попробуйте ещё раз`);
         }
       },
     },

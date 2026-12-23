@@ -1,8 +1,8 @@
 import type { ProfileLinkGroup, ProfileUpload } from '../shared/model.ts';
-import { newProfileLinks } from '../shared/model.ts';
+import { newProfileLinks, ProfileError } from '../shared/model.ts';
 import { readEnvFile, setEnvValue, settingIn } from './env-file.ts';
 import { writeTextAtomic } from './fs-utils.ts';
-import { loadProfile, profileFromText } from './profile.ts';
+import { loadProfile, profileFromText, profileVersionOf } from './profile.ts';
 
 export interface ProfileUploadOptions {
   profilePath: string;
@@ -13,6 +13,7 @@ export interface ProfileUploadOptions {
 
 /** the profile from a file picked in the window; a bad one changes nothing */
 export async function saveUploadedProfile(text: string, opts: ProfileUploadOptions): Promise<ProfileUpload> {
+  if (profileVersionOf(text) === null) throw new ProfileError('Это не профиль компании или файл повреждён. Нужен файл .json, который прислали для Worklog');
   const profile = profileFromText(text, 'из файла');
   const previous = await loadProfile(opts.profilePath);
   const { groups, skipped } = newProfileLinks(profile, previous.profile, opts.gitlabUser);

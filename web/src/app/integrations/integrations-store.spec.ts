@@ -144,6 +144,12 @@ describe('IntegrationsStore', () => {
     expect(store.profileUpload()).toBeNull();
   });
 
+  it('профиль: слишком большой файл не читается и не уходит на сервер', async () => {
+    await load();
+    expect(await store.uploadProfile(new File([new Uint8Array(200 * 1024)], 'photo.png'))).toBe(false);
+    expect(store.failure()).toBe('Это не профиль компании: файл слишком большой');
+  });
+
   it('sends the certificate in base64', async () => {
     await load();
     const saving = store.saveCert(new File(['cert'], 'jira.p12'));

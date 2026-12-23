@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { TEST_PROFILE } from '../shared/test-profile.ts';
@@ -311,4 +311,13 @@ test('пока идёт обновление Worklog, профиль не при
   await assert.rejects(match.route.handler({ params: [], query: new URLSearchParams(), readBody: async () => ({ text: JSON.stringify(TEST_PROFILE) }) }), /Идёт обновление/);
   assert.equal(restarts.count, 0);
   await assert.rejects(readFile(options.env().profilePath), /ENOENT/);
+});
+
+test('профиль не записался: окно получает причину и совет повторить, перезапуска нет', async t => {
+  const { base, options, restarts } = await rig(t);
+  await mkdir(path.join(options.env().profilePath, 'занято'), { recursive: true });
+  const answer = await put(base, '/api/profile', { text: JSON.stringify(TEST_PROFILE) });
+  assert.equal(answer.status, 500);
+  assert.match(String(await errorOf(answer)), /^Профиль не сохранён: .+\. Попробуйте ещё раз$/);
+  assert.equal(restarts.count, 0);
 });

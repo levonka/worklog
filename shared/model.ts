@@ -1168,10 +1168,15 @@ export interface ProfileUpload {
   skipped: string[];
 }
 
+/** one link's address as links are compared: one copied from the browser ends with a slash */
+export function linkAddress(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
 /** the links the previous profile did not have: the ones the user deleted since do not come back */
 export function newProfileLinks(profile: Profile, previous: Profile | null, gitlabUser: string | undefined): { groups: ProfileLinkGroup[]; skipped: string[] } {
-  const known = new Set((previous?.links ?? []).flatMap(group => group.links.map(link => link.url)));
-  const links = (profile.links ?? []).map(group => ({ ...group, links: group.links.filter(link => !known.has(link.url)) }));
+  const known = new Set((previous?.links ?? []).flatMap(group => group.links.map(link => linkAddress(link.url))));
+  const links = (profile.links ?? []).map(group => ({ ...group, links: group.links.filter(link => !known.has(linkAddress(link.url))) }));
   return profileQuickLinks({ ...profile, links }, gitlabUser);
 }
 

@@ -68,7 +68,7 @@ import { initDataRepo } from '../server/data-git.ts';
 import type { SnapshotPlace } from '../server/data-snapshot.ts';
 import { dataSnapshotsFor } from '../server/data-snapshot.ts';
 import { fetchProfile } from '../server/profile-source.ts';
-import { profileFromText } from '../server/profile.ts';
+import { profileFromText, profileVersionOf } from '../server/profile.ts';
 import type { MatchedTab } from '../server/chrome-tabs.ts';
 import { matchTabs, readChromeTabs } from '../server/chrome-tabs.ts';
 import { resolveDirection } from '../server/resolve.ts';
@@ -871,15 +871,6 @@ async function profileCheck(args: string[], _store: Store, env: Env): Promise<st
   if (version !== null && version < PROFILE_VERSION) throw new ProfileTooOld(`Профиль версии ${version}, а нужна версия ${PROFILE_VERSION}: обнови профиль`);
   profileFromText(text, profilePath);
   return 'Профиль в порядке';
-}
-
-function profileVersionOf(text: string): number | null {
-  try {
-    const raw: unknown = JSON.parse(text);
-    return typeof raw === 'object' && raw !== null && 'version' in raw && typeof raw.version === 'number' ? raw.version : null;
-  } catch {
-    return null;
-  }
 }
 
 async function dataInit(args: string[], _store: Store, env: Env): Promise<string> {

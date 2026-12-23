@@ -13,6 +13,7 @@ import { Store } from './store.ts';
 
 const MAIL = { title: 'Почта', url: 'https://mail.example.com' };
 const WIKI = { title: 'Вики', url: 'https://wiki.example.com' };
+const NOT_PROFILE = /^Это не профиль компании или файл повреждён/;
 const NO_JIRA: Profile = { version: 1, projects: [], segments: [], links: [{ title: 'Каждый день', links: [MAIL] }] };
 
 interface Rig {
@@ -87,7 +88,7 @@ test('негодный файл ничего не меняет и называе
   const { opts, env, urls } = await rig(t);
   const before = JSON.stringify(NO_JIRA);
   await given(opts, before, 'WORKLOG_PROFILE_SOURCE=/old/profile.json\n');
-  for (const [text, reason] of [['не json', /^Профиль из файла: не JSON/], ['[]', /^Профиль из файла: /], [JSON.stringify({ ...TEST_PROFILE, jira: { url: 5 } }), /^Профиль из файла: jira\.url/]] as const) {
+  for (const [text, reason] of [['не json', NOT_PROFILE], ['[]', NOT_PROFILE], ['{"name":"app","version":"1.0.0"}', NOT_PROFILE], [JSON.stringify({ ...TEST_PROFILE, jira: { url: 5 } }), /^Профиль из файла: jira\.url/]] as const) {
     await assert.rejects(saveUploadedProfile(text, opts), (error: unknown) => {
       assert.ok(error instanceof ProfileError);
       assert.match(error.message, reason);
