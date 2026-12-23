@@ -199,12 +199,12 @@ test('onIdle does not fire while a client is connected, fires after it disconnec
 
 test('any request restarts the idle countdown', async t => {
   let idleCalls = 0;
-  const { app } = await startApp(t, { idleMs: 300, onIdle: () => idleCalls++ });
-  await sleep(200);
+  const { app } = await startApp(t, { idleMs: 1_000, onIdle: () => idleCalls++ });
+  await sleep(600);
   await health(app.url);
-  await sleep(150);
+  await sleep(600);
   assert.equal(idleCalls, 0);
-  assert.ok(await waitFor(() => idleCalls === 1, 1_000), 'onIdle did not fire after the countdown restarted');
+  assert.ok(await waitFor(() => idleCalls === 1, 3_000), 'onIdle did not fire after the countdown restarted');
 });
 
 test('после закрытия последнего окна сервер ждёт closeMs, а не idleMs; до первого окна - idleMs', async t => {
