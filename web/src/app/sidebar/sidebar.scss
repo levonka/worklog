@@ -270,7 +270,59 @@
 
 // narrowed to icons: the names stay in the markup for screen readers
 :host(.wl-sidebar_compact) {
-  padding: 10px 6px 14px;
+  // no vertical padding of its own: it would push the sticky fades off the edges
+  padding: 0 6px;
+  // the system bar would lie over the icons and their counts: the fades at the edges show there is more
+  scrollbar-width: none;
+  scroll-padding-block: 24px;
+}
+
+:host(.wl-sidebar_compact) .sb__nav {
+  margin-top: 10px;
+}
+
+:host(.wl-sidebar_compact) .sb__foot {
+  padding-bottom: 14px;
+}
+
+:host(.wl-sidebar_compact)::before,
+:host(.wl-sidebar_compact)::after {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  flex-shrink: 0;
+  height: 28px;
+  margin: 0 -6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:host(.wl-sidebar_compact)::before {
+  top: 0;
+  margin-bottom: -29px;
+  background: linear-gradient(var(--wl-sidebar), transparent);
+  animation: sb-fade-in linear(0, 1 10%, 1) both;
+  animation-timeline: scroll(nearest block);
+  // past the end, so with nothing to scroll it stays at its start: hidden
+  animation-range: 0 calc(100% + 28px);
+}
+
+:host(.wl-sidebar_compact)::after {
+  bottom: 0;
+  margin-top: -29px;
+  background: linear-gradient(transparent, var(--wl-sidebar));
+  animation: sb-fade-in linear reverse both;
+  animation-timeline: scroll(nearest block);
+  animation-range: calc(100% - 28px) 100%;
+}
+
+@keyframes sb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 :host(.wl-sidebar_compact) .sb__label,
