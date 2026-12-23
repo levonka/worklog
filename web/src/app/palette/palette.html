@@ -39,7 +39,7 @@
             [class.pl__row_on]="selected()?.key === row.key"
             [class.pl__row_finished]="row.finished"
             [attr.aria-selected]="selected()?.key === row.key"
-            (pointermove)="point(row)"
+            (pointermove)="point(row, $event)"
             (click)="click(row)"
           >
             <span class="pl__icon" aria-hidden="true">

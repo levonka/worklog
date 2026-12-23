@@ -1,8 +1,8 @@
 :host {
   position: fixed;
   inset: 0;
-  // over the app and its bubbles, under the tour
-  z-index: 60;
+  // over the app, its menus and bubbles, under the tooltips and the tour
+  z-index: 960;
   display: flex;
   justify-content: center;
   align-items: flex-start;

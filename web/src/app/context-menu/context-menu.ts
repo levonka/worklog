@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
-import { afterRenderEffect, ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { PaletteStore } from '../palette/palette-store';
 
 const EDGE = 6;
 
@@ -43,6 +44,10 @@ export class ContextMenu {
   protected readonly spot = signal({ left: 0, top: 0 });
 
   constructor() {
+    const palette = inject(PaletteStore);
+    effect(() => {
+      if (palette.open()) untracked(() => this.closeUnlessEditing());
+    });
     afterRenderEffect(() => {
       const { x, y } = this.at();
       const box = this.box().nativeElement;

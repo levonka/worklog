@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { colleagueMatches } from '@worklog/model';
 import { inBackground } from '../core/background';
@@ -49,6 +49,13 @@ export class ColleaguesView {
 
   constructor() {
     effect(() => this.nameField()?.nativeElement.focus());
+    effect(() => {
+      if (this.nav.opened() === 0) return;
+      untracked(() => {
+        this.query.set('');
+        this.searchInput().nativeElement.value = '';
+      });
+    });
     scrollToChosenOnce(() => this.selected(), '.cv__row_on');
   }
 

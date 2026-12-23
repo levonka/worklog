@@ -10,7 +10,11 @@ export class ColleagueNav {
   private readonly tabs = inject(TabsStore);
   private readonly current = signal<string | null>(readChoice(STORAGE_KEY));
 
+  private readonly openings = signal(0);
+
   readonly selected = this.current.asReadonly();
+  /** grows with every `open`: the tab drops its own search, which could hide the colleague */
+  readonly opened = this.openings.asReadonly();
 
   select(id: string | null): void {
     this.current.set(id);
@@ -19,6 +23,7 @@ export class ColleagueNav {
 
   open(id: string): void {
     this.select(id);
+    this.openings.update(count => count + 1);
     this.tabs.openTab('colleagues');
   }
 }

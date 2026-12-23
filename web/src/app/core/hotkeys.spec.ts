@@ -168,4 +168,10 @@ describe('Hotkeys', () => {
     expect(close).not.toHaveBeenCalled();
     expect(undo).not.toHaveBeenCalled();
   });
+
+  it('удержанная ⌘K не закрывает палитру тут же', () => {
+    press(key('KeyK', { metaKey: true }));
+    expect(press(key('KeyK', { metaKey: true, repeat: true })).defaultPrevented).toBe(true);
+    expect(TestBed.inject(PaletteStore).open()).toBe(true);
+  });
 });

@@ -30,6 +30,21 @@
   overflow: hidden;
 }
 
+// room for what it says, however narrow the window
+.tp__find_note {
+  min-width: 150px;
+}
+
+// for the screen readers: inside the button its label would hide it
+.tp__said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .tp__find:hover {
   background: color-mix(in srgb, var(--wl-text) 11%, transparent);
   color: var(--wl-text);

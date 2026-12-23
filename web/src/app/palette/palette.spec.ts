@@ -187,15 +187,30 @@ describe('Palette', () => {
     expect(palette.open()).toBe(false);
   });
 
-  it('мышь выделяет движением, а не когда строка сама приехала под неё', () => {
+  it('мышь выделяет, только когда сдвинулась: после прокрутки WebKit шлёт движение с прежним местом', () => {
     type('фикус');
-    const row = host.querySelectorAll('.pl__row')[1];
-    row.dispatchEvent(new Event('mouseenter'));
-    fixture.detectChanges();
+    const move = (index: number, clientY: number): void => {
+      host.querySelectorAll('.pl__row')[index].dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 100, clientY }));
+      fixture.detectChanges();
+    };
+    move(1, 90);
     expect(selected()).toBe('Полить фикус');
-    row.dispatchEvent(new Event('pointermove', { bubbles: true }));
-    fixture.detectChanges();
+    move(2, 90);
+    expect(selected()).toBe('Полить фикус');
+    move(1, 91);
     expect(selected()).toBe('Новое дело «фикус»');
+    press('ArrowUp');
+    move(2, 91);
+    expect(selected()).toBe('Полить фикус');
+  });
+
+  it('новая буква возвращает список к началу', () => {
+    type('отч');
+    const list = host.querySelector('.pl__list');
+    if (list === null) throw new Error('нет списка');
+    list.scrollTop = 200;
+    type('отче');
+    expect(list.scrollTop).toBe(0);
   });
 
   it('в группе пять строк, «ещё N» раскрывает остальные на месте', () => {

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ComponentFixture } from '@angular/core/testing';
 import type { Agreement, Colleague, WorklogState } from '@worklog/model';
 import { EMPTY_STATE, localDate } from '@worklog/model';
+import { ColleagueNav } from '../core/colleague-nav';
 import { WorklogStore } from '../core/worklog-store';
 import { ChatDirectsStore } from '../core/chat-directs';
 import { ColleaguesView } from './colleagues-view';
@@ -233,5 +234,18 @@ describe('ColleaguesView', () => {
       field.dispatchEvent(new Event('blur'));
       expect(http.expectOne({ method: 'PATCH', url: '/api/colleagues/a2' }).request.body).toEqual({ birthday: '11' });
     });
+  });
+
+  it('коллега, открытый из другого места, виден и при набранном здесь поиске', async () => {
+    await render();
+    const search = input('.cv__search');
+    search.value = 'олег';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(names()).toEqual(['Олег Смирнов']);
+    TestBed.inject(ColleagueNav).open('a3');
+    await fixture.whenStable();
+    expect(search.value).toBe('');
+    expect(host.querySelector('.cv__row_on .cv__name')?.textContent).toContain('Марина Соколова');
   });
 });

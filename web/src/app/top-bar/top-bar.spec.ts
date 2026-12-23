@@ -171,4 +171,23 @@ describe('TopBar', () => {
     fixture.detectChanges();
     expect(button('Найти или сделать').textContent).toContain('Найти или сделать…');
   });
+
+  it('меню справки закрывается, когда открывается палитра', () => {
+    press(button('Справка'));
+    expect(menu()).not.toEqual([]);
+    TestBed.inject(PaletteStore).toggle();
+    fixture.detectChanges();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(menu()).toEqual([]);
+  });
+
+  it('итог палитры не прячется в тесноте и не заперт в кнопке', () => {
+    TestBed.inject(PaletteStore).say('Дело добавлено');
+    fixture.detectChanges();
+    expect(button('Найти или сделать').classList.contains('tp__find_note')).toBe(true);
+    const status = Array.from(host.querySelectorAll('[role="status"]')).find(element => element.textContent?.includes('Дело добавлено'));
+    expect(status).toBeDefined();
+    expect(status?.closest('button')).toBeNull();
+  });
 });

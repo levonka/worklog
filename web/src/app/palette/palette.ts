@@ -75,6 +75,7 @@ export class Palette {
   protected readonly error = signal('');
   private readonly saving = signal(false);
   private closed = false;
+  private pointer: { clientX: number; clientY: number } | null = null;
 
   protected readonly blocks = computed<Block[]>(() => {
     if (this.text() === '') {
@@ -136,6 +137,7 @@ export class Palette {
     this.picked.set(false);
     this.searchCalls();
     this.held.set(this.rows().at(0)?.key ?? null);
+    this.list().nativeElement.scrollTop = 0;
   }
 
   protected key(event: KeyboardEvent): void {
@@ -164,8 +166,11 @@ export class Palette {
     event.stopPropagation();
   }
 
-  // by movement: a row that came under a still mouse is not a choice
-  protected point(row: Row): void {
+  // by movement: a row that came under a still mouse is not a choice, and WebKit sends a pointermove for it after every scroll
+  protected point(row: Row, { clientX, clientY }: MouseEvent): void {
+    const last = this.pointer;
+    this.pointer = { clientX, clientY };
+    if (last === null || (last.clientX === clientX && last.clientY === clientY)) return;
     if (this.selected()?.key !== row.key) this.pick(row);
   }
 

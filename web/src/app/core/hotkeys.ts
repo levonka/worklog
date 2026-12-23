@@ -64,7 +64,9 @@ export class Hotkeys {
     if (this.palette.open() && hotkey.kind !== 'palette') return;
     switch (hotkey.kind) {
       case 'palette':
-        return this.palette.toggle();
+        // held down it would open and close by turns
+        if (!event.repeat) this.palette.toggle();
+        return;
       case 'close-tab':
         return this.tabs.closeFocused();
       case 'reopen-tab':
